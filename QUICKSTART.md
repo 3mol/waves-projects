@@ -34,6 +34,9 @@ cd /Users/huyujing/IdeaProjects/waves
 
 # 终端 3 - 启动结算服务 (端口 8083)
 ./mvnw -pl waves-settlement spring-boot:run
+
+# 终端 4 - 启动API网关 (端口 8080) - 推荐
+./mvnw -pl waves-gateway spring-boot:run
 ```
 
 **方式二：使用后台进程启动**
@@ -48,20 +51,36 @@ cd /Users/huyujing/IdeaProjects/waves
 # 启动结算服务
 ./mvnw -pl waves-settlement spring-boot:run > settlement.log 2>&1 &
 
+# 启动API网关
+./mvnw -pl waves-gateway spring-boot:run > gateway.log 2>&1 &
+
 # 查看日志
 tail -f goods.log
 tail -f order.log
 tail -f settlement.log
+tail -f gateway.log
+```
+
+**💡 网关访问方式**：
+- 网关统一入口：`http://localhost:8080`
+- 商品服务：`http://localhost:8080/api/goods/**`
+- 订单服务：`http://localhost:8080/api/orders/**`
+- 结算服务：`http://localhost:8080/api/settlements/**`
+- 基础服务：`http://localhost:8080/api/base/**`
+
+**查看网关路由信息**：
+```bash
+curl http://localhost:8080/actuator/gateway/routes
 ```
 
 ### 3. 运行测试脚本
 
 ```bash
-# 运行完整的API测试
+# 运行完整的API测试（通过网关）
 ./test-api.sh
 ```
 
-这个脚本会自动：
+这个脚本会自动通过网关（端口 8080）执行：
 1. 创建商品
 2. 创建订单
 3. 完成订单
@@ -69,11 +88,28 @@ tail -f settlement.log
 5. 完成结算
 6. 展示所有数据
 
+**💡 注意**：测试脚本默认使用网关访问所有服务。如果网关未启动，可以直接访问各服务端口。
+
 ## 🧪 手动测试API
+
+**💡 两种访问方式**：
+1. **通过网关**（推荐）：`http://localhost:8080/api/{service}/**`
+2. **直接访问**：`http://localhost:8081/api/goods/**` 等
 
 ### 1. 创建商品
 
 ```bash
+# 通过网关（推荐）
+curl -X POST http://localhost:8080/api/goods \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "MacBook Pro 16",
+    "description": "M3 Pro芯片，32GB内存，1TB存储",
+    "price": 19999,
+    "stock": 20
+  }'
+
+# 直接访问（不通过网关）
 curl -X POST http://localhost:8081/api/goods \
   -H "Content-Type: application/json" \
   -d '{
@@ -103,12 +139,25 @@ curl -X POST http://localhost:8081/api/goods \
 ### 2. 查看商品
 
 ```bash
+# 通过网关
+curl http://localhost:8080/api/goods/1
+
+# 直接访问
 curl http://localhost:8081/api/goods/1
 ```
 
 ### 3. 创建订单（下单）
 
 ```bash
+# 通过网关（推荐）
+curl -X POST http://localhost:8080/api/orders \
+  -H "Content-Type: application/json" \
+  -d '{
+    "goodsId": 1,
+    "quantity": 2
+  }'
+
+# 直接访问
 curl -X POST http://localhost:8082/api/orders \
   -H "Content-Type: application/json" \
   -d '{
@@ -138,18 +187,30 @@ curl -X POST http://localhost:8082/api/orders \
 ### 4. 查询订单
 
 ```bash
+# 通过网关
+curl http://localhost:8080/api/orders/1
+
+# 直接访问
 curl http://localhost:8082/api/orders/1
 ```
 
 ### 5. 查看订单详情
 
 ```bash
+# 通过网关
+curl http://localhost:8080/api/orders/1/detail
+
+# 直接访问
 curl http://localhost:8082/api/orders/1/detail
 ```
 
 ### 6. 完成订单
 
 ```bash
+# 通过网关（推荐）
+curl -X POST http://localhost:8080/api/orders/1/complete
+
+# 直接访问
 curl -X POST http://localhost:8082/api/orders/1/complete
 ```
 
@@ -174,6 +235,14 @@ curl -X POST http://localhost:8082/api/orders/1/complete
 ### 7. 创建结算（待结算）
 
 ```bash
+# 通过网关（推荐）
+curl -X POST http://localhost:8080/api/settlements \
+  -H "Content-Type: application/json" \
+  -d '{
+    "orderId": 1
+  }'
+
+# 直接访问
 curl -X POST http://localhost:8083/api/settlements \
   -H "Content-Type: application/json" \
   -d '{
@@ -200,6 +269,10 @@ curl -X POST http://localhost:8083/api/settlements \
 ### 8. 完成结算
 
 ```bash
+# 通过网关（推荐）
+curl -X POST http://localhost:8080/api/settlements/1/settle
+
+# 直接访问
 curl -X POST http://localhost:8083/api/settlements/1/settle
 ```
 
@@ -224,18 +297,30 @@ curl -X POST http://localhost:8083/api/settlements/1/settle
 ### 查看所有商品
 
 ```bash
+# 通过网关
+curl http://localhost:8080/api/goods | python3 -m json.tool
+
+# 直接访问
 curl http://localhost:8081/api/goods | python3 -m json.tool
 ```
 
 ### 查看所有订单
 
 ```bash
+# 通过网关
+curl http://localhost:8080/api/orders | python3 -m json.tool
+
+# 直接访问
 curl http://localhost:8082/api/orders | python3 -m json.tool
 ```
 
 ### 查看所有结算记录
 
 ```bash
+# 通过网关
+curl http://localhost:8080/api/settlements | python3 -m json.tool
+
+# 直接访问
 curl http://localhost:8083/api/settlements | python3 -m json.tool
 ```
 
@@ -246,6 +331,9 @@ curl http://localhost:8083/api/settlements | python3 -m json.tool
 如果端口被占用，修改对应服务的 `application.properties`：
 
 ```bash
+# waves-gateway/src/main/resources/application.properties
+server.port=8080
+
 # waves-goods/src/main/resources/application.properties
 server.port=8081
 
@@ -254,7 +342,12 @@ server.port=8082
 
 # waves-settlement/src/main/resources/application.properties
 server.port=8083
+
+# waves-base/src/main/resources/application.properties
+server.port=8084
 ```
+
+**💡 注意**：如果修改了网关端口，需要同步更新网关的路由配置（`waves-gateway/src/main/resources/application.properties`）。
 
 ### 2. 服务间调用失败
 
@@ -341,10 +434,10 @@ echo "流程完成！"
 ## 💡 提示
 
 1. **开发时**：可以使用 IDE（IntelliJ IDEA）导入项目，支持热部署
-2. **测试时**：使用 `./test-api.sh` 脚本快速验证
+2. **测试时**：使用 `./test-api.sh` 脚本快速验证（需要先启动网关）
 3. **部署时**：可以使用 Docker 容器化部署
 4. **生产环境**：建议集成数据库、缓存、消息队列等中间件
 
 ---
 
-如有问题，请查看 [常见问题](./FAQ.md) 或提交 Issue。
+如有问题，请查看 [README.md](./README.md) 或提交 Issue。

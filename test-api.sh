@@ -51,9 +51,9 @@ wait_for_service() {
 
 echo "1. 检查服务状态"
 echo "----------------------------------------"
-check_service "http://localhost:8081/api/goods" "Goods Service"
-check_service "http://localhost:8082/api/orders" "Order Service"
-check_service "http://localhost:8083/api/settlements" "Settlement Service"
+check_service "http://localhost:8080/api/goods" "Goods Service"
+check_service "http://localhost:8080/api/orders" "Order Service"
+check_service "http://localhost:8080/api/settlements" "Settlement Service"
 echo ""
 
 echo "2. 测试商品服务"
@@ -61,7 +61,7 @@ echo "----------------------------------------"
 
 # 创建商品
 echo "创建商品..."
-GOODS_RESPONSE=$(curl -s -X POST http://localhost:8081/api/goods \
+GOODS_RESPONSE=$(curl -s -X POST http://localhost:8080/api/goods \
   -H "Content-Type: application/json" \
   -d '{"name":"iPhone 15 Pro","description":"最新款iPhone 15 Pro，256GB","price":8999,"stock":50}')
 
@@ -72,12 +72,12 @@ echo ""
 
 # 查看商品
 echo "查看商品详情..."
-curl -s http://localhost:8081/api/goods/$GOODS_ID | python3 -m json.tool 2>/dev/null || echo $GOODS_RESPONSE
+curl -s http://localhost:8080/api/goods/$GOODS_ID | python3 -m json.tool 2>/dev/null || echo $GOODS_RESPONSE
 echo ""
 
 # 获取商品列表
 echo "获取商品列表..."
-curl -s http://localhost:8081/api/goods | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
+curl -s http://localhost:8080/api/goods | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
 echo ""
 
 echo "3. 测试订单服务"
@@ -85,7 +85,7 @@ echo "----------------------------------------"
 
 # 创建订单
 echo "创建订单..."
-ORDER_RESPONSE=$(curl -s -X POST http://localhost:8082/api/orders \
+ORDER_RESPONSE=$(curl -s -X POST http://localhost:8080/api/orders \
   -H "Content-Type: application/json" \
   -d "{\"goodsId\":$GOODS_ID,\"quantity\":2}")
 
@@ -96,17 +96,17 @@ echo ""
 
 # 查询订单
 echo "查询订单..."
-curl -s http://localhost:8082/api/orders/$ORDER_ID | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
+curl -s http://localhost:8080/api/orders/$ORDER_ID | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
 echo ""
 
 # 查看订单详情
 echo "查看订单详情..."
-curl -s http://localhost:8082/api/orders/$ORDER_ID/detail | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
+curl -s http://localhost:8080/api/orders/$ORDER_ID/detail | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
 echo ""
 
 # 完成订单
 echo "完成订单..."
-COMPLETE_RESPONSE=$(curl -s -X POST http://localhost:8082/api/orders/$ORDER_ID/complete)
+COMPLETE_RESPONSE=$(curl -s -X POST http://localhost:8080/api/orders/$ORDER_ID/complete)
 echo "响应: $COMPLETE_RESPONSE"
 echo ""
 
@@ -115,7 +115,7 @@ echo "----------------------------------------"
 
 # 创建结算
 echo "创建结算（待结算）..."
-SETTLEMENT_RESPONSE=$(curl -s -X POST http://localhost:8083/api/settlements \
+SETTLEMENT_RESPONSE=$(curl -s -X POST http://localhost:8080/api/settlements \
   -H "Content-Type: application/json" \
   -d "{\"orderId\":$ORDER_ID}")
 
@@ -126,17 +126,17 @@ echo ""
 
 # 查询结算
 echo "查询结算记录..."
-curl -s http://localhost:8083/api/settlements/$SETTLEMENT_ID | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
+curl -s http://localhost:8080/api/settlements/$SETTLEMENT_ID | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
 echo ""
 
 # 查看结算详情
 echo "查看结算详情..."
-curl -s http://localhost:8083/api/settlements/$SETTLEMENT_ID/detail | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
+curl -s http://localhost:8080/api/settlements/$SETTLEMENT_ID/detail | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
 echo ""
 
 # 完成结算
 echo "完成结算..."
-SETTLE_RESPONSE=$(curl -s -X POST http://localhost:8083/api/settlements/$SETTLEMENT_ID/settle)
+SETTLE_RESPONSE=$(curl -s -X POST http://localhost:8080/api/settlements/$SETTLEMENT_ID/settle)
 echo "响应: $SETTLE_RESPONSE"
 echo ""
 
@@ -144,15 +144,15 @@ echo "5. 获取所有数据"
 echo "----------------------------------------"
 
 echo "所有商品:"
-curl -s http://localhost:8081/api/goods | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
+curl -s http://localhost:8080/api/goods | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
 echo ""
 
 echo "所有订单:"
-curl -s http://localhost:8082/api/orders | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
+curl -s http://localhost:8080/api/orders | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
 echo ""
 
 echo "所有结算记录:"
-curl -s http://localhost:8083/api/settlements | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
+curl -s http://localhost:8080/api/settlements | python3 -m json.tool 2>/dev/null || echo "无法格式化JSON"
 echo ""
 
 echo "========================================="
