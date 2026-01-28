@@ -1,0 +1,307 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+**Waves** is a Spring Boot + Kotlin microservices project using Maven multi-module architecture. It's an e-commerce system with 5 core services (including API gateway) and 1 common module.
+
+### Technology Stack
+- **Java**: 21
+- **Kotlin**: 2.1.20
+- **Spring Boot**: 3.4.2
+- **Spring Cloud**: 2024.0.0
+- **Build Tool**: Maven 3.6+
+
+## Architecture
+
+### Module Structure
+```
+waves (parent POM)
+├── waves-common      # Shared module - entities, enums, DTOs, exceptions
+├── waves-gateway     # API Gateway (port 8080) - Spring Cloud Gateway
+├── waves-goods       # Goods service (port 8081) - product management
+├── waves-order       # Order service (port 8082) - order management
+├── waves-settlement  # Settlement service (port 8083) - settlement management
+└── waves-base        # Base service (port 8084) - monitoring & config
+```
+
+### Module Dependencies
+```
+waves-common (shared by all modules)
+    ↓
+waves-gateway, waves-goods, waves-order, waves-settlement, waves-base
+    ↓
+waves-order → waves-goods (REST API call)
+    ↓
+waves-settlement → waves-order (REST API call)
+    ↓
+waves-gateway → all services (routing)
+```
+
+### Key Design Patterns
+1. **Unified Response Format** - All APIs return `ResponseDto<T>` with code, message, data
+2. **Business Exception Handling** - Custom `BusinessException` with error codes (1001-3001)
+3. **Parameter Validation** - Using `@Valid` and Jakarta Validation annotations
+4. **Thread-Safe Storage** - `ConcurrentHashMap` + `AtomicLong` for in-memory storage
+5. **Service-to-Service Communication** - REST API using `RestTemplate`
+
+## Common Development Commands
+
+### Build
+```bash
+# Build entire project
+./mvnw clean install
+
+# Build specific module (e.g., waves-common first)
+./mvnw clean install -pl waves-common -am
+
+# Skip tests
+./mvnw clean install -DskipTests
+```
+
+### Run Services (in order)
+```bash
+# 1. Start goods service (port 8081)
+./mvnw -pl waves-goods spring-boot:run
+
+# 2. Start order service (port 8082)
+./mvnw -pl waves-order spring-boot:run
+
+# 3. Start settlement service (port 8083)
+./mvnw -pl waves-settlement spring-boot:run
+
+# 4. Start API gateway (port 8080) - recommended for unified access
+./mvnw -pl waves-gateway spring-boot:run
+```
+
+**Gateway Access**:
+- Gateway URL: `http://localhost:8080`
+- Goods service: `http://localhost:8080/api/goods/**`
+- Order service: `http://localhost:8080/api/orders/**`
+- Settlement service: `http://localhost:8080/api/settlements/**`
+- Base service: `http://localhost:8080/api/base/**`
+
+**View Gateway Routes**:
+```bash
+curl http://localhost:8080/actuator/gateway/routes
+```
+
+### Testing
+```bash
+# Run automated API test script
+./test-api.sh
+```
+
+The test script creates a product → creates order → completes order → creates settlement → completes settlement.
+
+### Manual API Testing
+```bash
+# Create product (via gateway)
+curl -X POST http://localhost:8080/api/goods \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Test Product","description":"Test","price":100,"stock":10}'
+
+# Create order (via gateway)
+curl -X POST http://localhost:8080/api/orders \
+  -H "Content-Type: application/json" \
+  -d '{"goodsId":1,"quantity":2}'
+
+# Complete order (via gateway)
+curl -X POST http://localhost:8080/api/orders/1/complete
+
+# Create settlement (via gateway)
+curl -X POST http://localhost:8080/api/settlements \
+  -H "Content-Type: application/json" \
+  -d '{"orderId":1}'
+
+# Complete settlement (via gateway)
+curl -X POST http://localhost:8080/api/settlements/1/settle
+```
+
+## Service Details
+
+### waves-common (Shared Module)
+**Package**: `cc.miaooo.waves.common`
+
+**Key Components**:
+- `BaseEntity.kt` - JPA entity base class (id, createdAt, updatedAt)
+- `OrderStatus.kt` - Enum: PENDING, PAID, COMPLETED, CANCELLED
+- `SettlementStatus.kt` - Enum: PENDING, SETTLED, FAILED
+- `ResponseDto.kt` - Unified API response format
+- `BusinessException.kt` - Custom business exceptions
+
+**Error Codes**:
+- `1001` - Goods not found
+- `1002` - Insufficient stock
+- `2001` - Order not found
+- `2002` - Invalid order status
+- `3001` - Settlement not found
+
+### waves-gateway (Port 8080)
+**Package**: `cc.miaooo.waves.gateway`
+
+**Technology**: Spring Cloud Gateway (WebFlux-based)
+
+**Purpose**: Unified API entry point for all microservices
+
+**Route Configuration**:
+- `/api/goods/**` → `http://localhost:8081` (Goods Service)
+- `/api/orders/**` → `http://localhost:8082` (Order Service)
+- `/api/settlements/**` → `http://localhost:8083` (Settlement Service)
+- `/api/base/**` → `http://localhost:8084` (Base Service)
+
+**Features**:
+- Path rewriting (removes `/api/{service}` prefix)
+- Health monitoring via Actuator (`/actuator/gateway/routes`)
+- Reactive programming model
+
+### waves-goods (Port 8081)
+**Package**: `cc.miaooo.waves.goods`
+
+**API Endpoints**:
+- `POST /api/goods` - Create product
+- `GET /api/goods/{id}` - Get product details
+- `GET /api/goods` - List all products
+- `POST /api/goods/reduce-stock` - Reduce stock
+- `POST /api/goods/add-stock` - Add stock
+
+**Storage**: In-memory `ConcurrentHashMap<Long, Goods>` with `AtomicLong` ID generator
+
+### waves-order (Port 8082)
+**Package**: `cc.miaooo.waves.order`
+
+**API Endpoints**:
+- `POST /api/orders` - Create order (calls goods service for product info & stock)
+- `GET /api/orders/{id}` - Get order
+- `GET /api/orders/{id}/detail` - Get order details
+- `GET /api/orders` - List all orders
+- `POST /api/orders/{id}/complete` - Complete order
+
+**Configuration**: `goods.service.url=http://localhost:8081`
+
+### waves-settlement (Port 8083)
+**Package**: `cc.miaooo.waves.settlement`
+
+**API Endpoints**:
+- `POST /api/settlements` - Create settlement (validates order is COMPLETED)
+- `GET /api/settlements/{id}` - Get settlement
+- `GET /api/settlements/{id}/detail` - Get settlement details
+- `GET /api/settlements` - List all settlements
+- `POST /api/settlements/{id}/settle` - Complete settlement
+
+**Configuration**: `order.service.url=http://localhost:8082`
+
+### waves-base (Port 8084)
+**Package**: `cc.miaooo.waves.base`
+
+**Purpose**: Base service with monitoring and configuration (library module, not standalone app)
+
+**Note**: Configured as a library module without a main application class
+
+## Business Flow
+
+```
+1. Create Product (Goods Service)
+   ↓
+2. Create Order (Order Service)
+   ├─→ Calls Goods Service to get product info
+   ├─→ Calls Goods Service to reduce stock
+   └─→ Creates order with status PENDING
+   ↓
+3. Complete Order (Order Service)
+   └─→ Changes status to COMPLETED
+   ↓
+4. Create Settlement (Settlement Service)
+   ├─→ Calls Order Service to get order info
+   ├─→ Validates order status is COMPLETED
+   └─→ Creates settlement with status PENDING
+   ↓
+5. Complete Settlement (Settlement Service)
+   └─→ Changes status to SETTLED
+```
+
+## Configuration Files
+
+### Maven Configuration
+- **Parent POM**: `pom.xml` - Manages dependencies and plugins
+- **Module POMs**: Each service has its own `pom.xml`
+- **Key Configuration**: `sourceDirectory` set to `src/main/kotlin` for Kotlin compilation
+
+### Application Properties
+- `waves-gateway/src/main/resources/application.properties` - Port 8080, gateway routes
+- `waves-goods/src/main/resources/application.properties` - Port 8081
+- `waves-order/src/main/resources/application.properties` - Port 8082, `goods.service.url`
+- `waves-settlement/src/main/resources/application.properties` - Port 8083, `order.service.url`
+- `waves-base/src/main/resources/application.properties` - Port 8084
+
+## Important Notes
+
+### Current State
+- **Development/testing phase** - Uses in-memory storage (ConcurrentHashMap)
+- **No database** - All data stored in memory
+- **No unit tests** - Only manual API testing via `test-api.sh`
+- **No Docker** - No containerization setup
+
+### Service Startup Order
+Due to inter-service dependencies, start services in this order:
+1. waves-goods (port 8081)
+2. waves-order (port 8082)
+3. waves-settlement (port 8083)
+4. waves-gateway (port 8080) - optional, for unified access
+
+### waves-base Module
+The `waves-base` module is configured as a library module (not a standalone Spring Boot application). It contains shared configuration and utilities but does not have a main application class. Port 8084.
+
+### waves-gateway Module
+The `waves-gateway` module uses Spring Cloud Gateway (WebFlux-based) for routing. It provides a unified API entry point for all microservices. Routes are configured in `application.properties` with path rewriting.
+
+## File Structure Reference
+
+```
+waves-common/src/main/kotlin/cc/miaooo/waves/common/
+├── entity/BaseEntity.kt
+├── enum/OrderStatus.kt
+├── enum/SettlementStatus.kt
+├── dto/ResponseDto.kt
+└── exception/BusinessException.kt
+
+waves-gateway/src/main/kotlin/cc/miaooo/waves/gateway/
+├── WavesGatewayApplication.kt
+└── resources/application.properties (routes config)
+
+waves-goods/src/main/kotlin/cc/miaooo/waves/goods/
+├── WavesGoodsApplication.kt
+├── entity/Goods.kt
+├── dto/GoodsDto.kt, StockRequest.kt
+├── service/GoodsService.kt
+└── controller/GoodsController.kt
+
+waves-order/src/main/kotlin/cc/miaooo/waves/order/
+├── WavesOrderApplication.kt
+├── entity/Order.kt
+├── dto/OrderDto.kt
+├── service/OrderService.kt
+└── controller/OrderController.kt
+
+waves-settlement/src/main/kotlin/cc/miaooo/waves/settlement/
+├── WavesSettlementApplication.kt
+├── entity/Settlement.kt
+├── dto/SettlementDto.kt
+├── service/SettlementService.kt
+└── controller/SettlementController.kt
+
+waves-base/src/main/kotlin/cc/miaooo/waves/base/
+├── (library module - no main class)
+└── resources/application.properties
+```
+
+## Future Extensions (from documentation)
+- ✅ API Gateway - Completed (Spring Cloud Gateway)
+- Database integration (MySQL/PostgreSQL + JPA)
+- Service discovery (Eureka/Nacos)
+- Distributed transactions (Seata)
+- Caching (Redis)
+- Message queues (RabbitMQ/Kafka)
+- Monitoring (Prometheus + Grafana)
+- Logging (ELK/EFK)

@@ -8,10 +8,11 @@
 waves/
 ├── pom.xml                          # 父POM配置
 ├── waves-common/                    # 公共模块（实体类、DTO、枚举、异常）
-├── waves-base/                      # 基础服务模块（端口: 8080）
+├── waves-base/                      # 基础服务模块（端口: 8084）
 ├── waves-goods/                     # 商品服务模块（端口: 8081）
 ├── waves-order/                     # 订单服务模块（端口: 8082）
-└── waves-settlement/                # 结算服务模块（端口: 8083）
+├── waves-settlement/                # 结算服务模块（端口: 8083）
+└── waves-gateway/                   # API网关模块（端口: 8080）
 ```
 
 ## 🏗️ 技术栈
@@ -32,10 +33,27 @@ waves/
 - `ResponseDto` - 统一响应格式
 - `BusinessException` - 业务异常类
 
+### waves-gateway (API网关模块)
+Spring Cloud Gateway 网关服务，提供统一的API入口：
+
+| 服务 | 网关路径 | 目标服务 |
+|------|----------|----------|
+| 商品服务 | `/api/goods/**` | http://localhost:8081 |
+| 订单服务 | `/api/orders/**` | http://localhost:8082 |
+| 结算服务 | `/api/settlements/**` | http://localhost:8083 |
+| 基础服务 | `/api/base/**` | http://localhost:8084 |
+
+**网关特性**：
+- 统一入口：所有请求通过网关访问
+- 路由转发：自动转发到对应的服务
+- 路径重写：移除 `/api/{service}` 前缀
+- 监控端点：`/actuator/gateway` 查看路由信息
+
 ### waves-base (基础服务模块)
 基础服务，提供：
 - Actuator 监控端点
 - 基础配置管理
+- 端口: 8084
 
 ### waves-goods (商品服务模块)
 商品管理服务，提供以下API：
@@ -50,15 +68,18 @@ waves/
 
 **请求示例**：
 ```bash
-# 创建商品
-curl -X POST http://localhost:8081/api/goods \
+# 创建商品（通过网关）
+curl -X POST http://localhost:8080/api/goods \
   -H "Content-Type: application/json" \
   -d '{"name":"iPhone 15","description":"最新款iPhone","price":6999,"stock":100}'
 
-# 查看商品
-curl http://localhost:8081/api/goods/1
+# 查看商品（通过网关）
+curl http://localhost:8080/api/goods/1
 
-# 获取商品列表
+# 获取商品列表（通过网关）
+curl http://localhost:8080/api/goods
+
+# 直接访问（不通过网关）
 curl http://localhost:8081/api/goods
 ```
 
@@ -75,19 +96,22 @@ curl http://localhost:8081/api/goods
 
 **请求示例**：
 ```bash
-# 创建订单（下单）
-curl -X POST http://localhost:8082/api/orders \
+# 创建订单（下单，通过网关）
+curl -X POST http://localhost:8080/api/orders \
   -H "Content-Type: application/json" \
   -d '{"goodsId":1,"quantity":2}'
 
-# 查询订单
-curl http://localhost:8082/api/orders/1
+# 查询订单（通过网关）
+curl http://localhost:8080/api/orders/1
 
-# 查看订单详情
-curl http://localhost:8082/api/orders/1/detail
+# 查看订单详情（通过网关）
+curl http://localhost:8080/api/orders/1/detail
 
-# 完成订单
-curl -X POST http://localhost:8082/api/orders/1/complete
+# 完成订单（通过网关）
+curl -X POST http://localhost:8080/api/orders/1/complete
+
+# 直接访问（不通过网关）
+curl http://localhost:8082/api/orders
 ```
 
 ### waves-settlement (结算服务模块)
@@ -103,16 +127,19 @@ curl -X POST http://localhost:8082/api/orders/1/complete
 
 **请求示例**：
 ```bash
-# 创建结算（订单完成后生成待结算）
-curl -X POST http://localhost:8083/api/settlements \
+# 创建结算（订单完成后生成待结算，通过网关）
+curl -X POST http://localhost:8080/api/settlements \
   -H "Content-Type: application/json" \
   -d '{"orderId":1}'
 
-# 查询结算记录
-curl http://localhost:8083/api/settlements/1
+# 查询结算记录（通过网关）
+curl http://localhost:8080/api/settlements/1
 
-# 完成结算
-curl -X POST http://localhost:8083/api/settlements/1/settle
+# 完成结算（通过网关）
+curl -X POST http://localhost:8080/api/settlements/1/settle
+
+# 直接访问（不通过网关）
+curl http://localhost:8083/api/settlements
 ```
 
 ## 🔄 业务流程
@@ -188,8 +215,24 @@ curl -X POST http://localhost:8083/api/settlements/1/settle
 # 3. 启动结算服务 (8083)
 ./mvnw -pl waves-settlement spring-boot:run
 
-# 4. 启动基础服务 (8080) - 可选
+# 4. 启动基础服务 (8084) - 可选
 ./mvnw -pl waves-base spring-boot:run
+
+# 5. 启动API网关 (8080) - 推荐
+./mvnw -pl waves-gateway spring-boot:run
+```
+
+**通过网关访问**：
+启动网关后，所有服务都可以通过网关统一访问：
+- 网关地址：http://localhost:8080
+- 商品服务：http://localhost:8080/api/goods/**
+- 订单服务：http://localhost:8080/api/orders/**
+- 结算服务：http://localhost:8080/api/settlements/**
+- 基础服务：http://localhost:8080/api/base/**
+
+**查看网关路由信息**：
+```bash
+curl http://localhost:8080/actuator/gateway/routes
 ```
 
 ### 3. 使用 Docker（可选）
@@ -237,10 +280,11 @@ services:
 
 | 服务 | 端口 | 应用名称 |
 |------|------|---------|
-| waves-base | 8080 | waves-base |
+| waves-gateway | 8080 | waves-gateway |
 | waves-goods | 8081 | waves-goods |
 | waves-order | 8082 | waves-order |
 | waves-settlement | 8083 | waves-settlement |
+| waves-base | 8084 | waves-base |
 
 ## 🔧 配置说明
 
@@ -314,7 +358,7 @@ private val idGenerator = AtomicLong(1)
 - 添加数据迁移工具（Flyway/Liquibase）
 
 ### 2. 服务治理
-- 集成 Spring Cloud Gateway（API网关）
+- ✅ 集成 Spring Cloud Gateway（API网关）- 已完成
 - 集成 Eureka/Nacos（服务注册与发现）
 - 集成 FeignClient（声明式HTTP客户端）
 
