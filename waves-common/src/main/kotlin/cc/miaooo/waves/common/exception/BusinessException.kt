@@ -7,7 +7,23 @@ class BusinessException(
 ) : RuntimeException(message, cause) {
     companion object {
         const val GOODS_NOT_FOUND = 1001
-        const val INSUFFICIENT_STOCK = 1002
+        const val PLATFORM_SKU_DUPLICATE = 1002
+        const val SPU_NOT_FOUND = 1003
+        const val SKU_NOT_FOUND = 1004
+        const val SPU_CODE_DUPLICATE = 1005
+        const val SKU_CODE_DUPLICATE = 1006
+        const val BUNDLE_COMPONENT_NOT_FOUND = 1007
+        const val BUNDLE_CANNOT_CONTAIN_BUNDLE = 1008
+        const val BUNDLE_COMPONENT_DUPLICATE = 1009
+        const val ATTR_DEF_NOT_FOUND = 1010
+        const val ATTR_DEF_CODE_DUPLICATE = 1011
+        const val ATTR_GROUP_NOT_FOUND = 1012
+        const val ATTR_GROUP_CODE_DUPLICATE = 1013
+        const val ATTR_REQUIRED_MISSING = 1014
+        const val ATTR_ENUM_VALUE_INVALID = 1015
+        const val CATEGORY_NOT_FOUND = 1016
+        const val CATEGORY_CODE_DUPLICATE = 1017
+
         const val ORDER_NOT_FOUND = 2001
         const val INVALID_ORDER_STATUS = 2002
         const val SETTLEMENT_NOT_FOUND = 3001

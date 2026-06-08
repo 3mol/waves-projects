@@ -1,0 +1,130 @@
+package cc.miaooo.waves.goods.service
+
+import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.goods.dto.*
+import cc.miaooo.waves.goods.entity.Spu
+import org.springframework.stereotype.Service
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+
+@Service
+class SpuService(
+    private val categoryService: CategoryService,
+    private val attributeDefService: AttributeDefService,
+    private val attributeGroupService: AttributeGroupService,
+    private val skuService: SkuService
+) {
+
+    private val spuMap = ConcurrentHashMap<Long, Spu>()
+    private val idGenerator = AtomicLong(1)
+
+    fun createSpu(request: CreateSpuRequest): SpuResponse {
+        if (spuMap.values.any { it.spuCode == request.spuCode }) {
+            throw BusinessException(BusinessException.SPU_CODE_DUPLICATE, "SPU编码已存在: ${request.spuCode}")
+        }
+        if (!categoryService.existsByCode(request.categoryCode)) {
+            throw BusinessException(BusinessException.CATEGORY_NOT_FOUND, "分类不存在: ${request.categoryCode}")
+        }
+
+        val spu = Spu().apply {
+            spuCode = request.spuCode
+            name = request.name
+            description = request.description
+            categoryCode = request.categoryCode
+            brand = request.brand
+            images = request.images
+            attributeGroupCodes = request.attributeGroupCodes.toMutableList()
+            extraAttributeCodes = request.extraAttributeCodes.toMutableList()
+        }
+        spu.id = idGenerator.getAndIncrement()
+        spuMap[spu.id!!] = spu
+
+        return toResponse(spu)
+    }
+
+    fun getSpuById(id: Long): SpuDetailResponse {
+        val spu = spuMap[id]
+            ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: $id")
+        return toDetailResponse(spu)
+    }
+
+    fun listSpus(): List<SpuResponse> {
+        return spuMap.values.map { toResponse(it) }
+    }
+
+    fun findBySpuCode(spuCode: String): Spu? {
+        return spuMap.values.find { it.spuCode == spuCode }
+    }
+
+    fun updateStatus(id: Long, status: Int): SpuResponse {
+        val spu = spuMap[id]
+            ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: $id")
+        spu.status = status
+        return toResponse(spu)
+    }
+
+    fun resolveAttributes(spu: Spu): List<ResolvedAttributeResponse> {
+        val items = attributeGroupService.resolveAttributeCodes(
+            spu.attributeGroupCodes, spu.extraAttributeCodes
+        )
+        return items.map { item ->
+            val attrDef = attributeDefService.findByCode(item.attributeCode)
+                ?: throw BusinessException(BusinessException.ATTR_DEF_NOT_FOUND, "属性定义不存在: ${item.attributeCode}")
+            ResolvedAttributeResponse(
+                code = item.attributeCode,
+                name = attrDef.name,
+                valueType = attrDef.valueType,
+                unit = attrDef.unit,
+                options = attrDef.options.toList(),
+                required = item.required
+            )
+        }
+    }
+
+    private fun toResponse(spu: Spu): SpuResponse {
+        val category = try {
+            categoryService.getCategoryByCode(spu.categoryCode)
+        } catch (_: BusinessException) {
+            null
+        }
+        return SpuResponse(
+            id = spu.id,
+            spuCode = spu.spuCode,
+            name = spu.name,
+            description = spu.description,
+            categoryCode = spu.categoryCode,
+            categoryName = category?.name ?: "",
+            brand = spu.brand,
+            images = spu.images,
+            status = spu.status,
+            attributeGroupCodes = spu.attributeGroupCodes.toList(),
+            extraAttributeCodes = spu.extraAttributeCodes.toList(),
+            resolvedAttributes = resolveAttributes(spu),
+            createdAt = spu.createdAt,
+            updatedAt = spu.updatedAt
+        )
+    }
+
+    private fun toDetailResponse(spu: Spu): SpuDetailResponse {
+        val spuResp = toResponse(spu)
+        val skus = skuService.listSkusBySpuCode(spu.spuCode)
+        return SpuDetailResponse(
+            id = spuResp.id,
+            spuCode = spuResp.spuCode,
+            name = spuResp.name,
+            description = spuResp.description,
+            categoryCode = spuResp.categoryCode,
+            categoryName = spuResp.categoryName,
+            brand = spuResp.brand,
+            images = spuResp.images,
+            status = spuResp.status,
+            attributeGroupCodes = spuResp.attributeGroupCodes,
+            extraAttributeCodes = spuResp.extraAttributeCodes,
+            resolvedAttributes = spuResp.resolvedAttributes,
+            skus = skus,
+            createdAt = spuResp.createdAt,
+            updatedAt = spuResp.updatedAt
+        )
+    }
+
+}

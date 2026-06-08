@@ -21,7 +21,7 @@
         <spring-cloud.version>2024.0.0</spring-cloud.version>
 
         <!-- Third-party libraries -->
-        <jackson.version>2.15.2</jackson.version>
+        <jackson.version>2.18.2</jackson.version>
         <validation-api.version>3.0.2</validation-api.version>
 
         <!-- Build plugins -->
