@@ -1,30 +1,55 @@
 package cc.miaooo.waves.goods.dto
 
-import jakarta.validation.constraints.Min
+import cc.miaooo.waves.common.enum.SalesStatus
 import jakarta.validation.constraints.NotBlank
-import jakarta.validation.constraints.NotNull
-import java.math.BigDecimal
+import java.time.LocalDateTime
 
 data class CreateGoodsRequest(
+    @field:NotBlank(message = "平台SKU不能为空")
+    val platformSku: String,
+
+    val relatedSkuCode: String? = null,
+
+    @field:NotBlank(message = "销售ID不能为空")
+    val salesId: String,
+
     @field:NotBlank(message = "商品名称不能为空")
     val name: String,
 
-    val description: String = "",
+    val salesStatus: SalesStatus = SalesStatus.DRAFT,
 
-    @field:NotNull(message = "商品价格不能为空")
-    @field:Min(value = 0, message = "商品价格不能为负数")
-    val price: BigDecimal,
+    @field:NotBlank(message = "销售平台不能为空")
+    val salesPlatform: String,
 
-    @field:NotNull(message = "库存不能为空")
-    @field:Min(value = 0, message = "库存不能为负数")
-    val stock: Int
+    val productAttributeGroupCodes: List<String> = emptyList(),
+    val extraProductAttributeCodes: List<String> = emptyList(),
+    val productAttributes: List<AttributeRequest> = emptyList(),
+
+    val platformAttributeGroupCodes: List<String> = emptyList(),
+    val extraPlatformAttributeCodes: List<String> = emptyList(),
+    val platformAttributes: List<AttributeRequest> = emptyList()
+)
+
+data class LinkSkuRequest(
+    @field:NotBlank(message = "关联SKU编码不能为空")
+    val relatedSkuCode: String
+)
+
+data class UpdateGoodsStatusRequest(
+    val salesStatus: SalesStatus
 )
 
 data class GoodsResponse(
-    val id: Long,
+    val id: Long?,
+    val platformSku: String,
+    val relatedSkuCode: String?,
+    val relatedSkuName: String?,
+    val salesId: String,
     val name: String,
-    val description: String,
-    val price: BigDecimal,
-    val stock: Int,
-    val status: Int
+    val salesStatus: SalesStatus,
+    val salesPlatform: String,
+    val productAttributes: List<AttributeTripleResponse>,
+    val platformAttributes: List<AttributeTripleResponse>,
+    val createdAt: LocalDateTime,
+    val updatedAt: LocalDateTime
 )

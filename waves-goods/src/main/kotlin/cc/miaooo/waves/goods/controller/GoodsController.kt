@@ -1,10 +1,7 @@
 package cc.miaooo.waves.goods.controller
 
 import cc.miaooo.waves.common.dto.ResponseDto
-import cc.miaooo.waves.goods.dto.AddStockRequest
-import cc.miaooo.waves.goods.dto.CreateGoodsRequest
-import cc.miaooo.waves.goods.dto.GoodsResponse
-import cc.miaooo.waves.goods.dto.ReduceStockRequest
+import cc.miaooo.waves.goods.dto.*
 import cc.miaooo.waves.goods.service.GoodsService
 import jakarta.validation.Valid
 import org.springframework.web.bind.annotation.*
@@ -14,29 +11,33 @@ import org.springframework.web.bind.annotation.*
 class GoodsController(private val goodsService: GoodsService) {
 
     @PostMapping
-    fun createGoods(@Valid @RequestBody request: CreateGoodsRequest): ResponseDto<GoodsResponse> {
+    fun create(@Valid @RequestBody request: CreateGoodsRequest): ResponseDto<GoodsResponse> {
         return ResponseDto.success(goodsService.createGoods(request))
     }
 
     @GetMapping("/{id}")
-    fun getGoodsById(@PathVariable id: Long): ResponseDto<GoodsResponse> {
+    fun getById(@PathVariable id: Long): ResponseDto<GoodsResponse> {
         return ResponseDto.success(goodsService.getGoodsById(id))
     }
 
     @GetMapping
-    fun listGoods(): ResponseDto<List<GoodsResponse>> {
+    fun list(): ResponseDto<List<GoodsResponse>> {
         return ResponseDto.success(goodsService.listGoods())
     }
 
-    @PostMapping("/reduce-stock")
-    fun reduceStock(@Valid @RequestBody request: ReduceStockRequest): ResponseDto<Unit> {
-        goodsService.reduceStock(request.goodsId, request.quantity)
-        return ResponseDto.success(message = "库存扣减成功")
+    @GetMapping("/by-sku/{skuCode}")
+    fun listBySku(@PathVariable skuCode: String): ResponseDto<List<GoodsResponse>> {
+        return ResponseDto.success(goodsService.listGoodsBySkuCode(skuCode))
     }
 
-    @PostMapping("/add-stock")
-    fun addStock(@Valid @RequestBody request: AddStockRequest): ResponseDto<Unit> {
-        goodsService.addStock(request.goodsId, request.quantity)
-        return ResponseDto.success(message = "库存增加成功")
+    @PutMapping("/{id}/status")
+    fun updateStatus(@PathVariable id: Long, @Valid @RequestBody request: UpdateGoodsStatusRequest): ResponseDto<GoodsResponse> {
+        return ResponseDto.success(goodsService.updateStatus(id, request.salesStatus))
     }
+
+    @PutMapping("/{id}/link-sku")
+    fun linkSku(@PathVariable id: Long, @Valid @RequestBody request: LinkSkuRequest): ResponseDto<GoodsResponse> {
+        return ResponseDto.success(goodsService.linkSku(id, request.relatedSkuCode))
+    }
+
 }

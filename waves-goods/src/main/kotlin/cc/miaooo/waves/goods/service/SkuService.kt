@@ -1,0 +1,175 @@
+package cc.miaooo.waves.goods.service
+
+import cc.miaooo.waves.common.enum.SkuType
+import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.goods.dto.*
+import cc.miaooo.waves.goods.entity.AttributeTriple
+import cc.miaooo.waves.goods.entity.BundleComponent
+import cc.miaooo.waves.goods.entity.Sku
+import org.springframework.stereotype.Service
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+
+@Service
+class SkuService(
+    private val attributeDefService: AttributeDefService,
+    private val attributeGroupService: AttributeGroupService
+) {
+
+    private val skuMap = ConcurrentHashMap<Long, Sku>()
+    private val idGenerator = AtomicLong(1)
+
+    fun createSingleSku(request: CreateSingleSkuRequest, spuService: SpuService): SkuResponse {
+        if (skuMap.values.any { it.skuCode == request.skuCode }) {
+            throw BusinessException(BusinessException.SKU_CODE_DUPLICATE, "SKU编码已存在: ${request.skuCode}")
+        }
+        val spu = spuService.findBySpuCode(request.spuCode)
+            ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: ${request.spuCode}")
+
+        val resolvedItems = attributeGroupService.resolveAttributeCodes(
+            spu.attributeGroupCodes, spu.extraAttributeCodes
+        )
+        val attributes = resolveAndFillAttributes(resolvedItems, request.attributes)
+
+        val sku = Sku().apply {
+            spuCode = request.spuCode
+            skuCode = request.skuCode
+            name = request.name
+            type = SkuType.SINGLE
+            price = request.price
+            this.attributes = attributes
+        }
+        sku.id = idGenerator.getAndIncrement()
+        skuMap[sku.id!!] = sku
+
+        return toResponse(sku)
+    }
+
+    fun createBundleSku(request: CreateBundleSkuRequest, spuService: SpuService): SkuResponse {
+        if (skuMap.values.any { it.skuCode == request.skuCode }) {
+            throw BusinessException(BusinessException.SKU_CODE_DUPLICATE, "SKU编码已存在: ${request.skuCode}")
+        }
+        spuService.findBySpuCode(request.spuCode)
+            ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: ${request.spuCode}")
+
+        val componentIds = request.components.map { it.componentSkuId }.toSet()
+        if (componentIds.size != request.components.size) {
+            throw BusinessException(BusinessException.BUNDLE_COMPONENT_DUPLICATE, "组合品组件重复")
+        }
+
+        val components = mutableListOf<BundleComponent>()
+        for (compReq in request.components) {
+            val componentSku = skuMap[compReq.componentSkuId]
+                ?: throw BusinessException(BusinessException.BUNDLE_COMPONENT_NOT_FOUND, "组件SKU不存在: ${compReq.componentSkuId}")
+            if (componentSku.type == SkuType.BUNDLE) {
+                throw BusinessException(BusinessException.BUNDLE_CANNOT_CONTAIN_BUNDLE, "不允许嵌套组合品: ${compReq.componentSkuId}")
+            }
+            components.add(BundleComponent(compReq.componentSkuId, compReq.quantity))
+        }
+
+        val sku = Sku().apply {
+            spuCode = request.spuCode
+            skuCode = request.skuCode
+            name = request.name
+            type = SkuType.BUNDLE
+            price = request.price
+            bundleComponents = components
+        }
+        sku.id = idGenerator.getAndIncrement()
+        skuMap[sku.id!!] = sku
+
+        return toResponse(sku)
+    }
+
+    fun getSkuById(id: Long): SkuResponse {
+        val sku = skuMap[id]
+            ?: throw BusinessException(BusinessException.SKU_NOT_FOUND, "SKU不存在: $id")
+        return toResponse(sku)
+    }
+
+    fun listSkus(): List<SkuResponse> {
+        return skuMap.values.map { toResponse(it) }
+    }
+
+    fun listSkusBySpuCode(spuCode: String): List<SkuSummaryResponse> {
+        return skuMap.values
+            .filter { it.spuCode == spuCode }
+            .map { SkuSummaryResponse(it.id, it.skuCode, it.name, it.type.name, it.price, it.status) }
+    }
+
+    fun updatePrice(id: Long, price: java.math.BigDecimal): SkuResponse {
+        val sku = skuMap[id]
+            ?: throw BusinessException(BusinessException.SKU_NOT_FOUND, "SKU不存在: $id")
+        sku.price = price
+        return toResponse(sku)
+    }
+
+    fun findBySkuCode(skuCode: String): Sku? {
+        return skuMap.values.find { it.skuCode == skuCode }
+    }
+
+    private fun resolveAndFillAttributes(
+        resolvedItems: List<cc.miaooo.waves.goods.entity.AttributeGroupItem>,
+        fillValues: List<AttributeRequest>
+    ): MutableList<AttributeTriple> {
+        val fillMap = fillValues.associateBy { it.code }
+
+        return resolvedItems.map { item ->
+            val attrDef = attributeDefService.findByCode(item.attributeCode)
+                ?: throw BusinessException(BusinessException.ATTR_DEF_NOT_FOUND, "属性定义不存在: ${item.attributeCode}")
+
+            val filledValue = fillMap[item.attributeCode]?.value ?: ""
+
+            if (item.required && filledValue.isBlank()) {
+                throw BusinessException(BusinessException.ATTR_REQUIRED_MISSING, "必填属性缺失: ${attrDef.name}")
+            }
+
+            if (attrDef.valueType == cc.miaooo.waves.common.enum.AttributeValueType.ENUM
+                && filledValue.isNotBlank()
+                && attrDef.options.isNotEmpty()
+                && filledValue !in attrDef.options
+            ) {
+                throw BusinessException(BusinessException.ATTR_ENUM_VALUE_INVALID, "枚举属性值无效: ${attrDef.name}, 可选值: ${attrDef.options}")
+            }
+
+            AttributeTriple(
+                code = item.attributeCode,
+                name = attrDef.name,
+                value = filledValue,
+                unit = attrDef.unit,
+                valueType = attrDef.valueType
+            )
+        }.toMutableList()
+    }
+
+    private fun toResponse(sku: Sku): SkuResponse {
+        val attrResponses = sku.attributes.map { attr ->
+            AttributeTripleResponse(attr.code, attr.name, attr.value, attr.unit, attr.valueType)
+        }
+
+        val componentResponses = if (sku.type == SkuType.BUNDLE) {
+            sku.bundleComponents.map { comp ->
+                val componentSku = skuMap[comp.componentSkuId]
+                BundleComponentResponse(
+                    componentSkuId = comp.componentSkuId,
+                    componentSkuCode = componentSku?.skuCode ?: "",
+                    componentSkuName = componentSku?.name ?: "",
+                    quantity = comp.quantity
+                )
+            }
+        } else null
+
+        return SkuResponse(
+            id = sku.id,
+            spuCode = sku.spuCode,
+            skuCode = sku.skuCode,
+            name = sku.name,
+            type = sku.type,
+            price = sku.price,
+            status = sku.status,
+            attributes = attrResponses,
+            components = componentResponses
+        )
+    }
+
+}

@@ -1,0 +1,49 @@
+package cc.miaooo.waves.goods.controller
+
+import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.goods.dto.*
+import cc.miaooo.waves.goods.service.SkuService
+import cc.miaooo.waves.goods.service.SpuService
+import jakarta.validation.Valid
+import org.springframework.web.bind.annotation.*
+import java.math.BigDecimal
+
+@RestController
+@RequestMapping("/api/sku")
+class SkuController(
+    private val skuService: SkuService,
+    private val spuService: SpuService
+) {
+
+    @PostMapping("/single")
+    fun createSingle(@Valid @RequestBody request: CreateSingleSkuRequest): ResponseDto<SkuResponse> {
+        return ResponseDto.success(skuService.createSingleSku(request, spuService))
+    }
+
+    @PostMapping("/bundle")
+    fun createBundle(@Valid @RequestBody request: CreateBundleSkuRequest): ResponseDto<SkuResponse> {
+        return ResponseDto.success(skuService.createBundleSku(request, spuService))
+    }
+
+    @GetMapping("/{id}")
+    fun getById(@PathVariable id: Long): ResponseDto<SkuResponse> {
+        return ResponseDto.success(skuService.getSkuById(id))
+    }
+
+    @GetMapping
+    fun list(): ResponseDto<List<SkuResponse>> {
+        return ResponseDto.success(skuService.listSkus())
+    }
+
+    @GetMapping("/by-spu/{spuCode}")
+    fun listBySpu(@PathVariable spuCode: String): ResponseDto<List<SkuSummaryResponse>> {
+        return ResponseDto.success(skuService.listSkusBySpuCode(spuCode))
+    }
+
+    @PutMapping("/{id}/price")
+    fun updatePrice(@PathVariable id: Long, @RequestBody body: Map<String, BigDecimal>): ResponseDto<SkuResponse> {
+        val price = body["price"] ?: throw IllegalArgumentException("price不能为空")
+        return ResponseDto.success(skuService.updatePrice(id, price))
+    }
+
+}
