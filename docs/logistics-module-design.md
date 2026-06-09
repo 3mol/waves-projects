@@ -24,6 +24,7 @@ waves-order（订单服务）          waves-logistics（物流服务）
 | name | String | 渠道名称 |
 | carrier | String | 承运商（DHL/FedEx/云途/递四方等） |
 | type | ChannelType | 渠道类型 |
+| supportedLogisticsAttributes | MutableList\<String\> | 支持的物流属性（如 普货/带电/带磁/危险品/液体），空列表=无限制 |
 | enabled | Boolean | 是否启用 |
 
 ### ChannelType 枚举
@@ -63,6 +64,7 @@ waves-order（订单服务）          waves-logistics（物流服务）
 | destinationCountry | String | 目的国家 |
 | destinationZone | String | 目的地区域（用于运费计算） |
 | weight | BigDecimal? | 包裹重量（kg，用于运费计算） |
+| logisticsAttributes | MutableList\<String\> | 包裹物流属性（用于渠道校验） |
 | events | MutableList\<ShipmentEvent\> | 物流事件列表 |
 
 ### ShipmentEvent（物流事件，不可变）
@@ -155,10 +157,11 @@ CREATED → LABEL_PRINTED → PICKED_UP → IN_TRANSIT → CUSTOMS_CLEARED → O
 ### 创建运单
 1. shipmentCode 全局唯一
 2. channelCode 必须存在且 enabled=true
-3. packageCode 不能重复关联（一个包裹只能有一个运单）
-4. 自动生成追踪号（格式：`{carrier前缀}-{timestamp}-{4位随机数}`）
-5. 状态初始化为 CREATED
-6. 如果提供了 destinationZone + weight，自动计算运费
+3. 校验物流属性：如果渠道的 supportedLogisticsAttributes 非空，则包裹的 logisticsAttributes 必须全部在渠道支持范围内
+4. packageCode 不能重复关联（一个包裹只能有一个运单）
+5. 自动生成追踪号（格式：`{carrier前缀}-{timestamp}-{4位随机数}`）
+6. 状态初始化为 CREATED
+7. 如果提供了 destinationZone + weight，自动计算运费
 
 ### 打印面单
 1. 仅 CREATED 状态可操作
@@ -211,9 +214,10 @@ CREATED → LABEL_PRINTED → PICKED_UP → IN_TRANSIT → CUSTOMS_CLEARED → O
 | 6005 | SHIPMENT_CODE_DUPLICATE | 运单code已存在 |
 | 6006 | SHIPMENT_STATUS_INVALID | 运单状态不允许此操作 |
 | 6007 | PACKAGE_ALREADY_SHIPPED | 包裹已关联运单 |
-| 6008 | FREIGHT_TEMPLATE_NOT_FOUND | 运费模板不存在 |
-| 6009 | FREIGHT_TEMPLATE_CODE_DUPLICATE | 运费模板code已存在 |
-| 6010 | FREIGHT_ZONE_DUPLICATE | 同一渠道+区域模板重复 |
+| 6008 | LOGISTICS_ATTR_NOT_SUPPORTED | 物流属性不在渠道支持范围内 |
+| 6009 | FREIGHT_TEMPLATE_NOT_FOUND | 运费模板不存在 |
+| 6010 | FREIGHT_TEMPLATE_CODE_DUPLICATE | 运费模板code已存在 |
+| 6011 | FREIGHT_ZONE_DUPLICATE | 同一渠道+区域模板重复 |
 
 ---
 
@@ -287,7 +291,7 @@ waves-logistics 模块声明
 # 1. 创建物流渠道
 curl -X POST http://localhost:8088/api/logistics-channel \
   -H "Content-Type: application/json" \
-  -d '{"code":"YTO-INTL","name":"云途国际快递","carrier":"YTO","type":"INTERNATIONAL_EXPRESS","enabled":true}'
+  -d '{"code":"YTO-INTL","name":"云途国际快递","carrier":"YTO","type":"INTERNATIONAL_EXPRESS","supportedLogisticsAttributes":["普货","带电"],"enabled":true}'
 
 # 2. 创建运费模板
 curl -X POST http://localhost:8088/api/freight-template \
@@ -320,7 +324,8 @@ curl -X POST http://localhost:8088/api/shipment \
     "channelCode":"YTO-INTL",
     "destinationCountry":"US",
     "destinationZone":"北美",
-    "weight":1.2
+    "weight":1.2,
+    "logisticsAttributes":["带电"]
   }'
 
 # 5. 打印面单
@@ -376,7 +381,7 @@ curl -X PUT http://localhost:8088/api/shipment/2/exception \
 
 ## 实施步骤
 
-1. waves-common 新增枚举（ChannelType, ShipmentStatus）+ 错误码 6001-6010
+1. waves-common 新增枚举（ChannelType, ShipmentStatus）+ 错误码 6001-6011
 2. waves-bom 新增 waves-logistics 模块声明
 3. 创建 waves-logistics 模块骨架（pom.xml、Application、application.properties）
 4. 创建实体：LogisticsChannel、FreightTemplate、Shipment + ShipmentEvent
