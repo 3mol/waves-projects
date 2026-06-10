@@ -140,34 +140,34 @@ CREATED → PACKED → HANDED_OVER
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/sales-order` | 创建销售订单（校验SKU） |
-| GET | `/api/sales-order/{id}` | 查询订单详情（含items、履约单列表） |
+| GET | `/api/sales-order/code/{salesOrderCode}` | 查询订单详情（含items、履约单列表） |
 | GET | `/api/sales-order` | 列出所有订单 |
 | GET | `/api/sales-order/code/{salesOrderCode}` | 按编码查询 |
-| PUT | `/api/sales-order/{id}/confirm` | 确认订单（PENDING→CONFIRMED） |
-| PUT | `/api/sales-order/{id}/cancel` | 取消订单（释放所有已锁定库存） |
+| PUT | `/api/sales-order/code/{salesOrderCode}/confirm` | 确认订单（PENDING→CONFIRMED） |
+| PUT | `/api/sales-order/code/{salesOrderCode}/cancel` | 取消订单（释放所有已锁定库存） |
 
 ### 履约单 `/api/fulfillment-order`
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/fulfillment-order` | 创建履约单（指定仓库+items，调用库存锁定） |
-| GET | `/api/fulfillment-order/{id}` | 查询履约单详情（含items、包裹列表） |
+| GET | `/api/fulfillment-order/code/{fulfillmentOrderCode}` | 查询履约单详情（含items、包裹列表） |
 | GET | `/api/fulfillment-order` | 列出所有履约单 |
 | GET | `/api/fulfillment-order/by-order/{salesOrderCode}` | 按销售订单查询 |
-| PUT | `/api/fulfillment-order/{id}/pick` | 开始拣货（PENDING→PICKING） |
-| PUT | `/api/fulfillment-order/{id}/cancel` | 取消履约单（解锁库存） |
+| PUT | `/api/fulfillment-order/code/{fulfillmentOrderCode}/pick` | 开始拣货（PENDING→PICKING） |
+| PUT | `/api/fulfillment-order/code/{fulfillmentOrderCode}/cancel` | 取消履约单（解锁库存） |
 
 ### 包裹 `/api/package`
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/package` | 创建包裹（指定履约单+items） |
-| GET | `/api/package/{id}` | 查询包裹详情 |
+| GET | `/api/package/code/{packageCode}` | 查询包裹详情 |
 | GET | `/api/package` | 列出所有包裹 |
 | GET | `/api/package/by-fulfillment/{fulfillmentOrderCode}` | 按履约单查询包裹 |
-| PUT | `/api/package/{id}/weigh` | 更新包裹重量 |
-| PUT | `/api/package/{id}/pack` | 确认打包（CREATED→PACKED） |
-| PUT | `/api/package/{id}/handover` | 交接物流（PACKED→HANDED_OVER，调库存出库+调物流创建运单） |
+| PUT | `/api/package/code/{packageCode}/weigh` | 更新包裹重量 |
+| PUT | `/api/package/code/{packageCode}/pack` | 确认打包（CREATED→PACKED） |
+| PUT | `/api/package/code/{packageCode}/handover` | 交接物流（PACKED→HANDED_OVER，调库存出库+调物流创建运单） |
 
 ---
 

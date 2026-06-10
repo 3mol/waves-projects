@@ -108,8 +108,8 @@ CREATED → LABEL_PRINTED → PICKED_UP → IN_TRANSIT → CUSTOMS_CLEARED → O
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/logistics-channel` | 创建渠道 |
-| PUT | `/api/logistics-channel/{id}` | 更新渠道 |
-| GET | `/api/logistics-channel/{id}` | 查询渠道 |
+| PUT | `/api/logistics-channel/code/{channelCode}` | 更新渠道 |
+| GET | `/api/logistics-channel/code/{channelCode}` | 查询渠道 |
 | GET | `/api/logistics-channel` | 列出所有渠道 |
 | GET | `/api/logistics-channel/code/{code}` | 按code查询 |
 
@@ -118,8 +118,8 @@ CREATED → LABEL_PRINTED → PICKED_UP → IN_TRANSIT → CUSTOMS_CLEARED → O
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/freight-template` | 创建运费模板 |
-| PUT | `/api/freight-template/{id}` | 更新运费模板 |
-| GET | `/api/freight-template/{id}` | 查询运费模板 |
+| PUT | `/api/freight-template/code/{freightTemplateCode}` | 更新运费模板 |
+| GET | `/api/freight-template/code/{freightTemplateCode}` | 查询运费模板 |
 | GET | `/api/freight-template` | 列出所有运费模板 |
 | GET | `/api/freight-template/by-channel/{channelCode}` | 按渠道查询模板 |
 
@@ -128,21 +128,21 @@ CREATED → LABEL_PRINTED → PICKED_UP → IN_TRANSIT → CUSTOMS_CLEARED → O
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/shipment` | 创建运单（指定渠道+包裹，生成追踪号） |
-| GET | `/api/shipment/{id}` | 查询运单详情（含事件列表） |
+| GET | `/api/shipment/code/{shipmentCode}` | 查询运单详情（含事件列表） |
 | GET | `/api/shipment` | 列出所有运单 |
 | GET | `/api/shipment/code/{shipmentCode}` | 按编码查询 |
 | GET | `/api/shipment/by-package/{packageCode}` | 按包裹查询运单 |
-| PUT | `/api/shipment/{id}/print-label` | 打印面单（CREATED→LABEL_PRINTED） |
-| PUT | `/api/shipment/{id}/pick-up` | 提交揽收（LABEL_PRINTED→PICKED_UP） |
-| PUT | `/api/shipment/{id}/complete` | 完成运单（DELIVERED→COMPLETED） |
-| PUT | `/api/shipment/{id}/exception` | 标记异常（任意状态→EXCEPTION） |
+| PUT | `/api/shipment/code/{shipmentCode}/print-label` | 打印面单（CREATED→LABEL_PRINTED） |
+| PUT | `/api/shipment/code/{shipmentCode}/pick-up` | 提交揽收（LABEL_PRINTED→PICKED_UP） |
+| PUT | `/api/shipment/code/{shipmentCode}/complete` | 完成运单（DELIVERED→COMPLETED） |
+| PUT | `/api/shipment/code/{shipmentCode}/exception` | 标记异常（任意状态→EXCEPTION） |
 
-### 物流事件 `/api/shipment/{id}/event`
+### 物流事件 `/api/shipment/code/{shipmentCode}/event`
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/shipment/{id}/event` | 添加物流事件（手动录入） |
-| GET | `/api/shipment/{id}/events` | 查询运单事件列表 |
+| POST | `/api/shipment/code/{shipmentCode}/event` | 添加物流事件（手动录入） |
+| GET | `/api/shipment/code/{shipmentCode}/events` | 查询运单事件列表 |
 
 ### 运费计算 `/api/freight`
 
