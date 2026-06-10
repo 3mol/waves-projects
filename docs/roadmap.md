@@ -87,6 +87,7 @@
 | waves-purchase | 8085 | 采购服务 |
 | waves-inventory | 8086 | 库存服务 |
 | waves-logistics | 8088 | 物流服务 |
+| waves-stats | 8089 | 统计服务 |
 
 ## 关键设计原则
 
@@ -105,3 +106,216 @@
 | P1 | waves-order 改造 | waves-goods, waves-inventory | 设计完成，待实现 |
 | P2 | waves-logistics | waves-order | 设计完成，待实现 |
 | P3 | waves-settlement 改造 | waves-order | 待设计 |
+| P1 | waves-test | 所有业务模块 | 设计完成，待实现 |
+| P1 | Kafka 消息集成 | 所有业务模块 | 待设计 |
+| P2 | waves-stats | waves-order, waves-goods, Kafka | 待设计 |
+
+---
+
+## 测试模块（waves-test）
+
+独立测试模块，对所有业务模块进行集成测试、接口测试、压力测试。
+
+### 测试类型
+
+| 类型 | 说明 | 工具/方式 |
+|------|------|-----------|
+| 接口测试 | 验证各模块 API 的正确性（正常流 + 异常流） | 测试脚本，校验 ResponseDto code |
+| 集成测试 | 验证跨模块联动流程（采购→库存、订单→库存→物流等） | 按业务场景编排完整链路 |
+| 压力测试 | 验证并发场景下的性能和正确性（库存超卖、订单并发等） | 并发请求，校验数据一致性 |
+
+### 集成测试场景
+
+| 场景 | 涉及模块 | 流程 |
+|------|----------|------|
+| 采购入库 | goods → purchase → inventory | 创建SKU → 创建供应商 → 采购单提交/确认/发运 → 收货确认 → 验证库存增加+流水 |
+| 销售履约 | goods → order → inventory → logistics | 创建SKU → 创建订单 → 创建履约单 → 创建包裹 → 打包 → 交接物流 → 验证库存扣减+运单 |
+| 订单取消 | order → inventory | 创建订单 → 创建履约单（锁定库存）→ 取消履约单 → 验证库存释放 |
+| 采购退货 | purchase → inventory | 采购收货 → 创建退货单 → 验证出库单+库存扣减 |
+| 库存质检 | inventory | 质检冻结 → 质检释放 → 验证库存类型转换+流水 |
+| 库存盘点 | inventory | 盘点调整 → 验证余额变化+流水记录 |
+
+### 压力测试场景
+
+| 场景 | 并发点 | 校验 |
+|------|--------|------|
+| 库存锁定并发 | 多个履约单同时锁定同一 SKU | 可用库存不超扣 |
+| 订单创建并发 | 同一 SKU 大量并发订单 | 库存锁定总量 = 订单总量 |
+| 入库确认并发 | 多个入库单同时确认 | 库存增加总量正确 |
+| 单据编码唯一性 | 并发创建同类单据 | 编码无重复 |
+
+### 文件结构
+
+```
+waves-test/
+├── pom.xml
+└── src/
+    ├── kotlin/cc/miaooo/waves/test/
+    │   ├── api/                          # 接口测试
+    │   │   ├── GoodsApiTest.kt
+    │   │   ├── InventoryApiTest.kt
+    │   │   ├── PurchaseApiTest.kt
+    │   │   ├── OrderApiTest.kt
+    │   │   └── LogisticsApiTest.kt
+    │   ├── integration/                  # 集成测试
+    │   │   ├── PurchaseToInventoryTest.kt
+    │   │   ├── OrderToInventoryTest.kt
+    │   │   ├── OrderToLogisticsTest.kt
+    │   │   └── FullFlowTest.kt           # 采购→库存→订单→物流全链路
+    │   ├── stress/                       # 压力测试
+    │   │   ├── InventoryLockStressTest.kt
+    │   │   ├── OrderCreateStressTest.kt
+    │   │   └── InboundConcurrentTest.kt
+    │   └── common/
+    │       ├── TestClient.kt             # HTTP 请求封装
+    │       └── TestData.kt               # 测试数据工厂
+    └── resources/
+        └── application.properties        # 各服务地址配置
+```
+
+---
+
+## Kafka 消息集成
+
+引入 Kafka 消息队列，实现领域之间的解耦隔离。将当前模块间的同步 REST 调用逐步改造为异步消息驱动。
+
+### 当前架构（同步 REST 调用）
+
+```
+purchase ──REST──► inventory ──REST──► logistics
+   │                  ▲                  ▲
+   │                  │                  │
+order ────REST────────┘──────────────────┘
+```
+
+**问题**：模块间强耦合，调用链路长，任一服务不可用会阻塞整个流程。
+
+### 目标架构（消息驱动）
+
+```
+purchase ──► Kafka ──► inventory ──► Kafka ──► logistics
+   │                       ▲                       ▲
+   │                       │                       │
+order ────► Kafka ─────────┘───────────────────────┘
+```
+
+**收益**：模块解耦、异步处理、削峰填谷、可靠投递。
+
+### 消息 Topic 规划
+
+| Topic | 生产者 | 消费者 | 说明 |
+|-------|--------|--------|------|
+| purchase.shipped | purchase | inventory | 采购已发运，通知库存模块 |
+| purchase.received | purchase | inventory | 采购已收货，创建入库单 |
+| purchase.returned | purchase | inventory | 采购已退货，创建出库单 |
+| order.confirmed | order | inventory | 订单已确认，准备履约 |
+| order.cancelled | order | inventory | 订单已取消，释放库存 |
+| fulfillment.created | order | inventory | 履约单已创建，锁定库存 |
+| fulfillment.cancelled | order | inventory | 履约单已取消，释放库存 |
+| package.handed-over | order | inventory, logistics | 包裹已交接，出库 + 创建运单 |
+| shipment.delivered | logistics | order | 运单已签收，更新订单状态 |
+| shipment.exception | logistics | order | 运单异常，通知订单模块 |
+
+### 实施策略
+
+采用渐进式改造，不一次性替换所有 REST 调用：
+
+**阶段一：基础设施搭建**
+- 引入 Kafka 依赖（spring-kafka）
+- waves-common 定义消息基类（MessagePayload）
+- 各模块配置 Kafka 生产者/消费者
+
+**阶段二：核心链路改造**
+- 采购收货 → 入库（purchase.received）
+- 履约单创建 → 锁库存（fulfillment.created）
+- 包裹交接 → 出库 + 创建运单（package.handed-over）
+- 运单签收 → 更新订单（shipment.delivered）
+
+**阶段三：全量改造**
+- 采购发运、采购退货、订单取消、运单异常等所有跨模块调用
+- 消息幂等性保障（消费端去重）
+- 消息重试与死信队列
+
+---
+
+## 统计服务（waves-stats）
+
+独立统计服务（port 8089），消费 Kafka 消息，对 SKU 销量和平台业绩做近实时统计。
+
+### 数据来源
+
+通过 Kafka 消费各业务模块的事件消息，聚合计算统计指标：
+
+| 数据源 Topic | 来源模块 | 统计用途 |
+|-------------|----------|----------|
+| order.confirmed | order | 订单量、销售额 |
+| fulfillment.created | order | 履约效率 |
+| package.handed-over | order | 发货量 |
+| shipment.delivered | logistics | 签收量、物流时效 |
+| shipment.exception | logistics | 异常率 |
+| purchase.received | purchase | 采购入库量 |
+
+### 统计维度
+
+#### SKU 销量统计
+
+| 指标 | 说明 | 粒度 |
+|------|------|------|
+| salesCount | 销售数量 | 按 SKU + 时间（时/日/月） |
+| salesAmount | 销售金额 | 按 SKU + 时间 |
+| orderCount | 关联订单数 | 按 SKU + 时间 |
+| refundCount | 退货数量 | 按 SKU + 时间 |
+| refundRate | 退货率 | 按 SKU + 时间 |
+
+#### 平台业绩统计
+
+| 指标 | 说明 | 粒度 |
+|------|------|------|
+| platformOrderCount | 平台订单量 | 按 salesPlatform + 时间 |
+| platformSalesAmount | 平台销售额 | 按 salesPlatform + 时间 |
+| platformAvgOrderValue | 平台客单价 | 按 salesPlatform + 时间 |
+| fulfillmentRate | 履约率 | 按 salesPlatform + 时间 |
+| deliveryRate | 签收率 | 按 salesPlatform + 时间 |
+| avgDeliveryDays | 平均物流时效（天） | 按 salesPlatform + 时间 |
+
+### API 设计
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/stats/sku-sales` | SKU 销量查询（支持 ?skuCode=&startDate=&endDate=） |
+| GET | `/api/stats/sku-sales/ranking` | SKU 销量排行榜（支持 ?top=N&period=） |
+| GET | `/api/stats/platform-performance` | 平台业绩查询（支持 ?platform=&startDate=&endDate=） |
+| GET | `/api/stats/overview` | 全局总览（今日订单数、销售额、履约率、签收率） |
+
+### 文件结构
+
+```
+waves-stats/
+├── pom.xml
+└── src/main/
+    ├── kotlin/cc/miaooo/waves/stats/
+    │   ├── WavesStatsApplication.kt
+    │   ├── entity/
+    │   │   ├── SkuSalesStats.kt            # SKU 销量统计（按小时粒度）
+    │   │   └── PlatformStats.kt            # 平台业绩统计（按天粒度）
+    │   ├── dto/
+    │   │   └── StatsDto.kt
+    │   ├── consumer/
+    │   │   └── StatsEventConsumer.kt       # Kafka 消息消费 + 聚合
+    │   ├── service/
+    │   │   ├── SkuSalesStatsService.kt
+    │   │   └── PlatformStatsService.kt
+    │   └── controller/
+    │       └── StatsController.kt
+    └── resources/
+        └── application.properties
+```
+
+### 配置
+
+```properties
+server.port=8089
+spring.application.name=waves-stats
+spring.kafka.bootstrap-servers=localhost:9092
+spring.kafka.consumer.group-id=waves-stats
+```
