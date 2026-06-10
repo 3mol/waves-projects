@@ -23,7 +23,7 @@
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| poCode | String | 采购单编码，全局唯一 |
+| purchaseOrderCode | String | 采购单编码，全局唯一 |
 | supplierCode | String | 供应商编码 |
 | status | PurchaseOrderStatus | 采购单状态 |
 | totalAmount | BigDecimal | 总金额（从 items 计算） |
@@ -52,7 +52,7 @@ DRAFT → SUBMITTED → CONFIRMED → SHIPPED → PARTIAL_RECEIVED → FULLY_REC
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| roCode | String | 收货单编码，全局唯一 |
+| receiveOrderCode | String | 收货单编码，全局唯一 |
 | supplierCode | String | 供应商编码 |
 | warehouseCode | String | 目标仓库编码 |
 | status | ReceiveOrderStatus | 收货单状态 |
@@ -62,7 +62,7 @@ DRAFT → SUBMITTED → CONFIRMED → SHIPPED → PARTIAL_RECEIVED → FULLY_REC
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| poCode | String | 关联的采购单编码 |
+| purchaseOrderCode | String | 关联的采购单编码 |
 | skuCode | String | SKU编码 |
 | quantity | Int | 本次收货数量 |
 
@@ -78,7 +78,7 @@ DRAFT → CONFIRMED
 |------|------|------|
 | returnCode | String | 退货单编码，全局唯一 |
 | supplierCode | String | 供应商编码 |
-| poCode | String? | 关联采购单（可选） |
+| purchaseOrderCode | String? | 关联采购单（可选） |
 | status | ReturnStatus | 退货状态 |
 | items | MutableList\<ReturnItem\> | 退货项列表 |
 
@@ -105,8 +105,8 @@ DRAFT → SUBMITTED → RETURNED
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/supplier` | 创建供应商 |
-| PUT | `/api/supplier/{id}` | 更新供应商 |
-| GET | `/api/supplier/{id}` | 查询供应商 |
+| PUT | `/api/supplier/code/{supplierCode}` | 更新供应商 |
+| GET | `/api/supplier/code/{supplierCode}` | 查询供应商 |
 | GET | `/api/supplier` | 列出所有供应商 |
 | GET | `/api/supplier/code/{code}` | 按code查询 |
 
@@ -115,33 +115,33 @@ DRAFT → SUBMITTED → RETURNED
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/purchase-order` | 创建采购单（校验supplierCode、skuCode） |
-| PUT | `/api/purchase-order/{id}` | 更新采购单（仅DRAFT可编辑） |
-| GET | `/api/purchase-order/{id}` | 查询采购单详情（含items、已收货量） |
+| PUT | `/api/purchase-order/code/{purchaseOrderCode}` | 更新采购单（仅DRAFT可编辑） |
+| GET | `/api/purchase-order/code/{purchaseOrderCode}` | 查询采购单详情（含items、已收货量） |
 | GET | `/api/purchase-order` | 列出所有采购单 |
-| GET | `/api/purchase-order/code/{poCode}` | 按编码查询 |
-| PUT | `/api/purchase-order/{id}/submit` | 提交（DRAFT→SUBMITTED） |
-| PUT | `/api/purchase-order/{id}/confirm` | 确认（SUBMITTED→CONFIRMED） |
-| PUT | `/api/purchase-order/{id}/ship` | 发运（CONFIRMED→SHIPPED） |
-| PUT | `/api/purchase-order/{id}/cancel` | 取消（DRAFT/SUBMITTED→CANCELLED） |
+| GET | `/api/purchase-order/code/{purchaseOrderCode}` | 按编码查询 |
+| PUT | `/api/purchase-order/code/{purchaseOrderCode}/submit` | 提交（DRAFT→SUBMITTED） |
+| PUT | `/api/purchase-order/code/{purchaseOrderCode}/confirm` | 确认（SUBMITTED→CONFIRMED） |
+| PUT | `/api/purchase-order/code/{purchaseOrderCode}/ship` | 发运（CONFIRMED→SHIPPED） |
+| PUT | `/api/purchase-order/code/{purchaseOrderCode}/cancel` | 取消（DRAFT/SUBMITTED→CANCELLED） |
 
 ### 收货单 `/api/receive-order`
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/receive-order` | 创建收货单（可关联多个采购单，校验收货量≤待收量） |
-| GET | `/api/receive-order/{id}` | 查询收货单详情 |
+| GET | `/api/receive-order/code/{receiveOrderCode}` | 查询收货单详情 |
 | GET | `/api/receive-order` | 列出所有收货单 |
-| PUT | `/api/receive-order/{id}/confirm` | 确认收货（更新采购单已收量、触发状态变更） |
+| PUT | `/api/receive-order/code/{receiveOrderCode}/confirm` | 确认收货（更新采购单已收量、触发状态变更） |
 
 ### 采购退货 `/api/purchase-return`
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/purchase-return` | 创建退货单 |
-| GET | `/api/purchase-return/{id}` | 查询退货单详情 |
+| GET | `/api/purchase-return/code/{returnCode}` | 查询退货单详情 |
 | GET | `/api/purchase-return` | 列出所有退货单 |
-| PUT | `/api/purchase-return/{id}/submit` | 提交退货 |
-| PUT | `/api/purchase-return/{id}/confirm` | 确认退货完成 |
+| PUT | `/api/purchase-return/code/{returnCode}/submit` | 提交退货 |
+| PUT | `/api/purchase-return/code/{returnCode}/confirm` | 确认退货完成 |
 
 ### 成本分析 `/api/purchase-analysis`
 
@@ -156,7 +156,7 @@ DRAFT → SUBMITTED → RETURNED
 ## 核心业务逻辑
 
 ### 创建采购单
-1. poCode 全局唯一
+1. purchaseOrderCode 全局唯一
 2. supplierCode 必须存在
 3. 每个 skuCode 通过 GoodsClient 调用 goods 服务校验存在性
 4. 计算 totalAmount = Σ(item.quantity × item.unitPrice)
@@ -168,9 +168,9 @@ DRAFT → SUBMITTED → RETURNED
 3. 不涉及库存操作（在途状态由采购单追踪）
 
 ### 创建收货单（支持多采购单）
-1. roCode 全局唯一
+1. receiveOrderCode 全局唯一
 2. warehouseCode 必须存在（调用库存模块校验）
-3. 每个 ReceiveOrderItem 的 poCode 必须是 SHIPPED 状态的采购单
+3. 每个 ReceiveOrderItem 的 purchaseOrderCode 必须是 SHIPPED 状态的采购单
 4. 每个 skuCode 的累计收货量不能超过对应采购单的 quantity
 5. 一个收货单的 items 可以来自不同采购单
 
@@ -178,10 +178,10 @@ DRAFT → SUBMITTED → RETURNED
 1. 遍历收货单项，更新对应采购单 item 的已收货量
 2. 检查采购单是否全部收货 → 更新采购单状态为 FULLY_RECEIVED
 3. 部分收货 → PARTIAL_RECEIVED
-4. 调用库存模块：自动创建并确认入库单（sourceType=PURCHASE_RECEIVE，sourceCode=roCode），增加可用库存
+4. 调用库存模块：自动创建并确认入库单（sourceType=PURCHASE_RECEIVE，sourceCode=receiveOrderCode），增加可用库存
 
 ### 创建退货单
-1. 可选关联采购单（poCode），如果关联则校验退货量≤已收量
+1. 可选关联采购单（purchaseOrderCode），如果关联则校验退货量≤已收量
 2. 校验 skuCode 存在
 
 ### 成本分析
@@ -292,7 +292,7 @@ curl -X POST http://localhost:8085/api/supplier \
 curl -X POST http://localhost:8085/api/purchase-order \
   -H "Content-Type: application/json" \
   -d '{
-    "poCode":"PO-20260609-001",
+    "purchaseOrderCode":"PO-20260609-001",
     "supplierCode":"SUP-01",
     "items":[
       {"skuCode":"IP15-BLK-128","quantity":100,"unitPrice":4500},
@@ -313,7 +313,7 @@ curl -X PUT http://localhost:8085/api/purchase-order/1/ship
 curl -X POST http://localhost:8085/api/purchase-order \
   -H "Content-Type: application/json" \
   -d '{
-    "poCode":"PO-20260609-002",
+    "purchaseOrderCode":"PO-20260609-002",
     "supplierCode":"SUP-01",
     "items":[
       {"skuCode":"IP15-BLK-128","quantity":50,"unitPrice":4600}
@@ -324,12 +324,12 @@ curl -X POST http://localhost:8085/api/purchase-order \
 curl -X POST http://localhost:8085/api/receive-order \
   -H "Content-Type: application/json" \
   -d '{
-    "roCode":"RO-20260609-001",
+    "receiveOrderCode":"RO-20260609-001",
     "supplierCode":"SUP-01",
     "warehouseCode":"WH-SZ-01",
     "items":[
-      {"poCode":"PO-20260609-001","skuCode":"IP15-BLK-128","quantity":80},
-      {"poCode":"PO-20260609-002","skuCode":"IP15-BLK-128","quantity":30}
+      {"purchaseOrderCode":"PO-20260609-001","skuCode":"IP15-BLK-128","quantity":80},
+      {"purchaseOrderCode":"PO-20260609-002","skuCode":"IP15-BLK-128","quantity":30}
     ]
   }'
 
@@ -346,7 +346,7 @@ curl -X POST http://localhost:8085/api/purchase-return \
   -d '{
     "returnCode":"RT-20260609-001",
     "supplierCode":"SUP-01",
-    "poCode":"PO-20260609-001",
+    "purchaseOrderCode":"PO-20260609-001",
     "items":[
       {"skuCode":"IP15-BLK-128","quantity":5,"unitPrice":4500}
     ]

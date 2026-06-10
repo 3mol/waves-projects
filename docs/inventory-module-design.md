@@ -63,9 +63,10 @@
 | txType | InventoryTxType | 事务类型 |
 | qtyType | InventoryQtyType | 影响的库存类型 |
 | quantity | Int | 变动数量（正=增加，负=减少） |
+| balanceBefore | Int | 变动前该类型的余额 |
 | balanceAfter | Int | 变动后该类型的余额 |
-| refCode | String | 关联单据编码（采购单号/订单号/入库单号等） |
-| refType | String | 关联单据类型（PURCHASE_ORDER/SALES_ORDER/INBOUND_ORDER/OUTBOUND_ORDER/ADJUSTMENT） |
+| referenceCode | String | 关联单据编码（采购单号/订单号/入库单号等） |
+| referenceType | String | 关联单据类型（PURCHASE_ORDER/SALES_ORDER/INBOUND_ORDER/OUTBOUND_ORDER/ADJUSTMENT） |
 
 ### InventoryTxType 枚举
 
@@ -94,7 +95,7 @@
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| ibCode | String | 入库单编码，全局唯一 |
+| inboundOrderCode | String | 入库单编码，全局唯一 |
 | warehouseCode | String | 目标仓库 |
 | sourceType | InboundSourceType | 来源类型 |
 | sourceCode | String | 来源单据编码 |
@@ -120,16 +121,16 @@
 ### InboundOrderStatus 枚举
 
 ```
-DRAFT → CONFIRMED
+PROCESSING → CONFIRMED
 ```
 
-> 确认后：在途库存转可用（如果是采购），或直接增加可用库存
+> PROCESSING：仓库处理中，待确认入库
 
 ### OutboundOrder（出库单）
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| obCode | String | 出库单编码，全局唯一 |
+| outboundOrderCode | String | 出库单编码，全局唯一 |
 | warehouseCode | String | 来源仓库 |
 | sourceType | OutboundSourceType | 来源类型 |
 | sourceCode | String | 来源单据编码 |
@@ -155,10 +156,13 @@ DRAFT → CONFIRMED
 ### OutboundOrderStatus 枚举
 
 ```
-DRAFT → CONFIRMED
+PROCESSING → CONFIRMED
+  ↓
+CANCELLED
 ```
 
-> 确认后：扣减锁定量（如果是销售订单），或扣减可用量（如果是采购退货）
+> - SALES_ORDER 类型：创建即锁定库存（available→locked），PROCESSING 表示仓库处理中、库存已锁定；确认时扣减 locked，取消时释放（locked→available）
+> - 其他类型（PURCHASE_RETURN/MANUAL/TRANSFER）：PROCESSING 表示仓库处理中，确认时扣减 available
 
 ---
 
@@ -169,8 +173,8 @@ DRAFT → CONFIRMED
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/warehouse` | 创建仓库 |
-| PUT | `/api/warehouse/{id}` | 更新仓库 |
-| GET | `/api/warehouse/{id}` | 查询仓库 |
+| PUT | `/api/warehouse/code/{warehouseCode}` | 更新仓库 |
+| GET | `/api/warehouse/code/{warehouseCode}` | 查询仓库 |
 | GET | `/api/warehouse` | 列出所有仓库 |
 | GET | `/api/warehouse/code/{code}` | 按code查询 |
 
@@ -187,8 +191,6 @@ DRAFT → CONFIRMED
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/inventory/lock` | 锁定库存（订单创建时调用，可用→待发） |
-| POST | `/api/inventory/unlock` | 解锁库存（订单取消时调用，待发→可用） |
 | POST | `/api/inventory/quality-hold` | 质检冻结（可用→不可用） |
 | POST | `/api/inventory/quality-release` | 质检释放（不可用→可用） |
 | POST | `/api/inventory/adjustment` | 盘点调整 |
@@ -204,18 +206,20 @@ DRAFT → CONFIRMED
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/inbound-order` | 创建入库单 |
-| GET | `/api/inbound-order/{id}` | 查询入库单详情 |
+| GET | `/api/inbound-order/code/{inboundOrderCode}` | 查询入库单详情 |
 | GET | `/api/inbound-order` | 列出所有入库单 |
-| PUT | `/api/inbound-order/{id}/confirm` | 确认入库（增加库存 + 记录流水） |
+| PUT | `/api/inbound-order/code/{inboundOrderCode}/confirm` | 确认入库（增加库存 + 记录流水） |
 
 ### 出库单 `/api/outbound-order`
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/outbound-order` | 创建出库单 |
-| GET | `/api/outbound-order/{id}` | 查询出库单详情 |
+| GET | `/api/outbound-order/code/{outboundOrderCode}` | 查询出库单详情 |
 | GET | `/api/outbound-order` | 列出所有出库单 |
-| PUT | `/api/outbound-order/{id}/confirm` | 确认出库（扣减库存 + 记录流水） |
+| GET | `/api/outbound-order/code/{outboundOrderCode}` | 按编码查询出库单 |
+| PUT | `/api/outbound-order/code/{outboundOrderCode}/confirm` | 确认出库（扣减库存 + 记录流水） |
+| PUT | `/api/outbound-order/code/{outboundOrderCode}/cancel` | 取消出库单（仅PROCESSING可取消，释放已锁定库存） |
 
 ---
 
@@ -225,9 +229,9 @@ DRAFT → CONFIRMED
 
 | 操作 | 数量变化 | 约束 |
 |------|----------|------|
-| 锁定 | availableQty -= N, lockedQty += N | availableQty >= N |
-| 解锁 | lockedQty -= N, availableQty += N | lockedQty >= N |
-| 出库（订单） | lockedQty -= N | lockedQty >= N |
+| 出库单创建（订单） | availableQty -= N, lockedQty += N | availableQty >= N |
+| 出库单确认（订单） | lockedQty -= N | lockedQty >= N |
+| 出库单取消（订单） | lockedQty -= N, availableQty += N | lockedQty >= N |
 | 入库（采购收货） | availableQty += N | — |
 | 入库（退货/手动） | availableQty += N | — |
 | 出库（采购退货） | availableQty -= N | availableQty >= N |
@@ -241,10 +245,10 @@ DRAFT → CONFIRMED
 3. **记录流水**（InventoryTransaction，不可变，含变动后余额）
 
 ### 创建入库单
-1. ibCode 全局唯一
+1. inboundOrderCode 全局唯一
 2. warehouseCode 必须存在
 3. skuCode 通过调用 goods 服务校验存在性
-4. 状态初始化为 DRAFT
+4. 状态初始化为 PROCESSING
 
 ### 确认入库单
 1. 遍历 items：
@@ -252,16 +256,28 @@ DRAFT → CONFIRMED
 2. 每个 item 记录 1 条流水
 
 ### 创建出库单
-1. obCode 全局唯一
+1. outboundOrderCode 全局唯一
 2. warehouseCode 必须存在
-3. 如果 sourceType = SALES_ORDER：预检 lockedQty >= quantity
-4. 如果 sourceType = PURCHASE_RETURN / MANUAL / TRANSFER：预检 availableQty >= quantity
+3. 如果 sourceType = SALES_ORDER：
+   - 预检 availableQty >= quantity
+   - 执行锁定：availableQty -= N, lockedQty += N
+   - 每个 item 记录 1 条锁定流水（ORDER_LOCK）
+4. 如果 sourceType = PURCHASE_RETURN / MANUAL / TRANSFER：预检 availableQty >= quantity（确认时才扣减）
+5. 状态初始化为 PROCESSING
 
 ### 确认出库单
-1. 遍历 items：
-   - 如果 sourceType = SALES_ORDER：lockedQty -= N
-   - 如果 sourceType = PURCHASE_RETURN / MANUAL / TRANSFER：availableQty -= N
-2. 每个 item 记录 1 条流水
+1. 仅 PROCESSING 可确认
+2. 遍历 items：
+   - 如果 sourceType = SALES_ORDER：lockedQty -= N，记录 1 条出库流水（ORDER_OUTBOUND）
+   - 如果 sourceType = PURCHASE_RETURN / MANUAL / TRANSFER：availableQty -= N，记录 1 条出库流水
+3. 状态变更为 CONFIRMED
+
+### 取消出库单
+1. 仅 PENDING 可取消
+2. 如果 sourceType = SALES_ORDER：
+   - 遍历 items：lockedQty -= N, availableQty += N
+   - 每个 item 记录 1 条解锁流水（ORDER_UNLOCK）
+3. 状态变更为 CANCELLED
 
 ---
 
@@ -384,7 +400,7 @@ curl -X POST http://localhost:8086/api/warehouse \
 curl -X POST http://localhost:8086/api/inbound-order \
   -H "Content-Type: application/json" \
   -d '{
-    "ibCode":"IB-20260609-001",
+    "inboundOrderCode":"IB-20260609-001",
     "warehouseCode":"WH-SZ-01",
     "sourceType":"PURCHASE_RECEIVE",
     "sourceCode":"RO-001",
@@ -400,7 +416,7 @@ curl http://localhost:8086/api/inventory/WH-SZ-01/IP15-BLK-128
 # 5. 销售订单 → 锁定库存
 curl -X POST http://localhost:8086/api/inventory/lock \
   -H "Content-Type: application/json" \
-  -d '{"warehouseCode":"WH-SZ-01","skuCode":"IP15-BLK-128","quantity":10,"refCode":"SO-001","refType":"SALES_ORDER"}'
+  -d '{"warehouseCode":"WH-SZ-01","skuCode":"IP15-BLK-128","quantity":10,"referenceCode":"SO-001","referenceType":"SALES_ORDER"}'
 
 # 6. 查看库存（可用=90, 待发=10）
 curl http://localhost:8086/api/inventory/WH-SZ-01/IP15-BLK-128
@@ -409,7 +425,7 @@ curl http://localhost:8086/api/inventory/WH-SZ-01/IP15-BLK-128
 curl -X POST http://localhost:8086/api/outbound-order \
   -H "Content-Type: application/json" \
   -d '{
-    "obCode":"OB-20260609-001",
+    "outboundOrderCode":"OB-20260609-001",
     "warehouseCode":"WH-SZ-01",
     "sourceType":"SALES_ORDER",
     "sourceCode":"SO-001",
@@ -428,12 +444,12 @@ curl "http://localhost:8086/api/inventory/transaction?warehouseCode=WH-SZ-01&sku
 # 11. 质检冻结
 curl -X POST http://localhost:8086/api/inventory/quality-hold \
   -H "Content-Type: application/json" \
-  -d '{"warehouseCode":"WH-SZ-01","skuCode":"IP15-BLK-128","quantity":5,"refCode":"QC-001","refType":"QUALITY_CHECK"}'
+  -d '{"warehouseCode":"WH-SZ-01","skuCode":"IP15-BLK-128","quantity":5,"referenceCode":"QC-001","referenceType":"QUALITY_CHECK"}'
 
 # 12. 盘点调整
 curl -X POST http://localhost:8086/api/inventory/adjustment \
   -H "Content-Type: application/json" \
-  -d '{"warehouseCode":"WH-SZ-01","skuCode":"IP15-BLK-128","qtyType":"AVAILABLE","quantity":-3,"refCode":"ADJ-001","refType":"STOCKTAKE"}'
+  -d '{"warehouseCode":"WH-SZ-01","skuCode":"IP15-BLK-128","qtyType":"AVAILABLE","quantity":-3,"referenceCode":"ADJ-001","referenceType":"STOCKTAKE"}'
 ```
 
 ---
