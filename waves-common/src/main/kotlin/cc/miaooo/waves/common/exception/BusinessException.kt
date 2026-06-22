@@ -61,5 +61,17 @@ class BusinessException(
         const val ADJUSTMENT_FAILED = 5011
         const val IB_STATUS_INVALID = 5012
         const val OB_STATUS_INVALID = 5013
+
+        const val CHANNEL_NOT_FOUND = 6001
+        const val CHANNEL_CODE_DUPLICATE = 6002
+        const val CHANNEL_DISABLED = 6003
+        const val SHIPMENT_NOT_FOUND = 6004
+        const val SHIPMENT_CODE_DUPLICATE = 6005
+        const val SHIPMENT_STATUS_INVALID = 6006
+        const val PACKAGE_ALREADY_SHIPPED = 6007
+        const val LOGISTICS_ATTR_NOT_SUPPORTED = 6008
+        const val FREIGHT_TEMPLATE_NOT_FOUND = 6009
+        const val FREIGHT_TEMPLATE_CODE_DUPLICATE = 6010
+        const val FREIGHT_ZONE_DUPLICATE = 6011
     }
 }

@@ -3,6 +3,7 @@ package cc.miaooo.waves.logistics.client.dto
 import java.math.BigDecimal
 
 data class CreateShipmentRequest(
+    val shipmentCode: String,
     val packageCode: String,
     val channelCode: String,
     val destinationCountry: String,
@@ -16,5 +17,8 @@ data class ShipmentClientResponse(
     val shipmentCode: String = "",
     val packageCode: String = "",
     val channelCode: String = "",
-    val status: String = ""
+    val trackingNo: String = "",
+    val status: String = "",
+    val freight: BigDecimal? = null
 )
+

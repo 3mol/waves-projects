@@ -153,6 +153,7 @@ class PackageService(
         weight: BigDecimal?
     ): String {
         val createRequest = CreateShipmentRequest(
+            shipmentCode = "SHP-$packageCode",
             packageCode = packageCode,
             channelCode = request.channelCode,
             destinationCountry = request.destinationCountry,
@@ -164,7 +165,7 @@ class PackageService(
             val response = logisticsFeignClient.createShipment(createRequest)
             if (response.code != 200) {
                 throw BusinessException(
-                    BusinessException.FULFILLMENT_STATUS_INVALID,
+                    response.code,
                     "创建运单失败: ${response.message}"
                 )
             }

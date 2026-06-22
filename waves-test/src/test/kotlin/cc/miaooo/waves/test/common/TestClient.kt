@@ -3,6 +3,8 @@ package cc.miaooo.waves.test.common
 import cc.miaooo.waves.common.dto.ResponseDto
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.SerializationFeature
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
@@ -19,6 +21,8 @@ class TestClient(
     val baseUrl: String,
     @PublishedApi internal val restTemplate: RestTemplate = RestTemplate(),
     @PublishedApi internal val mapper: ObjectMapper = jacksonObjectMapper()
+        .registerModule(JavaTimeModule())
+        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
         .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
 ) {
     @PublishedApi
@@ -27,14 +31,14 @@ class TestClient(
     fun <T> post(path: String, body: Any, type: Class<T>): T =
         exchange(HttpMethod.POST, path, body, type)
 
-    fun <T> put(path: String, type: Class<T>): T =
-        exchange(HttpMethod.PUT, path, null, type)
+    fun <T> put(path: String, body: Any?, type: Class<T>): T =
+        exchange(HttpMethod.PUT, path, body, type)
 
     fun <T> get(path: String, type: Class<T>): T =
         exchange(HttpMethod.GET, path, null, type)
 
     inline fun <reified T> post(path: String, body: Any): T = post(path, body, T::class.java)
-    inline fun <reified T> put(path: String): T = put(path, T::class.java)
+    inline fun <reified T> put(path: String, body: Any? = null): T = put(path, body, T::class.java)
     inline fun <reified T> get(path: String): T = get(path, T::class.java)
 
     /**

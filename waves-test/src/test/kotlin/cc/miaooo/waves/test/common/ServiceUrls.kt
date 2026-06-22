@@ -8,6 +8,7 @@ object ServiceUrls {
     val INVENTORY: String = System.getProperty("inventory.url", "http://localhost:8086")
     val PURCHASE: String = System.getProperty("purchase.url", "http://localhost:8085")
     val ORDER: String = System.getProperty("order.url", "http://localhost:8082")
+    val LOGISTICS: String = System.getProperty("logistics.url", "http://localhost:8088")
 }
 
 /** Shared fixture factory. Each helper uses a unique prefix so tests are independent.
@@ -17,7 +18,8 @@ class TestFixture(
     private val goods: TestClient = TestClient(ServiceUrls.GOODS),
     private val inventory: TestClient = TestClient(ServiceUrls.INVENTORY),
     private val purchase: TestClient = TestClient(ServiceUrls.PURCHASE),
-    private val order: TestClient = TestClient(ServiceUrls.ORDER)
+    private val order: TestClient = TestClient(ServiceUrls.ORDER),
+    private val logistics: TestClient = TestClient(ServiceUrls.LOGISTICS)
 ) {
     private val runId: String = System.currentTimeMillis().toString(36) +
         (1..4).map { ('a'..'z').random() }.joinToString("")
@@ -118,5 +120,44 @@ class TestFixture(
             )
         )
         return soCode
+    }
+
+    /**
+     * Create a logistics channel with the given supported attributes. Returns the channel code.
+     */
+    fun createChannel(prefix: String, attrs: List<String> = emptyList(), carrier: String = "YTO"): String {
+        val channelCode = "CH-${code(prefix)}"
+        logistics.post<Map<String, Any>>(
+            "/api/logistics-channel",
+            mapOf(
+                "code" to channelCode,
+                "name" to "测试渠道-$prefix",
+                "carrier" to carrier,
+                "type" to "INTERNATIONAL_EXPRESS",
+                "supportedLogisticsAttributes" to attrs,
+                "enabled" to true
+            )
+        )
+        return channelCode
+    }
+
+    /**
+     * Create a freight template (first 0.5kg = 80, additional 0.5kg = 25 by default).
+     */
+    fun createFreightTemplate(prefix: String, channelCode: String, zone: String = "北美"): String {
+        val templateCode = "FT-${code(prefix)}"
+        logistics.post<Map<String, Any>>(
+            "/api/freight-template",
+            mapOf(
+                "code" to templateCode,
+                "channelCode" to channelCode,
+                "destinationZone" to zone,
+                "firstWeight" to BigDecimal("0.5"),
+                "firstWeightPrice" to BigDecimal("80"),
+                "additionalWeight" to BigDecimal("0.5"),
+                "additionalWeightPrice" to BigDecimal("25")
+            )
+        )
+        return templateCode
     }
 }
