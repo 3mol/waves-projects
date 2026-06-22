@@ -98,6 +98,11 @@
             </dependency>
             <dependency>
                 <groupId>cc.miaooo</groupId>
+                <artifactId>waves-logistics-client</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>cc.miaooo</groupId>
                 <artifactId>waves-inventory</artifactId>
                 <version>${project.version}</version>
             </dependency>

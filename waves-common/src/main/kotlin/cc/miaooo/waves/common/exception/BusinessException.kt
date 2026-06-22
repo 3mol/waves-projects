@@ -24,9 +24,17 @@ class BusinessException(
         const val CATEGORY_NOT_FOUND = 1016
         const val CATEGORY_CODE_DUPLICATE = 1017
 
-        const val ORDER_NOT_FOUND = 2001
-        const val INVALID_ORDER_STATUS = 2002
-        const val INSUFFICIENT_STOCK = 2003
+        const val SALES_ORDER_NOT_FOUND = 2001
+        const val SALES_ORDER_CODE_DUPLICATE = 2002
+        const val SALES_ORDER_STATUS_INVALID = 2003
+        const val FULFILLMENT_NOT_FOUND = 2004
+        const val FULFILLMENT_CODE_DUPLICATE = 2005
+        const val FULFILLMENT_STATUS_INVALID = 2006
+        const val PACKAGE_NOT_FOUND = 2007
+        const val PACKAGE_CODE_DUPLICATE = 2008
+        const val FULFILLMENT_QTY_EXCEED = 2009
+        const val PACKAGE_QTY_EXCEED = 2010
+
         const val SETTLEMENT_NOT_FOUND = 3001
 
         const val SUPPLIER_NOT_FOUND = 4001
@@ -51,5 +59,7 @@ class BusinessException(
         const val OB_NOT_FOUND = 5009
         const val OB_CODE_DUPLICATE = 5010
         const val ADJUSTMENT_FAILED = 5011
+        const val IB_STATUS_INVALID = 5012
+        const val OB_STATUS_INVALID = 5013
     }
 }

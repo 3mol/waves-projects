@@ -1,10 +1,13 @@
 package cc.miaooo.waves.test.common
 
+import java.math.BigDecimal
+
 /** Service base URLs. Override via system property if running non-default ports. */
 object ServiceUrls {
     val GOODS: String = System.getProperty("goods.url", "http://localhost:8081")
     val INVENTORY: String = System.getProperty("inventory.url", "http://localhost:8086")
     val PURCHASE: String = System.getProperty("purchase.url", "http://localhost:8085")
+    val ORDER: String = System.getProperty("order.url", "http://localhost:8082")
 }
 
 /** Shared fixture factory. Each helper uses a unique prefix so tests are independent.
@@ -13,7 +16,8 @@ object ServiceUrls {
 class TestFixture(
     private val goods: TestClient = TestClient(ServiceUrls.GOODS),
     private val inventory: TestClient = TestClient(ServiceUrls.INVENTORY),
-    private val purchase: TestClient = TestClient(ServiceUrls.PURCHASE)
+    private val purchase: TestClient = TestClient(ServiceUrls.PURCHASE),
+    private val order: TestClient = TestClient(ServiceUrls.ORDER)
 ) {
     private val runId: String = System.currentTimeMillis().toString(36) +
         (1..4).map { ('a'..'z').random() }.joinToString("")
@@ -95,5 +99,24 @@ class TestFixture(
             )
         )
         inventory.put<Map<String, Any>>("/api/inbound-order/code/$ibCode/confirm")
+    }
+
+    /**
+     * Create a sales order (PENDING). Returns the sales-order code.
+     */
+    fun createSalesOrder(prefix: String, items: List<Triple<String, Int, Int>>): String {
+        val soCode = code("SO-$prefix")
+        order.post<Map<String, Any>>(
+            "/api/sales-order",
+            mapOf(
+                "salesOrderCode" to soCode,
+                "platformOrderNo" to "TEST-$prefix",
+                "salesPlatform" to "INDEPENDENT",
+                "items" to items.map { (sku, qty, price) ->
+                    mapOf("skuCode" to sku, "quantity" to qty, "unitPrice" to BigDecimal(price))
+                }
+            )
+        )
+        return soCode
     }
 }

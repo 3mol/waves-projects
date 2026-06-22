@@ -2,7 +2,9 @@ package cc.miaooo.waves.inventory.client
 
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
+import cc.miaooo.waves.inventory.client.dto.CreateOutboundOrderRequest
 import cc.miaooo.waves.inventory.client.dto.InboundOrderClientResponse
+import cc.miaooo.waves.inventory.client.dto.OutboundOrderClientResponse
 import cc.miaooo.waves.inventory.client.dto.WarehouseClientResponse
 import org.springframework.cloud.openfeign.FeignClient
 import org.springframework.web.bind.annotation.GetMapping
@@ -22,4 +24,14 @@ interface InventoryFeignClient {
 
     @PutMapping("/api/inbound-order/code/{code}/confirm")
     fun confirmInboundOrder(@PathVariable("code") code: String): ResponseDto<InboundOrderClientResponse>
+
+    @PostMapping("/api/outbound-order")
+    fun createOutboundOrder(@RequestBody request: CreateOutboundOrderRequest): ResponseDto<OutboundOrderClientResponse>
+
+    @PutMapping("/api/outbound-order/code/{code}/confirm")
+    fun confirmOutboundOrder(@PathVariable("code") code: String): ResponseDto<OutboundOrderClientResponse>
+
+    @PutMapping("/api/outbound-order/code/{code}/cancel")
+    fun cancelOutboundOrder(@PathVariable("code") code: String): ResponseDto<OutboundOrderClientResponse>
 }
+
