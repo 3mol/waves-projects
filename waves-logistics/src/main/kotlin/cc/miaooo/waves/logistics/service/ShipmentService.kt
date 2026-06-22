@@ -1,0 +1,223 @@
+package cc.miaooo.waves.logistics.service
+
+import cc.miaooo.waves.common.enum.ShipmentStatus
+import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.logistics.dto.CalculateFreightRequest
+import cc.miaooo.waves.logistics.dto.CreateShipmentEventRequest
+import cc.miaooo.waves.logistics.dto.CreateShipmentRequest
+import cc.miaooo.waves.logistics.dto.ShipmentEventResponse
+import cc.miaooo.waves.logistics.dto.ShipmentResponse
+import cc.miaooo.waves.logistics.entity.Shipment
+import cc.miaooo.waves.logistics.entity.ShipmentEvent
+import org.springframework.stereotype.Service
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.random.Random
+
+@Service
+class ShipmentService(
+    private val logisticsChannelService: LogisticsChannelService,
+    private val freightCalculationService: FreightCalculationService
+) {
+
+    private val shipmentMap = ConcurrentHashMap<Long, Shipment>()
+    private val idGenerator = AtomicLong(1)
+    private val eventIdGenerator = AtomicLong(1)
+
+    fun create(request: CreateShipmentRequest): ShipmentResponse {
+        if (shipmentMap.values.any { it.shipmentCode == request.shipmentCode }) {
+            throw BusinessException(
+                BusinessException.SHIPMENT_CODE_DUPLICATE,
+                "运单编码已存在: ${request.shipmentCode}"
+            )
+        }
+        val channel = logisticsChannelService.findByCode(request.channelCode)
+            ?: throw BusinessException(
+                BusinessException.CHANNEL_NOT_FOUND,
+                "渠道不存在: ${request.channelCode}"
+            )
+        if (!channel.enabled) {
+            throw BusinessException(
+                BusinessException.CHANNEL_DISABLED,
+                "渠道已停用: ${request.channelCode}"
+            )
+        }
+        if (channel.supportedLogisticsAttributes.isNotEmpty()) {
+            val unsupported = request.logisticsAttributes - channel.supportedLogisticsAttributes.toSet()
+            if (unsupported.isNotEmpty()) {
+                throw BusinessException(
+                    BusinessException.LOGISTICS_ATTR_NOT_SUPPORTED,
+                    "物流属性不被渠道支持: ${unsupported.joinToString(", ")}"
+                )
+            }
+        }
+        if (shipmentMap.values.any { it.packageCode == request.packageCode }) {
+            throw BusinessException(
+                BusinessException.PACKAGE_ALREADY_SHIPPED,
+                "包裹已关联运单: ${request.packageCode}"
+            )
+        }
+
+        val shipment = Shipment().apply {
+            id = idGenerator.getAndIncrement()
+            shipmentCode = request.shipmentCode
+            packageCode = request.packageCode
+            channelCode = request.channelCode
+            trackingNo = generateTrackingNo(channel.carrier)
+            status = ShipmentStatus.CREATED
+            destinationCountry = request.destinationCountry
+            destinationZone = request.destinationZone
+            weight = request.weight
+            logisticsAttributes = request.logisticsAttributes.toMutableList()
+        }
+
+        // Auto-calculate freight if zone + weight provided; leave null if no template matches
+        if (request.destinationZone.isNotBlank() && request.weight != null) {
+            try {
+                val calc = freightCalculationService.calculate(
+                    CalculateFreightRequest(
+                        channelCode = request.channelCode,
+                        destinationZone = request.destinationZone,
+                        weight = request.weight
+                    )
+                )
+                shipment.freight = calc.freight
+            } catch (_: BusinessException) {
+                // No matching template — shipment still valid, freight stays null
+            }
+        }
+
+        shipmentMap[shipment.id!!] = shipment
+        return toResponse(shipment)
+    }
+
+    fun getByCode(code: String): ShipmentResponse {
+        val s = findByCode(code)
+            ?: throw BusinessException(BusinessException.SHIPMENT_NOT_FOUND, "运单不存在: $code")
+        return toResponse(s)
+    }
+
+    fun list(): List<ShipmentResponse> = shipmentMap.values.map { toResponse(it) }
+
+    fun listByPackage(packageCode: String): List<ShipmentResponse> =
+        shipmentMap.values.filter { it.packageCode == packageCode }.map { toResponse(it) }
+
+    fun printLabel(code: String): ShipmentResponse = transition(code, setOf(ShipmentStatus.CREATED)) {
+        it.status = ShipmentStatus.LABEL_PRINTED
+    }
+
+    fun pickUp(code: String): ShipmentResponse = transition(code, setOf(ShipmentStatus.LABEL_PRINTED)) {
+        it.status = ShipmentStatus.PICKED_UP
+        addEventInternal(
+            it,
+            CreateShipmentEventRequest(
+                eventTime = LocalDateTime.now(),
+                location = "",
+                description = "已揽收",
+                statusCode = "PICKED_UP"
+            )
+        )
+    }
+
+    fun complete(code: String): ShipmentResponse = transition(code, setOf(ShipmentStatus.DELIVERED)) {
+        it.status = ShipmentStatus.COMPLETED
+    }
+
+    fun markException(code: String, description: String): ShipmentResponse =
+        transition(code, ShipmentStatus.entries.filter { it != ShipmentStatus.COMPLETED && it != ShipmentStatus.EXCEPTION }.toSet()) {
+            it.status = ShipmentStatus.EXCEPTION
+            addEventInternal(
+                it,
+                CreateShipmentEventRequest(
+                    eventTime = LocalDateTime.now(),
+                    location = "",
+                    description = description,
+                    statusCode = "EXCEPTION"
+                )
+            )
+        }
+
+    fun addEvent(code: String, request: CreateShipmentEventRequest): ShipmentEventResponse {
+        val s = findByCode(code)
+            ?: throw BusinessException(BusinessException.SHIPMENT_NOT_FOUND, "运单不存在: $code")
+        val event = addEventInternal(s, request)
+        // Auto-advance shipment status based on statusCode
+        request.statusCode?.let { statusCode ->
+            ShipmentStatus.entries.find { it.name == statusCode }?.let { newStatus ->
+                if (s.status != ShipmentStatus.COMPLETED && s.status != ShipmentStatus.EXCEPTION) {
+                    s.status = newStatus
+                }
+            }
+        }
+        return toEventResponse(event)
+    }
+
+    fun listEvents(code: String): List<ShipmentEventResponse> {
+        val s = findByCode(code)
+            ?: throw BusinessException(BusinessException.SHIPMENT_NOT_FOUND, "运单不存在: $code")
+        return s.events.map { toEventResponse(it) }
+    }
+
+    fun findByCode(code: String): Shipment? = shipmentMap.values.find { it.shipmentCode == code }
+
+    private fun addEventInternal(s: Shipment, request: CreateShipmentEventRequest): ShipmentEvent {
+        val event = ShipmentEvent(
+            id = eventIdGenerator.getAndIncrement(),
+            shipmentCode = s.shipmentCode,
+            eventTime = request.eventTime,
+            location = request.location,
+            description = request.description,
+            statusCode = request.statusCode
+        )
+        s.events.add(event)
+        return event
+    }
+
+    private fun transition(code: String, allowed: Set<ShipmentStatus>, block: (Shipment) -> Unit): ShipmentResponse {
+        val s = findByCode(code)
+            ?: throw BusinessException(BusinessException.SHIPMENT_NOT_FOUND, "运单不存在: $code")
+        if (s.status !in allowed) {
+            throw BusinessException(
+                BusinessException.SHIPMENT_STATUS_INVALID,
+                "当前状态 ${s.status} 不允许此操作，允许状态: ${allowed.joinToString(", ")}"
+            )
+        }
+        block(s)
+        return toResponse(s)
+    }
+
+    private fun generateTrackingNo(carrier: String): String {
+        val prefix = carrier.uppercase().take(3)
+        val ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
+        val rand = Random.nextInt(1000, 9999)
+        return "$prefix-$ts-$rand"
+    }
+
+    fun toResponse(s: Shipment): ShipmentResponse = ShipmentResponse(
+        id = s.id,
+        shipmentCode = s.shipmentCode,
+        packageCode = s.packageCode,
+        channelCode = s.channelCode,
+        trackingNo = s.trackingNo,
+        status = s.status,
+        freight = s.freight?.setScale(2, RoundingMode.HALF_UP),
+        destinationCountry = s.destinationCountry,
+        destinationZone = s.destinationZone,
+        weight = s.weight?.setScale(2, RoundingMode.HALF_UP),
+        logisticsAttributes = s.logisticsAttributes.toList(),
+        events = s.events.map { toEventResponse(it) }
+    )
+
+    private fun toEventResponse(e: ShipmentEvent): ShipmentEventResponse = ShipmentEventResponse(
+        id = e.id,
+        shipmentCode = e.shipmentCode,
+        eventTime = e.eventTime,
+        location = e.location,
+        description = e.description,
+        statusCode = e.statusCode
+    )
+}

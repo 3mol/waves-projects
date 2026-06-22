@@ -104,3 +104,56 @@ data class PackageItemResponse(
     val skuCode: String = "",
     val quantity: Int = 0
 )
+
+data class LogisticsChannelResponse(
+    val id: Long? = null,
+    val code: String = "",
+    val name: String = "",
+    val carrier: String = "",
+    val type: String = "",
+    val supportedLogisticsAttributes: List<String> = emptyList(),
+    val enabled: Boolean = true
+)
+
+data class FreightTemplateResponse(
+    val id: Long? = null,
+    val code: String = "",
+    val channelCode: String = "",
+    val destinationZone: String = "",
+    val firstWeight: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val firstWeightPrice: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val additionalWeight: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val additionalWeightPrice: java.math.BigDecimal = java.math.BigDecimal.ZERO
+)
+
+data class ShipmentResponse(
+    val id: Long? = null,
+    val shipmentCode: String = "",
+    val packageCode: String = "",
+    val channelCode: String = "",
+    val trackingNo: String = "",
+    val status: String = "",
+    val freight: java.math.BigDecimal? = null,
+    val destinationCountry: String = "",
+    val destinationZone: String = "",
+    val weight: java.math.BigDecimal? = null,
+    val logisticsAttributes: List<String> = emptyList(),
+    val events: List<ShipmentEventResponse> = emptyList()
+)
+
+data class ShipmentEventResponse(
+    val id: Long = 0,
+    val shipmentCode: String = "",
+    val eventTime: java.time.LocalDateTime = java.time.LocalDateTime.now(),
+    val location: String = "",
+    val description: String = "",
+    val statusCode: String? = null
+)
+
+data class FreightResponse(
+    val channelCode: String = "",
+    val destinationZone: String = "",
+    val weight: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val freight: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val templateCode: String = ""
+)
