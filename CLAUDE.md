@@ -45,6 +45,8 @@ waves-gateway → all services (routing)
 3. **Parameter Validation** - Using `@Valid` and Jakarta Validation annotations
 4. **Thread-Safe Storage** - `ConcurrentHashMap` + `AtomicLong` for in-memory storage
 5. **Service-to-Service Communication** - REST API using `RestTemplate`
+6. **SOLID** - Base on SOLID principles
+7. **Testing** - Test the pyramid, Must be highly covered by unit tests, middle integration tests, few system tests
 
 ## Common Development Commands
 
