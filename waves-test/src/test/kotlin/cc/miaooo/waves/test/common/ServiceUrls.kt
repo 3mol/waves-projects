@@ -1,0 +1,99 @@
+package cc.miaooo.waves.test.common
+
+/** Service base URLs. Override via system property if running non-default ports. */
+object ServiceUrls {
+    val GOODS: String = System.getProperty("goods.url", "http://localhost:8081")
+    val INVENTORY: String = System.getProperty("inventory.url", "http://localhost:8086")
+    val PURCHASE: String = System.getProperty("purchase.url", "http://localhost:8085")
+}
+
+/** Shared fixture factory. Each helper uses a unique prefix so tests are independent.
+ * Codes are namespaced by a run-id suffix so re-running tests against persistent
+ * in-memory services doesn't collide on uniqueness constraints. */
+class TestFixture(
+    private val goods: TestClient = TestClient(ServiceUrls.GOODS),
+    private val inventory: TestClient = TestClient(ServiceUrls.INVENTORY),
+    private val purchase: TestClient = TestClient(ServiceUrls.PURCHASE)
+) {
+    private val runId: String = System.currentTimeMillis().toString(36) +
+        (1..4).map { ('a'..'z').random() }.joinToString("")
+
+    /** Build a unique code for this test run. Exposed so tests can reuse the same
+     *  suffix for cross-referenced document codes (PO→RO→IB-RO). */
+    fun code(prefix: String): String = "$prefix-$runId"
+
+    /**
+     * Create a full product hierarchy (category + SPU + SKU) and return the SKU code.
+     */
+    fun createSku(prefix: String): String {
+        val categoryCode = "CAT-${code(prefix)}"
+        val spuCode = "SPU-${code(prefix)}"
+        val skuCode = "SKU-${code(prefix)}"
+
+        goods.post<Map<String, Any>>(
+            "/api/category",
+            mapOf("code" to categoryCode, "name" to "测试分类-$prefix")
+        )
+        goods.post<Map<String, Any>>(
+            "/api/spu",
+            mapOf(
+                "spuCode" to spuCode,
+                "name" to "测试SPU-$prefix",
+                "categoryCode" to categoryCode,
+                "brand" to "TestBrand"
+            )
+        )
+        goods.post<Map<String, Any>>(
+            "/api/sku/single",
+            mapOf(
+                "spuCode" to spuCode,
+                "skuCode" to skuCode,
+                "name" to "测试SKU-$prefix",
+                "price" to 100,
+                "attributes" to emptyList<String>()
+            )
+        )
+        return skuCode
+    }
+
+    fun createWarehouse(prefix: String, name: String = prefix): String {
+        val whCode = "WH-${code(prefix)}"
+        inventory.post<Map<String, Any>>(
+            "/api/warehouse",
+            mapOf("code" to whCode, "name" to name, "address" to "测试地址", "type" to "SELF_OWNED")
+        )
+        return whCode
+    }
+
+    fun createSupplier(prefix: String): String {
+        val supplierCode = "SUP-${code(prefix)}"
+        purchase.post<Map<String, Any>>(
+            "/api/supplier",
+            mapOf(
+                "code" to supplierCode,
+                "name" to "测试供应商-$supplierCode",
+                "contactName" to "联系人",
+                "contactPhone" to "13800138000"
+            )
+        )
+        return supplierCode
+    }
+
+    /**
+     * Seed stock via a MANUAL inbound order and confirm it.
+     */
+    fun seedStock(warehouseCode: String, skuCode: String, quantity: Int, tag: String) {
+        val ibCode = "IB-SEED-${code(tag)}"
+        inventory.post<Map<String, Any>>(
+            "/api/inbound-order",
+            mapOf(
+                "inboundOrderCode" to ibCode,
+                "warehouseCode" to warehouseCode,
+                "sourceType" to "MANUAL",
+                "sourceCode" to "SEED-${code(tag)}",
+                "items" to listOf(mapOf("skuCode" to skuCode, "quantity" to quantity))
+            )
+        )
+        inventory.put<Map<String, Any>>("/api/inbound-order/code/$ibCode/confirm")
+    }
+}
