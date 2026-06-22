@@ -1,0 +1,117 @@
+package cc.miaooo.waves.inventory.controller
+
+import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.enum.InventoryQtyType
+import cc.miaooo.waves.inventory.dto.AdjustmentRequest
+import cc.miaooo.waves.inventory.dto.InventoryResponse
+import cc.miaooo.waves.inventory.dto.InventoryTransactionResponse
+import cc.miaooo.waves.inventory.dto.QualityRequest
+import cc.miaooo.waves.inventory.service.InventoryService
+import org.springframework.web.bind.annotation.*
+
+@RestController
+@RequestMapping("/api/inventory")
+class InventoryController(private val inventoryService: InventoryService) {
+
+    @GetMapping
+    fun list(): ResponseDto<List<InventoryResponse>> {
+        return ResponseDto.success(inventoryService.list().map { it.toResponse() })
+    }
+
+    @GetMapping("/{warehouseCode}/{skuCode}")
+    fun get(
+        @PathVariable warehouseCode: String,
+        @PathVariable skuCode: String
+    ): ResponseDto<InventoryResponse> {
+        val inv = inventoryService.find(warehouseCode, skuCode)
+            ?: return ResponseDto.success(null)
+        return ResponseDto.success(inv.toResponse())
+    }
+
+    @GetMapping("/by-warehouse/{warehouseCode}")
+    fun listByWarehouse(@PathVariable warehouseCode: String): ResponseDto<List<InventoryResponse>> {
+        return ResponseDto.success(
+            inventoryService.listByWarehouse(warehouseCode).map { it.toResponse() }
+        )
+    }
+
+    @GetMapping("/by-sku/{skuCode}")
+    fun listBySku(@PathVariable skuCode: String): ResponseDto<List<InventoryResponse>> {
+        return ResponseDto.success(inventoryService.listBySku(skuCode).map { it.toResponse() })
+    }
+
+    @PostMapping("/quality-hold")
+    fun qualityHold(@RequestBody request: QualityRequest): ResponseDto<Unit> {
+        inventoryService.qualityHold(
+            warehouseCode = request.warehouseCode,
+            skuCode = request.skuCode,
+            quantity = request.quantity,
+            referenceCode = request.referenceCode,
+            referenceType = request.referenceType
+        )
+        return ResponseDto.success()
+    }
+
+    @PostMapping("/quality-release")
+    fun qualityRelease(@RequestBody request: QualityRequest): ResponseDto<Unit> {
+        inventoryService.qualityRelease(
+            warehouseCode = request.warehouseCode,
+            skuCode = request.skuCode,
+            quantity = request.quantity,
+            referenceCode = request.referenceCode,
+            referenceType = request.referenceType
+        )
+        return ResponseDto.success()
+    }
+
+    @PostMapping("/adjustment")
+    fun adjustment(@RequestBody request: AdjustmentRequest): ResponseDto<Unit> {
+        val qtyType = runCatching { InventoryQtyType.valueOf(request.qtyType) }.getOrElse {
+            throw IllegalArgumentException("无效的 qtyType: ${request.qtyType}")
+        }
+        inventoryService.adjust(
+            warehouseCode = request.warehouseCode,
+            skuCode = request.skuCode,
+            qtyType = qtyType,
+            delta = request.quantity,
+            referenceCode = request.referenceCode,
+            referenceType = request.referenceType
+        )
+        return ResponseDto.success()
+    }
+
+    @GetMapping("/transaction")
+    fun listTransactions(
+        @RequestParam(required = false) warehouseCode: String?,
+        @RequestParam(required = false) skuCode: String?
+    ): ResponseDto<List<InventoryTransactionResponse>> {
+        return ResponseDto.success(
+            inventoryService.listTransactions(warehouseCode, skuCode).map { it.toResponse() }
+        )
+    }
+
+    private fun cc.miaooo.waves.inventory.entity.Inventory.toResponse() = InventoryResponse(
+        id = id,
+        warehouseCode = warehouseCode,
+        skuCode = skuCode,
+        availableQty = availableQty,
+        lockedQty = lockedQty,
+        unavailableQty = unavailableQty,
+        totalQty = availableQty + lockedQty + unavailableQty
+    )
+
+    private fun cc.miaooo.waves.inventory.entity.InventoryTransaction.toResponse() =
+        InventoryTransactionResponse(
+            id = id,
+            warehouseCode = warehouseCode,
+            skuCode = skuCode,
+            txType = txType,
+            qtyType = qtyType,
+            quantity = quantity,
+            balanceBefore = balanceBefore,
+            balanceAfter = balanceAfter,
+            referenceCode = referenceCode,
+            referenceType = referenceType,
+            createdAt = createdAt
+        )
+}
