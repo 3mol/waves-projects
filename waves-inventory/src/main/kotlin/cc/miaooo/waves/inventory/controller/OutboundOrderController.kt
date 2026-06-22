@@ -1,0 +1,38 @@
+package cc.miaooo.waves.inventory.controller
+
+import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.inventory.dto.CreateOutboundOrderRequest
+import cc.miaooo.waves.inventory.dto.OutboundOrderResponse
+import cc.miaooo.waves.inventory.service.OutboundOrderService
+import jakarta.validation.Valid
+import org.springframework.web.bind.annotation.*
+
+@RestController
+@RequestMapping("/api/outbound-order")
+class OutboundOrderController(private val outboundOrderService: OutboundOrderService) {
+
+    @PostMapping
+    fun create(@Valid @RequestBody request: CreateOutboundOrderRequest): ResponseDto<OutboundOrderResponse> {
+        return ResponseDto.success(outboundOrderService.create(request))
+    }
+
+    @GetMapping("/code/{outboundOrderCode}")
+    fun getByCode(@PathVariable outboundOrderCode: String): ResponseDto<OutboundOrderResponse> {
+        return ResponseDto.success(outboundOrderService.getByCode(outboundOrderCode))
+    }
+
+    @GetMapping
+    fun list(): ResponseDto<List<OutboundOrderResponse>> {
+        return ResponseDto.success(outboundOrderService.list())
+    }
+
+    @PutMapping("/code/{outboundOrderCode}/confirm")
+    fun confirm(@PathVariable outboundOrderCode: String): ResponseDto<OutboundOrderResponse> {
+        return ResponseDto.success(outboundOrderService.confirm(outboundOrderCode))
+    }
+
+    @PutMapping("/code/{outboundOrderCode}/cancel")
+    fun cancel(@PathVariable outboundOrderCode: String): ResponseDto<OutboundOrderResponse> {
+        return ResponseDto.success(outboundOrderService.cancel(outboundOrderCode))
+    }
+}

@@ -39,5 +39,17 @@ class BusinessException(
         const val RECEIVE_QTY_EXCEED = 4008
         const val RETURN_NOT_FOUND = 4009
         const val RETURN_CODE_DUPLICATE = 4010
+
+        const val WAREHOUSE_NOT_FOUND = 5001
+        const val WAREHOUSE_CODE_DUPLICATE = 5002
+        const val INVENTORY_NOT_FOUND = 5003
+        const val INSUFFICIENT_AVAILABLE = 5004
+        const val INSUFFICIENT_LOCKED = 5005
+        const val INSUFFICIENT_UNAVAILABLE = 5006
+        const val IB_NOT_FOUND = 5007
+        const val IB_CODE_DUPLICATE = 5008
+        const val OB_NOT_FOUND = 5009
+        const val OB_CODE_DUPLICATE = 5010
+        const val ADJUSTMENT_FAILED = 5011
     }
 }

@@ -1,0 +1,132 @@
+package cc.miaooo.waves.inventory.service
+
+import cc.miaooo.waves.common.enum.InboundOrderStatus
+import cc.miaooo.waves.common.enum.InboundSourceType
+import cc.miaooo.waves.common.enum.InventoryTxType
+import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.goods.client.GoodsFeignClient
+import cc.miaooo.waves.inventory.dto.CreateInboundOrderRequest
+import cc.miaooo.waves.inventory.dto.InboundOrderItemResponse
+import cc.miaooo.waves.inventory.dto.InboundOrderResponse
+import cc.miaooo.waves.inventory.entity.InboundOrder
+import cc.miaooo.waves.inventory.entity.InboundOrderItem
+import org.springframework.stereotype.Service
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+
+@Service
+class InboundOrderService(
+    private val warehouseService: WarehouseService,
+    private val inventoryService: InventoryService,
+    private val goodsFeignClient: GoodsFeignClient
+) {
+
+    private val inboundOrderMap = ConcurrentHashMap<Long, InboundOrder>()
+    private val idGenerator = AtomicLong(1)
+
+    fun create(request: CreateInboundOrderRequest): InboundOrderResponse {
+        if (inboundOrderMap.values.any { it.inboundOrderCode == request.inboundOrderCode }) {
+            throw BusinessException(
+                BusinessException.IB_CODE_DUPLICATE,
+                "入库单编码已存在: ${request.inboundOrderCode}"
+            )
+        }
+        if (warehouseService.findByCode(request.warehouseCode) == null) {
+            throw BusinessException(
+                BusinessException.WAREHOUSE_NOT_FOUND,
+                "仓库不存在: ${request.warehouseCode}"
+            )
+        }
+        validateSkuCodes(request.items.map { it.skuCode }.toSet())
+
+        val order = InboundOrder().apply {
+            id = idGenerator.getAndIncrement()
+            inboundOrderCode = request.inboundOrderCode
+            warehouseCode = request.warehouseCode
+            sourceType = request.sourceType
+            sourceCode = request.sourceCode
+            status = InboundOrderStatus.PROCESSING
+            items = request.items.map { InboundOrderItem(it.skuCode, it.quantity) }.toMutableList()
+        }
+        inboundOrderMap[order.id!!] = order
+        return toResponse(order)
+    }
+
+    fun getByCode(code: String): InboundOrderResponse {
+        val order = findByCode(code)
+            ?: throw BusinessException(BusinessException.IB_NOT_FOUND, "入库单不存在: $code")
+        return toResponse(order)
+    }
+
+    fun list(): List<InboundOrderResponse> {
+        return inboundOrderMap.values.map { toResponse(it) }
+    }
+
+    fun confirm(code: String): InboundOrderResponse {
+        val order = findByCode(code)
+            ?: throw BusinessException(BusinessException.IB_NOT_FOUND, "入库单不存在: $code")
+
+        if (order.status != InboundOrderStatus.PROCESSING) {
+            throw BusinessException(
+                BusinessException.INVALID_ORDER_STATUS,
+                "仅PROCESSING状态可确认，当前状态: ${order.status}"
+            )
+        }
+
+        val txType = when (order.sourceType) {
+            InboundSourceType.PURCHASE_RECEIVE -> InventoryTxType.PURCHASE_INBOUND
+            InboundSourceType.RETURN_RECEIVE -> InventoryTxType.RETURN_INBOUND
+            InboundSourceType.TRANSFER -> InventoryTxType.TRANSFER_IN
+            InboundSourceType.MANUAL -> InventoryTxType.ADJUSTMENT
+        }
+
+        order.items.forEach { item ->
+            inventoryService.inbound(
+                warehouseCode = order.warehouseCode,
+                skuCode = item.skuCode,
+                quantity = item.quantity,
+                txType = txType,
+                referenceCode = order.inboundOrderCode,
+                referenceType = "INBOUND_ORDER"
+            )
+        }
+
+        order.status = InboundOrderStatus.CONFIRMED
+        return toResponse(order)
+    }
+
+    fun findByCode(code: String): InboundOrder? {
+        return inboundOrderMap.values.find { it.inboundOrderCode == code }
+    }
+
+    private fun validateSkuCodes(skuCodes: Set<String>) {
+        if (skuCodes.isEmpty()) return
+        val response = goodsFeignClient.listSkus()
+        val data = response.data ?: emptyList()
+        val existing = data.map { it.skuCode }.toSet()
+        val missing = skuCodes - existing
+        if (missing.isNotEmpty()) {
+            throw BusinessException(
+                BusinessException.GOODS_NOT_FOUND,
+                "SKU不存在: ${missing.joinToString(", ")}"
+            )
+        }
+    }
+
+    private fun toResponse(order: InboundOrder): InboundOrderResponse {
+        return InboundOrderResponse(
+            id = order.id,
+            inboundOrderCode = order.inboundOrderCode,
+            warehouseCode = order.warehouseCode,
+            sourceType = order.sourceType,
+            sourceCode = order.sourceCode,
+            status = order.status,
+            items = order.items.map {
+                InboundOrderItemResponse(
+                    skuCode = it.skuCode,
+                    quantity = it.quantity
+                )
+            }
+        )
+    }
+}
