@@ -1,0 +1,25 @@
+package cc.miaooo.waves.inventory.client
+
+import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
+import cc.miaooo.waves.inventory.client.dto.InboundOrderClientResponse
+import cc.miaooo.waves.inventory.client.dto.WarehouseClientResponse
+import org.springframework.cloud.openfeign.FeignClient
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
+
+@FeignClient(name = "waves-inventory", url = "\${inventory.service.url:http://localhost:8086}")
+interface InventoryFeignClient {
+
+    @GetMapping("/api/warehouse/code/{code}")
+    fun getWarehouseByCode(@PathVariable("code") code: String): ResponseDto<WarehouseClientResponse>
+
+    @PostMapping("/api/inbound-order")
+    fun createInboundOrder(@RequestBody request: CreateInboundOrderRequest): ResponseDto<InboundOrderClientResponse>
+
+    @PutMapping("/api/inbound-order/code/{code}/confirm")
+    fun confirmInboundOrder(@PathVariable("code") code: String): ResponseDto<InboundOrderClientResponse>
+}
