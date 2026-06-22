@@ -1,0 +1,191 @@
+package cc.miaooo.waves.order.service
+
+import cc.miaooo.waves.common.enum.FulfillmentStatus
+import cc.miaooo.waves.common.enum.PackageStatus
+import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.logistics.client.LogisticsFeignClient
+import cc.miaooo.waves.logistics.client.dto.CreateShipmentRequest
+import cc.miaooo.waves.order.dto.CreatePackageRequest
+import cc.miaooo.waves.order.dto.HandoverRequest
+import cc.miaooo.waves.order.dto.PackageItemResponse
+import cc.miaooo.waves.order.dto.PackageResponse
+import cc.miaooo.waves.order.entity.Package
+import cc.miaooo.waves.order.entity.PackageItem
+import feign.FeignException
+import org.springframework.context.annotation.Lazy
+import org.springframework.stereotype.Service
+import java.math.BigDecimal
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+
+@Service
+class PackageService(
+    @Lazy private val fulfillmentOrderService: FulfillmentOrderService,
+    private val logisticsFeignClient: LogisticsFeignClient
+) {
+
+    private val packageMap = ConcurrentHashMap<Long, Package>()
+    private val idGenerator = AtomicLong(1)
+
+    fun create(request: CreatePackageRequest): PackageResponse {
+        if (packageMap.values.any { it.packageCode == request.packageCode }) {
+            throw BusinessException(
+                BusinessException.PACKAGE_CODE_DUPLICATE,
+                "包裹编码已存在: ${request.packageCode}"
+            )
+        }
+
+        val f = fulfillmentOrderService.findByCode(request.fulfillmentOrderCode)
+            ?: throw BusinessException(
+                BusinessException.FULFILLMENT_NOT_FOUND,
+                "履约单不存在: ${request.fulfillmentOrderCode}"
+            )
+
+        if (f.status != FulfillmentStatus.PENDING && f.status != FulfillmentStatus.PICKING) {
+            throw BusinessException(
+                BusinessException.FULFILLMENT_STATUS_INVALID,
+                "仅PENDING/PICKING状态的履约单可创建包裹，当前状态: ${f.status}"
+            )
+        }
+
+        // Enforce cumulative package qty ≤ fulfillment qty per SKU
+        request.items.forEach { reqItem ->
+            val fulfillmentQty = f.items.find { it.skuCode == reqItem.skuCode }?.quantity
+                ?: throw BusinessException(
+                    BusinessException.PACKAGE_QTY_EXCEED,
+                    "履约单中不存在此SKU: ${reqItem.skuCode}"
+                )
+            val alreadyPacked = packageMap.values
+                .filter { it.fulfillmentOrderCode == request.fulfillmentOrderCode }
+                .flatMap { it.items }
+                .filter { it.skuCode == reqItem.skuCode }
+                .sumOf { it.quantity }
+            if (alreadyPacked + reqItem.quantity > fulfillmentQty) {
+                throw BusinessException(
+                    BusinessException.PACKAGE_QTY_EXCEED,
+                    "包裹数量超过履约数量: SKU=${reqItem.skuCode}, 履约=$fulfillmentQty, 已打包=$alreadyPacked, 本次=${reqItem.quantity}"
+                )
+            }
+        }
+
+        val pkg = Package().apply {
+            id = idGenerator.getAndIncrement()
+            packageCode = request.packageCode
+            fulfillmentOrderCode = request.fulfillmentOrderCode
+            status = PackageStatus.CREATED
+            items = request.items.map { PackageItem(it.skuCode, it.quantity) }.toMutableList()
+        }
+        packageMap[pkg.id!!] = pkg
+        return toResponse(pkg)
+    }
+
+    fun getByCode(code: String): PackageResponse {
+        val p = findByCode(code)
+            ?: throw BusinessException(BusinessException.PACKAGE_NOT_FOUND, "包裹不存在: $code")
+        return toResponse(p)
+    }
+
+    fun list(): List<PackageResponse> = packageMap.values.map { toResponse(it) }
+
+    fun findByFulfillmentCode(fulfillmentOrderCode: String): List<Package> =
+        packageMap.values.filter { it.fulfillmentOrderCode == fulfillmentOrderCode }
+
+    fun weigh(code: String, weight: BigDecimal): PackageResponse {
+        val p = findByCode(code)
+            ?: throw BusinessException(BusinessException.PACKAGE_NOT_FOUND, "包裹不存在: $code")
+        if (p.status != PackageStatus.CREATED) {
+            throw BusinessException(
+                BusinessException.FULFILLMENT_STATUS_INVALID,
+                "仅CREATED状态可称重，当前状态: ${p.status}"
+            )
+        }
+        p.weight = weight
+        return toResponse(p)
+    }
+
+    fun pack(code: String): PackageResponse {
+        val p = findByCode(code)
+            ?: throw BusinessException(BusinessException.PACKAGE_NOT_FOUND, "包裹不存在: $code")
+        if (p.status != PackageStatus.CREATED) {
+            throw BusinessException(
+                BusinessException.FULFILLMENT_STATUS_INVALID,
+                "仅CREATED状态可打包，当前状态: ${p.status}"
+            )
+        }
+        p.status = PackageStatus.PACKED
+        fulfillmentOrderService.markPackedIfAllPacked(p.fulfillmentOrderCode)
+        return toResponse(p)
+    }
+
+    fun handover(code: String, request: HandoverRequest): PackageResponse {
+        val p = findByCode(code)
+            ?: throw BusinessException(BusinessException.PACKAGE_NOT_FOUND, "包裹不存在: $code")
+        if (p.status != PackageStatus.PACKED) {
+            throw BusinessException(
+                BusinessException.FULFILLMENT_STATUS_INVALID,
+                "仅PACKED状态可交接物流，当前状态: ${p.status}"
+            )
+        }
+
+        // Call logistics to create a shipment
+        val shipmentCode = createShipment(p.packageCode, request, p.weight)
+        p.shipmentCode = shipmentCode
+        p.status = PackageStatus.HANDED_OVER
+
+        // When all packages of the fulfillment are handed over, confirm the outbound and mark shipped
+        fulfillmentOrderService.markShippedIfAllHandedOver(p.fulfillmentOrderCode)
+        return toResponse(p)
+    }
+
+    /** Internal cascade-cancel used when a fulfillment is cancelled. */
+    fun cancelInternal(code: String) {
+        val p = findByCode(code) ?: return
+        if (p.status == PackageStatus.CREATED || p.status == PackageStatus.PACKED) {
+            p.status = PackageStatus.CREATED // we don't have a CANCELLED enum value; leave as-is
+        }
+    }
+
+    fun findByCode(code: String): Package? = packageMap.values.find { it.packageCode == code }
+
+    private fun createShipment(
+        packageCode: String,
+        request: HandoverRequest,
+        weight: BigDecimal?
+    ): String {
+        val createRequest = CreateShipmentRequest(
+            packageCode = packageCode,
+            channelCode = request.channelCode,
+            destinationCountry = request.destinationCountry,
+            destinationZone = request.destinationZone,
+            logisticsAttributes = request.logisticsAttributes,
+            weight = weight
+        )
+        try {
+            val response = logisticsFeignClient.createShipment(createRequest)
+            if (response.code != 200) {
+                throw BusinessException(
+                    BusinessException.FULFILLMENT_STATUS_INVALID,
+                    "创建运单失败: ${response.message}"
+                )
+            }
+            return response.data?.shipmentCode ?: ""
+        } catch (e: FeignException) {
+            throw BusinessException(
+                BusinessException.FULFILLMENT_STATUS_INVALID,
+                "调用 logistics 服务创建运单失败: ${e.message}"
+            )
+        }
+    }
+
+    fun toResponse(p: Package): PackageResponse {
+        return PackageResponse(
+            id = p.id,
+            packageCode = p.packageCode,
+            fulfillmentOrderCode = p.fulfillmentOrderCode,
+            weight = p.weight,
+            shipmentCode = p.shipmentCode,
+            status = p.status,
+            items = p.items.map { PackageItemResponse(it.skuCode, it.quantity) }
+        )
+    }
+}

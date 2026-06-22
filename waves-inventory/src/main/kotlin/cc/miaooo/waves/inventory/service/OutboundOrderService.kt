@@ -82,7 +82,7 @@ class OutboundOrderService(
 
         if (order.status != OutboundOrderStatus.PROCESSING) {
             throw BusinessException(
-                BusinessException.INVALID_ORDER_STATUS,
+                BusinessException.OB_STATUS_INVALID,
                 "仅PROCESSING状态可确认，当前状态: ${order.status}"
             )
         }
@@ -148,7 +148,7 @@ class OutboundOrderService(
 
         if (order.status != OutboundOrderStatus.PROCESSING) {
             throw BusinessException(
-                BusinessException.INVALID_ORDER_STATUS,
+                BusinessException.OB_STATUS_INVALID,
                 "仅PROCESSING状态可取消，当前状态: ${order.status}"
             )
         }

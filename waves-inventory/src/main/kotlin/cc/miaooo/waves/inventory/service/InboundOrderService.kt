@@ -68,7 +68,7 @@ class InboundOrderService(
 
         if (order.status != InboundOrderStatus.PROCESSING) {
             throw BusinessException(
-                BusinessException.INVALID_ORDER_STATUS,
+                BusinessException.IB_STATUS_INVALID,
                 "仅PROCESSING状态可确认，当前状态: ${order.status}"
             )
         }

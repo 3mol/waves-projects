@@ -1,0 +1,166 @@
+package cc.miaooo.waves.order.service
+
+import cc.miaooo.waves.common.enum.SalesOrderStatus
+import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.goods.client.GoodsFeignClient
+import cc.miaooo.waves.order.dto.CreateSalesOrderRequest
+import cc.miaooo.waves.order.dto.SalesOrderItemResponse
+import cc.miaooo.waves.order.dto.SalesOrderResponse
+import cc.miaooo.waves.order.entity.SalesOrder
+import cc.miaooo.waves.order.entity.SalesOrderItem
+import feign.FeignException
+import org.springframework.context.annotation.Lazy
+import org.springframework.stereotype.Service
+import java.math.BigDecimal
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+
+@Service
+class SalesOrderService(
+    private val goodsFeignClient: GoodsFeignClient,
+    @Lazy private val fulfillmentOrderService: FulfillmentOrderService
+) {
+
+    private val salesOrderMap = ConcurrentHashMap<Long, SalesOrder>()
+    private val idGenerator = AtomicLong(1)
+
+    fun create(request: CreateSalesOrderRequest): SalesOrderResponse {
+        if (salesOrderMap.values.any { it.salesOrderCode == request.salesOrderCode }) {
+            throw BusinessException(
+                BusinessException.SALES_ORDER_CODE_DUPLICATE,
+                "销售订单编码已存在: ${request.salesOrderCode}"
+            )
+        }
+
+        validateSkus(request.items.map { it.skuCode }.toSet())
+
+        val order = SalesOrder().apply {
+            id = idGenerator.getAndIncrement()
+            salesOrderCode = request.salesOrderCode
+            platformOrderNo = request.platformOrderNo
+            salesPlatform = request.salesPlatform
+            status = SalesOrderStatus.PENDING
+            items = request.items.map {
+                SalesOrderItem(
+                    skuCode = it.skuCode,
+                    goodsId = it.goodsId,
+                    quantity = it.quantity,
+                    unitPrice = it.unitPrice
+                )
+            }.toMutableList()
+            totalAmount = request.items.fold(BigDecimal.ZERO) { acc, i ->
+                acc + i.unitPrice.multiply(BigDecimal(i.quantity))
+            }
+        }
+        salesOrderMap[order.id!!] = order
+        return toResponse(order)
+    }
+
+    fun getByCode(code: String): SalesOrderResponse {
+        val order = findByCode(code)
+            ?: throw BusinessException(BusinessException.SALES_ORDER_NOT_FOUND, "销售订单不存在: $code")
+        return toResponse(order)
+    }
+
+    fun list(): List<SalesOrderResponse> {
+        return salesOrderMap.values.map { toResponse(it) }
+    }
+
+    fun confirm(code: String): SalesOrderResponse {
+        val order = findByCode(code)
+            ?: throw BusinessException(BusinessException.SALES_ORDER_NOT_FOUND, "销售订单不存在: $code")
+        if (order.status != SalesOrderStatus.PENDING) {
+            throw BusinessException(
+                BusinessException.SALES_ORDER_STATUS_INVALID,
+                "仅PENDING状态可确认，当前状态: ${order.status}"
+            )
+        }
+        order.status = SalesOrderStatus.CONFIRMED
+        return toResponse(order)
+    }
+
+    fun cancel(code: String): SalesOrderResponse {
+        val order = findByCode(code)
+            ?: throw BusinessException(BusinessException.SALES_ORDER_NOT_FOUND, "销售订单不存在: $code")
+        if (order.status == SalesOrderStatus.SHIPPED ||
+            order.status == SalesOrderStatus.COMPLETED ||
+            order.status == SalesOrderStatus.CANCELLED
+        ) {
+            throw BusinessException(
+                BusinessException.SALES_ORDER_STATUS_INVALID,
+                "当前状态不可取消: ${order.status}"
+            )
+        }
+        // Cascade-cancel any non-shipped fulfillments (releases locked stock)
+        fulfillmentOrderService.findBySalesOrderCode(code)
+            .filter { it.status != cc.miaooo.waves.common.enum.FulfillmentStatus.SHIPPED &&
+                it.status != cc.miaooo.waves.common.enum.FulfillmentStatus.CANCELLED }
+            .forEach { fulfillmentOrderService.cancel(it.fulfillmentOrderCode) }
+
+        order.status = SalesOrderStatus.CANCELLED
+        return toResponse(order)
+    }
+
+    fun findByCode(code: String): SalesOrder? = salesOrderMap.values.find { it.salesOrderCode == code }
+
+    /** Recompute SO status based on its fulfillments' statuses. Called by FulfillmentOrderService. */
+    fun refreshStatus(code: String) {
+        val order = findByCode(code) ?: return
+        val fulfillments = fulfillmentOrderService.findBySalesOrderCode(code)
+        if (fulfillments.isEmpty()) return
+        if (fulfillments.all { it.status == cc.miaooo.waves.common.enum.FulfillmentStatus.SHIPPED }) {
+            order.status = SalesOrderStatus.SHIPPED
+        } else if (fulfillments.any {
+                it.status == cc.miaooo.waves.common.enum.FulfillmentStatus.PENDING ||
+                it.status == cc.miaooo.waves.common.enum.FulfillmentStatus.PICKING ||
+                it.status == cc.miaooo.waves.common.enum.FulfillmentStatus.PACKED
+            }) {
+            order.status = SalesOrderStatus.FULFILLING
+        } else if (fulfillments.none {
+                it.status != cc.miaooo.waves.common.enum.FulfillmentStatus.CANCELLED
+            }) {
+            // All fulfilments cancelled — revert to CONFIRMED so a new fulfilment can be created
+            order.status = SalesOrderStatus.CONFIRMED
+        }
+    }
+
+    private fun validateSkus(skuCodes: Set<String>) {
+        if (skuCodes.isEmpty()) return
+        try {
+            val response = goodsFeignClient.listSkus()
+            val data = response.data ?: emptyList()
+            val existing = data.map { it.skuCode }.toSet()
+            val missing = skuCodes - existing
+            if (missing.isNotEmpty()) {
+                throw BusinessException(
+                    BusinessException.GOODS_NOT_FOUND,
+                    "SKU不存在: ${missing.joinToString(", ")}"
+                )
+            }
+        } catch (e: FeignException) {
+            throw BusinessException(
+                BusinessException.GOODS_NOT_FOUND,
+                "调用 goods 服务校验SKU失败: ${e.message}"
+            )
+        }
+    }
+
+    fun toResponse(order: SalesOrder): SalesOrderResponse {
+        return SalesOrderResponse(
+            id = order.id,
+            salesOrderCode = order.salesOrderCode,
+            platformOrderNo = order.platformOrderNo,
+            salesPlatform = order.salesPlatform,
+            status = order.status,
+            totalAmount = order.totalAmount,
+            items = order.items.map {
+                SalesOrderItemResponse(
+                    skuCode = it.skuCode,
+                    goodsId = it.goodsId,
+                    quantity = it.quantity,
+                    unitPrice = it.unitPrice
+                )
+            }
+        )
+    }
+}

@@ -56,3 +56,51 @@ data class ReceiveOrderResponse(
     val receiveOrderCode: String = "",
     val status: String = ""
 )
+
+data class SalesOrderResponse(
+    val id: Long? = null,
+    val salesOrderCode: String = "",
+    val platformOrderNo: String = "",
+    val salesPlatform: String = "",
+    val status: String = "",
+    val totalAmount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val items: List<SalesOrderItemResponse> = emptyList()
+)
+
+data class SalesOrderItemResponse(
+    val skuCode: String = "",
+    val goodsId: Long? = null,
+    val quantity: Int = 0,
+    val unitPrice: java.math.BigDecimal = java.math.BigDecimal.ZERO
+)
+
+data class FulfillmentOrderResponse(
+    val id: Long? = null,
+    val fulfillmentOrderCode: String = "",
+    val salesOrderCode: String = "",
+    val warehouseCode: String = "",
+    val outboundOrderCode: String? = null,
+    val status: String = "",
+    val items: List<FulfillmentItemResponse> = emptyList(),
+    val packages: List<PackageResponse> = emptyList()
+)
+
+data class FulfillmentItemResponse(
+    val skuCode: String = "",
+    val quantity: Int = 0
+)
+
+data class PackageResponse(
+    val id: Long? = null,
+    val packageCode: String = "",
+    val fulfillmentOrderCode: String = "",
+    val weight: java.math.BigDecimal? = null,
+    val shipmentCode: String? = null,
+    val status: String = "",
+    val items: List<PackageItemResponse> = emptyList()
+)
+
+data class PackageItemResponse(
+    val skuCode: String = "",
+    val quantity: Int = 0
+)
