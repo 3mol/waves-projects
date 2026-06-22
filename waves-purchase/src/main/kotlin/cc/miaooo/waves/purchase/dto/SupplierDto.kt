@@ -1,0 +1,42 @@
+package cc.miaooo.waves.purchase.dto
+
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.NotBlank
+
+data class CreateSupplierRequest(
+    @field:NotBlank(message = "供应商编码不能为空")
+    val code: String,
+
+    @field:NotBlank(message = "供应商名称不能为空")
+    val name: String,
+
+    val contactName: String = "",
+
+    val contactPhone: String = "",
+
+    val address: String = ""
+)
+
+data class UpdateSupplierRequest(
+    @field:NotBlank(message = "供应商名称不能为空")
+    val name: String,
+
+    val contactName: String = "",
+
+    val contactPhone: String = "",
+
+    val address: String = "",
+
+    @field:Min(value = 0, message = "status必须为0或1")
+    val status: Int = 1
+)
+
+data class SupplierResponse(
+    val id: Long?,
+    val code: String,
+    val name: String,
+    val contactName: String,
+    val contactPhone: String,
+    val address: String,
+    val status: Int
+)

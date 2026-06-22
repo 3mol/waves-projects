@@ -1,0 +1,226 @@
+package cc.miaooo.waves.purchase.service
+
+import cc.miaooo.waves.common.enum.PurchaseOrderStatus
+import cc.miaooo.waves.common.enum.ReceiveOrderStatus
+import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.inventory.client.InventoryFeignClient
+import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
+import cc.miaooo.waves.inventory.client.dto.InboundOrderItemDto
+import cc.miaooo.waves.purchase.dto.CreateReceiveOrderRequest
+import cc.miaooo.waves.purchase.dto.ReceiveOrderItemResponse
+import cc.miaooo.waves.purchase.dto.ReceiveOrderResponse
+import cc.miaooo.waves.purchase.entity.ReceiveOrder
+import cc.miaooo.waves.purchase.entity.ReceiveOrderItem
+import feign.FeignException
+import org.springframework.stereotype.Service
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+
+@Service
+class ReceiveOrderService(
+    private val purchaseOrderService: PurchaseOrderService,
+    private val supplierService: SupplierService,
+    private val inventoryFeignClient: InventoryFeignClient
+) {
+
+    private val receiveOrderMap = ConcurrentHashMap<Long, ReceiveOrder>()
+    private val idGenerator = AtomicLong(1)
+
+    fun create(request: CreateReceiveOrderRequest): ReceiveOrderResponse {
+        if (receiveOrderMap.values.any { it.receiveOrderCode == request.receiveOrderCode }) {
+            throw BusinessException(
+                BusinessException.RO_CODE_DUPLICATE,
+                "收货单编码已存在: ${request.receiveOrderCode}"
+            )
+        }
+
+        if (supplierService.findByCode(request.supplierCode) == null) {
+            throw BusinessException(
+                BusinessException.SUPPLIER_NOT_FOUND,
+                "供应商不存在: ${request.supplierCode}"
+            )
+        }
+
+        if (!warehouseExists(request.warehouseCode)) {
+            throw BusinessException(
+                BusinessException.SUPPLIER_NOT_FOUND,
+                "仓库不存在: ${request.warehouseCode}"
+            )
+        }
+
+        request.items.forEach { validateReceiveItem(it.purchaseOrderCode, it.skuCode, it.quantity) }
+
+        val ro = ReceiveOrder().apply {
+            id = idGenerator.getAndIncrement()
+            receiveOrderCode = request.receiveOrderCode
+            supplierCode = request.supplierCode
+            warehouseCode = request.warehouseCode
+            status = ReceiveOrderStatus.DRAFT
+            items = request.items.map {
+                ReceiveOrderItem(it.purchaseOrderCode, it.skuCode, it.quantity)
+            }.toMutableList()
+        }
+        receiveOrderMap[ro.id!!] = ro
+        return toResponse(ro)
+    }
+
+    fun getByCode(code: String): ReceiveOrderResponse {
+        val ro = findByCode(code)
+            ?: throw BusinessException(BusinessException.RO_NOT_FOUND, "收货单不存在: $code")
+        return toResponse(ro)
+    }
+
+    fun list(): List<ReceiveOrderResponse> {
+        return receiveOrderMap.values.map { toResponse(it) }
+    }
+
+    fun confirm(code: String): ReceiveOrderResponse {
+        val ro = findByCode(code)
+            ?: throw BusinessException(BusinessException.RO_NOT_FOUND, "收货单不存在: $code")
+
+        if (ro.status != ReceiveOrderStatus.DRAFT) {
+            throw BusinessException(
+                BusinessException.PO_STATUS_INVALID,
+                "仅DRAFT状态可确认，当前状态: ${ro.status}"
+            )
+        }
+
+        // 1. 更新对应采购单项的已收货量，并推进采购单状态
+        val poStatusUpdates = mutableMapOf<String, PurchaseOrderStatus>()
+        ro.items.forEach { item ->
+            val po = purchaseOrderService.findByCode(item.purchaseOrderCode)
+                ?: throw BusinessException(
+                    BusinessException.PO_NOT_FOUND,
+                    "采购单不存在: ${item.purchaseOrderCode}"
+                )
+            val poItem = po.items.find { it.skuCode == item.skuCode }
+                ?: throw BusinessException(
+                    BusinessException.PO_NOT_FOUND,
+                    "采购单项不存在: PO=${item.purchaseOrderCode}, SKU=${item.skuCode}"
+                )
+            poItem.receivedQuantity += item.quantity
+            poStatusUpdates[item.purchaseOrderCode] = computePoStatus(po)
+        }
+
+        // 2. 应用采购单状态变更
+        poStatusUpdates.forEach { (poCode, status) ->
+            val po = purchaseOrderService.findByCode(poCode)!!
+            po.status = status
+        }
+
+        // 3. 调用库存模块：创建并确认入库单
+        createAndConfirmInboundOrder(ro)
+
+        ro.status = ReceiveOrderStatus.CONFIRMED
+        return toResponse(ro)
+    }
+
+    fun findByCode(code: String): ReceiveOrder? {
+        return receiveOrderMap.values.find { it.receiveOrderCode == code }
+    }
+
+    private fun computePoStatus(po: cc.miaooo.waves.purchase.entity.PurchaseOrder): PurchaseOrderStatus {
+        val allFullyReceived = po.items.all { it.receivedQuantity >= it.quantity }
+        val anyReceived = po.items.any { it.receivedQuantity > 0 }
+        return when {
+            allFullyReceived -> PurchaseOrderStatus.FULLY_RECEIVED
+            anyReceived -> PurchaseOrderStatus.PARTIAL_RECEIVED
+            else -> po.status
+        }
+    }
+
+    private fun validateReceiveItem(purchaseOrderCode: String, skuCode: String, quantity: Int) {
+        val po = purchaseOrderService.findByCode(purchaseOrderCode)
+            ?: throw BusinessException(
+                BusinessException.PO_NOT_FOUND,
+                "采购单不存在: $purchaseOrderCode"
+            )
+        if (po.status != PurchaseOrderStatus.SHIPPED &&
+            po.status != PurchaseOrderStatus.PARTIAL_RECEIVED
+        ) {
+            throw BusinessException(
+                BusinessException.PO_STATUS_INVALID,
+                "仅SHIPPED/PARTIAL_RECEIVED状态可收货，当前状态: ${po.status}"
+            )
+        }
+        val poItem = po.items.find { it.skuCode == skuCode }
+            ?: throw BusinessException(
+                BusinessException.PO_NOT_FOUND,
+                "采购单项不存在: PO=$purchaseOrderCode, SKU=$skuCode"
+            )
+        val remaining = poItem.quantity - poItem.receivedQuantity
+        if (quantity > remaining) {
+            throw BusinessException(
+                BusinessException.RECEIVE_QTY_EXCEED,
+                "收货数量超过待收量: PO=$purchaseOrderCode, SKU=$skuCode, 待收=$remaining, 本次=$quantity"
+            )
+        }
+    }
+
+    private fun warehouseExists(warehouseCode: String): Boolean {
+        return try {
+            val response = inventoryFeignClient.getWarehouseByCode(warehouseCode)
+            response.code == 200
+        } catch (e: FeignException) {
+            throw BusinessException(
+                BusinessException.RO_NOT_FOUND,
+                "调用 inventory 服务校验仓库失败: ${e.message}"
+            )
+        }
+    }
+
+    private fun createAndConfirmInboundOrder(ro: ReceiveOrder) {
+        // 按 SKU 聚合本次入库数量
+        val aggregated = ro.items.groupBy { it.skuCode }
+            .map { (skuCode, items) ->
+                InboundOrderItemDto(skuCode, items.sumOf { it.quantity })
+            }
+
+        val request = CreateInboundOrderRequest(
+            inboundOrderCode = "IB-${ro.receiveOrderCode}",
+            warehouseCode = ro.warehouseCode,
+            sourceType = "PURCHASE_RECEIVE",
+            sourceCode = ro.receiveOrderCode,
+            items = aggregated
+        )
+
+        try {
+            val createResp = inventoryFeignClient.createInboundOrder(request)
+            if (createResp.code != 200) {
+                throw BusinessException(
+                    BusinessException.RO_NOT_FOUND,
+                    "创建入库单失败: ${createResp.message}"
+                )
+            }
+            val confirmResp = inventoryFeignClient.confirmInboundOrder(request.inboundOrderCode)
+            if (confirmResp.code != 200) {
+                throw BusinessException(
+                    BusinessException.RO_NOT_FOUND,
+                    "确认入库单失败: ${confirmResp.message}"
+                )
+            }
+        } catch (e: FeignException) {
+            throw BusinessException(
+                BusinessException.RO_NOT_FOUND,
+                "调用 inventory 服务创建入库单失败: ${e.message}"
+            )
+        }
+    }
+
+    private fun toResponse(ro: ReceiveOrder): ReceiveOrderResponse {
+        return ReceiveOrderResponse(
+            id = ro.id,
+            receiveOrderCode = ro.receiveOrderCode,
+            supplierCode = ro.supplierCode,
+            warehouseCode = ro.warehouseCode,
+            status = ro.status,
+            items = ro.items.map {
+                ReceiveOrderItemResponse(
+                    purchaseOrderCode = it.purchaseOrderCode,
+                    skuCode = it.skuCode,
+                    quantity = it.quantity
+                )
+            }
+        )
+    }
+}

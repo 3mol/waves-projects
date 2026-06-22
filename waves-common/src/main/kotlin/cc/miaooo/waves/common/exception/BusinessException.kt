@@ -26,6 +26,18 @@ class BusinessException(
 
         const val ORDER_NOT_FOUND = 2001
         const val INVALID_ORDER_STATUS = 2002
+        const val INSUFFICIENT_STOCK = 2003
         const val SETTLEMENT_NOT_FOUND = 3001
+
+        const val SUPPLIER_NOT_FOUND = 4001
+        const val SUPPLIER_CODE_DUPLICATE = 4002
+        const val PO_NOT_FOUND = 4003
+        const val PO_CODE_DUPLICATE = 4004
+        const val PO_STATUS_INVALID = 4005
+        const val RO_NOT_FOUND = 4006
+        const val RO_CODE_DUPLICATE = 4007
+        const val RECEIVE_QTY_EXCEED = 4008
+        const val RETURN_NOT_FOUND = 4009
+        const val RETURN_CODE_DUPLICATE = 4010
     }
 }
