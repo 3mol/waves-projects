@@ -4,6 +4,9 @@ import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.SalesOrderStatus
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
+import cc.miaooo.waves.common.event.EventPublisher
+import cc.miaooo.waves.common.event.SalesOrderReceivableRequested
+import cc.miaooo.waves.common.event.SettlementItemPayload
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import cc.miaooo.waves.order.dto.CreateSalesOrderRequest
@@ -11,8 +14,6 @@ import cc.miaooo.waves.order.dto.SalesOrderItemResponse
 import cc.miaooo.waves.order.dto.SalesOrderResponse
 import cc.miaooo.waves.order.entity.SalesOrder
 import cc.miaooo.waves.order.entity.SalesOrderItem
-import cc.miaooo.waves.settlement.client.SettlementFeignClient
-import cc.miaooo.waves.settlement.client.dto.CreateSettlementItemRequest
 import feign.FeignException
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Lazy
@@ -25,7 +26,7 @@ import java.util.concurrent.atomic.AtomicLong
 class SalesOrderService(
     private val goodsFeignClient: GoodsFeignClient,
     @Lazy private val fulfillmentOrderService: FulfillmentOrderService,
-    private val settlementFeignClient: SettlementFeignClient
+    private val eventPublisher: EventPublisher,
 ) {
 
     private val log = LoggerFactory.getLogger(SalesOrderService::class.java)
@@ -141,7 +142,7 @@ class SalesOrderService(
 
     private fun generateReceivableItem(order: SalesOrder) {
         try {
-            val request = CreateSettlementItemRequest(
+            val payload = SettlementItemPayload(
                 itemCode = "SI-SO-${order.salesOrderCode}",
                 direction = SettlementDirection.RECEIVABLE,
                 counterpartyType = CounterpartyType.CUSTOMER,
@@ -149,11 +150,11 @@ class SalesOrderService(
                 sourceType = SettlementSourceType.SALES_ORDER,
                 sourceCode = order.salesOrderCode,
                 amount = order.totalAmount,
-                remark = "销售订单发货自动生成应收: ${order.salesOrderCode}"
+                remark = "销售订单发货自动生成应收: ${order.salesOrderCode}",
             )
-            settlementFeignClient.createItem(request)
+            eventPublisher.publish(SalesOrderReceivableRequested(order.salesOrderCode, payload))
         } catch (e: Exception) {
-            log.warn("调用 settlement 服务生成应收明细失败（不影响主流程）: SO=${order.salesOrderCode}, ${e.message}")
+            log.warn("发布销售订单应收事件失败（不影响主流程）: SO=${order.salesOrderCode}, ${e.message}")
         }
     }
 

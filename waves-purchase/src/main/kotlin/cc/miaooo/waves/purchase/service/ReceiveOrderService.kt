@@ -1,5 +1,8 @@
 package cc.miaooo.waves.purchase.service
 
+import cc.miaooo.waves.common.event.EventPublisher
+import cc.miaooo.waves.common.event.PurchaseInboundSettlementRequested
+import cc.miaooo.waves.common.event.SettlementItemPayload
 import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.PurchaseOrderStatus
 import cc.miaooo.waves.common.enum.ReceiveOrderStatus
@@ -9,8 +12,6 @@ import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.client.InventoryFeignClient
 import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
 import cc.miaooo.waves.inventory.client.dto.InboundOrderItemDto
-import cc.miaooo.waves.settlement.client.SettlementFeignClient
-import cc.miaooo.waves.settlement.client.dto.CreateSettlementItemRequest
 import cc.miaooo.waves.purchase.dto.CreateReceiveOrderRequest
 import cc.miaooo.waves.purchase.dto.ReceiveOrderItemResponse
 import cc.miaooo.waves.purchase.dto.ReceiveOrderResponse
@@ -28,7 +29,7 @@ class ReceiveOrderService(
     private val purchaseOrderService: PurchaseOrderService,
     private val supplierService: SupplierService,
     private val inventoryFeignClient: InventoryFeignClient,
-    private val settlementFeignClient: SettlementFeignClient
+    private val eventPublisher: EventPublisher,
 ) {
 
     private val log = LoggerFactory.getLogger(ReceiveOrderService::class.java)
@@ -231,19 +232,20 @@ class ReceiveOrderService(
             }
             if (total.compareTo(BigDecimal.ZERO) == 0) return
 
-            val request = CreateSettlementItemRequest(
+            val sourceCode = "IB-${ro.receiveOrderCode}"
+            val payload = SettlementItemPayload(
                 itemCode = "SI-IB-${ro.receiveOrderCode}",
                 direction = SettlementDirection.PAYABLE,
                 counterpartyType = CounterpartyType.SUPPLIER,
                 counterpartyCode = ro.supplierCode,
                 sourceType = SettlementSourceType.PURCHASE_INBOUND,
-                sourceCode = "IB-${ro.receiveOrderCode}",
+                sourceCode = sourceCode,
                 amount = total,
-                remark = "采购入库自动生成: RO=${ro.receiveOrderCode}"
+                remark = "采购入库自动生成: RO=${ro.receiveOrderCode}",
             )
-            settlementFeignClient.createItem(request)
+            eventPublisher.publish(PurchaseInboundSettlementRequested(sourceCode, payload))
         } catch (e: Exception) {
-            log.warn("调用 settlement 服务生成应付明细失败（不影响主流程）: RO=${ro.receiveOrderCode}, ${e.message}")
+            log.warn("发布采购入库结算事件失败（不影响主流程）: RO=${ro.receiveOrderCode}, ${e.message}")
         }
     }
 

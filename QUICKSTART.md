@@ -4,6 +4,7 @@
 
 - Java 21 或更高版本
 - Maven 3.6+ 或使用项目自带的 Maven Wrapper (`./mvnw`)
+- Docker（用于本地 Kafka，purchase / order / logistics → settlement 的异步事件流需要）
 - cURL 或 Postman（用于测试API）
 
 ## 🚀 快速启动
@@ -21,7 +22,19 @@ cd /Users/huyujing/IdeaProjects/waves
 ./mvnw clean install -DskipTests
 ```
 
-### 2. 启动服务
+### 2. 启动 Kafka（异步事件总线）
+
+收货/退货/运单/销售订单 → 结算 的事件流需要 Kafka：
+
+```bash
+docker compose up -d kafka
+# 验证
+docker exec waves-kafka kafka-topics --bootstrap-server localhost:9092 --list
+```
+
+仅调用 goods/inventory 等纯同步接口时可以跳过此步骤。
+
+### 3. 启动服务
 
 **方式一：在不同终端中分别启动**
 

@@ -10,9 +10,11 @@ import cc.miaooo.waves.test.common.TestClient
 import cc.miaooo.waves.test.common.TestFixture
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
+import java.time.Duration
 
 @Tag("integration")
 class SettlementE2ETest {
@@ -62,9 +64,7 @@ class SettlementE2ETest {
 
         val ro = receivePurchaseOrder(prefix, supplier, wh, sku, quantity = 10, unitPrice = BigDecimal("100"))
 
-        val item = settlement.get<SettlementItemResponse>(
-            "/api/settlement-item/by-source/PURCHASE_INBOUND/IB-$ro"
-        )
+        val item = awaitSettlementItem("PURCHASE_INBOUND", "IB-$ro")
         assertThat(item.direction).isEqualTo("PAYABLE")
         assertThat(item.counterpartyType).isEqualTo("SUPPLIER")
         assertThat(item.counterpartyCode).isEqualTo(supplier)
@@ -118,9 +118,7 @@ class SettlementE2ETest {
         purchase.put<Map<String, Any>>("/api/purchase-return/code/$returnCode/submit")
         purchase.put<Map<String, Any>>("/api/purchase-return/code/$returnCode/confirm")
 
-        val item = settlement.get<SettlementItemResponse>(
-            "/api/settlement-item/by-source/PURCHASE_RETURN/$returnCode"
-        )
+        val item = awaitSettlementItem("PURCHASE_RETURN", returnCode)
         assertThat(item.direction).isEqualTo("PAYABLE")
         assertThat(item.counterpartyCode).isEqualTo(supplier)
         assertThat(item.amount).isEqualByComparingTo("-300") // -3 * 100
@@ -153,9 +151,7 @@ class SettlementE2ETest {
         )
         logistics.put<ShipmentResponse>("/api/shipment/code/$shipmentCode/complete")
 
-        val item = settlement.get<SettlementItemResponse>(
-            "/api/settlement-item/by-source/SHIPMENT_FREIGHT/$shipmentCode"
-        )
+        val item = awaitSettlementItem("SHIPMENT_FREIGHT", shipmentCode)
         assertThat(item.direction).isEqualTo("PAYABLE")
         assertThat(item.counterpartyType).isEqualTo("LOGISTICS")
         assertThat(item.counterpartyCode).isEqualTo(channel)
@@ -318,5 +314,19 @@ class SettlementE2ETest {
         assertThatThrownBy {
             settlement.put<SettlementOrderResponse>("/api/settlement-order/code/$code/cancel")
         }.isInstanceOf(AssertionError::class.java).hasMessageContaining("3003")
+    }
+
+    /** Settlement items now arrive via Kafka — poll the by-source endpoint until the item lands. */
+    private fun awaitSettlementItem(sourceType: String, sourceCode: String): SettlementItemResponse {
+        await()
+            .atMost(Duration.ofSeconds(10))
+            .pollInterval(Duration.ofMillis(500))
+            .untilAsserted {
+                val item = settlement.getOrNull<SettlementItemResponse>(
+                    "/api/settlement-item/by-source/$sourceType/$sourceCode"
+                )
+                assertThat(item).isNotNull()
+            }
+        return settlement.get("/api/settlement-item/by-source/$sourceType/$sourceCode")
     }
 }

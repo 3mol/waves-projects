@@ -1,13 +1,14 @@
 package cc.miaooo.waves.purchase.service
 
+import cc.miaooo.waves.common.event.EventPublisher
+import cc.miaooo.waves.common.event.PurchaseReturnSettlementRequested
+import cc.miaooo.waves.common.event.SettlementItemPayload
 import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.PurchaseReturnStatus
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.client.GoodsFeignClient
-import cc.miaooo.waves.settlement.client.SettlementFeignClient
-import cc.miaooo.waves.settlement.client.dto.CreateSettlementItemRequest
 import cc.miaooo.waves.purchase.dto.CreatePurchaseReturnRequest
 import cc.miaooo.waves.purchase.dto.PurchaseReturnResponse
 import cc.miaooo.waves.purchase.dto.ReturnItemResponse
@@ -24,7 +25,7 @@ class PurchaseReturnService(
     private val supplierService: SupplierService,
     private val purchaseOrderService: PurchaseOrderService,
     private val goodsFeignClient: GoodsFeignClient,
-    private val settlementFeignClient: SettlementFeignClient
+    private val eventPublisher: EventPublisher,
 ) {
 
     private val log = LoggerFactory.getLogger(PurchaseReturnService::class.java)
@@ -136,7 +137,7 @@ class PurchaseReturnService(
             }
             if (total.compareTo(BigDecimal.ZERO) == 0) return
 
-            val request = CreateSettlementItemRequest(
+            val payload = SettlementItemPayload(
                 itemCode = "SI-PR-${pr.returnCode}",
                 direction = SettlementDirection.PAYABLE,
                 counterpartyType = CounterpartyType.SUPPLIER,
@@ -144,11 +145,11 @@ class PurchaseReturnService(
                 sourceType = SettlementSourceType.PURCHASE_RETURN,
                 sourceCode = pr.returnCode,
                 amount = total.negate(),
-                remark = "采购退货冲抵: PR=${pr.returnCode}"
+                remark = "采购退货冲抵: PR=${pr.returnCode}",
             )
-            settlementFeignClient.createItem(request)
+            eventPublisher.publish(PurchaseReturnSettlementRequested(pr.returnCode, payload))
         } catch (e: Exception) {
-            log.warn("调用 settlement 服务生成退货冲抵明细失败（不影响主流程）: PR=${pr.returnCode}, ${e.message}")
+            log.warn("发布采购退货结算事件失败（不影响主流程）: PR=${pr.returnCode}, ${e.message}")
         }
     }
 
