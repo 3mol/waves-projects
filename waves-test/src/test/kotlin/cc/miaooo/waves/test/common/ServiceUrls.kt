@@ -9,6 +9,7 @@ object ServiceUrls {
     val PURCHASE: String = System.getProperty("purchase.url", "http://localhost:8085")
     val ORDER: String = System.getProperty("order.url", "http://localhost:8082")
     val LOGISTICS: String = System.getProperty("logistics.url", "http://localhost:8088")
+    val SETTLEMENT: String = System.getProperty("settlement.url", "http://localhost:8083")
 }
 
 /** Shared fixture factory. Each helper uses a unique prefix so tests are independent.
@@ -19,7 +20,8 @@ class TestFixture(
     private val inventory: TestClient = TestClient(ServiceUrls.INVENTORY),
     private val purchase: TestClient = TestClient(ServiceUrls.PURCHASE),
     private val order: TestClient = TestClient(ServiceUrls.ORDER),
-    private val logistics: TestClient = TestClient(ServiceUrls.LOGISTICS)
+    private val logistics: TestClient = TestClient(ServiceUrls.LOGISTICS),
+    private val settlement: TestClient = TestClient(ServiceUrls.SETTLEMENT)
 ) {
     private val runId: String = System.currentTimeMillis().toString(36) +
         (1..4).map { ('a'..'z').random() }.joinToString("")
@@ -159,5 +161,59 @@ class TestFixture(
             )
         )
         return templateCode
+    }
+
+    /**
+     * Create a settlement order (PAYABLE by default). Returns the settlement order code.
+     */
+    fun createSettlementOrder(
+        prefix: String,
+        direction: String = "PAYABLE",
+        counterpartyType: String = "SUPPLIER",
+        counterpartyCode: String,
+        periodStart: java.time.LocalDate = java.time.LocalDate.now().withDayOfMonth(1),
+        periodEnd: java.time.LocalDate = java.time.LocalDate.now()
+    ): String {
+        val code = "SO-STL-${code(prefix)}"
+        settlement.post<Map<String, Any>>(
+            "/api/settlement-order",
+            mapOf(
+                "settlementOrderCode" to code,
+                "direction" to direction,
+                "counterpartyType" to counterpartyType,
+                "counterpartyCode" to counterpartyCode,
+                "counterpartyName" to "测试对象-$prefix",
+                "periodStart" to periodStart.toString(),
+                "periodEnd" to periodEnd.toString(),
+                "remark" to "测试结算单-$prefix"
+            )
+        )
+        return code
+    }
+
+    /**
+     * Register a payment against the given settlement order code. Returns the payment code.
+     */
+    fun createPayment(
+        prefix: String,
+        settlementOrderCode: String,
+        amount: java.math.BigDecimal,
+        direction: String = "PAYMENT"
+    ): String {
+        val code = "PAY-${code(prefix)}"
+        settlement.post<Map<String, Any>>(
+            "/api/payment",
+            mapOf(
+                "paymentCode" to code,
+                "settlementOrderCode" to settlementOrderCode,
+                "direction" to direction,
+                "amount" to amount,
+                "paidAt" to java.time.LocalDateTime.now().toString(),
+                "channel" to "BANK_TRANSFER",
+                "voucherNo" to "BK-${code(prefix)}",
+                "remark" to "测试付款-$prefix"
+            )
+        )
+        return code
     }
 }

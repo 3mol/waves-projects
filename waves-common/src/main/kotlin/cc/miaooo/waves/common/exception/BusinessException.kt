@@ -36,6 +36,15 @@ class BusinessException(
         const val PACKAGE_QTY_EXCEED = 2010
 
         const val SETTLEMENT_NOT_FOUND = 3001
+        const val SETTLEMENT_CODE_DUPLICATE = 3002
+        const val SETTLEMENT_STATUS_INVALID = 3003
+        const val SETTLEMENT_ITEM_NOT_FOUND = 3004
+        const val SETTLEMENT_ITEM_ALREADY_BILLED = 3005
+        const val PAYMENT_EXCEEDS_TOTAL = 3006
+        const val SETTLEMENT_ITEM_SOURCE_DUPLICATE = 3007
+        const val SETTLEMENT_PERIOD_DUPLICATE = 3008
+        const val PAYMENT_DIRECTION_MISMATCH = 3009
+        const val SETTLEMENT_DIRECTION_MISMATCH = 3010
 
         const val SUPPLIER_NOT_FOUND = 4001
         const val SUPPLIER_CODE_DUPLICATE = 4002

@@ -1,0 +1,42 @@
+package cc.miaooo.waves.settlement.controller
+
+import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.enum.SettlementDirection
+import cc.miaooo.waves.common.enum.SettlementSourceType
+import cc.miaooo.waves.settlement.dto.CreateSettlementItemRequest
+import cc.miaooo.waves.settlement.dto.SettlementItemResponse
+import cc.miaooo.waves.settlement.service.SettlementItemService
+import jakarta.validation.Valid
+import org.springframework.web.bind.annotation.*
+
+@RestController
+@RequestMapping("/api/settlement-item")
+class SettlementItemController(
+    private val settlementItemService: SettlementItemService
+) {
+
+    @PostMapping
+    fun create(@Valid @RequestBody request: CreateSettlementItemRequest): ResponseDto<SettlementItemResponse> =
+        ResponseDto.success(settlementItemService.create(request))
+
+    @GetMapping("/code/{itemCode}")
+    fun getByCode(@PathVariable itemCode: String): ResponseDto<SettlementItemResponse> =
+        ResponseDto.success(settlementItemService.getByCode(itemCode))
+
+    @GetMapping
+    fun list(
+        @RequestParam(name = "unbilled", required = false) unbilled: Boolean?,
+        @RequestParam(name = "direction", required = false) direction: SettlementDirection?
+    ): ResponseDto<List<SettlementItemResponse>> =
+        ResponseDto.success(settlementItemService.list(unbilled, direction))
+
+    @GetMapping("/by-source/{sourceType}/{sourceCode}")
+    fun bySource(
+        @PathVariable sourceType: SettlementSourceType,
+        @PathVariable sourceCode: String
+    ): ResponseDto<SettlementItemResponse?> {
+        val item = settlementItemService.findBySource(sourceType, sourceCode)
+            ?: return ResponseDto.success(null)
+        return ResponseDto.success(settlementItemService.toResponse(item))
+    }
+}

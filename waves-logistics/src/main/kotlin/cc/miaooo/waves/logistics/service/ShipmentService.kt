@@ -1,5 +1,8 @@
 package cc.miaooo.waves.logistics.service
 
+import cc.miaooo.waves.common.enum.CounterpartyType
+import cc.miaooo.waves.common.enum.SettlementDirection
+import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.enum.ShipmentStatus
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.logistics.dto.CalculateFreightRequest
@@ -9,6 +12,9 @@ import cc.miaooo.waves.logistics.dto.ShipmentEventResponse
 import cc.miaooo.waves.logistics.dto.ShipmentResponse
 import cc.miaooo.waves.logistics.entity.Shipment
 import cc.miaooo.waves.logistics.entity.ShipmentEvent
+import cc.miaooo.waves.settlement.client.SettlementFeignClient
+import cc.miaooo.waves.settlement.client.dto.CreateSettlementItemRequest
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -21,8 +27,11 @@ import kotlin.random.Random
 @Service
 class ShipmentService(
     private val logisticsChannelService: LogisticsChannelService,
-    private val freightCalculationService: FreightCalculationService
+    private val freightCalculationService: FreightCalculationService,
+    private val settlementFeignClient: SettlementFeignClient
 ) {
+
+    private val log = LoggerFactory.getLogger(ShipmentService::class.java)
 
     private val shipmentMap = ConcurrentHashMap<Long, Shipment>()
     private val idGenerator = AtomicLong(1)
@@ -125,6 +134,29 @@ class ShipmentService(
 
     fun complete(code: String): ShipmentResponse = transition(code, setOf(ShipmentStatus.DELIVERED)) {
         it.status = ShipmentStatus.COMPLETED
+        generateFreightSettlement(it)
+    }
+
+    private fun generateFreightSettlement(shipment: Shipment) {
+        val freight = shipment.freight ?: return
+        if (freight.compareTo(BigDecimal.ZERO) <= 0) return
+        try {
+            val request = CreateSettlementItemRequest(
+                itemCode = "SI-SHP-${shipment.shipmentCode}",
+                direction = SettlementDirection.PAYABLE,
+                counterpartyType = CounterpartyType.LOGISTICS,
+                counterpartyCode = shipment.channelCode,
+                sourceType = SettlementSourceType.SHIPMENT_FREIGHT,
+                sourceCode = shipment.shipmentCode,
+                amount = freight,
+                quantity = shipment.weight,
+                unitPrice = null,
+                remark = "运单完成自动生成: ${shipment.shipmentCode}"
+            )
+            settlementFeignClient.createItem(request)
+        } catch (e: Exception) {
+            log.warn("调用 settlement 服务生成运费明细失败（不影响主流程）: SHP=${shipment.shipmentCode}, ${e.message}")
+        }
     }
 
     fun markException(code: String, description: String): ShipmentResponse =
