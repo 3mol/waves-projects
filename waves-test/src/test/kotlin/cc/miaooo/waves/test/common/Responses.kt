@@ -157,3 +157,53 @@ data class FreightResponse(
     val freight: java.math.BigDecimal = java.math.BigDecimal.ZERO,
     val templateCode: String = ""
 )
+
+data class SettlementItemResponse(
+    val id: Long? = null,
+    val itemCode: String = "",
+    val direction: String = "PAYABLE",
+    val counterpartyType: String = "SUPPLIER",
+    val counterpartyCode: String = "",
+    val sourceType: String = "",
+    val sourceCode: String = "",
+    val amount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val quantity: java.math.BigDecimal? = null,
+    val unitPrice: java.math.BigDecimal? = null,
+    val remark: String? = null,
+    val settlementOrderCode: String? = null,
+    val billedAt: java.time.LocalDateTime = java.time.LocalDateTime.now()
+)
+
+data class PaymentResponse(
+    val id: Long? = null,
+    val paymentCode: String = "",
+    val settlementOrderCode: String = "",
+    val direction: String = "PAYMENT",
+    val amount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val paidAt: java.time.LocalDateTime = java.time.LocalDateTime.now(),
+    val channel: String = "BANK_TRANSFER",
+    val voucherNo: String? = null,
+    val remark: String? = null,
+    val createdAt: java.time.LocalDateTime = java.time.LocalDateTime.now()
+)
+
+data class SettlementOrderResponse(
+    val id: Long? = null,
+    val settlementOrderCode: String = "",
+    val direction: String = "PAYABLE",
+    val counterpartyType: String = "SUPPLIER",
+    val counterpartyCode: String = "",
+    val counterpartyName: String = "",
+    val periodStart: java.time.LocalDate = java.time.LocalDate.now(),
+    val periodEnd: java.time.LocalDate = java.time.LocalDate.now(),
+    val totalAmount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val paidAmount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val status: String = "DRAFT",
+    val items: List<SettlementItemResponse> = emptyList(),
+    val payments: List<PaymentResponse> = emptyList(),
+    val remark: String? = null,
+    val createdAt: java.time.LocalDateTime = java.time.LocalDateTime.now(),
+    val confirmedAt: java.time.LocalDateTime? = null,
+    val reconciledAt: java.time.LocalDateTime? = null,
+    val closedAt: java.time.LocalDateTime? = null
+)

@@ -1,18 +1,25 @@
 package cc.miaooo.waves.purchase.service
 
+import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.PurchaseOrderStatus
 import cc.miaooo.waves.common.enum.ReceiveOrderStatus
+import cc.miaooo.waves.common.enum.SettlementDirection
+import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.client.InventoryFeignClient
 import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
 import cc.miaooo.waves.inventory.client.dto.InboundOrderItemDto
+import cc.miaooo.waves.settlement.client.SettlementFeignClient
+import cc.miaooo.waves.settlement.client.dto.CreateSettlementItemRequest
 import cc.miaooo.waves.purchase.dto.CreateReceiveOrderRequest
 import cc.miaooo.waves.purchase.dto.ReceiveOrderItemResponse
 import cc.miaooo.waves.purchase.dto.ReceiveOrderResponse
 import cc.miaooo.waves.purchase.entity.ReceiveOrder
 import cc.miaooo.waves.purchase.entity.ReceiveOrderItem
 import feign.FeignException
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import java.math.BigDecimal
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
@@ -20,8 +27,11 @@ import java.util.concurrent.atomic.AtomicLong
 class ReceiveOrderService(
     private val purchaseOrderService: PurchaseOrderService,
     private val supplierService: SupplierService,
-    private val inventoryFeignClient: InventoryFeignClient
+    private val inventoryFeignClient: InventoryFeignClient,
+    private val settlementFeignClient: SettlementFeignClient
 ) {
+
+    private val log = LoggerFactory.getLogger(ReceiveOrderService::class.java)
 
     private val receiveOrderMap = ConcurrentHashMap<Long, ReceiveOrder>()
     private val idGenerator = AtomicLong(1)
@@ -110,6 +120,9 @@ class ReceiveOrderService(
 
         // 3. 调用库存模块：创建并确认入库单
         createAndConfirmInboundOrder(ro)
+
+        // 4. 调用结算模块：生成应付明细
+        generateSettlementItem(ro)
 
         ro.status = ReceiveOrderStatus.CONFIRMED
         return toResponse(ro)
@@ -204,6 +217,33 @@ class ReceiveOrderService(
                 BusinessException.RO_NOT_FOUND,
                 "调用 inventory 服务创建入库单失败: ${e.message}"
             )
+        }
+    }
+
+    private fun generateSettlementItem(ro: ReceiveOrder) {
+        try {
+            // amount = Σ (quantity × unitPrice) from each linked PO item
+            var total = BigDecimal.ZERO
+            ro.items.forEach { item ->
+                val po = purchaseOrderService.findByCode(item.purchaseOrderCode) ?: return@forEach
+                val poItem = po.items.find { it.skuCode == item.skuCode } ?: return@forEach
+                total = total.add(poItem.unitPrice.multiply(BigDecimal(item.quantity)))
+            }
+            if (total.compareTo(BigDecimal.ZERO) == 0) return
+
+            val request = CreateSettlementItemRequest(
+                itemCode = "SI-IB-${ro.receiveOrderCode}",
+                direction = SettlementDirection.PAYABLE,
+                counterpartyType = CounterpartyType.SUPPLIER,
+                counterpartyCode = ro.supplierCode,
+                sourceType = SettlementSourceType.PURCHASE_INBOUND,
+                sourceCode = "IB-${ro.receiveOrderCode}",
+                amount = total,
+                remark = "采购入库自动生成: RO=${ro.receiveOrderCode}"
+            )
+            settlementFeignClient.createItem(request)
+        } catch (e: Exception) {
+            log.warn("调用 settlement 服务生成应付明细失败（不影响主流程）: RO=${ro.receiveOrderCode}, ${e.message}")
         }
     }
 

@@ -1,14 +1,21 @@
 package cc.miaooo.waves.purchase.service
 
+import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.PurchaseReturnStatus
+import cc.miaooo.waves.common.enum.SettlementDirection
+import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.client.GoodsFeignClient
+import cc.miaooo.waves.settlement.client.SettlementFeignClient
+import cc.miaooo.waves.settlement.client.dto.CreateSettlementItemRequest
 import cc.miaooo.waves.purchase.dto.CreatePurchaseReturnRequest
 import cc.miaooo.waves.purchase.dto.PurchaseReturnResponse
 import cc.miaooo.waves.purchase.dto.ReturnItemResponse
 import cc.miaooo.waves.purchase.entity.PurchaseReturn
 import cc.miaooo.waves.purchase.entity.ReturnItem
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import java.math.BigDecimal
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
@@ -16,8 +23,11 @@ import java.util.concurrent.atomic.AtomicLong
 class PurchaseReturnService(
     private val supplierService: SupplierService,
     private val purchaseOrderService: PurchaseOrderService,
-    private val goodsFeignClient: GoodsFeignClient
+    private val goodsFeignClient: GoodsFeignClient,
+    private val settlementFeignClient: SettlementFeignClient
 ) {
+
+    private val log = LoggerFactory.getLogger(PurchaseReturnService::class.java)
 
     private val returnMap = ConcurrentHashMap<Long, PurchaseReturn>()
     private val idGenerator = AtomicLong(1)
@@ -112,7 +122,34 @@ class PurchaseReturnService(
             )
         }
         pr.status = PurchaseReturnStatus.RETURNED
+
+        // 触发结算：生成供应商应付明细（负数冲抵）
+        generateSettlementItem(pr)
+
         return toResponse(pr)
+    }
+
+    private fun generateSettlementItem(pr: PurchaseReturn) {
+        try {
+            val total = pr.items.fold(BigDecimal.ZERO) { acc, it ->
+                acc.add(it.unitPrice.multiply(BigDecimal(it.quantity)))
+            }
+            if (total.compareTo(BigDecimal.ZERO) == 0) return
+
+            val request = CreateSettlementItemRequest(
+                itemCode = "SI-PR-${pr.returnCode}",
+                direction = SettlementDirection.PAYABLE,
+                counterpartyType = CounterpartyType.SUPPLIER,
+                counterpartyCode = pr.supplierCode,
+                sourceType = SettlementSourceType.PURCHASE_RETURN,
+                sourceCode = pr.returnCode,
+                amount = total.negate(),
+                remark = "采购退货冲抵: PR=${pr.returnCode}"
+            )
+            settlementFeignClient.createItem(request)
+        } catch (e: Exception) {
+            log.warn("调用 settlement 服务生成退货冲抵明细失败（不影响主流程）: PR=${pr.returnCode}, ${e.message}")
+        }
     }
 
     fun findByCode(code: String): PurchaseReturn? {

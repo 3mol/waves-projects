@@ -1,6 +1,9 @@
 package cc.miaooo.waves.order.service
 
+import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.SalesOrderStatus
+import cc.miaooo.waves.common.enum.SettlementDirection
+import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import cc.miaooo.waves.order.dto.CreateSalesOrderRequest
@@ -8,7 +11,10 @@ import cc.miaooo.waves.order.dto.SalesOrderItemResponse
 import cc.miaooo.waves.order.dto.SalesOrderResponse
 import cc.miaooo.waves.order.entity.SalesOrder
 import cc.miaooo.waves.order.entity.SalesOrderItem
+import cc.miaooo.waves.settlement.client.SettlementFeignClient
+import cc.miaooo.waves.settlement.client.dto.CreateSettlementItemRequest
 import feign.FeignException
+import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
@@ -18,8 +24,11 @@ import java.util.concurrent.atomic.AtomicLong
 @Service
 class SalesOrderService(
     private val goodsFeignClient: GoodsFeignClient,
-    @Lazy private val fulfillmentOrderService: FulfillmentOrderService
+    @Lazy private val fulfillmentOrderService: FulfillmentOrderService,
+    private val settlementFeignClient: SettlementFeignClient
 ) {
+
+    private val log = LoggerFactory.getLogger(SalesOrderService::class.java)
 
     private val salesOrderMap = ConcurrentHashMap<Long, SalesOrder>()
     private val idGenerator = AtomicLong(1)
@@ -108,6 +117,7 @@ class SalesOrderService(
         val order = findByCode(code) ?: return
         val fulfillments = fulfillmentOrderService.findBySalesOrderCode(code)
         if (fulfillments.isEmpty()) return
+        val previousStatus = order.status
         if (fulfillments.all { it.status == cc.miaooo.waves.common.enum.FulfillmentStatus.SHIPPED }) {
             order.status = SalesOrderStatus.SHIPPED
         } else if (fulfillments.any {
@@ -121,6 +131,29 @@ class SalesOrderService(
             }) {
             // All fulfilments cancelled — revert to CONFIRMED so a new fulfilment can be created
             order.status = SalesOrderStatus.CONFIRMED
+        }
+
+        // Fire settlement item when transitioning into SHIPPED
+        if (previousStatus != SalesOrderStatus.SHIPPED && order.status == SalesOrderStatus.SHIPPED) {
+            generateReceivableItem(order)
+        }
+    }
+
+    private fun generateReceivableItem(order: SalesOrder) {
+        try {
+            val request = CreateSettlementItemRequest(
+                itemCode = "SI-SO-${order.salesOrderCode}",
+                direction = SettlementDirection.RECEIVABLE,
+                counterpartyType = CounterpartyType.CUSTOMER,
+                counterpartyCode = order.platformOrderNo,
+                sourceType = SettlementSourceType.SALES_ORDER,
+                sourceCode = order.salesOrderCode,
+                amount = order.totalAmount,
+                remark = "销售订单发货自动生成应收: ${order.salesOrderCode}"
+            )
+            settlementFeignClient.createItem(request)
+        } catch (e: Exception) {
+            log.warn("调用 settlement 服务生成应收明细失败（不影响主流程）: SO=${order.salesOrderCode}, ${e.message}")
         }
     }
 
