@@ -233,6 +233,7 @@ The project ships a domain-event abstraction in `waves-common` and a Kafka-based
 
 ### Kafka adapter (`waves-eventing`)
 - `cc.miaooo.waves.eventing.KafkaEventPublisher` implements `EventPublisher`. Topic = `event::class.simpleName` (e.g. `OrderCreatedEvent`); message key = `aggregateId.toString()`; value = the event serialized as JSON.
+- Registered as a Spring Boot auto-configuration via `EventingAutoConfiguration` + `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. Protected by `@ConditionalOnClass(EventPublisher, KafkaTemplate)`, `@ConditionalOnBean(KafkaTemplate)`, and `@ConditionalOnMissingBean(EventPublisher)` — business services can override by declaring their own `EventPublisher` bean.
 
 ### Local Kafka
 A single-node Kafka in KRaft mode is provided via `docker-compose.yml` at the repo root:
@@ -251,7 +252,9 @@ To publish events from a business service:
    spring.kafka.producer.key-serializer=org.apache.kafka.common.serialization.StringSerializer
    spring.kafka.producer.value-serializer=org.springframework.kafka.support.serializer.JsonSerializer
    ```
-3. Inject `EventPublisher` (do **not** inject `KafkaTemplate` directly) and call `publisher.publish(event)`. The service's `@ComponentScan` already covers `cc.miaooo.waves`, so `KafkaEventPublisher` is auto-discovered.
+3. Inject `EventPublisher` (do **not** inject `KafkaTemplate` directly) and call `publisher.publish(event)`.
+
+**No `@ComponentScan` or `@Import` needed** — the auto-configuration is registered via `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` and loads automatically when the module is on the classpath.
 
 ## Configuration Files
 

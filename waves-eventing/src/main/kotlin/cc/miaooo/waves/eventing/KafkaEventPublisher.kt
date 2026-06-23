@@ -3,9 +3,7 @@ package cc.miaooo.waves.eventing
 import cc.miaooo.waves.common.event.DomainEvent
 import cc.miaooo.waves.common.event.EventPublisher
 import org.springframework.kafka.core.KafkaTemplate
-import org.springframework.stereotype.Component
 
-@Component
 class KafkaEventPublisher(
     private val kafkaTemplate: KafkaTemplate<String, Any>
 ) : EventPublisher {

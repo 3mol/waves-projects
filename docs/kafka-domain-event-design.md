@@ -91,14 +91,17 @@ interface EventPublisher {
 
 #### 3.1 `waves-eventing/pom.xml`
 
-参照 `waves-goods-client/pom.xml` 的 library 模块形态：无主类、无 `spring-boot-maven-plugin`；但保留 `kotlin-maven-plugin` + `spring` allopen 插件（`@Configuration` / `@Component` 类需要被 Spring 代理）。
+参照 `waves-goods-client/pom.xml` 的 library 模块形态：无主类、无 `spring-boot-maven-plugin`；但保留 `kotlin-maven-plugin` + `spring` allopen 插件（`@AutoConfiguration` 类需要被 Spring 代理）。
 
 关键依赖：
 - `cc.miaooo.waves:waves-common:0.0.1-SNAPSHOT`
 - `org.springframework.kafka:spring-kafka`（version 由 Spring Boot 3.4.2 BOM 托管，不写 version）
+- `org.springframework.boot:spring-boot-autoconfigure`（提供 `@AutoConfiguration` 与自动配置注册机制）
 - `kotlin-reflect`、`kotlin-stdlib`、`jackson-module-kotlin`
 
 #### 3.2 `waves-eventing/src/main/kotlin/cc/miaooo/waves/eventing/KafkaEventPublisher.kt`
+
+纯实现类，**不带** `@Component`——由自动配置类通过 `@Bean` 注册：
 
 ```kotlin
 package cc.miaooo.waves.eventing
@@ -106,9 +109,7 @@ package cc.miaooo.waves.eventing
 import cc.miaooo.waves.common.event.DomainEvent
 import cc.miaooo.waves.common.event.EventPublisher
 import org.springframework.kafka.core.KafkaTemplate
-import org.springframework.stereotype.Component
 
-@Component
 class KafkaEventPublisher(
     private val kafkaTemplate: KafkaTemplate<String, Any>
 ) : EventPublisher {
@@ -122,11 +123,41 @@ class KafkaEventPublisher(
 }
 ```
 
-#### 3.3 关于 Spring 配置类
+#### 3.3 自动配置：`EventingAutoConfiguration`
+
+业务服务的 `@SpringBootApplication` 默认只扫描启动类所在包（如 `cc.miaooo.waves.order`），不会扫到 `cc.miaooo.waves.eventing`。为了避免业务服务额外加 `@ComponentScan`，模块通过 Spring Boot 自动配置机制注册 `KafkaEventPublisher`：
+
+```kotlin
+@AutoConfiguration
+@ConditionalOnClass(EventPublisher::class, KafkaTemplate::class)
+@ConditionalOnBean(KafkaTemplate::class)
+class EventingAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean(EventPublisher::class)
+    fun kafkaEventPublisher(kafkaTemplate: KafkaTemplate<String, Any>): EventPublisher =
+        KafkaEventPublisher(kafkaTemplate)
+}
+```
+
+保护条件含义：
+- `@ConditionalOnClass` — classpath 上必须有 `EventPublisher` 与 `KafkaTemplate`；
+- `@ConditionalOnBean(KafkaTemplate::class)` — 必须存在 `KafkaTemplate` bean（即业务服务已配置 Kafka producer）；
+- `@ConditionalOnMissingBean(EventPublisher::class)` — 业务服务可自定义 `EventPublisher` bean 覆盖默认实现。
+
+注册文件 `waves-eventing/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`：
+
+```
+cc.miaooo.waves.eventing.EventingAutoConfiguration
+```
+
+只要业务服务 classpath 上有 `waves-eventing`，启动时 Spring Boot 会自动加载该配置，注入 `EventPublisher` bean——**无需任何 `@ComponentScan` 或 `@Import`**。
+
+#### 3.4 关于 KafkaTemplate
 
 **信任 Spring Boot 的 `KafkaAutoConfiguration`**，不手写 `ProducerFactory` / `KafkaTemplate` bean。Producer 侧序列化、bootstrap-servers 等全部通过业务服务的 `spring.kafka.*` 属性配置（见 §5）。
 
-如果未来需要在事件发送时做统一日志、追踪、MDC，再增加 `KafkaEventingConfiguration` 提供 `ProducerListener` 或 `KafkaTemplate` 后置处理。
+如果未来需要在事件发送时做统一日志、追踪、MDC，再扩展 `EventingAutoConfiguration`，提供 `ProducerListener` 或 `KafkaTemplate` 后置处理。
 
 #### 3.4 注册到 BOM
 
@@ -185,14 +216,15 @@ volumes:
 业务服务未来要发布事件需做的三步：
 
 1. `pom.xml` 加 `waves-eventing` 依赖；
-2. 主类的 `@ComponentScan` 已含 `cc.miaooo.waves`（如 waves-order 的 `WavesOrderApplication`），`KafkaEventPublisher` 会被自动扫到；**无需额外 `@Import`**；
-3. `application.properties` 配置：
+2. `application.properties` 配置：
    ```properties
    spring.kafka.bootstrap-servers=localhost:9092
    spring.kafka.producer.value-serializer=org.springframework.kafka.support.serializer.JsonSerializer
    spring.kafka.producer.key-serializer=org.apache.kafka.common.serialization.StringSerializer
    ```
-4. 业务代码注入 `EventPublisher`（**不要**注入 `KafkaTemplate`），调用 `publisher.publish(event)`。
+3. 业务代码注入 `EventPublisher`（**不要**注入 `KafkaTemplate`），调用 `publisher.publish(event)`。
+
+**无需任何 `@ComponentScan` 或 `@Import`**——`waves-eventing` 通过 Spring Boot 自动配置机制注册 `EventPublisher` bean（见 §3.3），classpath 上有该模块即自动生效。
 
 ---
 
@@ -204,6 +236,8 @@ volumes:
 | 新增 | `waves-common/src/main/kotlin/cc/miaooo/waves/common/event/EventPublisher.kt` |
 | 新增 | `waves-eventing/pom.xml` |
 | 新增 | `waves-eventing/src/main/kotlin/cc/miaooo/waves/eventing/KafkaEventPublisher.kt` |
+| 新增 | `waves-eventing/src/main/kotlin/cc/miaooo/waves/eventing/EventingAutoConfiguration.kt` |
+| 新增 | `waves-eventing/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` |
 | 修改 | `waves-bom/pom.xml`（dependencyManagement 追加 waves-eventing） |
 | 新增 | `docker-compose.yml`（仓库根） |
 | 修改 | `CLAUDE.md`（追加 Event Publishing 接入说明小节） |
