@@ -47,7 +47,7 @@
         </dependency>
         <dependency>
             <groupId>cc.miaooo</groupId>
-            <artifactId>waves-settlement-client</artifactId>
+            <artifactId>waves-eventing</artifactId>
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
         <dependency>

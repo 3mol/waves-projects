@@ -1,1 +1,2 @@
 cc.miaooo.waves.eventing.EventingAutoConfiguration
+cc.miaooo.waves.eventing.EventingConsumerAutoConfiguration
