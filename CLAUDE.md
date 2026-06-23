@@ -223,6 +223,36 @@ curl -X POST http://localhost:8080/api/settlements/1/settle
    └─→ Changes status to SETTLED
 ```
 
+## Event Publishing (Domain Events + Kafka)
+
+The project ships a domain-event abstraction in `waves-common` and a Kafka-based adapter in `waves-eventing`. **No business service currently publishes or consumes events** — the scaffolding is in place for future event-driven flows.
+
+### Abstraction (`waves-common`)
+- `cc.miaooo.waves.common.event.DomainEvent<A, P>` — abstract base extending `BaseEntity`. Auto-populates `eventId` (UUID) and `occurredAt` (now) at construction time; subclasses must override `aggregateId: A` and `payload: P`.
+- `cc.miaooo.waves.common.event.EventPublisher` — single-method port: `fun publish(event: DomainEvent<*, *>)`.
+
+### Kafka adapter (`waves-eventing`)
+- `cc.miaooo.waves.eventing.KafkaEventPublisher` implements `EventPublisher`. Topic = `event::class.simpleName` (e.g. `OrderCreatedEvent`); message key = `aggregateId.toString()`; value = the event serialized as JSON.
+
+### Local Kafka
+A single-node Kafka in KRaft mode is provided via `docker-compose.yml` at the repo root:
+```bash
+docker compose up -d
+docker compose ps
+docker exec -it waves-kafka kafka-topics --bootstrap-server localhost:9092 --list
+```
+
+### Service opt-in (not yet applied to any service)
+To publish events from a business service:
+1. Add `waves-eventing` dependency to the service's `pom.xml`;
+2. Configure `application.properties`:
+   ```properties
+   spring.kafka.bootstrap-servers=localhost:9092
+   spring.kafka.producer.key-serializer=org.apache.kafka.common.serialization.StringSerializer
+   spring.kafka.producer.value-serializer=org.springframework.kafka.support.serializer.JsonSerializer
+   ```
+3. Inject `EventPublisher` (do **not** inject `KafkaTemplate` directly) and call `publisher.publish(event)`. The service's `@ComponentScan` already covers `cc.miaooo.waves`, so `KafkaEventPublisher` is auto-discovered.
+
 ## Configuration Files
 
 ### Maven Configuration
@@ -243,7 +273,7 @@ curl -X POST http://localhost:8080/api/settlements/1/settle
 - **Development/testing phase** - Uses in-memory storage (ConcurrentHashMap)
 - **No database** - All data stored in memory
 - **No unit tests** - Only manual API testing via `test-api.sh`
-- **No Docker** - No containerization setup
+- **Kafka available via docker-compose** - `docker compose up -d` from repo root; see "Event Publishing" section below
 
 ### Service Startup Order
 Due to inter-service dependencies, start services in this order:

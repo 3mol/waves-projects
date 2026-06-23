@@ -116,6 +116,11 @@
                 <artifactId>waves-test</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>cc.miaooo</groupId>
+                <artifactId>waves-eventing</artifactId>
+                <version>${project.version}</version>
+            </dependency>
 
             <!-- Kotlin Dependencies -->
             <dependency>
