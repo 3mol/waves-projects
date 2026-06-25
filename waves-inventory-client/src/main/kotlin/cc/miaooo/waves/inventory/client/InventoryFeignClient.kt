@@ -4,6 +4,7 @@ import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.inventory.client.dto.ConfirmPartialRequest
 import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
 import cc.miaooo.waves.inventory.client.dto.CreateOutboundOrderRequest
+import cc.miaooo.waves.inventory.client.dto.InventoryClientResponse
 import cc.miaooo.waves.inventory.client.dto.InboundOrderClientResponse
 import cc.miaooo.waves.inventory.client.dto.OutboundOrderClientResponse
 import cc.miaooo.waves.inventory.client.dto.WarehouseClientResponse
@@ -19,6 +20,12 @@ interface InventoryFeignClient {
 
     @GetMapping("/api/warehouse/code/{code}")
     fun getWarehouseByCode(@PathVariable("code") code: String): ResponseDto<WarehouseClientResponse>
+
+    @GetMapping("/api/inventory/{warehouseCode}/{skuCode}")
+    fun getInventory(
+        @PathVariable("warehouseCode") warehouseCode: String,
+        @PathVariable("skuCode") skuCode: String
+    ): ResponseDto<InventoryClientResponse?>
 
     @PostMapping("/api/inbound-order")
     fun createInboundOrder(@RequestBody request: CreateInboundOrderRequest): ResponseDto<InboundOrderClientResponse>

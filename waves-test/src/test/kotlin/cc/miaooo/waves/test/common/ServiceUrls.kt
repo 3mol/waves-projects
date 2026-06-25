@@ -93,14 +93,15 @@ class TestFixture(
      * Seed stock via a MANUAL inbound order and confirm it.
      */
     fun seedStock(warehouseCode: String, skuCode: String, quantity: Int, tag: String) {
-        val ibCode = "IB-SEED-${code(tag)}"
+        // skuCode 本身已带 runId 后缀，附加进去防止同 tag 多次 seed 撞码
+        val ibCode = "IB-SEED-${code(tag)}-$skuCode"
         inventory.post<Map<String, Any>>(
             "/api/inbound-order",
             mapOf(
                 "inboundOrderCode" to ibCode,
                 "warehouseCode" to warehouseCode,
                 "sourceType" to "MANUAL",
-                "sourceCode" to "SEED-${code(tag)}",
+                "sourceCode" to "SEED-${code(tag)}-$skuCode",
                 "items" to listOf(mapOf("skuCode" to skuCode, "quantity" to quantity))
             )
         )

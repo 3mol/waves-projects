@@ -92,6 +92,18 @@ class TransferOrderService(
                 "仅DRAFT状态可审批，当前状态: ${order.status}"
             )
         }
+        // 审批前校验源仓可用库存 ≥ 调拨量（库存模块在创建 OB 时不做此校验，必须由调用方保证）
+        order.items.forEach { item ->
+            val inv = inventoryFeignClient.getInventory(order.fromWarehouseCode, item.skuCode).data
+            val available = inv?.availableQty ?: 0
+            if (available < item.quantity) {
+                throw BusinessException(
+                    BusinessException.INSUFFICIENT_AVAILABLE,
+                    "源仓可用库存不足: warehouse=${order.fromWarehouseCode}, sku=${item.skuCode}, " +
+                        "需要=${item.quantity}, 可用=$available"
+                )
+            }
+        }
         val outboundOrderCode = "OB-TO-${order.transferOrderCode}"
         inventoryFeignClient.createOutboundOrder(
             CreateOutboundOrderRequest(
