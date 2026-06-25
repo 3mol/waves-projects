@@ -118,6 +118,11 @@
             </dependency>
             <dependency>
                 <groupId>cc.miaooo</groupId>
+                <artifactId>waves-transfer</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>cc.miaooo</groupId>
                 <artifactId>waves-test</artifactId>
                 <version>${project.version}</version>
             </dependency>

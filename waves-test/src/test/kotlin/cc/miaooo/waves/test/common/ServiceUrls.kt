@@ -10,6 +10,7 @@ object ServiceUrls {
     val ORDER: String = System.getProperty("order.url", "http://localhost:8082")
     val LOGISTICS: String = System.getProperty("logistics.url", "http://localhost:8088")
     val SETTLEMENT: String = System.getProperty("settlement.url", "http://localhost:8083")
+    val TRANSFER: String = System.getProperty("transfer.url", "http://localhost:8087")
 }
 
 /** Shared fixture factory. Each helper uses a unique prefix so tests are independent.
@@ -21,7 +22,8 @@ class TestFixture(
     private val purchase: TestClient = TestClient(ServiceUrls.PURCHASE),
     private val order: TestClient = TestClient(ServiceUrls.ORDER),
     private val logistics: TestClient = TestClient(ServiceUrls.LOGISTICS),
-    private val settlement: TestClient = TestClient(ServiceUrls.SETTLEMENT)
+    private val settlement: TestClient = TestClient(ServiceUrls.SETTLEMENT),
+    private val transfer: TestClient = TestClient(ServiceUrls.TRANSFER)
 ) {
     private val runId: String = System.currentTimeMillis().toString(36) +
         (1..4).map { ('a'..'z').random() }.joinToString("")
@@ -215,5 +217,70 @@ class TestFixture(
             )
         )
         return code
+    }
+
+    /**
+     * Create a transfer order (DRAFT). Returns the transfer order code.
+     */
+    fun createTransfer(
+        prefix: String,
+        fromWarehouseCode: String,
+        toWarehouseCode: String,
+        items: List<Pair<String, Int>>
+    ): String {
+        val toCode = "TO-${code(prefix)}"
+        transfer.post<Map<String, Any>>(
+            "/api/transfer-order",
+            mapOf(
+                "transferOrderCode" to toCode,
+                "fromWarehouseCode" to fromWarehouseCode,
+                "toWarehouseCode" to toWarehouseCode,
+                "items" to items.map { (sku, qty) ->
+                    mapOf("skuCode" to sku, "quantity" to qty)
+                }
+            )
+        )
+        return toCode
+    }
+
+    /**
+     * Add a box to a transfer order. Returns the box code.
+     */
+    fun addBox(transferOrderCode: String, prefix: String, items: List<Pair<String, Int>>): String {
+        val boxCode = "BOX-${code(prefix)}"
+        transfer.post<Map<String, Any>>(
+            "/api/transfer-order/code/$transferOrderCode/boxes",
+            mapOf(
+                "boxCode" to boxCode,
+                "items" to items.map { (sku, qty) ->
+                    mapOf("skuCode" to sku, "quantity" to qty)
+                }
+            )
+        )
+        return boxCode
+    }
+
+    /**
+     * Dispatch boxes. Returns the shipment code.
+     */
+    fun dispatch(
+        boxCodes: List<String>,
+        channelCode: String,
+        destinationCountry: String = "US",
+        destinationZone: String = "北美",
+        weight: java.math.BigDecimal = java.math.BigDecimal("1.0")
+    ): String {
+        val resp = transfer.post<Map<String, Any>>(
+            "/api/transfer-order/dispatch",
+            mapOf(
+                "boxCodes" to boxCodes,
+                "channelCode" to channelCode,
+                "destinationCountry" to destinationCountry,
+                "destinationZone" to destinationZone,
+                "weight" to weight,
+                "logisticsAttributes" to emptyList<String>()
+            )
+        )
+        return resp["shipmentCode"] as String
     }
 }

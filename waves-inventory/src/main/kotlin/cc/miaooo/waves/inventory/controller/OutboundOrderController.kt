@@ -1,6 +1,7 @@
 package cc.miaooo.waves.inventory.controller
 
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.inventory.dto.ConfirmPartialRequest
 import cc.miaooo.waves.inventory.dto.CreateOutboundOrderRequest
 import cc.miaooo.waves.inventory.dto.OutboundOrderResponse
 import cc.miaooo.waves.inventory.service.OutboundOrderService
@@ -29,6 +30,14 @@ class OutboundOrderController(private val outboundOrderService: OutboundOrderSer
     @PutMapping("/code/{outboundOrderCode}/confirm")
     fun confirm(@PathVariable outboundOrderCode: String): ResponseDto<OutboundOrderResponse> {
         return ResponseDto.success(outboundOrderService.confirm(outboundOrderCode))
+    }
+
+    @PutMapping("/code/{outboundOrderCode}/confirm-partial")
+    fun confirmPartial(
+        @PathVariable outboundOrderCode: String,
+        @Valid @RequestBody request: ConfirmPartialRequest
+    ): ResponseDto<OutboundOrderResponse> {
+        return ResponseDto.success(outboundOrderService.confirmPartial(outboundOrderCode, request.items))
     }
 
     @PutMapping("/code/{outboundOrderCode}/cancel")

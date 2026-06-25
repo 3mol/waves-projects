@@ -45,5 +45,6 @@ data class OutboundOrderResponse(
 
 data class OutboundOrderItemResponse(
     val skuCode: String,
-    val quantity: Int
+    val quantity: Int,
+    val confirmedQuantity: Int = 0
 )

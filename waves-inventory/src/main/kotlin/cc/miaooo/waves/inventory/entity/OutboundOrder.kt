@@ -22,6 +22,7 @@ class OutboundOrder : BaseEntity() {
 class OutboundOrderItem {
     var skuCode: String = ""
     var quantity: Int = 0
+    var confirmedQuantity: Int = 0
 
     constructor()
 

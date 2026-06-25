@@ -6,6 +6,7 @@ data class InventoryResponse(
     val skuCode: String,
     val availableQty: Int,
     val lockedQty: Int,
+    val inTransitQty: Int,
     val unavailableQty: Int,
     val totalQty: Int
 )

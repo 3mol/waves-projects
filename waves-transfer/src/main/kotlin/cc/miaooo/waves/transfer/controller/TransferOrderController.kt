@@ -1,0 +1,75 @@
+package cc.miaooo.waves.transfer.controller
+
+import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.transfer.dto.AddBoxRequest
+import cc.miaooo.waves.transfer.dto.CreateTransferOrderRequest
+import cc.miaooo.waves.transfer.dto.DispatchRequest
+import cc.miaooo.waves.transfer.dto.DispatchResponse
+import cc.miaooo.waves.transfer.dto.TransferOrderResponse
+import cc.miaooo.waves.transfer.service.BoxService
+import cc.miaooo.waves.transfer.service.TransferOrderService
+import jakarta.validation.Valid
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
+
+@RestController
+@RequestMapping("/api/transfer-order")
+class TransferOrderController(
+    private val transferOrderService: TransferOrderService,
+    private val boxService: BoxService
+) {
+
+    @PostMapping
+    fun create(@Valid @RequestBody request: CreateTransferOrderRequest): ResponseDto<TransferOrderResponse> =
+        ResponseDto.success(transferOrderService.create(request))
+
+    @GetMapping
+    fun list(): ResponseDto<List<TransferOrderResponse>> =
+        ResponseDto.success(transferOrderService.list())
+
+    @GetMapping("/code/{code}")
+    fun getByCode(@PathVariable code: String): ResponseDto<TransferOrderResponse> =
+        ResponseDto.success(transferOrderService.getByCode(code))
+
+    @PutMapping("/code/{code}/confirm")
+    fun confirm(@PathVariable code: String): ResponseDto<TransferOrderResponse> =
+        ResponseDto.success(transferOrderService.confirm(code))
+
+    @PutMapping("/code/{code}/cancel")
+    fun cancel(@PathVariable code: String): ResponseDto<TransferOrderResponse> =
+        ResponseDto.success(transferOrderService.cancel(code))
+
+    @PostMapping("/code/{code}/boxes")
+    fun addBox(
+        @PathVariable code: String,
+        @Valid @RequestBody request: AddBoxRequest
+    ): ResponseDto<TransferOrderResponse> =
+        ResponseDto.success(transferOrderService.addBox(code, request))
+
+    @GetMapping("/code/{code}/boxes")
+    fun listBoxes(@PathVariable code: String): ResponseDto<List<cc.miaooo.waves.transfer.dto.BoxResponse>> {
+        val order = transferOrderService.getByCode(code)
+        return ResponseDto.success(order.boxes)
+    }
+
+    @PostMapping("/dispatch")
+    fun dispatch(@Valid @RequestBody request: DispatchRequest): ResponseDto<DispatchResponse> =
+        ResponseDto.success(transferOrderService.dispatch(request))
+}
+
+@RestController
+@RequestMapping("/api/box")
+class BoxController(
+    private val boxService: BoxService,
+    private val transferOrderService: TransferOrderService
+) {
+
+    @GetMapping("/code/{boxCode}")
+    fun getByCode(@PathVariable boxCode: String): ResponseDto<cc.miaooo.waves.transfer.dto.BoxResponse> =
+        ResponseDto.success(transferOrderService.toBoxResponse(boxService.getByCode(boxCode)))
+}

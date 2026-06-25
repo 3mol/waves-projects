@@ -70,6 +70,14 @@ class BusinessException(
         const val ADJUSTMENT_FAILED = 5011
         const val IB_STATUS_INVALID = 5012
         const val OB_STATUS_INVALID = 5013
+        const val TRANSFER_NOT_FOUND = 5014
+        const val TRANSFER_CODE_DUPLICATE = 5015
+        const val TRANSFER_STATUS_INVALID = 5016
+        const val TRANSFER_SAME_WAREHOUSE = 5017
+        const val BOX_NOT_FOUND = 5018
+        const val BOX_CODE_DUPLICATE = 5019
+        const val DISPATCH_DESTINATION_MISMATCH = 5020
+        const val INSUFFICIENT_IN_TRANSIT = 5021
 
         const val CHANNEL_NOT_FOUND = 6001
         const val CHANNEL_CODE_DUPLICATE = 6002

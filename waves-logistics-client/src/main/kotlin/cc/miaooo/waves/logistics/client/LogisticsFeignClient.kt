@@ -1,7 +1,9 @@
 package cc.miaooo.waves.logistics.client
 
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.logistics.client.dto.CreateMultiPackageShipmentRequest
 import cc.miaooo.waves.logistics.client.dto.CreateShipmentRequest
+import cc.miaooo.waves.logistics.client.dto.MultiPackageShipmentClientResponse
 import cc.miaooo.waves.logistics.client.dto.ShipmentClientResponse
 import org.springframework.cloud.openfeign.FeignClient
 import org.springframework.web.bind.annotation.PostMapping
@@ -12,4 +14,9 @@ interface LogisticsFeignClient {
 
     @PostMapping("/api/shipment")
     fun createShipment(@RequestBody request: CreateShipmentRequest): ResponseDto<ShipmentClientResponse>
+
+    @PostMapping("/api/multi-package-shipment")
+    fun createMultiPackageShipment(
+        @RequestBody request: CreateMultiPackageShipmentRequest,
+    ): ResponseDto<MultiPackageShipmentClientResponse>
 }

@@ -193,6 +193,66 @@ class InventoryService {
         }
     }
 
+    /**
+     * 记在途：inTransit += N（调拨发货时目标仓记一笔在途）
+     */
+    fun inTransit(
+        warehouseCode: String,
+        skuCode: String,
+        quantity: Int,
+        referenceCode: String,
+        referenceType: String
+    ) {
+        require(quantity > 0) { "quantity must be positive" }
+        val inv = getOrCreate(warehouseCode, skuCode)
+        synchronized(inv) {
+            val before = inv.inTransitQty
+            inv.inTransitQty += quantity
+            recordTransaction(
+                inv, InventoryTxType.TRANSFER_IN_TRANSIT, InventoryQtyType.IN_TRANSIT, quantity,
+                before, inv.inTransitQty, referenceCode, referenceType
+            )
+        }
+    }
+
+    /**
+     * 从在途入库：inTransit -= N, available += N（调拨签收时目标仓回写）
+     */
+    fun inboundFromInTransit(
+        warehouseCode: String,
+        skuCode: String,
+        quantity: Int,
+        referenceCode: String,
+        referenceType: String
+    ) {
+        require(quantity > 0) { "quantity must be positive" }
+        val inv = find(warehouseCode, skuCode)
+            ?: throw BusinessException(
+                BusinessException.INSUFFICIENT_IN_TRANSIT,
+                "库存记录不存在: WH=$warehouseCode, SKU=$skuCode"
+            )
+        synchronized(inv) {
+            if (inv.inTransitQty < quantity) {
+                throw BusinessException(
+                    BusinessException.INSUFFICIENT_IN_TRANSIT,
+                    "在途库存不足: WH=$warehouseCode, SKU=$skuCode, 需要=$quantity, 当前=${inv.inTransitQty}"
+                )
+            }
+            val beforeInTransit = inv.inTransitQty
+            inv.inTransitQty -= quantity
+            val beforeAvailable = inv.availableQty
+            inv.availableQty += quantity
+            recordTransaction(
+                inv, InventoryTxType.TRANSFER_IN, InventoryQtyType.IN_TRANSIT, -quantity,
+                beforeInTransit, inv.inTransitQty, referenceCode, referenceType
+            )
+            recordTransaction(
+                inv, InventoryTxType.TRANSFER_IN, InventoryQtyType.AVAILABLE, quantity,
+                beforeAvailable, inv.availableQty, referenceCode, referenceType
+            )
+        }
+    }
+
     fun qualityHold(
         warehouseCode: String,
         skuCode: String,
@@ -273,6 +333,7 @@ class InventoryService {
             val before = when (qtyType) {
                 InventoryQtyType.AVAILABLE -> inv.availableQty
                 InventoryQtyType.LOCKED -> inv.lockedQty
+                InventoryQtyType.IN_TRANSIT -> inv.inTransitQty
                 InventoryQtyType.UNAVAILABLE -> inv.unavailableQty
             }
             val after = before + delta
@@ -285,6 +346,7 @@ class InventoryService {
             when (qtyType) {
                 InventoryQtyType.AVAILABLE -> inv.availableQty = after
                 InventoryQtyType.LOCKED -> inv.lockedQty = after
+                InventoryQtyType.IN_TRANSIT -> inv.inTransitQty = after
                 InventoryQtyType.UNAVAILABLE -> inv.unavailableQty = after
             }
             recordTransaction(

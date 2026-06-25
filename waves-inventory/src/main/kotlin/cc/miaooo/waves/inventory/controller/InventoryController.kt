@@ -96,8 +96,9 @@ class InventoryController(private val inventoryService: InventoryService) {
         skuCode = skuCode,
         availableQty = availableQty,
         lockedQty = lockedQty,
+        inTransitQty = inTransitQty,
         unavailableQty = unavailableQty,
-        totalQty = availableQty + lockedQty + unavailableQty
+        totalQty = availableQty + lockedQty + inTransitQty + unavailableQty
     )
 
     private fun cc.miaooo.waves.inventory.entity.InventoryTransaction.toResponse() =
