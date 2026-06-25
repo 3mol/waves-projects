@@ -8,6 +8,17 @@ data class WarehouseClientResponse(
     val status: Int = 1
 )
 
+data class InventoryClientResponse(
+    val id: Long? = null,
+    val warehouseCode: String = "",
+    val skuCode: String = "",
+    val availableQty: Int = 0,
+    val lockedQty: Int = 0,
+    val inTransitQty: Int = 0,
+    val unavailableQty: Int = 0,
+    val totalQty: Int = 0
+)
+
 data class CreateInboundOrderRequest(
     val inboundOrderCode: String,
     val warehouseCode: String,

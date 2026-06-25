@@ -138,6 +138,12 @@ class TransferOrderServiceTest {
     }
 
     private fun stubConfirmFlow() {
+        `when`(inventoryFeignClient.getInventory(anyString(), anyString()))
+            .thenReturn(
+                ResponseDto.success(
+                    cc.miaooo.waves.inventory.client.dto.InventoryClientResponse(availableQty = 100)
+                )
+            )
         `when`(inventoryFeignClient.createOutboundOrder(any(CreateOutboundOrderRequest::class.java) ?: dummyOutbound()))
             .thenReturn(ResponseDto.success(OutboundOrderClientResponse()))
     }

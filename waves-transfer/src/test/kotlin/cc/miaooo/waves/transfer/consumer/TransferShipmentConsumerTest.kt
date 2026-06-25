@@ -166,6 +166,12 @@ class TransferShipmentConsumerTest {
     private fun stubFeigns(shipmentCode: String) {
         `when`(inventoryFeignClient.getWarehouseByCode(anyString()))
             .thenReturn(ResponseDto.success(WarehouseClientResponse(code = "stub")))
+        `when`(inventoryFeignClient.getInventory(anyString(), anyString()))
+            .thenReturn(
+                ResponseDto.success(
+                    cc.miaooo.waves.inventory.client.dto.InventoryClientResponse(availableQty = 100)
+                )
+            )
         `when`(inventoryFeignClient.createOutboundOrder(any(CreateOutboundOrderRequest::class.java) ?: dummyOutbound()))
             .thenReturn(ResponseDto.success(OutboundOrderClientResponse()))
         `when`(inventoryFeignClient.confirmPartialOutboundOrder(anyString(), any(cc.miaooo.waves.inventory.client.dto.ConfirmPartialRequest::class.java) ?: dummyConfirmPartial()))
