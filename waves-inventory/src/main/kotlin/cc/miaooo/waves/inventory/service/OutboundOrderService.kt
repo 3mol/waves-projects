@@ -49,8 +49,10 @@ class OutboundOrderService(
             items = request.items.map { OutboundOrderItem(it.skuCode, it.quantity) }.toMutableList()
         }
 
-        // SALES_ORDER 类型：创建即锁定库存
-        if (request.sourceType == OutboundSourceType.SALES_ORDER) {
+        // SALES_ORDER / TRANSFER 类型：创建即锁定库存
+        if (request.sourceType == OutboundSourceType.SALES_ORDER ||
+            request.sourceType == OutboundSourceType.TRANSFER
+        ) {
             order.items.forEach { item ->
                 inventoryService.lock(
                     warehouseCode = order.warehouseCode,
@@ -88,16 +90,22 @@ class OutboundOrderService(
         }
 
         when (order.sourceType) {
-            OutboundSourceType.SALES_ORDER -> {
+            OutboundSourceType.SALES_ORDER, OutboundSourceType.TRANSFER -> {
+                val txType = if (order.sourceType == OutboundSourceType.SALES_ORDER) {
+                    InventoryTxType.ORDER_OUTBOUND
+                } else {
+                    InventoryTxType.TRANSFER_OUT
+                }
                 order.items.forEach { item ->
                     inventoryService.outboundFromLocked(
                         warehouseCode = order.warehouseCode,
                         skuCode = item.skuCode,
                         quantity = item.quantity,
-                        txType = InventoryTxType.ORDER_OUTBOUND,
+                        txType = txType,
                         referenceCode = order.outboundOrderCode,
                         referenceType = "OUTBOUND_ORDER"
                     )
+                    item.confirmedQuantity = item.quantity
                 }
             }
             OutboundSourceType.PURCHASE_RETURN -> {
@@ -110,18 +118,7 @@ class OutboundOrderService(
                         referenceCode = order.outboundOrderCode,
                         referenceType = "OUTBOUND_ORDER"
                     )
-                }
-            }
-            OutboundSourceType.TRANSFER -> {
-                order.items.forEach { item ->
-                    inventoryService.outboundFromAvailable(
-                        warehouseCode = order.warehouseCode,
-                        skuCode = item.skuCode,
-                        quantity = item.quantity,
-                        txType = InventoryTxType.TRANSFER_OUT,
-                        referenceCode = order.outboundOrderCode,
-                        referenceType = "OUTBOUND_ORDER"
-                    )
+                    item.confirmedQuantity = item.quantity
                 }
             }
             OutboundSourceType.MANUAL -> {
@@ -134,11 +131,66 @@ class OutboundOrderService(
                         referenceCode = order.outboundOrderCode,
                         referenceType = "OUTBOUND_ORDER"
                     )
+                    item.confirmedQuantity = item.quantity
                 }
             }
         }
 
         order.status = OutboundOrderStatus.CONFIRMED
+        return toResponse(order)
+    }
+
+    /**
+     * 部分确认：调拨一单分多箱交运场景，每次交运只确认一部分数量。
+     * 全部明细确认完毕后，整单自动转为 CONFIRMED。
+     */
+    fun confirmPartial(code: String, items: List<cc.miaooo.waves.common.dto.SkuQty>): OutboundOrderResponse {
+        val order = findByCode(code)
+            ?: throw BusinessException(BusinessException.OB_NOT_FOUND, "出库单不存在: $code")
+
+        if (order.status != OutboundOrderStatus.PROCESSING) {
+            throw BusinessException(
+                BusinessException.OB_STATUS_INVALID,
+                "仅PROCESSING状态可部分确认，当前状态: ${order.status}"
+            )
+        }
+        if (order.sourceType != OutboundSourceType.TRANSFER) {
+            throw BusinessException(
+                BusinessException.OB_STATUS_INVALID,
+                "部分确认仅支持 TRANSFER 类型，当前类型: ${order.sourceType}"
+            )
+        }
+        if (items.isEmpty()) {
+            throw BusinessException(BusinessException.OB_STATUS_INVALID, "部分确认明细不能为空")
+        }
+
+        items.forEach { sq ->
+            val oi = order.items.firstOrNull { it.skuCode == sq.skuCode }
+                ?: throw BusinessException(
+                    BusinessException.OB_STATUS_INVALID,
+                    "SKU 不在出库单内: ${sq.skuCode}"
+                )
+            if (oi.confirmedQuantity + sq.quantity > oi.quantity) {
+                throw BusinessException(
+                    BusinessException.OB_STATUS_INVALID,
+                    "部分确认超过待发量: SKU=${sq.skuCode}, 已确认=${oi.confirmedQuantity}, 本批=${sq.quantity}, 总量=${oi.quantity}"
+                )
+            }
+            inventoryService.outboundFromLocked(
+                warehouseCode = order.warehouseCode,
+                skuCode = sq.skuCode,
+                quantity = sq.quantity,
+                txType = InventoryTxType.TRANSFER_OUT,
+                referenceCode = order.outboundOrderCode,
+                referenceType = "OUTBOUND_ORDER"
+            )
+            oi.confirmedQuantity += sq.quantity
+        }
+
+        // 全部明细确认完毕 → 整单 CONFIRMED
+        if (order.items.all { it.confirmedQuantity == it.quantity }) {
+            order.status = OutboundOrderStatus.CONFIRMED
+        }
         return toResponse(order)
     }
 
@@ -153,16 +205,21 @@ class OutboundOrderService(
             )
         }
 
-        // SALES_ORDER 类型：取消时释放已锁定的库存
-        if (order.sourceType == OutboundSourceType.SALES_ORDER) {
+        // SALES_ORDER / TRANSFER 类型：取消时释放已锁定的库存（仅释放尚未确认部分）
+        if (order.sourceType == OutboundSourceType.SALES_ORDER ||
+            order.sourceType == OutboundSourceType.TRANSFER
+        ) {
             order.items.forEach { item ->
-                inventoryService.unlock(
-                    warehouseCode = order.warehouseCode,
-                    skuCode = item.skuCode,
-                    quantity = item.quantity,
-                    referenceCode = order.outboundOrderCode,
-                    referenceType = "OUTBOUND_ORDER"
-                )
+                val lockedRemaining = item.quantity - item.confirmedQuantity
+                if (lockedRemaining > 0) {
+                    inventoryService.unlock(
+                        warehouseCode = order.warehouseCode,
+                        skuCode = item.skuCode,
+                        quantity = lockedRemaining,
+                        referenceCode = order.outboundOrderCode,
+                        referenceType = "OUTBOUND_ORDER"
+                    )
+                }
             }
         }
 
@@ -199,7 +256,8 @@ class OutboundOrderService(
             items = order.items.map {
                 OutboundOrderItemResponse(
                     skuCode = it.skuCode,
-                    quantity = it.quantity
+                    quantity = it.quantity,
+                    confirmedQuantity = it.confirmedQuantity
                 )
             }
         )

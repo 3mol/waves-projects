@@ -1,6 +1,7 @@
 package cc.miaooo.waves.inventory.client
 
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.inventory.client.dto.ConfirmPartialRequest
 import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
 import cc.miaooo.waves.inventory.client.dto.CreateOutboundOrderRequest
 import cc.miaooo.waves.inventory.client.dto.InboundOrderClientResponse
@@ -30,6 +31,12 @@ interface InventoryFeignClient {
 
     @PutMapping("/api/outbound-order/code/{code}/confirm")
     fun confirmOutboundOrder(@PathVariable("code") code: String): ResponseDto<OutboundOrderClientResponse>
+
+    @PutMapping("/api/outbound-order/code/{code}/confirm-partial")
+    fun confirmPartialOutboundOrder(
+        @PathVariable("code") code: String,
+        @RequestBody request: ConfirmPartialRequest,
+    ): ResponseDto<OutboundOrderClientResponse>
 
     @PutMapping("/api/outbound-order/code/{code}/cancel")
     fun cancelOutboundOrder(@PathVariable("code") code: String): ResponseDto<OutboundOrderClientResponse>

@@ -8,6 +8,7 @@ data class InventoryResponse(
     val skuCode: String = "",
     val availableQty: Int = 0,
     val lockedQty: Int = 0,
+    val inTransitQty: Int = 0,
     val unavailableQty: Int = 0
 )
 
@@ -206,4 +207,42 @@ data class SettlementOrderResponse(
     val confirmedAt: java.time.LocalDateTime? = null,
     val reconciledAt: java.time.LocalDateTime? = null,
     val closedAt: java.time.LocalDateTime? = null
+)
+
+data class TransferOrderResponse(
+    val id: Long? = null,
+    val transferOrderCode: String = "",
+    val fromWarehouseCode: String = "",
+    val toWarehouseCode: String = "",
+    val status: String = "DRAFT",
+    val outboundOrderCode: String? = null,
+    val remark: String? = null,
+    val items: List<TransferItemResponse> = emptyList(),
+    val boxes: List<TransferBoxResponse> = emptyList()
+)
+
+data class TransferItemResponse(
+    val skuCode: String = "",
+    val quantity: Int = 0,
+    val dispatchedQuantity: Int = 0,
+    val deliveredQuantity: Int = 0
+)
+
+data class TransferBoxResponse(
+    val id: Long? = null,
+    val boxCode: String = "",
+    val transferOrderCode: String = "",
+    val status: String = "CREATED",
+    val shipmentCode: String? = null,
+    val items: List<TransferBoxItemResponse> = emptyList()
+)
+
+data class TransferBoxItemResponse(
+    val skuCode: String = "",
+    val quantity: Int = 0
+)
+
+data class DispatchResponse(
+    val shipmentCode: String = "",
+    val trackingNo: String = ""
 )

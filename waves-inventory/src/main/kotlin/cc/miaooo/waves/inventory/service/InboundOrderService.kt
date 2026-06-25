@@ -48,6 +48,20 @@ class InboundOrderService(
             status = InboundOrderStatus.PROCESSING
             items = request.items.map { InboundOrderItem(it.skuCode, it.quantity) }.toMutableList()
         }
+
+        // TRANSFER 类型：创建即在目标仓库记录在途库存（货还在路上）
+        if (request.sourceType == InboundSourceType.TRANSFER) {
+            order.items.forEach { item ->
+                inventoryService.inTransit(
+                    warehouseCode = order.warehouseCode,
+                    skuCode = item.skuCode,
+                    quantity = item.quantity,
+                    referenceCode = order.inboundOrderCode,
+                    referenceType = "INBOUND_ORDER"
+                )
+            }
+        }
+
         inboundOrderMap[order.id!!] = order
         return toResponse(order)
     }
@@ -81,14 +95,25 @@ class InboundOrderService(
         }
 
         order.items.forEach { item ->
-            inventoryService.inbound(
-                warehouseCode = order.warehouseCode,
-                skuCode = item.skuCode,
-                quantity = item.quantity,
-                txType = txType,
-                referenceCode = order.inboundOrderCode,
-                referenceType = "INBOUND_ORDER"
-            )
+            if (order.sourceType == InboundSourceType.TRANSFER) {
+                // TRANSFER 类型：从在途库存转为可用（货物到达目标仓库）
+                inventoryService.inboundFromInTransit(
+                    warehouseCode = order.warehouseCode,
+                    skuCode = item.skuCode,
+                    quantity = item.quantity,
+                    referenceCode = order.inboundOrderCode,
+                    referenceType = "INBOUND_ORDER"
+                )
+            } else {
+                inventoryService.inbound(
+                    warehouseCode = order.warehouseCode,
+                    skuCode = item.skuCode,
+                    quantity = item.quantity,
+                    txType = txType,
+                    referenceCode = order.inboundOrderCode,
+                    referenceType = "INBOUND_ORDER"
+                )
+            }
         }
 
         order.status = InboundOrderStatus.CONFIRMED

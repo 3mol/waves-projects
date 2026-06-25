@@ -12,5 +12,7 @@ class Inventory : BaseEntity() {
 
     var lockedQty: Int = 0
 
+    var inTransitQty: Int = 0
+
     var unavailableQty: Int = 0
 }
