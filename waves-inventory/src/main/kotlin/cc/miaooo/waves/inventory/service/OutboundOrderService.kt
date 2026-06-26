@@ -10,22 +10,19 @@ import cc.miaooo.waves.inventory.dto.OutboundOrderItemResponse
 import cc.miaooo.waves.inventory.dto.OutboundOrderResponse
 import cc.miaooo.waves.inventory.entity.OutboundOrder
 import cc.miaooo.waves.inventory.entity.OutboundOrderItem
+import cc.miaooo.waves.inventory.repository.OutboundOrderRepository
 import org.springframework.stereotype.Service
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class OutboundOrderService(
     private val warehouseService: WarehouseService,
     private val inventoryService: InventoryService,
-    private val goodsFeignClient: GoodsFeignClient
+    private val goodsFeignClient: GoodsFeignClient,
+    private val outboundOrderRepository: OutboundOrderRepository
 ) {
 
-    private val outboundOrderMap = ConcurrentHashMap<Long, OutboundOrder>()
-    private val idGenerator = AtomicLong(1)
-
     fun create(request: CreateOutboundOrderRequest): OutboundOrderResponse {
-        if (outboundOrderMap.values.any { it.outboundOrderCode == request.outboundOrderCode }) {
+        if (outboundOrderRepository.existsByCode(request.outboundOrderCode)) {
             throw BusinessException(
                 BusinessException.OB_CODE_DUPLICATE,
                 "出库单编码已存在: ${request.outboundOrderCode}"
@@ -40,7 +37,6 @@ class OutboundOrderService(
         validateSkuCodes(request.items.map { it.skuCode }.toSet())
 
         val order = OutboundOrder().apply {
-            id = idGenerator.getAndIncrement()
             outboundOrderCode = request.outboundOrderCode
             warehouseCode = request.warehouseCode
             sourceType = request.sourceType
@@ -64,7 +60,7 @@ class OutboundOrderService(
             }
         }
 
-        outboundOrderMap[order.id!!] = order
+        outboundOrderRepository.save(order)
         return toResponse(order)
     }
 
@@ -75,7 +71,7 @@ class OutboundOrderService(
     }
 
     fun list(): List<OutboundOrderResponse> {
-        return outboundOrderMap.values.map { toResponse(it) }
+        return outboundOrderRepository.findAll().map { toResponse(it) }
     }
 
     fun confirm(code: String): OutboundOrderResponse {
@@ -137,6 +133,7 @@ class OutboundOrderService(
         }
 
         order.status = OutboundOrderStatus.CONFIRMED
+        outboundOrderRepository.save(order)
         return toResponse(order)
     }
 
@@ -191,6 +188,7 @@ class OutboundOrderService(
         if (order.items.all { it.confirmedQuantity == it.quantity }) {
             order.status = OutboundOrderStatus.CONFIRMED
         }
+        outboundOrderRepository.save(order)
         return toResponse(order)
     }
 
@@ -224,11 +222,12 @@ class OutboundOrderService(
         }
 
         order.status = OutboundOrderStatus.CANCELLED
+        outboundOrderRepository.save(order)
         return toResponse(order)
     }
 
     fun findByCode(code: String): OutboundOrder? {
-        return outboundOrderMap.values.find { it.outboundOrderCode == code }
+        return outboundOrderRepository.findByCode(code)
     }
 
     private fun validateSkuCodes(skuCodes: Set<String>) {

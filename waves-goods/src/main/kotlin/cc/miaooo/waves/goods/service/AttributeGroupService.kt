@@ -6,20 +6,17 @@ import cc.miaooo.waves.goods.dto.AttributeGroupResponse
 import cc.miaooo.waves.goods.dto.CreateAttributeGroupRequest
 import cc.miaooo.waves.goods.entity.AttributeGroup
 import cc.miaooo.waves.goods.entity.AttributeGroupItem
+import cc.miaooo.waves.goods.repository.AttributeGroupRepository
 import org.springframework.stereotype.Service
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class AttributeGroupService(
+    private val attributeGroupRepository: AttributeGroupRepository,
     private val attributeDefService: AttributeDefService
 ) {
 
-    private val groupMap = ConcurrentHashMap<Long, AttributeGroup>()
-    private val idGenerator = AtomicLong(1)
-
     fun createAttributeGroup(request: CreateAttributeGroupRequest): AttributeGroupResponse {
-        if (groupMap.values.any { it.groupCode == request.groupCode }) {
+        if (attributeGroupRepository.existsByGroupCode(request.groupCode)) {
             throw BusinessException(BusinessException.ATTR_GROUP_CODE_DUPLICATE, "属性组编码已存在: ${request.groupCode}")
         }
         for (item in request.items) {
@@ -32,23 +29,22 @@ class AttributeGroupService(
             name = request.name
             items = request.items.map { AttributeGroupItem(it.attributeCode, it.required) }.toMutableList()
         }
-        group.id = idGenerator.getAndIncrement()
-        groupMap[group.id!!] = group
+        attributeGroupRepository.save(group)
         return toResponse(group)
     }
 
     fun getAttributeGroupById(id: Long): AttributeGroupResponse {
-        val group = groupMap[id]
+        val group = attributeGroupRepository.findById(id)
             ?: throw BusinessException(BusinessException.ATTR_GROUP_NOT_FOUND, "属性组不存在: $id")
         return toResponse(group)
     }
 
     fun listAttributeGroups(): List<AttributeGroupResponse> {
-        return groupMap.values.map { toResponse(it) }
+        return attributeGroupRepository.findAll().map { toResponse(it) }
     }
 
     fun findByGroupCode(groupCode: String): AttributeGroup? {
-        return groupMap.values.find { it.groupCode == groupCode }
+        return attributeGroupRepository.findByGroupCode(groupCode)
     }
 
     fun resolveAttributeCodes(groupCodes: List<String>, extraCodes: List<String>): List<AttributeGroupItem> {

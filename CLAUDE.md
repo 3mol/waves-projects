@@ -256,6 +256,31 @@ To publish events from a business service:
 
 **No `@ComponentScan` or `@Import` needed** — the auto-configuration is registered via `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` and loads automatically when the module is on the classpath.
 
+## Repository Pattern (Persistence Abstraction)
+
+The project uses a port-adapter pattern for persistence, parallel to `EventPublisher`. Business services depend on `Repository<T, Long>` interfaces; concrete storage is selected via Spring Profiles. Currently only the `in-memory` profile is implemented; `db` is reserved for when a database is chosen.
+
+### Abstraction (`waves-common`)
+- `cc.miaooo.waves.common.repository.Repository<T, ID>` — port: `save`, `findById`, `findAll`, `deleteById`. Bound `<T : BaseEntity>`.
+- `cc.miaooo.waves.common.repository.InMemoryRepository<T>` — abstract base: `ConcurrentHashMap<Long, T>` + `AtomicLong` id generator. Subclasses override domain-specific queries.
+
+### Per-module conventions
+- Each business module has a `repository/` package with `{Entity}Repository` (interface extending `Repository<T, Long>`) + `InMemory{Entity}Repository` (`@Repository @Profile("in-memory")`).
+- Service constructors take repository interfaces — services contain no `ConcurrentHashMap` or `AtomicLong` for aggregate roots.
+- Each module's `application.properties` sets `spring.profiles.active=in-memory`.
+
+### Special case: `InventoryService`
+Transactional logic stays in the service layer. The repository is pure data access:
+- `InventoryRepository` — keyed by `(warehouseCode, skuCode)`, does NOT extend `Repository<T, Long>` (semantic key isn't a Long id). Methods: `findByKey`, `save`, `listByWarehouse`, `listBySku`, `findAll`.
+- `InventoryTransactionRepository` — append-only ledger. Methods: `save`, `listByWarehouseAndSku`.
+- `synchronized(inv)` blocks stay in the service. `getOrCreate` uses double-checked locking on the service to preserve the "one Inventory per key" invariant (critical: subsequent `synchronized(inv)` only works if all threads share the same reference).
+- For future DB mode: replace `synchronized` with `@Version` optimistic lock or `SELECT ... FOR UPDATE`. **Service code does not change.**
+
+### Aggregate children without their own repository
+Some entities are owned by an aggregate root and persisted through it — they have no `*Repository`. Examples: `ShipmentEvent` (under `Shipment`), `MultiPackageShipmentBox`/`BoxItem` (under `MultiPackageShipment`), `BoxItem`/`TransferItem` (under `TransferOrder`). IDs are assigned by service-local `AtomicLong` generators.
+
+See `docs/persistence-design.md` for the full design and the DB-mode seam.
+
 ## Configuration Files
 
 ### Maven Configuration
@@ -273,9 +298,9 @@ To publish events from a business service:
 ## Important Notes
 
 ### Current State
-- **Development/testing phase** - Uses in-memory storage (ConcurrentHashMap)
-- **No database** - All data stored in memory
-- **No unit tests** - Only manual API testing via `test-api.sh`
+- **Development/testing phase** - Persistence abstracted behind `Repository` ports; current profile is `in-memory` (`ConcurrentHashMap` inside `InMemory*Repository`)
+- **No database** - Storage is in-memory; `db` profile reserved for future DB integration (see "Repository Pattern" section above)
+- **Tests** - Unit tests per module (e.g. `waves-transfer`, `waves-settlement`); end-to-end tests in `waves-test`; manual API smoke tests via `test-api.sh`
 - **Kafka available via docker-compose** - `docker compose up -d` from repo root; see "Event Publishing" section below
 
 ### Service Startup Order

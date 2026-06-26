@@ -27,14 +27,15 @@ import cc.miaooo.waves.transfer.entity.Box
 import cc.miaooo.waves.transfer.entity.BoxItem
 import cc.miaooo.waves.transfer.entity.TransferItem
 import cc.miaooo.waves.transfer.entity.TransferOrder
+import cc.miaooo.waves.transfer.repository.TransferOrderRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class TransferOrderService(
+    private val transferOrderRepository: TransferOrderRepository,
     private val boxService: BoxService,
     private val inventoryFeignClient: InventoryFeignClient,
     private val logisticsFeignClient: LogisticsFeignClient,
@@ -43,13 +44,11 @@ class TransferOrderService(
 
     private val log = LoggerFactory.getLogger(TransferOrderService::class.java)
 
-    private val transferOrderMap = ConcurrentHashMap<Long, TransferOrder>()
-    private val idGenerator = AtomicLong(1)
     private val transferItemIdGenerator = AtomicLong(1)
     private val boxItemIdGenerator = AtomicLong(1)
 
     fun create(request: CreateTransferOrderRequest): TransferOrderResponse {
-        if (transferOrderMap.values.any { it.transferOrderCode == request.transferOrderCode }) {
+        if (transferOrderRepository.existsByCode(request.transferOrderCode)) {
             throw BusinessException(
                 BusinessException.TRANSFER_CODE_DUPLICATE,
                 "调拨单编码已存在: ${request.transferOrderCode}"
@@ -65,7 +64,6 @@ class TransferOrderService(
         inventoryFeignClient.getWarehouseByCode(request.toWarehouseCode)
 
         val order = TransferOrder().apply {
-            id = idGenerator.getAndIncrement()
             transferOrderCode = request.transferOrderCode
             fromWarehouseCode = request.fromWarehouseCode
             toWarehouseCode = request.toWarehouseCode
@@ -80,7 +78,7 @@ class TransferOrderService(
                 )
             }.toMutableList()
         }
-        transferOrderMap[order.id!!] = order
+        transferOrderRepository.save(order)
         return toResponse(order)
     }
 
@@ -157,18 +155,17 @@ class TransferOrderService(
             packedBySku[sq.skuCode] = newTotal
         }
 
-        val box = Box(
-            id = null,
-            boxCode = request.boxCode,
-            transferOrderCode = order.transferOrderCode,
-            items = request.items.map {
+        val box = Box().apply {
+            this.boxCode = request.boxCode
+            this.transferOrderCode = order.transferOrderCode
+            this.items = request.items.map {
                 BoxItem(
                     id = boxItemIdGenerator.getAndIncrement(),
                     skuCode = it.skuCode,
                     quantity = it.quantity
                 )
             }.toMutableList()
-        )
+        }
         boxService.save(box)
         order.boxes.add(box)
         return toResponse(order)
@@ -194,7 +191,7 @@ class TransferOrderService(
         // 校验所有 box 属于调拨且目标仓一致
         val transfersByCode = mutableMapOf<String, TransferOrder>()
         boxes.forEach { box ->
-            val order = transferOrderMap.values.firstOrNull { it.transferOrderCode == box.transferOrderCode }
+            val order = transferOrderRepository.findByCode(box.transferOrderCode)
                 ?: throw BusinessException(
                     BusinessException.TRANSFER_NOT_FOUND,
                     "箱号所属调拨不存在: ${box.transferOrderCode}"
@@ -311,7 +308,7 @@ class TransferOrderService(
     }
 
     fun refreshStatus(code: String) {
-        val order = transferOrderMap.values.find { it.transferOrderCode == code } ?: return
+        val order = transferOrderRepository.findByCode(code) ?: return
         val boxes = order.boxes
         val previousStatus = order.status
 
@@ -345,9 +342,9 @@ class TransferOrderService(
 
     fun getByCode(code: String): TransferOrderResponse = toResponse(getByCodeEntity(code))
 
-    fun list(): List<TransferOrderResponse> = transferOrderMap.values.map { toResponse(it) }
+    fun list(): List<TransferOrderResponse> = transferOrderRepository.findAll().map { toResponse(it) }
 
-    private fun getByCodeEntity(code: String): TransferOrder = transferOrderMap.values.find { it.transferOrderCode == code }
+    private fun getByCodeEntity(code: String): TransferOrder = transferOrderRepository.findByCode(code)
         ?: throw BusinessException(BusinessException.TRANSFER_NOT_FOUND, "调拨单不存在: $code")
 
     private fun publishTransferCompleted(order: TransferOrder) {

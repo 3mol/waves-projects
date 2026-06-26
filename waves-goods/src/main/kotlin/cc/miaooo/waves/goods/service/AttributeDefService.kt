@@ -4,18 +4,14 @@ import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.AttributeDefResponse
 import cc.miaooo.waves.goods.dto.CreateAttributeDefRequest
 import cc.miaooo.waves.goods.entity.AttributeDef
+import cc.miaooo.waves.goods.repository.AttributeDefRepository
 import org.springframework.stereotype.Service
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
-class AttributeDefService {
-
-    private val attrDefMap = ConcurrentHashMap<Long, AttributeDef>()
-    private val idGenerator = AtomicLong(1)
+class AttributeDefService(private val attributeDefRepository: AttributeDefRepository) {
 
     fun createAttributeDef(request: CreateAttributeDefRequest): AttributeDefResponse {
-        if (attrDefMap.values.any { it.code == request.code }) {
+        if (attributeDefRepository.existsByCode(request.code)) {
             throw BusinessException(BusinessException.ATTR_DEF_CODE_DUPLICATE, "属性编码已存在: ${request.code}")
         }
         val attrDef = AttributeDef().apply {
@@ -25,29 +21,28 @@ class AttributeDefService {
             unit = request.unit
             options = request.options.toMutableList()
         }
-        attrDef.id = idGenerator.getAndIncrement()
-        attrDefMap[attrDef.id!!] = attrDef
+        attributeDefRepository.save(attrDef)
         return toResponse(attrDef)
     }
 
     fun getAttributeDefById(id: Long): AttributeDefResponse {
-        val attrDef = attrDefMap[id]
+        val attrDef = attributeDefRepository.findById(id)
             ?: throw BusinessException(BusinessException.ATTR_DEF_NOT_FOUND, "属性定义不存在: $id")
         return toResponse(attrDef)
     }
 
     fun getAttributeDefByCode(code: String): AttributeDefResponse {
-        val attrDef = attrDefMap.values.find { it.code == code }
+        val attrDef = attributeDefRepository.findByCode(code)
             ?: throw BusinessException(BusinessException.ATTR_DEF_NOT_FOUND, "属性定义不存在: $code")
         return toResponse(attrDef)
     }
 
     fun listAttributeDefs(): List<AttributeDefResponse> {
-        return attrDefMap.values.map { toResponse(it) }
+        return attributeDefRepository.findAll().map { toResponse(it) }
     }
 
     fun findByCode(code: String): AttributeDef? {
-        return attrDefMap.values.find { it.code == code }
+        return attributeDefRepository.findByCode(code)
     }
 
     private fun toResponse(attrDef: AttributeDef) = AttributeDefResponse(

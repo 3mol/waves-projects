@@ -97,6 +97,17 @@
 - **履约单驱动出库**：创建履约单时创建出库单锁定库存，包裹交接后确认出库单
 - **统一响应格式**：所有 API 返回 ResponseDto\<T\>
 
+## 持久化抽象
+
+业务服务的存储访问通过 `waves-common` 中的 `Repository<T, ID>` 端口抽象，存储方式由 Spring Profile 切换：
+
+- **当前**：`spring.profiles.active=in-memory`，每个业务模块的 `repository/` 包内有 `InMemory{Entity}Repository`（`ConcurrentHashMap` + `AtomicLong`）。
+- **未来**：`@Profile("db")` 实现类接入 JPA / R2DBC / MongoDB（选型未定），服务层代码不动。
+- **事务型仓储（`InventoryRepository` + `InventoryTransactionRepository`）**：`Inventory` 主表的键是 `(warehouseCode, skuCode)` 复合业务键，不继承通用 `Repository<T, Long>`。`synchronized(inv)` 块保留在 `InventoryService` 内，未来 DB 模式由 `@Version` 乐观锁或 `SELECT ... FOR UPDATE` 替换。
+- **聚合子实体**：`ShipmentEvent`、`MultiPackageShipmentBox`、`BoxItem`、`TransferItem` 等子实体通过所属聚合根持久化，不单独建仓储，ID 由服务内的 `AtomicLong` 生成。
+
+完整设计见 `docs/persistence-design.md`。
+
 ## 实施优先级
 
 | 优先级 | 模块 | 前置依赖 | 状态 |

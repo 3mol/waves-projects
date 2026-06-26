@@ -5,21 +5,18 @@ import cc.miaooo.waves.logistics.dto.CreateFreightTemplateRequest
 import cc.miaooo.waves.logistics.dto.FreightTemplateResponse
 import cc.miaooo.waves.logistics.dto.UpdateFreightTemplateRequest
 import cc.miaooo.waves.logistics.entity.FreightTemplate
+import cc.miaooo.waves.logistics.repository.FreightTemplateRepository
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class FreightTemplateService(
+    private val freightTemplateRepository: FreightTemplateRepository,
     private val logisticsChannelService: LogisticsChannelService
 ) {
 
-    private val templateMap = ConcurrentHashMap<Long, FreightTemplate>()
-    private val idGenerator = AtomicLong(1)
-
     fun create(request: CreateFreightTemplateRequest): FreightTemplateResponse {
-        if (templateMap.values.any { it.code == request.code }) {
+        if (freightTemplateRepository.existsByCode(request.code)) {
             throw BusinessException(
                 BusinessException.FREIGHT_TEMPLATE_CODE_DUPLICATE,
                 "模板编码已存在: ${request.code}"
@@ -31,7 +28,7 @@ class FreightTemplateService(
                 "渠道不存在: ${request.channelCode}"
             )
         }
-        if (templateMap.values.any { it.channelCode == request.channelCode && it.destinationZone == request.destinationZone }) {
+        if (freightTemplateRepository.existsByChannelAndZone(request.channelCode, request.destinationZone)) {
             throw BusinessException(
                 BusinessException.FREIGHT_ZONE_DUPLICATE,
                 "同渠道同区域模板已存在: channel=${request.channelCode}, zone=${request.destinationZone}"
@@ -43,7 +40,6 @@ class FreightTemplateService(
         validateNotNegative(request.additionalWeightPrice, "续重运费")
 
         val template = FreightTemplate().apply {
-            id = idGenerator.getAndIncrement()
             code = request.code
             channelCode = request.channelCode
             destinationZone = request.destinationZone
@@ -52,7 +48,7 @@ class FreightTemplateService(
             additionalWeight = request.additionalWeight
             additionalWeightPrice = request.additionalWeightPrice
         }
-        templateMap[template.id!!] = template
+        freightTemplateRepository.save(template)
         return toResponse(template)
     }
 
@@ -72,15 +68,15 @@ class FreightTemplateService(
         return toResponse(template)
     }
 
-    fun list(): List<FreightTemplateResponse> = templateMap.values.map { toResponse(it) }
+    fun list(): List<FreightTemplateResponse> = freightTemplateRepository.findAll().map { toResponse(it) }
 
     fun listByChannel(channelCode: String): List<FreightTemplateResponse> =
-        templateMap.values.filter { it.channelCode == channelCode }.map { toResponse(it) }
+        freightTemplateRepository.listByChannel(channelCode).map { toResponse(it) }
 
     fun findByChannelAndZone(channelCode: String, destinationZone: String): FreightTemplate? =
-        templateMap.values.find { it.channelCode == channelCode && it.destinationZone == destinationZone }
+        freightTemplateRepository.findByChannelAndZone(channelCode, destinationZone)
 
-    fun findByCode(code: String): FreightTemplate? = templateMap.values.find { it.code == code }
+    fun findByCode(code: String): FreightTemplate? = freightTemplateRepository.findByCode(code)
 
     private fun validatePositive(value: BigDecimal, field: String) {
         if (value <= BigDecimal.ZERO) {

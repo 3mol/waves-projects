@@ -14,14 +14,14 @@ import cc.miaooo.waves.purchase.dto.PurchaseReturnResponse
 import cc.miaooo.waves.purchase.dto.ReturnItemResponse
 import cc.miaooo.waves.purchase.entity.PurchaseReturn
 import cc.miaooo.waves.purchase.entity.ReturnItem
+import cc.miaooo.waves.purchase.repository.PurchaseReturnRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class PurchaseReturnService(
+    private val purchaseReturnRepository: PurchaseReturnRepository,
     private val supplierService: SupplierService,
     private val purchaseOrderService: PurchaseOrderService,
     private val goodsFeignClient: GoodsFeignClient,
@@ -30,11 +30,8 @@ class PurchaseReturnService(
 
     private val log = LoggerFactory.getLogger(PurchaseReturnService::class.java)
 
-    private val returnMap = ConcurrentHashMap<Long, PurchaseReturn>()
-    private val idGenerator = AtomicLong(1)
-
     fun create(request: CreatePurchaseReturnRequest): PurchaseReturnResponse {
-        if (returnMap.values.any { it.returnCode == request.returnCode }) {
+        if (purchaseReturnRepository.existsByCode(request.returnCode)) {
             throw BusinessException(
                 BusinessException.RETURN_CODE_DUPLICATE,
                 "退货单编码已存在: ${request.returnCode}"
@@ -77,7 +74,6 @@ class PurchaseReturnService(
         }
 
         val purchaseReturn = PurchaseReturn().apply {
-            id = idGenerator.getAndIncrement()
             returnCode = request.returnCode
             supplierCode = request.supplierCode
             purchaseOrderCode = request.purchaseOrderCode
@@ -86,7 +82,7 @@ class PurchaseReturnService(
                 ReturnItem(it.skuCode, it.quantity, it.unitPrice)
             }.toMutableList()
         }
-        returnMap[purchaseReturn.id!!] = purchaseReturn
+        purchaseReturnRepository.save(purchaseReturn)
         return toResponse(purchaseReturn)
     }
 
@@ -97,7 +93,7 @@ class PurchaseReturnService(
     }
 
     fun list(): List<PurchaseReturnResponse> {
-        return returnMap.values.map { toResponse(it) }
+        return purchaseReturnRepository.findAll().map { toResponse(it) }
     }
 
     fun submit(code: String): PurchaseReturnResponse {
@@ -154,7 +150,7 @@ class PurchaseReturnService(
     }
 
     fun findByCode(code: String): PurchaseReturn? {
-        return returnMap.values.find { it.returnCode == code }
+        return purchaseReturnRepository.findByCode(code)
     }
 
     private fun validateSkuCodes(skuCodes: Set<String>) {

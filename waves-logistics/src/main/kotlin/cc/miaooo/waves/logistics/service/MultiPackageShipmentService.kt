@@ -17,17 +17,18 @@ import cc.miaooo.waves.logistics.dto.MultiPackageShipmentResponse
 import cc.miaooo.waves.logistics.entity.MultiPackageShipment
 import cc.miaooo.waves.logistics.entity.MultiPackageShipmentBox
 import cc.miaooo.waves.logistics.entity.MultiPackageShipmentBoxItem
+import cc.miaooo.waves.logistics.repository.MultiPackageShipmentRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.math.RoundingMode
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
 @Service
 class MultiPackageShipmentService(
+    private val multiPackageShipmentRepository: MultiPackageShipmentRepository,
     private val logisticsChannelService: LogisticsChannelService,
     private val freightCalculationService: FreightCalculationService,
     private val eventPublisher: EventPublisher
@@ -35,13 +36,11 @@ class MultiPackageShipmentService(
 
     private val log = LoggerFactory.getLogger(MultiPackageShipmentService::class.java)
 
-    private val shipmentMap = ConcurrentHashMap<Long, MultiPackageShipment>()
-    private val idGenerator = AtomicLong(1)
     private val boxIdGenerator = AtomicLong(1)
     private val boxItemIdGenerator = AtomicLong(1)
 
     fun create(request: CreateMultiPackageShipmentRequest): MultiPackageShipmentResponse {
-        if (shipmentMap.values.any { it.shipmentCode == request.shipmentCode }) {
+        if (multiPackageShipmentRepository.existsByCode(request.shipmentCode)) {
             throw BusinessException(
                 BusinessException.SHIPMENT_CODE_DUPLICATE,
                 "货件编码已存在: ${request.shipmentCode}"
@@ -76,7 +75,7 @@ class MultiPackageShipmentService(
                 "货件内箱号重复"
             )
         }
-        if (shipmentMap.values.flatMap { it.boxes }.any { it.boxCode in boxCodesInRequest }) {
+        if (multiPackageShipmentRepository.existsAnyBoxCode(boxCodesInRequest.toSet())) {
             throw BusinessException(
                 BusinessException.BOX_CODE_DUPLICATE,
                 "箱号已存在: ${boxCodesInRequest.joinToString(", ")}"
@@ -84,7 +83,6 @@ class MultiPackageShipmentService(
         }
 
         val shipment = MultiPackageShipment().apply {
-            id = idGenerator.getAndIncrement()
             shipmentCode = request.shipmentCode
             channelCode = request.channelCode
             trackingNo = generateTrackingNo(channel.carrier)
@@ -126,7 +124,7 @@ class MultiPackageShipmentService(
             }
         }
 
-        shipmentMap[shipment.id!!] = shipment
+        multiPackageShipmentRepository.save(shipment)
         return toResponse(shipment)
     }
 
@@ -136,7 +134,7 @@ class MultiPackageShipmentService(
         return toResponse(s)
     }
 
-    fun list(): List<MultiPackageShipmentResponse> = shipmentMap.values.map { toResponse(it) }
+    fun list(): List<MultiPackageShipmentResponse> = multiPackageShipmentRepository.findAll().map { toResponse(it) }
 
     fun dispatch(code: String): MultiPackageShipmentResponse {
         val s = findByCode(code)
@@ -189,7 +187,7 @@ class MultiPackageShipmentService(
     }
 
     fun findByCode(code: String): MultiPackageShipment? =
-        shipmentMap.values.find { it.shipmentCode == code }
+        multiPackageShipmentRepository.findByCode(code)
 
     private fun publishShipmentCompleted(s: MultiPackageShipment) {
         try {

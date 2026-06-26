@@ -1,37 +1,31 @@
 package cc.miaooo.waves.inventory.service
 
 import cc.miaooo.waves.common.exception.BusinessException
-import cc.miaooo.waves.common.enum.WarehouseType
 import cc.miaooo.waves.inventory.dto.CreateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.UpdateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.WarehouseResponse
 import cc.miaooo.waves.inventory.entity.Warehouse
+import cc.miaooo.waves.inventory.repository.WarehouseRepository
 import org.springframework.stereotype.Service
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
-class WarehouseService {
-
-    private val warehouseMap = ConcurrentHashMap<Long, Warehouse>()
-    private val idGenerator = AtomicLong(1)
+class WarehouseService(private val warehouseRepository: WarehouseRepository) {
 
     fun create(request: CreateWarehouseRequest): WarehouseResponse {
-        if (warehouseMap.values.any { it.code == request.code }) {
+        if (warehouseRepository.existsByCode(request.code)) {
             throw BusinessException(
                 BusinessException.WAREHOUSE_CODE_DUPLICATE,
                 "仓库编码已存在: ${request.code}"
             )
         }
         val w = Warehouse().apply {
-            id = idGenerator.getAndIncrement()
             code = request.code
             name = request.name
             address = request.address
             type = request.type
             status = 1
         }
-        warehouseMap[w.id!!] = w
+        warehouseRepository.save(w)
         return toResponse(w)
     }
 
@@ -47,6 +41,7 @@ class WarehouseService {
             type = request.type
             status = request.status
         }
+        warehouseRepository.save(w)
         return toResponse(w)
     }
 
@@ -60,14 +55,12 @@ class WarehouseService {
     }
 
     fun list(): List<WarehouseResponse> {
-        return warehouseMap.values.map { toResponse(it) }
+        return warehouseRepository.findAll().map { toResponse(it) }
     }
 
-    fun findByCode(code: String): Warehouse? {
-        return warehouseMap.values.find { it.code == code }
-    }
+    fun findByCode(code: String): Warehouse? = warehouseRepository.findByCode(code)
 
-    fun existsByCode(code: String): Boolean = warehouseMap.values.any { it.code == code }
+    fun existsByCode(code: String): Boolean = warehouseRepository.existsByCode(code)
 
     private fun toResponse(w: Warehouse): WarehouseResponse {
         return WarehouseResponse(

@@ -3,23 +3,20 @@ package cc.miaooo.waves.goods.service
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.*
 import cc.miaooo.waves.goods.entity.Spu
+import cc.miaooo.waves.goods.repository.SpuRepository
 import org.springframework.stereotype.Service
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class SpuService(
+    private val spuRepository: SpuRepository,
     private val categoryService: CategoryService,
     private val attributeDefService: AttributeDefService,
     private val attributeGroupService: AttributeGroupService,
     private val skuService: SkuService
 ) {
 
-    private val spuMap = ConcurrentHashMap<Long, Spu>()
-    private val idGenerator = AtomicLong(1)
-
     fun createSpu(request: CreateSpuRequest): SpuResponse {
-        if (spuMap.values.any { it.spuCode == request.spuCode }) {
+        if (spuRepository.existsBySpuCode(request.spuCode)) {
             throw BusinessException(BusinessException.SPU_CODE_DUPLICATE, "SPU编码已存在: ${request.spuCode}")
         }
         if (!categoryService.existsByCode(request.categoryCode)) {
@@ -36,28 +33,27 @@ class SpuService(
             attributeGroupCodes = request.attributeGroupCodes.toMutableList()
             extraAttributeCodes = request.extraAttributeCodes.toMutableList()
         }
-        spu.id = idGenerator.getAndIncrement()
-        spuMap[spu.id!!] = spu
+        spuRepository.save(spu)
 
         return toResponse(spu)
     }
 
     fun getSpuById(id: Long): SpuDetailResponse {
-        val spu = spuMap[id]
+        val spu = spuRepository.findById(id)
             ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: $id")
         return toDetailResponse(spu)
     }
 
     fun listSpus(): List<SpuResponse> {
-        return spuMap.values.map { toResponse(it) }
+        return spuRepository.findAll().map { toResponse(it) }
     }
 
     fun findBySpuCode(spuCode: String): Spu? {
-        return spuMap.values.find { it.spuCode == spuCode }
+        return spuRepository.findBySpuCode(spuCode)
     }
 
     fun updateStatus(id: Long, status: Int): SpuResponse {
-        val spu = spuMap[id]
+        val spu = spuRepository.findById(id)
             ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: $id")
         spu.status = status
         return toResponse(spu)

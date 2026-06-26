@@ -5,25 +5,20 @@ import cc.miaooo.waves.logistics.dto.CreateLogisticsChannelRequest
 import cc.miaooo.waves.logistics.dto.LogisticsChannelResponse
 import cc.miaooo.waves.logistics.dto.UpdateLogisticsChannelRequest
 import cc.miaooo.waves.logistics.entity.LogisticsChannel
+import cc.miaooo.waves.logistics.repository.LogisticsChannelRepository
 import org.springframework.stereotype.Service
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
-class LogisticsChannelService {
-
-    private val channelMap = ConcurrentHashMap<Long, LogisticsChannel>()
-    private val idGenerator = AtomicLong(1)
+class LogisticsChannelService(private val logisticsChannelRepository: LogisticsChannelRepository) {
 
     fun create(request: CreateLogisticsChannelRequest): LogisticsChannelResponse {
-        if (channelMap.values.any { it.code == request.code }) {
+        if (logisticsChannelRepository.existsByCode(request.code)) {
             throw BusinessException(
                 BusinessException.CHANNEL_CODE_DUPLICATE,
                 "渠道编码已存在: ${request.code}"
             )
         }
         val channel = LogisticsChannel().apply {
-            id = idGenerator.getAndIncrement()
             code = request.code
             name = request.name
             carrier = request.carrier
@@ -31,7 +26,7 @@ class LogisticsChannelService {
             supportedLogisticsAttributes = request.supportedLogisticsAttributes.toMutableList()
             enabled = request.enabled
         }
-        channelMap[channel.id!!] = channel
+        logisticsChannelRepository.save(channel)
         return toResponse(channel)
     }
 
@@ -52,10 +47,10 @@ class LogisticsChannelService {
         return toResponse(channel)
     }
 
-    fun list(): List<LogisticsChannelResponse> = channelMap.values.map { toResponse(it) }
+    fun list(): List<LogisticsChannelResponse> = logisticsChannelRepository.findAll().map { toResponse(it) }
 
     fun findByCode(code: String): LogisticsChannel? =
-        channelMap.values.find { it.code == code }
+        logisticsChannelRepository.findByCode(code)
 
     fun toResponse(channel: LogisticsChannel): LogisticsChannelResponse = LogisticsChannelResponse(
         id = channel.id,

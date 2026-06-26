@@ -15,18 +15,19 @@ import cc.miaooo.waves.logistics.dto.ShipmentEventResponse
 import cc.miaooo.waves.logistics.dto.ShipmentResponse
 import cc.miaooo.waves.logistics.entity.Shipment
 import cc.miaooo.waves.logistics.entity.ShipmentEvent
+import cc.miaooo.waves.logistics.repository.ShipmentRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
 @Service
 class ShipmentService(
+    private val shipmentRepository: ShipmentRepository,
     private val logisticsChannelService: LogisticsChannelService,
     private val freightCalculationService: FreightCalculationService,
     private val eventPublisher: EventPublisher,
@@ -34,12 +35,10 @@ class ShipmentService(
 
     private val log = LoggerFactory.getLogger(ShipmentService::class.java)
 
-    private val shipmentMap = ConcurrentHashMap<Long, Shipment>()
-    private val idGenerator = AtomicLong(1)
     private val eventIdGenerator = AtomicLong(1)
 
     fun create(request: CreateShipmentRequest): ShipmentResponse {
-        if (shipmentMap.values.any { it.shipmentCode == request.shipmentCode }) {
+        if (shipmentRepository.existsByCode(request.shipmentCode)) {
             throw BusinessException(
                 BusinessException.SHIPMENT_CODE_DUPLICATE,
                 "运单编码已存在: ${request.shipmentCode}"
@@ -65,7 +64,7 @@ class ShipmentService(
                 )
             }
         }
-        if (shipmentMap.values.any { it.packageCode == request.packageCode }) {
+        if (shipmentRepository.existsByPackageCode(request.packageCode)) {
             throw BusinessException(
                 BusinessException.PACKAGE_ALREADY_SHIPPED,
                 "包裹已关联运单: ${request.packageCode}"
@@ -73,7 +72,6 @@ class ShipmentService(
         }
 
         val shipment = Shipment().apply {
-            id = idGenerator.getAndIncrement()
             shipmentCode = request.shipmentCode
             packageCode = request.packageCode
             channelCode = request.channelCode
@@ -101,7 +99,7 @@ class ShipmentService(
             }
         }
 
-        shipmentMap[shipment.id!!] = shipment
+        shipmentRepository.save(shipment)
         return toResponse(shipment)
     }
 
@@ -111,10 +109,10 @@ class ShipmentService(
         return toResponse(s)
     }
 
-    fun list(): List<ShipmentResponse> = shipmentMap.values.map { toResponse(it) }
+    fun list(): List<ShipmentResponse> = shipmentRepository.findAll().map { toResponse(it) }
 
     fun listByPackage(packageCode: String): List<ShipmentResponse> =
-        shipmentMap.values.filter { it.packageCode == packageCode }.map { toResponse(it) }
+        shipmentRepository.listByPackageCode(packageCode).map { toResponse(it) }
 
     fun printLabel(code: String): ShipmentResponse = transition(code, setOf(ShipmentStatus.CREATED)) {
         it.status = ShipmentStatus.LABEL_PRINTED
@@ -195,7 +193,7 @@ class ShipmentService(
         return s.events.map { toEventResponse(it) }
     }
 
-    fun findByCode(code: String): Shipment? = shipmentMap.values.find { it.shipmentCode == code }
+    fun findByCode(code: String): Shipment? = shipmentRepository.findByCode(code)
 
     private fun addEventInternal(s: Shipment, request: CreateShipmentEventRequest): ShipmentEvent {
         val event = ShipmentEvent(
