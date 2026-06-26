@@ -108,6 +108,19 @@
 
 完整设计见 `docs/persistence-design.md`。
 
+## 前端模块（waves-frontend）
+
+独立 pnpm 工程（非 Maven 子模块），承载**后台管理系统**，覆盖商品/库存/采购/订单/物流/结算/调拨 7 大业务域。
+
+- **技术栈**：Vite SPA + React 19 + TypeScript strict + TanStack Router/Query/Table + Zustand + RHF + Zod + Remeda + Tailwind v4 + shadcn/ui + Biome
+- **FP 强度**：轻量 FP（Remeda + 原生 TS，不引入 fp-ts/Effect）
+- **集成方式**：开发期 Vite dev proxy 转发 `/api/*` → gateway `:8080`；生产期 Nginx 反代，前端代码无感知
+- **前后端契约**：Zod schemas 在 `src/lib/schemas/` 手写对齐后端 DTO；未来后端接入 springdoc-openapi 后切换自动生成
+- **模块映射**：7 个前端路由组（`/goods`、`/inventory`、`/purchase`、`/orders`、`/logistics`、`/settlements`、`/transfers`）按 gateway 路由对应 9 个后端服务
+- **部署形态**：静态资源，无 Node 运行时
+
+完整设计见 `docs/frontend-architecture-design.md`。
+
 ## 实施优先级
 
 | 优先级 | 模块 | 前置依赖 | 状态 |
@@ -120,6 +133,8 @@
 | P1 | waves-test | 所有业务模块 | 设计完成，待实现 |
 | P1 | Kafka 消息集成 | 所有业务模块 | 待设计 |
 | P2 | waves-stats | waves-order, waves-goods, Kafka | 待设计 |
+| P0 | waves-frontend 基础设施 + goods pilot | waves-goods + gateway | 设计完成，待脚手架 |
+| P1 | waves-frontend 业务模块全量 | 各业务服务可用 | 设计完成，待实现 |
 
 ---
 
