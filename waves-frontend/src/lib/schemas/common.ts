@@ -201,3 +201,129 @@ export const BoxStatusLabels: Record<string, string> = {
   DISPATCHED: "已交运",
   DELIVERED: "已签收",
 }
+
+export const InboundOrderStatusSchema = z.enum(["PROCESSING", "CONFIRMED"])
+export const InboundOrderStatusLabels: Record<string, string> = {
+  PROCESSING: "进行中",
+  CONFIRMED: "已确认",
+}
+
+export const OutboundOrderStatusSchema = z.enum([
+  "PROCESSING",
+  "CONFIRMED",
+  "CANCELLED",
+])
+export const OutboundOrderStatusLabels: Record<string, string> = {
+  PROCESSING: "进行中",
+  CONFIRMED: "已确认",
+  CANCELLED: "已取消",
+}
+
+export const InboundSourceTypeSchema = z.enum([
+  "PURCHASE_RECEIVE",
+  "RETURN_RECEIVE",
+  "TRANSFER",
+  "MANUAL",
+])
+export const InboundSourceTypeLabels: Record<string, string> = {
+  PURCHASE_RECEIVE: "采购收货",
+  RETURN_RECEIVE: "退货收货",
+  TRANSFER: "调拨",
+  MANUAL: "手工",
+}
+
+export const OutboundSourceTypeSchema = z.enum([
+  "SALES_ORDER",
+  "PURCHASE_RETURN",
+  "TRANSFER",
+  "MANUAL",
+])
+export const OutboundSourceTypeLabels: Record<string, string> = {
+  SALES_ORDER: "销售订单",
+  PURCHASE_RETURN: "采购退货",
+  TRANSFER: "调拨",
+  MANUAL: "手工",
+}
+
+export const InventoryTxTypeSchema = z.enum([
+  "PURCHASE_INBOUND",
+  "ORDER_LOCK",
+  "ORDER_UNLOCK",
+  "ORDER_OUTBOUND",
+  "RETURN_INBOUND",
+  "TRANSFER_IN",
+  "TRANSFER_OUT",
+  "TRANSFER_IN_TRANSIT",
+  "ADJUSTMENT",
+  "QUALITY_HOLD",
+  "QUALITY_RELEASE",
+])
+export const InventoryTxTypeLabels: Record<string, string> = {
+  PURCHASE_INBOUND: "采购入库",
+  ORDER_LOCK: "订单锁定",
+  ORDER_UNLOCK: "订单解锁",
+  ORDER_OUTBOUND: "订单出库",
+  RETURN_INBOUND: "退货入库",
+  TRANSFER_IN: "调拨入库",
+  TRANSFER_OUT: "调拨出库",
+  TRANSFER_IN_TRANSIT: "调拨在途",
+  ADJUSTMENT: "调整",
+  QUALITY_HOLD: "质检冻结",
+  QUALITY_RELEASE: "质检释放",
+}
+
+export const InventoryQtyTypeSchema = z.enum([
+  "AVAILABLE",
+  "LOCKED",
+  "IN_TRANSIT",
+  "UNAVAILABLE",
+])
+export const InventoryQtyTypeLabels: Record<string, string> = {
+  AVAILABLE: "可用",
+  LOCKED: "锁定",
+  IN_TRANSIT: "在途",
+  UNAVAILABLE: "不可用",
+}
+
+export const ReceiveOrderStatusSchema = z.enum(["DRAFT", "CONFIRMED"])
+export const ReceiveOrderStatusLabels: Record<string, string> = {
+  DRAFT: "草稿",
+  CONFIRMED: "已确认",
+}
+
+export const FulfillmentStatusSchema = z.enum([
+  "PENDING",
+  "PICKING",
+  "PACKED",
+  "SHIPPED",
+  "CANCELLED",
+])
+export const FulfillmentStatusLabels: Record<string, string> = {
+  PENDING: "待处理",
+  PICKING: "拣货中",
+  PACKED: "已打包",
+  SHIPPED: "已发货",
+  CANCELLED: "已取消",
+}
+
+export const PackageStatusSchema = z.enum(["CREATED", "PACKED", "HANDED_OVER"])
+export const PackageStatusLabels: Record<string, string> = {
+  CREATED: "已创建",
+  PACKED: "已打包",
+  HANDED_OVER: "已交接",
+}
+
+export const ChannelTypeSchema = z.enum([
+  "INTERNATIONAL_EXPRESS",
+  "INTERNATIONAL_PARCEL",
+  "FBA_FIRST_LEG",
+  "OVERSEAS_WAREHOUSE",
+  "DOMESTIC_EXPRESS",
+])
+export const ChannelTypeLabels: Record<string, string> = {
+  INTERNATIONAL_EXPRESS: "国际快递",
+  INTERNATIONAL_PARCEL: "国际小包",
+  FBA_FIRST_LEG: "FBA 头程",
+  OVERSEAS_WAREHOUSE: "海外仓",
+  DOMESTIC_EXPRESS: "国内快递",
+}

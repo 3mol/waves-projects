@@ -23,7 +23,7 @@ import { ShipmentStatusLabels } from "@/lib/schemas/common"
 import { formatMoney, formatDateTime } from "@/lib/utils"
 import { ArrowLeft } from "lucide-react"
 
-export const Route = createFileRoute("/_authed/logistics/$code")({
+export const Route = createFileRoute("/_authed/logistics/shipments/$code")({
   component: ShipmentDetailPage,
 })
 
@@ -68,7 +68,7 @@ function ShipmentDetailPage() {
   return (
     <div className="flex flex-col gap-4">
       <Button asChild variant="ghost" size="sm" className="w-fit">
-        <Link to="/logistics">
+        <Link to="/logistics/shipments">
           <ArrowLeft className="size-4" />
           返回列表
         </Link>

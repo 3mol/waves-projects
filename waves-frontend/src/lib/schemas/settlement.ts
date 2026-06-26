@@ -64,3 +64,6 @@ export const SettlementOrderResponseSchema = z.object({
 export type SettlementOrderResponse = z.infer<typeof SettlementOrderResponseSchema>
 
 export const SettlementOrderListSchema = z.array(SettlementOrderResponseSchema)
+
+export const SettlementItemListSchema = z.array(SettlementItemResponseSchema)
+export const PaymentListSchema = z.array(PaymentResponseSchema)
