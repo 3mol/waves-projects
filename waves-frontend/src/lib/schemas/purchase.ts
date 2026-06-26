@@ -1,5 +1,8 @@
 import { z } from "zod"
-import { PurchaseOrderStatusSchema } from "./common"
+import {
+  PurchaseOrderStatusSchema,
+  ReceiveOrderStatusSchema,
+} from "./common"
 
 const BigDecimal = z.union([z.number(), z.string()])
 
@@ -22,3 +25,33 @@ export const PurchaseOrderResponseSchema = z.object({
 export type PurchaseOrderResponse = z.infer<typeof PurchaseOrderResponseSchema>
 
 export const PurchaseOrderListSchema = z.array(PurchaseOrderResponseSchema)
+
+// 收货单
+export const ReceiveOrderItemSchema = z.object({
+  purchaseOrderCode: z.string(),
+  skuCode: z.string(),
+  quantity: z.number(),
+})
+export const ReceiveOrderResponseSchema = z.object({
+  id: z.number().nullable(),
+  receiveOrderCode: z.string(),
+  supplierCode: z.string(),
+  warehouseCode: z.string(),
+  status: ReceiveOrderStatusSchema,
+  items: z.array(ReceiveOrderItemSchema),
+})
+export type ReceiveOrderResponse = z.infer<typeof ReceiveOrderResponseSchema>
+export const ReceiveOrderListSchema = z.array(ReceiveOrderResponseSchema)
+
+// 供应商
+export const SupplierResponseSchema = z.object({
+  id: z.number().nullable(),
+  code: z.string(),
+  name: z.string(),
+  contactName: z.string(),
+  contactPhone: z.string(),
+  address: z.string(),
+  status: z.number(),
+})
+export type SupplierResponse = z.infer<typeof SupplierResponseSchema>
+export const SupplierListSchema = z.array(SupplierResponseSchema)

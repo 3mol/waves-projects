@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { ShipmentStatusSchema } from "./common"
+import { ShipmentStatusSchema, ChannelTypeSchema } from "./common"
 
 const BigDecimal = z.union([z.number(), z.string()])
 
@@ -30,3 +30,34 @@ export const ShipmentResponseSchema = z.object({
 export type ShipmentResponse = z.infer<typeof ShipmentResponseSchema>
 
 export const ShipmentListSchema = z.array(ShipmentResponseSchema)
+
+// 物流渠道
+export const LogisticsChannelResponseSchema = z.object({
+  id: z.number().nullable(),
+  code: z.string(),
+  name: z.string(),
+  carrier: z.string(),
+  type: ChannelTypeSchema,
+  supportedLogisticsAttributes: z.array(z.string()),
+  enabled: z.boolean(),
+})
+export type LogisticsChannelResponse = z.infer<
+  typeof LogisticsChannelResponseSchema
+>
+export const LogisticsChannelListSchema = z.array(LogisticsChannelResponseSchema)
+
+// 运费模板
+export const FreightTemplateResponseSchema = z.object({
+  id: z.number().nullable(),
+  code: z.string(),
+  channelCode: z.string(),
+  destinationZone: z.string(),
+  firstWeight: BigDecimal,
+  firstWeightPrice: BigDecimal,
+  additionalWeight: BigDecimal,
+  additionalWeightPrice: BigDecimal,
+})
+export type FreightTemplateResponse = z.infer<
+  typeof FreightTemplateResponseSchema
+>
+export const FreightTemplateListSchema = z.array(FreightTemplateResponseSchema)

@@ -25,7 +25,7 @@ import {
 import { formatDateTime } from "@/lib/utils"
 import { ArrowLeft } from "lucide-react"
 
-export const Route = createFileRoute("/_authed/transfers/$code")({
+export const Route = createFileRoute("/_authed/transfers/transfer-orders/$code")({
   component: TransferOrderDetailPage,
 })
 
@@ -66,7 +66,7 @@ function TransferOrderDetailPage() {
   return (
     <div className="flex flex-col gap-4">
       <Button asChild variant="ghost" size="sm" className="w-fit">
-        <Link to="/transfers">
+        <Link to="/transfers/transfer-orders">
           <ArrowLeft className="size-4" />
           返回列表
         </Link>

@@ -29,3 +29,13 @@ export const GoodsResponseSchema = z.object({
 export type GoodsResponse = z.infer<typeof GoodsResponseSchema>
 
 export const GoodsListSchema = z.array(GoodsResponseSchema)
+
+export const CategoryResponseSchema = z.object({
+  id: z.number().nullable(),
+  code: z.string(),
+  name: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+export type CategoryResponse = z.infer<typeof CategoryResponseSchema>
+export const CategoryListSchema = z.array(CategoryResponseSchema)

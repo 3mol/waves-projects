@@ -29,7 +29,9 @@ import {
 import { formatMoney, formatDateTime, formatDate } from "@/lib/utils"
 import { ArrowLeft } from "lucide-react"
 
-export const Route = createFileRoute("/_authed/settlements/$code")({
+export const Route = createFileRoute(
+  "/_authed/settlements/settlement-orders/$code",
+)({
   component: SettlementOrderDetailPage,
 })
 
@@ -70,7 +72,7 @@ function SettlementOrderDetailPage() {
   return (
     <div className="flex flex-col gap-4">
       <Button asChild variant="ghost" size="sm" className="w-fit">
-        <Link to="/settlements">
+        <Link to="/settlements/settlement-orders">
           <ArrowLeft className="size-4" />
           返回列表
         </Link>

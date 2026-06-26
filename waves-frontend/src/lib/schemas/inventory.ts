@@ -1,4 +1,12 @@
 import { z } from "zod"
+import {
+  InboundOrderStatusSchema,
+  OutboundOrderStatusSchema,
+  InboundSourceTypeSchema,
+  OutboundSourceTypeSchema,
+  InventoryTxTypeSchema,
+  InventoryQtyTypeSchema,
+} from "./common"
 
 export const WarehouseResponseSchema = z.object({
   id: z.number().nullable(),
@@ -24,6 +32,58 @@ export type InventoryResponse = z.infer<typeof InventoryResponseSchema>
 
 export const WarehouseListSchema = z.array(WarehouseResponseSchema)
 export const InventoryListSchema = z.array(InventoryResponseSchema)
+
+// 库存流水
+export const InventoryTransactionSchema = z.object({
+  id: z.number().nullable(),
+  warehouseCode: z.string(),
+  skuCode: z.string(),
+  txType: InventoryTxTypeSchema,
+  qtyType: InventoryQtyTypeSchema,
+  quantity: z.number(),
+  balanceBefore: z.number(),
+  balanceAfter: z.number(),
+  referenceCode: z.string(),
+  referenceType: z.string(),
+  createdAt: z.string(),
+})
+export type InventoryTransaction = z.infer<typeof InventoryTransactionSchema>
+export const InventoryTransactionListSchema = z.array(InventoryTransactionSchema)
+
+// 入库单
+export const InboundOrderItemSchema = z.object({
+  skuCode: z.string(),
+  quantity: z.number(),
+})
+export const InboundOrderResponseSchema = z.object({
+  id: z.number().nullable(),
+  inboundOrderCode: z.string(),
+  warehouseCode: z.string(),
+  sourceType: InboundSourceTypeSchema,
+  sourceCode: z.string(),
+  status: InboundOrderStatusSchema,
+  items: z.array(InboundOrderItemSchema),
+})
+export type InboundOrderResponse = z.infer<typeof InboundOrderResponseSchema>
+export const InboundOrderListSchema = z.array(InboundOrderResponseSchema)
+
+// 出库单
+export const OutboundOrderItemSchema = z.object({
+  skuCode: z.string(),
+  quantity: z.number(),
+  confirmedQuantity: z.number(),
+})
+export const OutboundOrderResponseSchema = z.object({
+  id: z.number().nullable(),
+  outboundOrderCode: z.string(),
+  warehouseCode: z.string(),
+  sourceType: OutboundSourceTypeSchema,
+  sourceCode: z.string(),
+  status: OutboundOrderStatusSchema,
+  items: z.array(OutboundOrderItemSchema),
+})
+export type OutboundOrderResponse = z.infer<typeof OutboundOrderResponseSchema>
+export const OutboundOrderListSchema = z.array(OutboundOrderResponseSchema)
 
 // 用于详情页（占用）
 export const InventoryTxSchema = z.object({

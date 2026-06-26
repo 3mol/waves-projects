@@ -1,4 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router"
+import { useEffect, useState } from "react"
 import {
   Boxes,
   Package,
@@ -7,27 +8,109 @@ import {
   Wallet,
   Warehouse,
   ArrowLeftRight,
+  ChevronRight,
+  type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-interface NavItem {
+interface NavChild {
   label: string
   to: string
-  icon: React.ComponentType<{ className?: string }>
 }
 
-const navItems: NavItem[] = [
-  { label: "商品", to: "/goods", icon: Package },
-  { label: "库存", to: "/inventory", icon: Warehouse },
-  { label: "采购", to: "/purchase", icon: ShoppingCart },
-  { label: "订单", to: "/orders", icon: Boxes },
-  { label: "物流", to: "/logistics", icon: Truck },
-  { label: "结算", to: "/settlements", icon: Wallet },
-  { label: "调拨", to: "/transfers", icon: ArrowLeftRight },
+interface NavGroup {
+  label: string
+  icon: LucideIcon
+  prefix: string
+  children: NavChild[]
+}
+
+const navGroups: NavGroup[] = [
+  {
+    label: "商品",
+    icon: Package,
+    prefix: "/goods",
+    children: [
+      { label: "商品管理", to: "/goods" },
+      { label: "类目", to: "/goods/categories" },
+    ],
+  },
+  {
+    label: "库存",
+    icon: Warehouse,
+    prefix: "/inventory",
+    children: [
+      { label: "库存查询", to: "/inventory" },
+      { label: "入库单", to: "/inventory/inbound-orders" },
+      { label: "出库单", to: "/inventory/outbound-orders" },
+      { label: "库存日志", to: "/inventory/transactions" },
+    ],
+  },
+  {
+    label: "采购",
+    icon: ShoppingCart,
+    prefix: "/purchase",
+    children: [
+      { label: "采购单", to: "/purchase/purchase-orders" },
+      { label: "收货单", to: "/purchase/receive-orders" },
+      { label: "供应商", to: "/purchase/suppliers" },
+    ],
+  },
+  {
+    label: "订单",
+    icon: Boxes,
+    prefix: "/orders",
+    children: [
+      { label: "销售订单", to: "/orders/sales-orders" },
+      { label: "履约订单", to: "/orders/fulfillment-orders" },
+      { label: "包裹", to: "/orders/packages" },
+    ],
+  },
+  {
+    label: "结算",
+    icon: Wallet,
+    prefix: "/settlements",
+    children: [
+      { label: "结算单", to: "/settlements/settlement-orders" },
+      { label: "结算明细", to: "/settlements/items" },
+      { label: "付款记录", to: "/settlements/payments" },
+    ],
+  },
+  {
+    label: "物流",
+    icon: Truck,
+    prefix: "/logistics",
+    children: [
+      { label: "运单", to: "/logistics/shipments" },
+      { label: "物流渠道", to: "/logistics/channels" },
+      { label: "运费模板", to: "/logistics/freight-templates" },
+    ],
+  },
+  {
+    label: "调拨",
+    icon: ArrowLeftRight,
+    prefix: "/transfers",
+    children: [{ label: "调拨单", to: "/transfers/transfer-orders" }],
+  },
 ]
 
 export function Sidebar() {
   const pathname = useRouterState({ select: s => s.location.pathname })
+  const [open, setOpen] = useState<Record<string, boolean>>(() =>
+    initialOpenState(pathname),
+  )
+
+  useEffect(() => {
+    setOpen(prev => {
+      const next = { ...prev }
+      for (const g of navGroups) {
+        if (pathname === g.prefix || pathname.startsWith(`${g.prefix}/`)) {
+          next[g.prefix] = true
+        }
+      }
+      return next
+    })
+  }, [pathname])
 
   return (
     <aside className="bg-sidebar text-sidebar-foreground flex h-screen w-56 flex-col border-r">
@@ -35,27 +118,70 @@ export function Sidebar() {
         <span className="text-lg font-semibold">Waves</span>
         <span className="text-muted-foreground text-xs">后台管理</span>
       </div>
-      <nav className="flex-1 overflow-y-auto py-3">
-        {navItems.map(item => {
-          const active = pathname === item.to || pathname.startsWith(`${item.to}/`)
-          const Icon = item.icon
+      <nav className="flex-1 overflow-y-auto py-2">
+        {navGroups.map(group => {
+          const isOpen = open[group.prefix] ?? false
+          const groupActive =
+            pathname === group.prefix || pathname.startsWith(`${group.prefix}/`)
+          const Icon = group.icon
           return (
-            <Link
-              key={item.to}
-              to={item.to}
-              className={cn(
-                "flex items-center gap-3 px-5 py-2 text-sm transition-colors",
-                active
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
-                  : "hover:bg-sidebar-accent/50",
+            <div key={group.prefix} className="mb-0.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setOpen(p => ({ ...p, [group.prefix]: !isOpen }))
+                }
+                className={cn(
+                  "flex w-full items-center gap-2 px-4 py-2 text-sm transition-colors",
+                  groupActive
+                    ? "text-sidebar-accent-foreground font-medium"
+                    : "hover:bg-sidebar-accent/50",
+                )}
+              >
+                <Icon className="size-4" />
+                <span className="flex-1 text-left">{group.label}</span>
+                <ChevronRight
+                  className={cn(
+                    "text-muted-foreground size-3.5 transition-transform",
+                    isOpen && "rotate-90",
+                  )}
+                />
+              </button>
+              {isOpen && (
+                <div className="mb-1">
+                  {group.children.map(child => {
+                    const active = pathname === child.to
+                    return (
+                      <Link
+                        key={child.to}
+                        to={child.to}
+                        className={cn(
+                          "flex items-center pl-11 pr-4 py-1.5 text-sm transition-colors",
+                          active
+                            ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
+                            : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground",
+                        )}
+                      >
+                        {child.label}
+                      </Link>
+                    )
+                  })}
+                </div>
               )}
-            >
-              <Icon className="size-4" />
-              {item.label}
-            </Link>
+            </div>
           )
         })}
       </nav>
     </aside>
   )
+}
+
+function initialOpenState(pathname: string): Record<string, boolean> {
+  const state: Record<string, boolean> = {}
+  for (const g of navGroups) {
+    if (pathname === g.prefix || pathname.startsWith(`${g.prefix}/`)) {
+      state[g.prefix] = true
+    }
+  }
+  return state
 }

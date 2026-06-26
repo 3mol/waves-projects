@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { getGoods, listGoods } from "@/lib/api/goods"
+import { getGoods, listGoods, listCategories } from "@/lib/api/goods"
 
 export function useGoodsList() {
   return useQuery({
@@ -13,5 +13,12 @@ export function useGoods(id: number | string | undefined) {
     queryKey: ["goods", "detail", id],
     queryFn: () => getGoods(id as number | string),
     enabled: id !== undefined,
+  })
+}
+
+export function useCategoryList() {
+  return useQuery({
+    queryKey: ["category", "list"],
+    queryFn: listCategories,
   })
 }
