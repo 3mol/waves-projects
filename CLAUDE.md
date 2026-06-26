@@ -39,6 +39,16 @@ waves-settlement → waves-order (REST API call)
 waves-gateway → all services (routing)
 ```
 
+### Frontend Module (waves-frontend)
+
+`waves-frontend/` is a **separate pnpm project**, NOT a Maven submodule — it is excluded from the parent `pom.xml` reactor. Stack: Vite + React 19 + TypeScript + TanStack Router/Query/Table + Zustand + RHF + Zod + Remeda + Tailwind v4 + shadcn/ui + Biome.
+
+- **Build tool**: pnpm (independent of `./mvnw`)
+- **Dev server**: `pnpm dev`（`:5173`，dev proxy 转发 `/api/*` → `http://localhost:8080` gateway）
+- **Build**: `pnpm build`（产出 `dist/` 静态资源，Nginx 托管 + 反代 `/api/` 到 gateway）
+- **Front ↔ Backend contract**: Zod schemas in `src/lib/schemas/`（手写对齐后端 DTO，未来切 OpenAPI 自动生成）
+- **设计文档**: `docs/frontend-architecture-design.md`
+
 ### Key Design Patterns
 1. **Unified Response Format** - All APIs return `ResponseDto<T>` with code, message, data
 2. **Business Exception Handling** - Custom `BusinessException` with error codes (1001-3001)

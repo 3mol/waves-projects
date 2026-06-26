@@ -212,8 +212,10 @@ const ResponseDto = <T extends z.ZodTypeAny>(schema: T) =>
     z.object({code: z.number(), message: z.string(), data: schema})
 
 export class ApiError extends Error {
-  constructor(public code: number, message: string) {
+  code: number
+  constructor(code: number, message: string) {
     super(message)
+    this.code = code
   }
 }
 
@@ -223,8 +225,8 @@ export async function apiGet<T>(
 ): Promise<T> {
   const res = await fetch(`/api${path}`)
   const json = ResponseDto(schema).parse(await res.json())
-  if (json.code !== 0) throw new ApiError(json.code, json.message)
-  return json.data
+  if (json.code !== 200) throw new ApiError(json.code, json.message)
+  return json.data as T
 }
 ```
 
