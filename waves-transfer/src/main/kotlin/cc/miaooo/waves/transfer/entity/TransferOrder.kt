@@ -28,16 +28,15 @@ class TransferItem(
     var deliveredQuantity: Int = 0
 )
 
-class Box(
-    var id: Long? = null,
-    var boxCode: String = "",
-    var transferOrderCode: String = "",
-    var items: MutableList<BoxItem> = mutableListOf(),
-    var status: BoxStatus = BoxStatus.CREATED,
-    var shipmentCode: String? = null,
-    var dispatchedAt: LocalDateTime? = null,
+class Box : BaseEntity() {
+    var boxCode: String = ""
+    var transferOrderCode: String = ""
+    var items: MutableList<BoxItem> = mutableListOf()
+    var status: BoxStatus = BoxStatus.CREATED
+    var shipmentCode: String? = null
+    var dispatchedAt: LocalDateTime? = null
     var deliveredAt: LocalDateTime? = null
-)
+}
 
 class BoxItem(
     var id: Long? = null,

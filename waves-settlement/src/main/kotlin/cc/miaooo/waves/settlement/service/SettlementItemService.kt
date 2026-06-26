@@ -4,28 +4,21 @@ import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.settlement.dto.CreateSettlementItemRequest
 import cc.miaooo.waves.settlement.dto.SettlementItemResponse
 import cc.miaooo.waves.settlement.entity.SettlementItem
+import cc.miaooo.waves.settlement.repository.SettlementItemRepository
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
-class SettlementItemService {
-
-    private val itemMap = ConcurrentHashMap<Long, SettlementItem>()
-    private val idGenerator = AtomicLong(1)
+class SettlementItemService(private val settlementItemRepository: SettlementItemRepository) {
 
     fun create(request: CreateSettlementItemRequest): SettlementItemResponse {
-        val existing = itemMap.values.find {
-            it.sourceType == request.sourceType && it.sourceCode == request.sourceCode
-        }
+        val existing = settlementItemRepository.findBySource(request.sourceType, request.sourceCode)
         if (existing != null) {
             // Idempotent: return existing
             return toResponse(existing)
         }
 
         val item = SettlementItem().apply {
-            id = idGenerator.getAndIncrement()
             itemCode = request.itemCode
             direction = request.direction
             counterpartyType = request.counterpartyType
@@ -38,7 +31,7 @@ class SettlementItemService {
             remark = request.remark
             billedAt = LocalDateTime.now()
         }
-        itemMap[item.id!!] = item
+        settlementItemRepository.save(item)
         return toResponse(item)
     }
 
@@ -52,7 +45,7 @@ class SettlementItemService {
     }
 
     fun list(unbilled: Boolean? = null, direction: SettlementDirection? = null): List<SettlementItemResponse> {
-        return itemMap.values
+        return settlementItemRepository.findAll()
             .filter { unbilled != true || it.settlementOrderCode == null }
             .filter { direction == null || it.direction == direction }
             .sortedBy { it.id }
@@ -60,19 +53,14 @@ class SettlementItemService {
     }
 
     fun findBySource(sourceType: cc.miaooo.waves.common.enum.SettlementSourceType, sourceCode: String): SettlementItem? =
-        itemMap.values.find { it.sourceType == sourceType && it.sourceCode == sourceCode }
+        settlementItemRepository.findBySource(sourceType, sourceCode)
 
-    fun findByCode(itemCode: String): SettlementItem? = itemMap.values.find { it.itemCode == itemCode }
+    fun findByCode(itemCode: String): SettlementItem? = settlementItemRepository.findByCode(itemCode)
 
     fun findUnbilled(direction: SettlementDirection, counterpartyType: cc.miaooo.waves.common.enum.CounterpartyType, counterpartyCode: String): List<SettlementItem> =
-        itemMap.values.filter {
-            it.settlementOrderCode == null &&
-                it.direction == direction &&
-                it.counterpartyType == counterpartyType &&
-                it.counterpartyCode == counterpartyCode
-        }
+        settlementItemRepository.findUnbilled(direction, counterpartyType, counterpartyCode)
 
-    internal fun rawAll(): List<SettlementItem> = itemMap.values.map { it }
+    internal fun rawAll(): List<SettlementItem> = settlementItemRepository.findAll()
 
     fun toResponse(it: SettlementItem): SettlementItemResponse = SettlementItemResponse(
         id = it.id,

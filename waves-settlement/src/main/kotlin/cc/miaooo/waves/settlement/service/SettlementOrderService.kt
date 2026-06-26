@@ -9,23 +9,20 @@ import cc.miaooo.waves.settlement.dto.PaymentResponse
 import cc.miaooo.waves.settlement.dto.SettlementItemResponse
 import cc.miaooo.waves.settlement.dto.SettlementOrderResponse
 import cc.miaooo.waves.settlement.entity.SettlementOrder
+import cc.miaooo.waves.settlement.repository.SettlementOrderRepository
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
 import java.time.LocalDateTime
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class SettlementOrderService(
+    private val settlementOrderRepository: SettlementOrderRepository,
     private val settlementItemService: SettlementItemService,
     private val paymentService: PaymentService
 ) {
 
-    private val orderMap = ConcurrentHashMap<Long, SettlementOrder>()
-    private val idGenerator = AtomicLong(1)
-
     fun create(request: CreateSettlementOrderRequest): SettlementOrderResponse {
-        if (orderMap.values.any {
+        if (settlementOrderRepository.findAll().any {
                 it.direction == request.direction &&
                     it.counterpartyType == request.counterpartyType &&
                     it.counterpartyCode == request.counterpartyCode &&
@@ -41,7 +38,6 @@ class SettlementOrderService(
         }
 
         val order = SettlementOrder().apply {
-            id = idGenerator.getAndIncrement()
             settlementOrderCode = request.settlementOrderCode
             direction = request.direction
             counterpartyType = request.counterpartyType
@@ -65,7 +61,7 @@ class SettlementOrderService(
         }
         order.totalAmount = order.items.fold(BigDecimal.ZERO) { acc, it -> acc + it.amount }
 
-        orderMap[order.id!!] = order
+        settlementOrderRepository.save(order)
         return toResponse(order)
     }
 
@@ -80,7 +76,7 @@ class SettlementOrderService(
         status: SettlementOrderStatus? = null,
         direction: SettlementDirection? = null
     ): List<SettlementOrderResponse> {
-        return orderMap.values
+        return settlementOrderRepository.findAll()
             .filter { counterpartyCode == null || it.counterpartyCode == counterpartyCode }
             .filter { status == null || it.status == status }
             .filter { direction == null || it.direction == direction }
@@ -89,7 +85,7 @@ class SettlementOrderService(
     }
 
     fun listByCounterparty(type: CounterpartyType, code: String): List<SettlementOrderResponse> =
-        orderMap.values
+        settlementOrderRepository.findAll()
             .filter { it.counterpartyType == type && it.counterpartyCode == code }
             .sortedBy { it.id }
             .map { toResponse(it) }
@@ -157,7 +153,7 @@ class SettlementOrderService(
     }
 
     internal fun findByCode(code: String): SettlementOrder? =
-        orderMap.values.find { it.settlementOrderCode == code }
+        settlementOrderRepository.findByCode(code)
 
     internal fun requireByCode(code: String): SettlementOrder =
         findByCode(code) ?: throw BusinessException(

@@ -11,24 +11,21 @@ import cc.miaooo.waves.order.dto.PackageItemResponse
 import cc.miaooo.waves.order.dto.PackageResponse
 import cc.miaooo.waves.order.entity.Package
 import cc.miaooo.waves.order.entity.PackageItem
+import cc.miaooo.waves.order.repository.PackageRepository
 import feign.FeignException
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class PackageService(
+    private val packageRepository: PackageRepository,
     @Lazy private val fulfillmentOrderService: FulfillmentOrderService,
     private val logisticsFeignClient: LogisticsFeignClient
 ) {
 
-    private val packageMap = ConcurrentHashMap<Long, Package>()
-    private val idGenerator = AtomicLong(1)
-
     fun create(request: CreatePackageRequest): PackageResponse {
-        if (packageMap.values.any { it.packageCode == request.packageCode }) {
+        if (packageRepository.existsByCode(request.packageCode)) {
             throw BusinessException(
                 BusinessException.PACKAGE_CODE_DUPLICATE,
                 "包裹编码已存在: ${request.packageCode}"
@@ -55,8 +52,8 @@ class PackageService(
                     BusinessException.PACKAGE_QTY_EXCEED,
                     "履约单中不存在此SKU: ${reqItem.skuCode}"
                 )
-            val alreadyPacked = packageMap.values
-                .filter { it.fulfillmentOrderCode == request.fulfillmentOrderCode }
+            val alreadyPacked = packageRepository
+                .listByFulfillmentCode(request.fulfillmentOrderCode)
                 .flatMap { it.items }
                 .filter { it.skuCode == reqItem.skuCode }
                 .sumOf { it.quantity }
@@ -69,13 +66,12 @@ class PackageService(
         }
 
         val pkg = Package().apply {
-            id = idGenerator.getAndIncrement()
             packageCode = request.packageCode
             fulfillmentOrderCode = request.fulfillmentOrderCode
             status = PackageStatus.CREATED
             items = request.items.map { PackageItem(it.skuCode, it.quantity) }.toMutableList()
         }
-        packageMap[pkg.id!!] = pkg
+        packageRepository.save(pkg)
         return toResponse(pkg)
     }
 
@@ -85,10 +81,10 @@ class PackageService(
         return toResponse(p)
     }
 
-    fun list(): List<PackageResponse> = packageMap.values.map { toResponse(it) }
+    fun list(): List<PackageResponse> = packageRepository.findAll().map { toResponse(it) }
 
     fun findByFulfillmentCode(fulfillmentOrderCode: String): List<Package> =
-        packageMap.values.filter { it.fulfillmentOrderCode == fulfillmentOrderCode }
+        packageRepository.listByFulfillmentCode(fulfillmentOrderCode)
 
     fun weigh(code: String, weight: BigDecimal): PackageResponse {
         val p = findByCode(code)
@@ -145,7 +141,7 @@ class PackageService(
         }
     }
 
-    fun findByCode(code: String): Package? = packageMap.values.find { it.packageCode == code }
+    fun findByCode(code: String): Package? = packageRepository.findByCode(code)
 
     private fun createShipment(
         packageCode: String,

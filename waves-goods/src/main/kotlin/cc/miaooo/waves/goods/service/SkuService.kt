@@ -6,25 +6,22 @@ import cc.miaooo.waves.goods.dto.*
 import cc.miaooo.waves.goods.entity.AttributeTriple
 import cc.miaooo.waves.goods.entity.BundleComponent
 import cc.miaooo.waves.goods.entity.Sku
+import cc.miaooo.waves.goods.repository.SkuRepository
 import org.springframework.stereotype.Service
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class SkuService(
+    private val skuRepository: SkuRepository,
     private val attributeDefService: AttributeDefService,
     private val attributeGroupService: AttributeGroupService
 ) {
 
-    private val skuMap = ConcurrentHashMap<Long, Sku>()
-    private val idGenerator = AtomicLong(1)
-
     fun createSingleSku(request: CreateSingleSkuRequest, spuService: SpuService): SkuResponse {
-        if (skuMap.values.any { it.skuCode == request.skuCode }) {
+        if (skuRepository.existsBySkuCode(request.skuCode)) {
             throw BusinessException(BusinessException.SKU_CODE_DUPLICATE, "SKU编码已存在: ${request.skuCode}")
         }
-        val spu = spuService.findBySpuCode(request.spuCode)
-            ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: ${request.spuCode}")
+        val spu = spuService.findBySpuCode(request.skuCode)
+            ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: ${request.skuCode}")
 
         val resolvedItems = attributeGroupService.resolveAttributeCodes(
             spu.attributeGroupCodes, spu.extraAttributeCodes
@@ -39,14 +36,13 @@ class SkuService(
             price = request.price
             this.attributes = attributes
         }
-        sku.id = idGenerator.getAndIncrement()
-        skuMap[sku.id!!] = sku
+        skuRepository.save(sku)
 
         return toResponse(sku)
     }
 
     fun createBundleSku(request: CreateBundleSkuRequest, spuService: SpuService): SkuResponse {
-        if (skuMap.values.any { it.skuCode == request.skuCode }) {
+        if (skuRepository.existsBySkuCode(request.skuCode)) {
             throw BusinessException(BusinessException.SKU_CODE_DUPLICATE, "SKU编码已存在: ${request.skuCode}")
         }
         spuService.findBySpuCode(request.spuCode)
@@ -59,7 +55,7 @@ class SkuService(
 
         val components = mutableListOf<BundleComponent>()
         for (compReq in request.components) {
-            val componentSku = skuMap[compReq.componentSkuId]
+            val componentSku = skuRepository.findById(compReq.componentSkuId)
                 ?: throw BusinessException(BusinessException.BUNDLE_COMPONENT_NOT_FOUND, "组件SKU不存在: ${compReq.componentSkuId}")
             if (componentSku.type == SkuType.BUNDLE) {
                 throw BusinessException(BusinessException.BUNDLE_CANNOT_CONTAIN_BUNDLE, "不允许嵌套组合品: ${compReq.componentSkuId}")
@@ -75,37 +71,35 @@ class SkuService(
             price = request.price
             bundleComponents = components
         }
-        sku.id = idGenerator.getAndIncrement()
-        skuMap[sku.id!!] = sku
+        skuRepository.save(sku)
 
         return toResponse(sku)
     }
 
     fun getSkuById(id: Long): SkuResponse {
-        val sku = skuMap[id]
+        val sku = skuRepository.findById(id)
             ?: throw BusinessException(BusinessException.SKU_NOT_FOUND, "SKU不存在: $id")
         return toResponse(sku)
     }
 
     fun listSkus(): List<SkuResponse> {
-        return skuMap.values.map { toResponse(it) }
+        return skuRepository.findAll().map { toResponse(it) }
     }
 
     fun listSkusBySpuCode(spuCode: String): List<SkuSummaryResponse> {
-        return skuMap.values
-            .filter { it.spuCode == spuCode }
+        return skuRepository.listBySpuCode(spuCode)
             .map { SkuSummaryResponse(it.id, it.skuCode, it.name, it.type.name, it.price, it.status) }
     }
 
     fun updatePrice(id: Long, price: java.math.BigDecimal): SkuResponse {
-        val sku = skuMap[id]
+        val sku = skuRepository.findById(id)
             ?: throw BusinessException(BusinessException.SKU_NOT_FOUND, "SKU不存在: $id")
         sku.price = price
         return toResponse(sku)
     }
 
     fun findBySkuCode(skuCode: String): Sku? {
-        return skuMap.values.find { it.skuCode == skuCode }
+        return skuRepository.findBySkuCode(skuCode)
     }
 
     private fun resolveAndFillAttributes(
@@ -149,7 +143,7 @@ class SkuService(
 
         val componentResponses = if (sku.type == SkuType.BUNDLE) {
             sku.bundleComponents.map { comp ->
-                val componentSku = skuMap[comp.componentSkuId]
+                val componentSku = skuRepository.findById(comp.componentSkuId)
                 BundleComponentResponse(
                     componentSkuId = comp.componentSkuId,
                     componentSkuCode = componentSku?.skuCode ?: "",

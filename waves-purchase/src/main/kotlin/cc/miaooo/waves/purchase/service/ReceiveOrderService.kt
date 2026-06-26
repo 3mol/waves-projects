@@ -17,15 +17,15 @@ import cc.miaooo.waves.purchase.dto.ReceiveOrderItemResponse
 import cc.miaooo.waves.purchase.dto.ReceiveOrderResponse
 import cc.miaooo.waves.purchase.entity.ReceiveOrder
 import cc.miaooo.waves.purchase.entity.ReceiveOrderItem
+import cc.miaooo.waves.purchase.repository.ReceiveOrderRepository
 import feign.FeignException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class ReceiveOrderService(
+    private val receiveOrderRepository: ReceiveOrderRepository,
     private val purchaseOrderService: PurchaseOrderService,
     private val supplierService: SupplierService,
     private val inventoryFeignClient: InventoryFeignClient,
@@ -34,11 +34,8 @@ class ReceiveOrderService(
 
     private val log = LoggerFactory.getLogger(ReceiveOrderService::class.java)
 
-    private val receiveOrderMap = ConcurrentHashMap<Long, ReceiveOrder>()
-    private val idGenerator = AtomicLong(1)
-
     fun create(request: CreateReceiveOrderRequest): ReceiveOrderResponse {
-        if (receiveOrderMap.values.any { it.receiveOrderCode == request.receiveOrderCode }) {
+        if (receiveOrderRepository.existsByCode(request.receiveOrderCode)) {
             throw BusinessException(
                 BusinessException.RO_CODE_DUPLICATE,
                 "收货单编码已存在: ${request.receiveOrderCode}"
@@ -62,7 +59,6 @@ class ReceiveOrderService(
         request.items.forEach { validateReceiveItem(it.purchaseOrderCode, it.skuCode, it.quantity) }
 
         val ro = ReceiveOrder().apply {
-            id = idGenerator.getAndIncrement()
             receiveOrderCode = request.receiveOrderCode
             supplierCode = request.supplierCode
             warehouseCode = request.warehouseCode
@@ -71,7 +67,7 @@ class ReceiveOrderService(
                 ReceiveOrderItem(it.purchaseOrderCode, it.skuCode, it.quantity)
             }.toMutableList()
         }
-        receiveOrderMap[ro.id!!] = ro
+        receiveOrderRepository.save(ro)
         return toResponse(ro)
     }
 
@@ -82,7 +78,7 @@ class ReceiveOrderService(
     }
 
     fun list(): List<ReceiveOrderResponse> {
-        return receiveOrderMap.values.map { toResponse(it) }
+        return receiveOrderRepository.findAll().map { toResponse(it) }
     }
 
     fun confirm(code: String): ReceiveOrderResponse {
@@ -130,7 +126,7 @@ class ReceiveOrderService(
     }
 
     fun findByCode(code: String): ReceiveOrder? {
-        return receiveOrderMap.values.find { it.receiveOrderCode == code }
+        return receiveOrderRepository.findByCode(code)
     }
 
     private fun computePoStatus(po: cc.miaooo.waves.purchase.entity.PurchaseOrder): PurchaseOrderStatus {

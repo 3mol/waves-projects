@@ -10,22 +10,19 @@ import cc.miaooo.waves.inventory.dto.InboundOrderItemResponse
 import cc.miaooo.waves.inventory.dto.InboundOrderResponse
 import cc.miaooo.waves.inventory.entity.InboundOrder
 import cc.miaooo.waves.inventory.entity.InboundOrderItem
+import cc.miaooo.waves.inventory.repository.InboundOrderRepository
 import org.springframework.stereotype.Service
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class InboundOrderService(
     private val warehouseService: WarehouseService,
     private val inventoryService: InventoryService,
-    private val goodsFeignClient: GoodsFeignClient
+    private val goodsFeignClient: GoodsFeignClient,
+    private val inboundOrderRepository: InboundOrderRepository
 ) {
 
-    private val inboundOrderMap = ConcurrentHashMap<Long, InboundOrder>()
-    private val idGenerator = AtomicLong(1)
-
     fun create(request: CreateInboundOrderRequest): InboundOrderResponse {
-        if (inboundOrderMap.values.any { it.inboundOrderCode == request.inboundOrderCode }) {
+        if (inboundOrderRepository.existsByCode(request.inboundOrderCode)) {
             throw BusinessException(
                 BusinessException.IB_CODE_DUPLICATE,
                 "入库单编码已存在: ${request.inboundOrderCode}"
@@ -40,7 +37,6 @@ class InboundOrderService(
         validateSkuCodes(request.items.map { it.skuCode }.toSet())
 
         val order = InboundOrder().apply {
-            id = idGenerator.getAndIncrement()
             inboundOrderCode = request.inboundOrderCode
             warehouseCode = request.warehouseCode
             sourceType = request.sourceType
@@ -62,7 +58,7 @@ class InboundOrderService(
             }
         }
 
-        inboundOrderMap[order.id!!] = order
+        inboundOrderRepository.save(order)
         return toResponse(order)
     }
 
@@ -73,7 +69,7 @@ class InboundOrderService(
     }
 
     fun list(): List<InboundOrderResponse> {
-        return inboundOrderMap.values.map { toResponse(it) }
+        return inboundOrderRepository.findAll().map { toResponse(it) }
     }
 
     fun confirm(code: String): InboundOrderResponse {
@@ -117,11 +113,12 @@ class InboundOrderService(
         }
 
         order.status = InboundOrderStatus.CONFIRMED
+        inboundOrderRepository.save(order)
         return toResponse(order)
     }
 
     fun findByCode(code: String): InboundOrder? {
-        return inboundOrderMap.values.find { it.inboundOrderCode == code }
+        return inboundOrderRepository.findByCode(code)
     }
 
     private fun validateSkuCodes(skuCodes: Set<String>) {

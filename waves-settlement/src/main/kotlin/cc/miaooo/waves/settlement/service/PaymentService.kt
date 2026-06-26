@@ -7,19 +7,16 @@ import cc.miaooo.waves.common.enum.SettlementOrderStatus
 import cc.miaooo.waves.settlement.dto.CreatePaymentRequest
 import cc.miaooo.waves.settlement.dto.PaymentResponse
 import cc.miaooo.waves.settlement.entity.Payment
+import cc.miaooo.waves.settlement.repository.PaymentRepository
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class PaymentService(
+    private val paymentRepository: PaymentRepository,
     @Lazy private val settlementOrderService: SettlementOrderService
 ) {
-
-    private val paymentMap = ConcurrentHashMap<Long, Payment>()
-    private val idGenerator = AtomicLong(1)
 
     fun create(request: CreatePaymentRequest): PaymentResponse {
         val order = settlementOrderService.findByCode(request.settlementOrderCode)
@@ -57,7 +54,6 @@ class PaymentService(
         }
 
         val payment = Payment().apply {
-            id = idGenerator.getAndIncrement()
             paymentCode = request.paymentCode
             settlementOrderCode = request.settlementOrderCode
             direction = request.direction
@@ -67,7 +63,7 @@ class PaymentService(
             voucherNo = request.voucherNo
             remark = request.remark
         }
-        paymentMap[payment.id!!] = payment
+        paymentRepository.save(payment)
         order.payments.add(payment)
 
         settlementOrderService.refreshPaymentState(order)
@@ -75,16 +71,13 @@ class PaymentService(
     }
 
     fun getByCode(code: String): PaymentResponse {
-        val p = paymentMap.values.find { it.paymentCode == code }
+        val p = paymentRepository.findByCode(code)
             ?: throw BusinessException(BusinessException.SETTLEMENT_ITEM_NOT_FOUND, "收付款记录不存在: $code")
         return toResponse(p)
     }
 
     fun listBySettlement(settlementOrderCode: String): List<PaymentResponse> =
-        paymentMap.values
-            .filter { it.settlementOrderCode == settlementOrderCode }
-            .sortedBy { it.id }
-            .map { toResponse(it) }
+        paymentRepository.listBySettlementOrderCode(settlementOrderCode).map { toResponse(it) }
 
     fun toResponse(p: Payment): PaymentResponse = PaymentResponse(
         id = p.id,
@@ -101,7 +94,6 @@ class PaymentService(
 
     @Suppress("unused")
     fun totalForSettlement(settlementOrderCode: String): BigDecimal =
-        paymentMap.values
-            .filter { it.settlementOrderCode == settlementOrderCode }
+        paymentRepository.listBySettlementOrderCode(settlementOrderCode)
             .fold(BigDecimal.ZERO) { acc, p -> acc + p.amount }
 }

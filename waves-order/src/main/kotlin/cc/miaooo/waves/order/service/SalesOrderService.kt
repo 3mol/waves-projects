@@ -14,16 +14,16 @@ import cc.miaooo.waves.order.dto.SalesOrderItemResponse
 import cc.miaooo.waves.order.dto.SalesOrderResponse
 import cc.miaooo.waves.order.entity.SalesOrder
 import cc.miaooo.waves.order.entity.SalesOrderItem
+import cc.miaooo.waves.order.repository.SalesOrderRepository
 import feign.FeignException
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class SalesOrderService(
+    private val salesOrderRepository: SalesOrderRepository,
     private val goodsFeignClient: GoodsFeignClient,
     @Lazy private val fulfillmentOrderService: FulfillmentOrderService,
     private val eventPublisher: EventPublisher,
@@ -31,11 +31,8 @@ class SalesOrderService(
 
     private val log = LoggerFactory.getLogger(SalesOrderService::class.java)
 
-    private val salesOrderMap = ConcurrentHashMap<Long, SalesOrder>()
-    private val idGenerator = AtomicLong(1)
-
     fun create(request: CreateSalesOrderRequest): SalesOrderResponse {
-        if (salesOrderMap.values.any { it.salesOrderCode == request.salesOrderCode }) {
+        if (salesOrderRepository.existsByCode(request.salesOrderCode)) {
             throw BusinessException(
                 BusinessException.SALES_ORDER_CODE_DUPLICATE,
                 "销售订单编码已存在: ${request.salesOrderCode}"
@@ -45,7 +42,6 @@ class SalesOrderService(
         validateSkus(request.items.map { it.skuCode }.toSet())
 
         val order = SalesOrder().apply {
-            id = idGenerator.getAndIncrement()
             salesOrderCode = request.salesOrderCode
             platformOrderNo = request.platformOrderNo
             salesPlatform = request.salesPlatform
@@ -62,7 +58,7 @@ class SalesOrderService(
                 acc + i.unitPrice.multiply(BigDecimal(i.quantity))
             }
         }
-        salesOrderMap[order.id!!] = order
+        salesOrderRepository.save(order)
         return toResponse(order)
     }
 
@@ -73,7 +69,7 @@ class SalesOrderService(
     }
 
     fun list(): List<SalesOrderResponse> {
-        return salesOrderMap.values.map { toResponse(it) }
+        return salesOrderRepository.findAll().map { toResponse(it) }
     }
 
     fun confirm(code: String): SalesOrderResponse {
@@ -111,7 +107,7 @@ class SalesOrderService(
         return toResponse(order)
     }
 
-    fun findByCode(code: String): SalesOrder? = salesOrderMap.values.find { it.salesOrderCode == code }
+    fun findByCode(code: String): SalesOrder? = salesOrderRepository.findByCode(code)
 
     /** Recompute SO status based on its fulfillments' statuses. Called by FulfillmentOrderService. */
     fun refreshStatus(code: String) {

@@ -9,22 +9,19 @@ import cc.miaooo.waves.purchase.dto.PurchaseOrderResponse
 import cc.miaooo.waves.purchase.dto.UpdatePurchaseOrderRequest
 import cc.miaooo.waves.purchase.entity.PurchaseOrder
 import cc.miaooo.waves.purchase.entity.PurchaseOrderItem
+import cc.miaooo.waves.purchase.repository.PurchaseOrderRepository
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class PurchaseOrderService(
+    private val purchaseOrderRepository: PurchaseOrderRepository,
     private val supplierService: SupplierService,
     private val goodsFeignClient: GoodsFeignClient
 ) {
 
-    private val purchaseOrderMap = ConcurrentHashMap<Long, PurchaseOrder>()
-    private val idGenerator = AtomicLong(1)
-
     fun create(request: CreatePurchaseOrderRequest): PurchaseOrderResponse {
-        if (purchaseOrderMap.values.any { it.purchaseOrderCode == request.purchaseOrderCode }) {
+        if (purchaseOrderRepository.existsByCode(request.purchaseOrderCode)) {
             throw BusinessException(
                 BusinessException.PO_CODE_DUPLICATE,
                 "采购单编码已存在: ${request.purchaseOrderCode}"
@@ -41,7 +38,6 @@ class PurchaseOrderService(
         validateSkuCodes(request.items.map { it.skuCode }.toSet())
 
         val po = PurchaseOrder().apply {
-            id = idGenerator.getAndIncrement()
             purchaseOrderCode = request.purchaseOrderCode
             supplierCode = request.supplierCode
             status = PurchaseOrderStatus.DRAFT
@@ -52,7 +48,7 @@ class PurchaseOrderService(
                 acc.add(item.unitPrice.multiply(BigDecimal(item.quantity)))
             }
         }
-        purchaseOrderMap[po.id!!] = po
+        purchaseOrderRepository.save(po)
         return toResponse(po)
     }
 
@@ -95,7 +91,7 @@ class PurchaseOrderService(
     }
 
     fun list(): List<PurchaseOrderResponse> {
-        return purchaseOrderMap.values.map { toResponse(it) }
+        return purchaseOrderRepository.findAll().map { toResponse(it) }
     }
 
     fun submit(code: String): PurchaseOrderResponse {
@@ -151,10 +147,10 @@ class PurchaseOrderService(
     }
 
     fun findByCode(code: String): PurchaseOrder? {
-        return purchaseOrderMap.values.find { it.purchaseOrderCode == code }
+        return purchaseOrderRepository.findByCode(code)
     }
 
-    fun findAll(): Collection<PurchaseOrder> = purchaseOrderMap.values
+    fun findAll(): List<PurchaseOrder> = purchaseOrderRepository.findAll()
 
     private fun validateSkuCodes(skuCodes: Set<String>) {
         if (skuCodes.isEmpty()) return

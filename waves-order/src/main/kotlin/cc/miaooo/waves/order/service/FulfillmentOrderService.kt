@@ -9,27 +9,22 @@ import cc.miaooo.waves.inventory.client.dto.OutboundOrderItemDto
 import cc.miaooo.waves.order.dto.CreateFulfillmentOrderRequest
 import cc.miaooo.waves.order.dto.FulfillmentItemResponse
 import cc.miaooo.waves.order.dto.FulfillmentOrderResponse
-import cc.miaooo.waves.order.dto.PackageResponse
 import cc.miaooo.waves.order.entity.FulfillmentItem
 import cc.miaooo.waves.order.entity.FulfillmentOrder
-import cc.miaooo.waves.order.service.PackageService
+import cc.miaooo.waves.order.repository.FulfillmentOrderRepository
 import feign.FeignException
 import org.springframework.stereotype.Service
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class FulfillmentOrderService(
+    private val fulfillmentOrderRepository: FulfillmentOrderRepository,
     private val salesOrderService: SalesOrderService,
     private val inventoryFeignClient: InventoryFeignClient,
     private val packageService: PackageService
 ) {
 
-    private val fulfillmentOrderMap = ConcurrentHashMap<Long, FulfillmentOrder>()
-    private val idGenerator = AtomicLong(1)
-
     fun create(request: CreateFulfillmentOrderRequest): FulfillmentOrderResponse {
-        if (fulfillmentOrderMap.values.any { it.fulfillmentOrderCode == request.fulfillmentOrderCode }) {
+        if (fulfillmentOrderRepository.existsByCode(request.fulfillmentOrderCode)) {
             throw BusinessException(
                 BusinessException.FULFILLMENT_CODE_DUPLICATE,
                 "履约单编码已存在: ${request.fulfillmentOrderCode}"
@@ -63,8 +58,9 @@ class FulfillmentOrderService(
                     BusinessException.FULFILLMENT_QTY_EXCEED,
                     "销售订单中不存在此SKU: ${reqItem.skuCode}"
                 )
-            val alreadyFulfilled = fulfillmentOrderMap.values
-                .filter { it.salesOrderCode == request.salesOrderCode && it.status != FulfillmentStatus.CANCELLED }
+            val alreadyFulfilled = fulfillmentOrderRepository
+                .listBySalesOrderCode(request.salesOrderCode)
+                .filter { it.status != FulfillmentStatus.CANCELLED }
                 .flatMap { it.items }
                 .filter { it.skuCode == reqItem.skuCode }
                 .sumOf { it.quantity }
@@ -77,7 +73,6 @@ class FulfillmentOrderService(
         }
 
         val fulfillment = FulfillmentOrder().apply {
-            id = idGenerator.getAndIncrement()
             fulfillmentOrderCode = request.fulfillmentOrderCode
             salesOrderCode = request.salesOrderCode
             warehouseCode = request.warehouseCode
@@ -89,7 +84,7 @@ class FulfillmentOrderService(
         val outboundCode = createOutboundOrder(fulfillment)
         fulfillment.outboundOrderCode = outboundCode
 
-        fulfillmentOrderMap[fulfillment.id!!] = fulfillment
+        fulfillmentOrderRepository.save(fulfillment)
 
         // Advance sales-order status
         if (so.status == SalesOrderStatus.CONFIRMED) {
@@ -106,11 +101,11 @@ class FulfillmentOrderService(
     }
 
     fun list(): List<FulfillmentOrderResponse> {
-        return fulfillmentOrderMap.values.map { toResponse(it) }
+        return fulfillmentOrderRepository.findAll().map { toResponse(it) }
     }
 
     fun findBySalesOrderCode(salesOrderCode: String): List<FulfillmentOrder> {
-        return fulfillmentOrderMap.values.filter { it.salesOrderCode == salesOrderCode }
+        return fulfillmentOrderRepository.listBySalesOrderCode(salesOrderCode)
     }
 
     fun pick(code: String): FulfillmentOrderResponse {
@@ -153,7 +148,7 @@ class FulfillmentOrderService(
     }
 
     fun findByCode(code: String): FulfillmentOrder? =
-        fulfillmentOrderMap.values.find { it.fulfillmentOrderCode == code }
+        fulfillmentOrderRepository.findByCode(code)
 
     /** Called by PackageService when all packages of a fulfillment are HANDED_OVER. */
     fun markShippedIfAllHandedOver(code: String) {

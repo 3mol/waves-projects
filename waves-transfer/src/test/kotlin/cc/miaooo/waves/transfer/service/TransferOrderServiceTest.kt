@@ -15,6 +15,8 @@ import cc.miaooo.waves.logistics.client.dto.MultiPackageShipmentClientResponse
 import cc.miaooo.waves.transfer.dto.CreateTransferOrderRequest
 import cc.miaooo.waves.transfer.dto.DispatchRequest
 import cc.miaooo.waves.transfer.dto.TransferItemRequest
+import cc.miaooo.waves.transfer.repository.InMemoryBoxRepository
+import cc.miaooo.waves.transfer.repository.InMemoryTransferOrderRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -41,8 +43,10 @@ class TransferOrderServiceTest {
 
     @BeforeEach
     fun setUp() {
-        boxService = BoxService()
-        service = TransferOrderService(boxService, inventoryFeignClient, logisticsFeignClient, eventPublisher)
+        val boxRepository = InMemoryBoxRepository()
+        val transferOrderRepository = InMemoryTransferOrderRepository()
+        boxService = BoxService(boxRepository)
+        service = TransferOrderService(transferOrderRepository, boxService, inventoryFeignClient, logisticsFeignClient, eventPublisher)
     }
 
     @Test

@@ -5,25 +5,20 @@ import cc.miaooo.waves.purchase.dto.CreateSupplierRequest
 import cc.miaooo.waves.purchase.dto.SupplierResponse
 import cc.miaooo.waves.purchase.dto.UpdateSupplierRequest
 import cc.miaooo.waves.purchase.entity.Supplier
+import cc.miaooo.waves.purchase.repository.SupplierRepository
 import org.springframework.stereotype.Service
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
-class SupplierService {
-
-    private val supplierMap = ConcurrentHashMap<Long, Supplier>()
-    private val idGenerator = AtomicLong(1)
+class SupplierService(private val supplierRepository: SupplierRepository) {
 
     fun create(request: CreateSupplierRequest): SupplierResponse {
-        if (supplierMap.values.any { it.code == request.code }) {
+        if (supplierRepository.existsByCode(request.code)) {
             throw BusinessException(
                 BusinessException.SUPPLIER_CODE_DUPLICATE,
                 "供应商编码已存在: ${request.code}"
             )
         }
         val supplier = Supplier().apply {
-            id = idGenerator.getAndIncrement()
             code = request.code
             name = request.name
             contactName = request.contactName
@@ -31,7 +26,7 @@ class SupplierService {
             address = request.address
             status = 1
         }
-        supplierMap[supplier.id!!] = supplier
+        supplierRepository.save(supplier)
         return toResponse(supplier)
     }
 
@@ -61,11 +56,11 @@ class SupplierService {
     }
 
     fun list(): List<SupplierResponse> {
-        return supplierMap.values.map { toResponse(it) }
+        return supplierRepository.findAll().map { toResponse(it) }
     }
 
     fun findByCode(code: String): Supplier? {
-        return supplierMap.values.find { it.code == code }
+        return supplierRepository.findByCode(code)
     }
 
     private fun toResponse(supplier: Supplier): SupplierResponse {

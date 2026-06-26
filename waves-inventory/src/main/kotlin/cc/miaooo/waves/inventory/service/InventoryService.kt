@@ -5,36 +5,29 @@ import cc.miaooo.waves.common.enum.InventoryTxType
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.entity.Inventory
 import cc.miaooo.waves.inventory.entity.InventoryTransaction
+import cc.miaooo.waves.inventory.repository.InventoryRepository
+import cc.miaooo.waves.inventory.repository.InventoryTransactionRepository
 import org.springframework.stereotype.Service
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
-class InventoryService {
+class InventoryService(
+    private val inventoryRepository: InventoryRepository,
+    private val transactionRepository: InventoryTransactionRepository
+) {
 
-    private val inventoryMap = ConcurrentHashMap<String, Inventory>()
-    private val transactionMap = ConcurrentHashMap<Long, InventoryTransaction>()
-    private val txIdGenerator = AtomicLong(1)
-
-    fun list(): List<Inventory> = inventoryMap.values.toList()
+    fun list(): List<Inventory> = inventoryRepository.findAll()
 
     fun find(warehouseCode: String, skuCode: String): Inventory? =
-        inventoryMap[key(warehouseCode, skuCode)]
+        inventoryRepository.findByKey(warehouseCode, skuCode)
 
     fun listByWarehouse(warehouseCode: String): List<Inventory> =
-        inventoryMap.values.filter { it.warehouseCode == warehouseCode }
+        inventoryRepository.listByWarehouse(warehouseCode)
 
     fun listBySku(skuCode: String): List<Inventory> =
-        inventoryMap.values.filter { it.skuCode == skuCode }
+        inventoryRepository.listBySku(skuCode)
 
-    fun listTransactions(warehouseCode: String?, skuCode: String?): List<InventoryTransaction> {
-        return transactionMap.values
-            .filter { tx ->
-                (warehouseCode == null || tx.warehouseCode == warehouseCode) &&
-                (skuCode == null || tx.skuCode == skuCode)
-            }
-            .sortedByDescending { it.id }
-    }
+    fun listTransactions(warehouseCode: String?, skuCode: String?): List<InventoryTransaction> =
+        transactionRepository.listByWarehouseAndSku(warehouseCode, skuCode)
 
     /**
      * 入库：available += N（所有入库类型共用）
@@ -357,11 +350,16 @@ class InventoryService {
     }
 
     private fun getOrCreate(warehouseCode: String, skuCode: String): Inventory {
-        return inventoryMap.computeIfAbsent(key(warehouseCode, skuCode)) {
-            Inventory().apply {
+        inventoryRepository.findByKey(warehouseCode, skuCode)?.let { return it }
+        synchronized(this) {
+            // 双检：防止并发首次创建产生两条记录
+            inventoryRepository.findByKey(warehouseCode, skuCode)?.let { return it }
+            val inv = Inventory().apply {
                 this.warehouseCode = warehouseCode
                 this.skuCode = skuCode
             }
+            inventoryRepository.save(inv)
+            return inv
         }
     }
 
@@ -376,7 +374,6 @@ class InventoryService {
         referenceType: String
     ) {
         val tx = InventoryTransaction().apply {
-            id = txIdGenerator.getAndIncrement()
             this.warehouseCode = inv.warehouseCode
             this.skuCode = inv.skuCode
             this.txType = txType
@@ -387,8 +384,6 @@ class InventoryService {
             this.referenceCode = referenceCode
             this.referenceType = referenceType
         }
-        transactionMap[tx.id!!] = tx
+        transactionRepository.save(tx)
     }
-
-    private fun key(warehouseCode: String, skuCode: String) = "$warehouseCode|$skuCode"
 }

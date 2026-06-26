@@ -5,22 +5,19 @@ import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.*
 import cc.miaooo.waves.goods.entity.AttributeTriple
 import cc.miaooo.waves.goods.entity.Goods
+import cc.miaooo.waves.goods.repository.GoodsRepository
 import org.springframework.stereotype.Service
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
 class GoodsService(
+    private val goodsRepository: GoodsRepository,
     private val attributeDefService: AttributeDefService,
     private val attributeGroupService: AttributeGroupService,
     private val skuService: SkuService
 ) {
 
-    private val goodsMap = ConcurrentHashMap<Long, Goods>()
-    private val idGenerator = AtomicLong(1)
-
     fun createGoods(request: CreateGoodsRequest): GoodsResponse {
-        if (goodsMap.values.any { it.platformSku == request.platformSku }) {
+        if (goodsRepository.existsByPlatformSku(request.platformSku)) {
             throw BusinessException(BusinessException.PLATFORM_SKU_DUPLICATE, "平台SKU已存在: ${request.platformSku}")
         }
         if (request.relatedSkuCode != null) {
@@ -52,37 +49,34 @@ class GoodsService(
             extraPlatformAttributeCodes = request.extraPlatformAttributeCodes.toMutableList()
             this.platformAttributes = platformAttrs
         }
-        goods.id = idGenerator.getAndIncrement()
-        goodsMap[goods.id!!] = goods
+        goodsRepository.save(goods)
 
         return toResponse(goods)
     }
 
     fun getGoodsById(id: Long): GoodsResponse {
-        val goods = goodsMap[id]
+        val goods = goodsRepository.findById(id)
             ?: throw BusinessException(BusinessException.GOODS_NOT_FOUND, "商品不存在: $id")
         return toResponse(goods)
     }
 
     fun listGoods(): List<GoodsResponse> {
-        return goodsMap.values.map { toResponse(it) }
+        return goodsRepository.findAll().map { toResponse(it) }
     }
 
     fun listGoodsBySkuCode(skuCode: String): List<GoodsResponse> {
-        return goodsMap.values
-            .filter { it.relatedSkuCode == skuCode }
-            .map { toResponse(it) }
+        return goodsRepository.listByRelatedSkuCode(skuCode).map { toResponse(it) }
     }
 
     fun updateStatus(id: Long, salesStatus: SalesStatus): GoodsResponse {
-        val goods = goodsMap[id]
+        val goods = goodsRepository.findById(id)
             ?: throw BusinessException(BusinessException.GOODS_NOT_FOUND, "商品不存在: $id")
         goods.salesStatus = salesStatus
         return toResponse(goods)
     }
 
     fun linkSku(id: Long, skuCode: String): GoodsResponse {
-        val goods = goodsMap[id]
+        val goods = goodsRepository.findById(id)
             ?: throw BusinessException(BusinessException.GOODS_NOT_FOUND, "商品不存在: $id")
         skuService.findBySkuCode(skuCode)
             ?: throw BusinessException(BusinessException.SKU_NOT_FOUND, "关联SKU不存在: $skuCode")
