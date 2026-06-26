@@ -18,6 +18,11 @@ import { Route as AuthedOrdersIndexRouteImport } from './routes/_authed/orders/i
 import { Route as AuthedLogisticsIndexRouteImport } from './routes/_authed/logistics/index'
 import { Route as AuthedInventoryIndexRouteImport } from './routes/_authed/inventory/index'
 import { Route as AuthedGoodsIndexRouteImport } from './routes/_authed/goods/index'
+import { Route as AuthedTransfersCodeRouteImport } from './routes/_authed/transfers/$code'
+import { Route as AuthedSettlementsCodeRouteImport } from './routes/_authed/settlements/$code'
+import { Route as AuthedPurchaseCodeRouteImport } from './routes/_authed/purchase/$code'
+import { Route as AuthedOrdersCodeRouteImport } from './routes/_authed/orders/$code'
+import { Route as AuthedLogisticsCodeRouteImport } from './routes/_authed/logistics/$code'
 import { Route as AuthedGoodsIdRouteImport } from './routes/_authed/goods/$id'
 
 const AuthedRoute = AuthedRouteImport.update({
@@ -64,6 +69,31 @@ const AuthedGoodsIndexRoute = AuthedGoodsIndexRouteImport.update({
   path: '/goods/',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedTransfersCodeRoute = AuthedTransfersCodeRouteImport.update({
+  id: '/transfers/$code',
+  path: '/transfers/$code',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedSettlementsCodeRoute = AuthedSettlementsCodeRouteImport.update({
+  id: '/settlements/$code',
+  path: '/settlements/$code',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedPurchaseCodeRoute = AuthedPurchaseCodeRouteImport.update({
+  id: '/purchase/$code',
+  path: '/purchase/$code',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedOrdersCodeRoute = AuthedOrdersCodeRouteImport.update({
+  id: '/orders/$code',
+  path: '/orders/$code',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedLogisticsCodeRoute = AuthedLogisticsCodeRouteImport.update({
+  id: '/logistics/$code',
+  path: '/logistics/$code',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedGoodsIdRoute = AuthedGoodsIdRouteImport.update({
   id: '/goods/$id',
   path: '/goods/$id',
@@ -73,6 +103,11 @@ const AuthedGoodsIdRoute = AuthedGoodsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/goods/$id': typeof AuthedGoodsIdRoute
+  '/logistics/$code': typeof AuthedLogisticsCodeRoute
+  '/orders/$code': typeof AuthedOrdersCodeRoute
+  '/purchase/$code': typeof AuthedPurchaseCodeRoute
+  '/settlements/$code': typeof AuthedSettlementsCodeRoute
+  '/transfers/$code': typeof AuthedTransfersCodeRoute
   '/goods/': typeof AuthedGoodsIndexRoute
   '/inventory/': typeof AuthedInventoryIndexRoute
   '/logistics/': typeof AuthedLogisticsIndexRoute
@@ -84,6 +119,11 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/goods/$id': typeof AuthedGoodsIdRoute
+  '/logistics/$code': typeof AuthedLogisticsCodeRoute
+  '/orders/$code': typeof AuthedOrdersCodeRoute
+  '/purchase/$code': typeof AuthedPurchaseCodeRoute
+  '/settlements/$code': typeof AuthedSettlementsCodeRoute
+  '/transfers/$code': typeof AuthedTransfersCodeRoute
   '/goods': typeof AuthedGoodsIndexRoute
   '/inventory': typeof AuthedInventoryIndexRoute
   '/logistics': typeof AuthedLogisticsIndexRoute
@@ -97,6 +137,11 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authed': typeof AuthedRouteWithChildren
   '/_authed/goods/$id': typeof AuthedGoodsIdRoute
+  '/_authed/logistics/$code': typeof AuthedLogisticsCodeRoute
+  '/_authed/orders/$code': typeof AuthedOrdersCodeRoute
+  '/_authed/purchase/$code': typeof AuthedPurchaseCodeRoute
+  '/_authed/settlements/$code': typeof AuthedSettlementsCodeRoute
+  '/_authed/transfers/$code': typeof AuthedTransfersCodeRoute
   '/_authed/goods/': typeof AuthedGoodsIndexRoute
   '/_authed/inventory/': typeof AuthedInventoryIndexRoute
   '/_authed/logistics/': typeof AuthedLogisticsIndexRoute
@@ -110,6 +155,11 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/goods/$id'
+    | '/logistics/$code'
+    | '/orders/$code'
+    | '/purchase/$code'
+    | '/settlements/$code'
+    | '/transfers/$code'
     | '/goods/'
     | '/inventory/'
     | '/logistics/'
@@ -121,6 +171,11 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/goods/$id'
+    | '/logistics/$code'
+    | '/orders/$code'
+    | '/purchase/$code'
+    | '/settlements/$code'
+    | '/transfers/$code'
     | '/goods'
     | '/inventory'
     | '/logistics'
@@ -133,6 +188,11 @@ export interface FileRouteTypes {
     | '/'
     | '/_authed'
     | '/_authed/goods/$id'
+    | '/_authed/logistics/$code'
+    | '/_authed/orders/$code'
+    | '/_authed/purchase/$code'
+    | '/_authed/settlements/$code'
+    | '/_authed/transfers/$code'
     | '/_authed/goods/'
     | '/_authed/inventory/'
     | '/_authed/logistics/'
@@ -212,6 +272,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedGoodsIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/transfers/$code': {
+      id: '/_authed/transfers/$code'
+      path: '/transfers/$code'
+      fullPath: '/transfers/$code'
+      preLoaderRoute: typeof AuthedTransfersCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/settlements/$code': {
+      id: '/_authed/settlements/$code'
+      path: '/settlements/$code'
+      fullPath: '/settlements/$code'
+      preLoaderRoute: typeof AuthedSettlementsCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/purchase/$code': {
+      id: '/_authed/purchase/$code'
+      path: '/purchase/$code'
+      fullPath: '/purchase/$code'
+      preLoaderRoute: typeof AuthedPurchaseCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/orders/$code': {
+      id: '/_authed/orders/$code'
+      path: '/orders/$code'
+      fullPath: '/orders/$code'
+      preLoaderRoute: typeof AuthedOrdersCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/logistics/$code': {
+      id: '/_authed/logistics/$code'
+      path: '/logistics/$code'
+      fullPath: '/logistics/$code'
+      preLoaderRoute: typeof AuthedLogisticsCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/goods/$id': {
       id: '/_authed/goods/$id'
       path: '/goods/$id'
@@ -224,6 +319,11 @@ declare module '@tanstack/react-router' {
 
 interface AuthedRouteChildren {
   AuthedGoodsIdRoute: typeof AuthedGoodsIdRoute
+  AuthedLogisticsCodeRoute: typeof AuthedLogisticsCodeRoute
+  AuthedOrdersCodeRoute: typeof AuthedOrdersCodeRoute
+  AuthedPurchaseCodeRoute: typeof AuthedPurchaseCodeRoute
+  AuthedSettlementsCodeRoute: typeof AuthedSettlementsCodeRoute
+  AuthedTransfersCodeRoute: typeof AuthedTransfersCodeRoute
   AuthedGoodsIndexRoute: typeof AuthedGoodsIndexRoute
   AuthedInventoryIndexRoute: typeof AuthedInventoryIndexRoute
   AuthedLogisticsIndexRoute: typeof AuthedLogisticsIndexRoute
@@ -235,6 +335,11 @@ interface AuthedRouteChildren {
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedGoodsIdRoute: AuthedGoodsIdRoute,
+  AuthedLogisticsCodeRoute: AuthedLogisticsCodeRoute,
+  AuthedOrdersCodeRoute: AuthedOrdersCodeRoute,
+  AuthedPurchaseCodeRoute: AuthedPurchaseCodeRoute,
+  AuthedSettlementsCodeRoute: AuthedSettlementsCodeRoute,
+  AuthedTransfersCodeRoute: AuthedTransfersCodeRoute,
   AuthedGoodsIndexRoute: AuthedGoodsIndexRoute,
   AuthedInventoryIndexRoute: AuthedInventoryIndexRoute,
   AuthedLogisticsIndexRoute: AuthedLogisticsIndexRoute,

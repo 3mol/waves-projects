@@ -7,12 +7,7 @@ export const ResponseDto = <T extends z.ZodTypeAny>(schema: T) =>
     data: schema,
   })
 
-export const SalesStatusSchema = z.enum([
-  "DRAFT",
-  "ON_SALE",
-  "OFF_SALE",
-  "SUSPENDED",
-])
+export const SalesStatusSchema = z.enum(["DRAFT", "ON_SALE", "OFF_SALE", "SUSPENDED"])
 export type SalesStatus = z.infer<typeof SalesStatusSchema>
 
 export const SalesStatusLabels: Record<SalesStatus, string> = {
@@ -20,4 +15,189 @@ export const SalesStatusLabels: Record<SalesStatus, string> = {
   ON_SALE: "在售",
   OFF_SALE: "下架",
   SUSPENDED: "暂停",
+}
+
+export const WarehouseTypeSchema = z.enum([
+  "SELF_OWNED",
+  "THIRD_PARTY",
+  "OVERSEAS",
+  "RETURN",
+])
+export const WarehouseTypeLabels: Record<string, string> = {
+  SELF_OWNED: "自有仓",
+  THIRD_PARTY: "第三方仓",
+  OVERSEAS: "海外仓",
+  RETURN: "退货仓",
+}
+
+export const PurchaseOrderStatusSchema = z.enum([
+  "DRAFT",
+  "SUBMITTED",
+  "CONFIRMED",
+  "SHIPPED",
+  "PARTIAL_RECEIVED",
+  "FULLY_RECEIVED",
+  "CLOSED",
+  "CANCELLED",
+])
+export const PurchaseOrderStatusLabels: Record<string, string> = {
+  DRAFT: "草稿",
+  SUBMITTED: "已提交",
+  CONFIRMED: "已确认",
+  SHIPPED: "已发运",
+  PARTIAL_RECEIVED: "部分收货",
+  FULLY_RECEIVED: "全部收货",
+  CLOSED: "已关闭",
+  CANCELLED: "已取消",
+}
+
+export const SalesOrderStatusSchema = z.enum([
+  "PENDING",
+  "CONFIRMED",
+  "FULFILLING",
+  "SHIPPED",
+  "COMPLETED",
+  "CANCELLED",
+])
+export const SalesOrderStatusLabels: Record<string, string> = {
+  PENDING: "待确认",
+  CONFIRMED: "已确认",
+  FULFILLING: "履约中",
+  SHIPPED: "已发货",
+  COMPLETED: "已完成",
+  CANCELLED: "已取消",
+}
+
+export const SalesPlatformSchema = z.enum([
+  "AMAZON",
+  "SHOPIFY",
+  "EBAY",
+  "WALMART",
+  "INDEPENDENT",
+])
+export const SalesPlatformLabels: Record<string, string> = {
+  AMAZON: "Amazon",
+  SHOPIFY: "Shopify",
+  EBAY: "eBay",
+  WALMART: "Walmart",
+  INDEPENDENT: "独立站",
+}
+
+export const SettlementOrderStatusSchema = z.enum([
+  "DRAFT",
+  "CONFIRMED",
+  "RECONCILED",
+  "PARTIALLY_PAID",
+  "PAID",
+  "CLOSED",
+  "CANCELLED",
+])
+export const SettlementOrderStatusLabels: Record<string, string> = {
+  DRAFT: "草稿",
+  CONFIRMED: "已确认",
+  RECONCILED: "已对账",
+  PARTIALLY_PAID: "部分支付",
+  PAID: "已支付",
+  CLOSED: "已关闭",
+  CANCELLED: "已取消",
+}
+
+export const SettlementDirectionSchema = z.enum(["PAYABLE", "RECEIVABLE"])
+export const SettlementDirectionLabels: Record<string, string> = {
+  PAYABLE: "应付",
+  RECEIVABLE: "应收",
+}
+
+export const CounterpartyTypeSchema = z.enum([
+  "SUPPLIER",
+  "LOGISTICS",
+  "CUSTOMER",
+  "PLATFORM",
+])
+export const CounterpartyTypeLabels: Record<string, string> = {
+  SUPPLIER: "供应商",
+  LOGISTICS: "物流",
+  CUSTOMER: "客户",
+  PLATFORM: "平台",
+}
+
+export const SettlementSourceTypeSchema = z.enum([
+  "PURCHASE_INBOUND",
+  "PURCHASE_RETURN",
+  "SHIPMENT_FREIGHT",
+  "SALES_ORDER",
+])
+export const SettlementSourceTypeLabels: Record<string, string> = {
+  PURCHASE_INBOUND: "采购入库",
+  PURCHASE_RETURN: "采购退货",
+  SHIPMENT_FREIGHT: "运费",
+  SALES_ORDER: "销售订单",
+}
+
+export const PaymentChannelSchema = z.enum([
+  "BANK_TRANSFER",
+  "ALIPAY",
+  "WECHAT",
+  "OFFSET",
+  "OTHER",
+])
+export const PaymentChannelLabels: Record<string, string> = {
+  BANK_TRANSFER: "银行转账",
+  ALIPAY: "支付宝",
+  WECHAT: "微信",
+  OFFSET: "冲抵",
+  OTHER: "其他",
+}
+
+export const PaymentDirectionSchema = z.enum(["PAYMENT", "RECEIPT"])
+export const PaymentDirectionLabels: Record<string, string> = {
+  PAYMENT: "支付",
+  RECEIPT: "收款",
+}
+
+export const ShipmentStatusSchema = z.enum([
+  "CREATED",
+  "LABEL_PRINTED",
+  "PICKED_UP",
+  "IN_TRANSIT",
+  "CUSTOMS_CLEARED",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+  "COMPLETED",
+  "EXCEPTION",
+])
+export const ShipmentStatusLabels: Record<string, string> = {
+  CREATED: "已创建",
+  LABEL_PRINTED: "已打印面单",
+  PICKED_UP: "已揽收",
+  IN_TRANSIT: "运输中",
+  CUSTOMS_CLEARED: "清关完成",
+  OUT_FOR_DELIVERY: "派送中",
+  DELIVERED: "已签收",
+  COMPLETED: "已完成",
+  EXCEPTION: "异常",
+}
+
+export const TransferStatusSchema = z.enum([
+  "DRAFT",
+  "CONFIRMED",
+  "DISPATCHING",
+  "IN_TRANSIT",
+  "COMPLETED",
+  "CANCELLED",
+])
+export const TransferStatusLabels: Record<string, string> = {
+  DRAFT: "草稿",
+  CONFIRMED: "已确认",
+  DISPATCHING: "交运中",
+  IN_TRANSIT: "运输中",
+  COMPLETED: "已完成",
+  CANCELLED: "已取消",
+}
+
+export const BoxStatusSchema = z.enum(["CREATED", "DISPATCHED", "DELIVERED"])
+export const BoxStatusLabels: Record<string, string> = {
+  CREATED: "已创建",
+  DISPATCHED: "已交运",
+  DELIVERED: "已签收",
 }
