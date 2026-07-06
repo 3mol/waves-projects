@@ -88,6 +88,7 @@
 | waves-inventory | 8086 | 库存服务 |
 | waves-logistics | 8088 | 物流服务 |
 | waves-stats | 8089 | 统计服务 |
+| waves-order-sync | 8090 | 订单同步服务（外部平台拉单 + Mock） |
 
 ## 关键设计原则
 
@@ -133,6 +134,7 @@
 | P1 | waves-test | 所有业务模块 | 设计完成，待实现 |
 | P1 | Kafka 消息集成 | 所有业务模块 | 待设计 |
 | P2 | waves-stats | waves-order, waves-goods, Kafka | 待设计 |
+| P1 | waves-order-sync（含 Mock） | waves-order, Kafka, waves-goods-client | 设计完成，待实现 |
 | P0 | waves-frontend 基础设施 + goods pilot | waves-goods + gateway | 设计完成，待脚手架 |
 | P1 | waves-frontend 业务模块全量 | 各业务服务可用 | 设计完成，待实现 |
 
@@ -345,3 +347,130 @@ spring.application.name=waves-stats
 spring.kafka.bootstrap-servers=localhost:9092
 spring.kafka.consumer.group-id=waves-stats
 ```
+
+---
+
+## 订单同步模块（waves-order-sync）
+
+独立运行的订单同步服务（port 8090），从外部平台（Amazon / Shopify / eBay / Walmart / 独立站等）拉取订单，统一封装后通过 Kafka 投递给订单服务。每个平台对应一个 `OrderSynchronizer` 实现，互不影响。
+
+### 设计目标
+
+- **可插拔**：新增平台只需新增一个 `OrderSynchronizer` 实现 + 配置，无需改动订单服务
+- **解耦**：同步器与订单服务通过 Kafka 事件解耦，订单服务不可用时不阻塞拉取
+- **可配置**：触发节奏、批量大小、目标平台、SKU 池、价格区间等全部通过 `application.properties` 配置
+- **可观测**：每轮同步打印拉取数、成功数、失败数，便于排查
+
+### 架构
+
+```
+   ┌───────────────────────┐
+   │  AmazonSynchronizer   │ ─┐
+   ├───────────────────────┤  │     ┌──────────────┐     ┌──────────────────┐
+   │  ShopifySynchronizer  │ ─┼────►│ SyncScheduler│ ──► │ ExternalOrder    │ ──► waves-order
+   ├───────────────────────┤  │     │ (per impl)   │     │ Received (Kafka) │     (consumer)
+   │  MockOrderSynchronizer│ ─┘     └──────────────┘     └──────────────────┘
+   └───────────────────────┘
+```
+
+### 核心抽象
+
+```kotlin
+interface OrderSynchronizer {
+    val platform: SalesPlatform
+    fun pull(): List<ExternalOrder>     // 一轮拉取返回 0..N 个外部订单
+}
+
+data class ExternalOrder(
+    val platformOrderNo: String,
+    val salesPlatform: SalesPlatform,
+    val items: List<ExternalOrderItem>,
+    val placedAt: LocalDateTime,
+)
+
+data class ExternalOrderItem(
+    val skuCode: String,
+    val quantity: Int,
+    val unitPrice: BigDecimal,
+)
+```
+
+`ExternalOrderPublisher` 把 `ExternalOrder` 映射为 `ExternalOrderReceived` 事件后投递。`salesOrderCode` 由同步器生成（约定为 `${platform}-${platformOrderNo}`，Mock 同步器使用 `MOCK-<uuid>`），订单服务消费时按编码幂等去重。
+
+### 事件契约（waves-common）
+
+```kotlin
+class ExternalOrderReceived(
+    override val aggregateId: String,            // platformOrderNo
+    override val payload: ExternalOrderPayload,
+) : DomainEvent<String, ExternalOrderPayload>()
+
+data class ExternalOrderPayload(
+    val salesOrderCode: String,                  // waves 内部销售订单编码（同步器生成）
+    val platformOrderNo: String,
+    val salesPlatform: SalesPlatform,
+    val items: List<ExternalOrderItemPayload>,
+    val placedAt: LocalDateTime,
+)
+
+data class ExternalOrderItemPayload(
+    val skuCode: String,
+    val quantity: Int,
+    val unitPrice: BigDecimal,
+)
+```
+
+### MockOrder 同步器（首个实现）
+
+`MockOrderSynchronizer` 是用于联调/压测的"假"同步器——不调用任何外部 API，按配置在本地生成订单。每个 `OrderSynchronizer` bean 由调度器按各自的间隔触发。
+
+| 配置项 | 含义 | 默认值 |
+|-------|------|------|
+| `waves.sync.mock.enabled` | 是否启用 | `false` |
+| `waves.sync.mock.interval-ms` | 触发间隔（毫秒） | `5000` |
+| `waves.sync.mock.initial-delay-ms` | 启动后首次延迟 | `0` |
+| `waves.sync.mock.batch-size` | 每次触发产生多少订单 | `1` |
+| `waves.sync.mock.platforms` | 随机抽取的平台（逗号分隔） | `INDEPENDENT` |
+| `waves.sync.mock.sku-pool` | 随机抽取的 SKU（逗号分隔），为空则从 goods 服务拉取 | (空) |
+| `waves.sync.mock.sku-refresh-ms` | sku-pool 为空时从 goods 拉取的缓存时长 | `60000` |
+| `waves.sync.mock.price-min` / `price-max` | 单价随机区间 | `10` / `1000` |
+| `waves.sync.mock.qty-min` / `qty-max` | 每个 SKU 数量随机区间 | `1` / `5` |
+| `waves.sync.mock.items-per-order-min` / `max` | 每单 SKU 数量随机区间 | `1` / `3` |
+| `waves.sync.mock.code-prefix` | 生成 `salesOrderCode` 的前缀 | `MOCK-` |
+
+### 文件结构
+
+```
+waves-order-sync/
+├── pom.xml
+└── src/main/
+    ├── kotlin/cc/miaooo/waves/ordersync/
+    │   ├── WavesOrderSyncApplication.kt      # @EnableScheduling
+    │   ├── ExternalOrder.kt                  # 规范化模型
+    │   ├── OrderSynchronizer.kt              # 端口接口
+    │   ├── publishing/
+    │   │   └── ExternalOrderPublisher.kt     # ExternalOrder -> ExternalOrderReceived
+    │   ├── scheduler/
+    │   │   └── SyncScheduler.kt              # 每个 synchronizer 一个 @Scheduled
+    │   ├── mock/
+    │   │   ├── MockOrderSynchronizer.kt      # @ConditionalOnProperty(mock.enabled)
+    │   │   ├── MockOrderFactory.kt           # 随机订单生成
+    │   │   ├── MockOrderProperties.kt        # @ConfigurationProperties
+    │   │   └── SkuPoolLoader.kt              # 从 goods 拉取 SKU 池（带缓存）
+    │   └── controller/
+    │       └── SyncAdminController.kt        # GET /api/sync/status, POST /api/sync/trigger/{platform}
+    └── resources/
+        └── application.properties
+```
+
+### 订单服务消费侧改造
+
+- 新增 `ExternalOrderConsumer`（`@KafkaListener(topics=["ExternalOrderReceived"], groupId="waves-order")`）。
+- `SalesOrderService` 增加 `createIfAbsent(request)`：若 `salesOrderCode` 已存在则直接返回现有订单，保证消费幂等（Kafka 重投递时跳过）。
+- `application.properties` 增加 consumer 配置 + `waves.eventing.consumer.enabled=true`。
+
+### Topic 规划补充
+
+| Topic | 生产者 | 消费者 | 说明 |
+|-------|--------|--------|------|
+| `ExternalOrderReceived` | waves-order-sync | waves-order | 外部平台订单已拉取，订单服务幂等创建 |
