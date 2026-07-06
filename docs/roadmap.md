@@ -367,7 +367,7 @@ spring.kafka.consumer.group-id=waves-stats
    ┌───────────────────────┐
    │  AmazonSynchronizer   │ ─┐
    ├───────────────────────┤  │     ┌──────────────┐     ┌──────────────────┐
-   │  ShopifySynchronizer  │ ─┼────►│ SyncScheduler│ ──► │ ExternalOrder    │ ──► waves-order
+   │  ShopifySynchronizer  │ ─┼────►│ SyncScheduler│ ──► │ PlatformOrder    │ ──► waves-order
    ├───────────────────────┤  │     │ (per impl)   │     │ Received (Kafka) │     (consumer)
    │  MockOrderSynchronizer│ ─┘     └──────────────┘     └──────────────────┘
    └───────────────────────┘
@@ -378,42 +378,42 @@ spring.kafka.consumer.group-id=waves-stats
 ```kotlin
 interface OrderSynchronizer {
     val platform: SalesPlatform
-    fun pull(): List<ExternalOrder>     // 一轮拉取返回 0..N 个外部订单
+    fun pull(): List<PlatformOrder>     // 一轮拉取返回 0..N 个平台订单
 }
 
-data class ExternalOrder(
+data class PlatformOrder(
     val platformOrderNo: String,
     val salesPlatform: SalesPlatform,
-    val items: List<ExternalOrderItem>,
+    val items: List<PlatformOrderItem>,
     val placedAt: LocalDateTime,
 )
 
-data class ExternalOrderItem(
+data class PlatformOrderItem(
     val skuCode: String,
     val quantity: Int,
     val unitPrice: BigDecimal,
 )
 ```
 
-`ExternalOrderPublisher` 把 `ExternalOrder` 映射为 `ExternalOrderReceived` 事件后投递。`salesOrderCode` 由同步器生成（约定为 `${platform}-${platformOrderNo}`，Mock 同步器使用 `MOCK-<uuid>`），订单服务消费时按编码幂等去重。
+`PlatformOrderPublisher` 把 `PlatformOrder` 映射为 `PlatformOrderReceived` 事件后投递。`salesOrderCode` 由同步器生成（约定为 `${platform}-${platformOrderNo}`，Mock 同步器使用 `MOCK-<uuid>`），订单服务消费时按编码幂等去重。
 
 ### 事件契约（waves-common）
 
 ```kotlin
-class ExternalOrderReceived(
+class PlatformOrderReceived(
     override val aggregateId: String,            // platformOrderNo
-    override val payload: ExternalOrderPayload,
-) : DomainEvent<String, ExternalOrderPayload>()
+    override val payload: PlatformOrderPayload,
+) : DomainEvent<String, PlatformOrderPayload>()
 
-data class ExternalOrderPayload(
+data class PlatformOrderPayload(
     val salesOrderCode: String,                  // waves 内部销售订单编码（同步器生成）
     val platformOrderNo: String,
     val salesPlatform: SalesPlatform,
-    val items: List<ExternalOrderItemPayload>,
+    val items: List<PlatformOrderItemPayload>,
     val placedAt: LocalDateTime,
 )
 
-data class ExternalOrderItemPayload(
+data class PlatformOrderItemPayload(
     val skuCode: String,
     val quantity: Int,
     val unitPrice: BigDecimal,
@@ -446,10 +446,10 @@ waves-order-sync/
 └── src/main/
     ├── kotlin/cc/miaooo/waves/ordersync/
     │   ├── WavesOrderSyncApplication.kt      # @EnableScheduling
-    │   ├── ExternalOrder.kt                  # 规范化模型
+    │   ├── PlatformOrder.kt                  # 规范化模型
     │   ├── OrderSynchronizer.kt              # 端口接口
     │   ├── publishing/
-    │   │   └── ExternalOrderPublisher.kt     # ExternalOrder -> ExternalOrderReceived
+    │   │   └── PlatformOrderPublisher.kt     # PlatformOrder -> PlatformOrderReceived
     │   ├── scheduler/
     │   │   └── SyncScheduler.kt              # 每个 synchronizer 一个 @Scheduled
     │   ├── mock/
@@ -465,7 +465,7 @@ waves-order-sync/
 
 ### 订单服务消费侧改造
 
-- 新增 `ExternalOrderConsumer`（`@KafkaListener(topics=["ExternalOrderReceived"], groupId="waves-order")`）。
+- 新增 `PlatformOrderConsumer`（`@KafkaListener(topics=["PlatformOrderReceived"], groupId="waves-order")`）。
 - `SalesOrderService` 增加 `createIfAbsent(request)`：若 `salesOrderCode` 已存在则直接返回现有订单，保证消费幂等（Kafka 重投递时跳过）。
 - `application.properties` 增加 consumer 配置 + `waves.eventing.consumer.enabled=true`。
 
@@ -473,4 +473,4 @@ waves-order-sync/
 
 | Topic | 生产者 | 消费者 | 说明 |
 |-------|--------|--------|------|
-| `ExternalOrderReceived` | waves-order-sync | waves-order | 外部平台订单已拉取，订单服务幂等创建 |
+| `PlatformOrderReceived` | waves-order-sync | waves-order | 平台订单已拉取，订单服务幂等创建 |
