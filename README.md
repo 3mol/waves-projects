@@ -6,14 +6,16 @@
 
 ```
 waves/
-├── waves-common/              # 共享模块（实体基类、DTO、枚举、异常、错误码）
+├── waves-common/              # 共享模块（实体基类、DTO、枚举、异常、错误码、领域事件）
 ├── waves-bom/                 # 依赖版本 BOM
+├── waves-eventing/            # Kafka 领域事件发布基础设施（auto-configuration）
 ├── waves-goods/               # 产品中心服务（端口 8081）
 ├── waves-goods-client/        # 产品中心 Feign 契约
 ├── waves-inventory/           # 库存中心服务（端口 8086）
 ├── waves-inventory-client/    # 库存中心 Feign 契约
 ├── waves-purchase/            # 采购服务（端口 8085）
-├── waves-order/               # 订单服务（端口 8082）
+├── waves-order/               # 订单服务（端口 8082，消费 PlatformOrderReceived）
+├── waves-order-sync/          # 订单同步服务（端口 8090，外部平台拉单 + Mock）
 ├── waves-logistics/           # 物流服务（端口 8088）
 ├── waves-logistics-client/    # 物流 Feign 契约
 ├── waves-settlement/          # 结算服务（端口 8083，旧模块）
@@ -53,12 +55,13 @@ waves-logistics (物流)
 |------|------|--------|------|
 | waves-gateway | 8080 | waves-gateway | 统一入口、路由转发 |
 | waves-goods | 8081 | waves-goods | 分类/属性/SPU/SKU/Goods |
-| waves-order | 8082 | waves-order | 销售订单/履约单/包裹 |
+| waves-order | 8082 | waves-order | 销售订单/履约单/包裹（消费 PlatformOrderReceived） |
 | waves-settlement | 8083 | waves-settlement | 结算（旧模块） |
 | waves-base | 8084 | waves-base | 共享基础（库形式） |
 | waves-purchase | 8085 | waves-purchase | 供应商/采购单/收货/退货 |
 | waves-inventory | 8086 | waves-inventory | 仓库/库存/出入库单 |
 | waves-logistics | 8088 | waves-logistics | 渠道/运费模板/运单 |
+| waves-order-sync | 8090 | waves-order-sync | 外部平台拉单 + Mock 同步器 |
 
 ### 错误码分区
 
@@ -101,7 +104,7 @@ export PATH=$JAVA_HOME/bin:$PATH
 
 ### 2. 启动服务
 
-服务之间通过 Feign 调用，**必须按依赖顺序启动**：goods → inventory → purchase / order / logistics（这三者彼此独立）→ gateway（可选）。
+服务之间通过 Feign 调用，**必须按依赖顺序启动**：goods → inventory → purchase / order / logistics（这三者彼此独立）→ gateway（可选）。`waves-order-sync` 是辅助服务，按需启动（依赖 Kafka，详见下文「订单同步」一节）。
 
 每个服务用一条独立的终端窗口启动（或将 `&` + `nohup` 放入后台）：
 
@@ -112,6 +115,7 @@ export PATH=$JAVA_HOME/bin:$PATH
 ./mvnw -pl waves-order      spring-boot:run   # 8082 订单
 ./mvnw -pl waves-logistics  spring-boot:run   # 8088 物流
 ./mvnw -pl waves-gateway    spring-boot:run   # 8080 网关（可选）
+./mvnw -pl waves-order-sync spring-boot:run   # 8090 订单同步（可选，需先起 Kafka + goods）
 ```
 
 健康探测：每个业务服务都注册了 Spring Boot Web，可直接访问任意路径判断是否启动完成，例如：
@@ -131,6 +135,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8081/api/category   # 
 | `/api/supplier/**`, `/api/purchase-order/**`, `/api/receive-order/**`, `/api/purchase-return/**`, `/api/purchase-analysis/**` | 采购 8085 |
 | `/api/warehouse/**`, `/api/inventory/**`, `/api/inbound-order/**`, `/api/outbound-order/**` | 库存 8086 |
 | `/api/logistics-channel/**`, `/api/freight-template/**`, `/api/freight/**`, `/api/shipment/**` | 物流 8088 |
+| `/api/sync/**` | 订单同步 8090（status 查询 / 手动触发） |
 
 查看网关路由：
 
@@ -240,6 +245,58 @@ curl -X POST http://localhost:8082/api/fulfillment-order \
 
 遵守测试金字塔：少量 E2E（`waves-test` 中的 `integration`）覆盖跨模块主流程，后续应在各业务模块内补充单元测试和集成测试。
 
+## 📥 订单同步（waves-order-sync）
+
+独立运行的辅助服务（端口 8090），从外部平台拉单后通过 Kafka 投递给 `waves-order`，让订单创建走异步消息驱动。完整设计见 [`docs/order-sync-design.md`](docs/order-sync-design.md)。
+
+### 架构与流程
+
+```
+   ┌───────────────────────┐
+   │ AmazonOrderSynchronizer│ ─┐
+   ├───────────────────────┤  │     ┌──────────────┐     ┌────────────────────┐
+   │ MockOrderSynchronizer │ ─┼────►│SyncScheduler │ ──► │ PlatformOrderReceived│ ──► waves-order
+   └───────────────────────┘  │     │ (per impl)   │     │ (Kafka topic)      │     (consumer)
+                Other ...     ┘     └──────────────┘     └────────────────────┘
+```
+
+- **可插拔端口**：`OrderSynchronizer` 接口对应一个平台实现，注册为 bean 后 `SyncSchedulingConfig` 自动按各自 `intervalMs` 调度——新增平台零改动调度层
+- **Kafka 解耦**：同步器不直接调订单服务，统一发 `PlatformOrderReceived` 事件，订单服务消费时按 `salesOrderCode` 幂等创建（`SalesOrderService.createIfAbsent`）
+- **失败隔离**：单轮拉取失败 / 单条投递失败都不阻塞下一轮；消费侧不可恢复异常 3 次重试后进 DLT
+
+### 启用 Mock 同步器
+
+需要先启 Kafka（项目根 `docker-compose.yml` 已提供 KRaft 单节点）：
+
+```bash
+docker compose up -d                                  # 起 Kafka :9092
+./mvnw -pl waves-order-sync spring-boot:run \
+  -Dspring-boot.run.arguments="--waves.sync.mock.enabled=true --waves.sync.mock.interval-ms=3000 --waves.sync.mock.batch-size=2"
+```
+
+启动后每 3 秒发 2 单到 Kafka，订单服务消费后 `GET /api/sales-order` 应能看到 `MOCK-*` 编码的订单。
+
+### 主要配置项
+
+| 配置 | 默认 | 说明 |
+|------|------|------|
+| `waves.sync.mock.enabled` | `false` | 是否启用 Mock 同步器（生产默认关） |
+| `waves.sync.mock.interval-ms` | `5000` | 拉单间隔 |
+| `waves.sync.mock.batch-size` | `1` | 每轮产生订单数 |
+| `waves.sync.mock.platforms` | `INDEPENDENT` | 随机抽取的平台列表 |
+| `waves.sync.mock.sku-pool` | (空) | 随机 SKU 池，空则从 goods 服务拉取并缓存 |
+| `waves.sync.mock.price-min` / `price-max` | `10` / `1000` | 单价随机区间 |
+| `waves.sync.mock.items-per-order-min` / `max` | `1` / `3` | 每单 SKU 数量区间 |
+
+完整配置项见 `MockOrderProperties` 或设计文档。
+
+### Admin 端点
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/sync/status` | 各同步器最近一轮统计（pulled / published / failed / elapsedMs） |
+| POST | `/api/sync/trigger/{platform}` | 手动触发某平台一轮拉取并投递（开发调试） |
+
 ## 🔧 配置说明
 
 各服务的 `application.properties` 自带默认端口和依赖服务 URL。如需覆盖（例如连远程机器），用系统属性：
@@ -262,7 +319,8 @@ curl -X POST http://localhost:8082/api/fulfillment-order \
 - 数据库（PostgreSQL + JPA + Flyway）
 - 服务注册发现（Nacos/Eureka）
 - 分布式事务（Seata）
-- 缓存（Redis）与消息队列（Kafka）
+- 缓存（Redis）
+- 真实平台同步器（Amazon SP-API / Shopify Admin API），按 `OrderSynchronizer` 端口扩展
 - 监控（Prometheus + Grafana）与日志（ELK）
 
 ## 📄 许可证
