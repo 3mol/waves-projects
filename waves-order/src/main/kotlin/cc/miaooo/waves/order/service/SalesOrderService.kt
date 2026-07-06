@@ -62,6 +62,20 @@ class SalesOrderService(
         return toResponse(order)
     }
 
+    /**
+     * 幂等创建：若 `salesOrderCode` 已存在直接返回现有订单，否则走 [create]。
+     *
+     * 专供 [cc.miaooo.waves.order.consumer.PlatformOrderConsumer] 使用——Kafka 重投递
+     * 同一条 `PlatformOrderReceived` 事件不会重复创建订单。
+     *
+     * REST API 仍走 [create]（保留重复编码抛 `SALES_ORDER_CODE_DUPLICATE` 的语义），
+     * 此方法不暴露为 HTTP 端点。
+     */
+    fun createIfAbsent(request: CreateSalesOrderRequest): SalesOrderResponse {
+        findByCode(request.salesOrderCode)?.let { return toResponse(it) }
+        return create(request)
+    }
+
     fun getByCode(code: String): SalesOrderResponse {
         val order = findByCode(code)
             ?: throw BusinessException(BusinessException.SALES_ORDER_NOT_FOUND, "销售订单不存在: $code")
