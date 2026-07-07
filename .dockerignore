@@ -1,0 +1,32 @@
+# Build artifacts
+**/target/
+**/build/
+**/dist/
+**/.gradle/
+**/out/
+
+# Node
+**/node_modules/
+
+# IDE
+.idea/
+*.iml
+*.iws
+.vscode/
+
+# VCS
+.git/
+.gitignore
+
+# Logs & runtime data
+**/logs/
+**/data/
+waves-task/data/
+
+# Misc
+**/*.log
+**/.DS_Store
+Dockerfile*
+docker-compose*.yml
+docs/
+.claude/

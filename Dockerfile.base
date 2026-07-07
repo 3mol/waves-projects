@@ -1,0 +1,31 @@
+# 共享构建 base image。
+# 这个镜像把 waves-bom / waves-common / waves-eventing / 各 *-client 全部 install 到本地 .m2，
+# 后续每个业务服务 Dockerfile 用 `FROM waves-base:local AS build` 起步，
+# 省掉每个服务都重跑 install 共享模块的 ~5 分钟。
+#
+# 构建：
+#   docker build -f Dockerfile.base -t waves-base:local .
+# 之后业务服务的 Dockerfile 直接 FROM waves-base:local AS build 即可。
+
+FROM maven:3.9-eclipse-temurin-21
+WORKDIR /src
+
+# 注入 Maven 镜像配置（内部 nexus 加速依赖下载）
+COPY docker/maven-settings.xml /root/.m2/settings.xml
+
+# 共享模块源码（业务服务依赖这些 jar，需先 install 到本地 .m2）
+COPY waves-bom waves-bom
+COPY waves-common waves-common
+COPY waves-eventing waves-eventing
+COPY waves-goods-client waves-goods-client
+COPY waves-inventory-client waves-inventory-client
+COPY waves-logistics-client waves-logistics-client
+COPY waves-settlement-client waves-settlement-client
+
+RUN cd waves-bom && mvn -B -q -DskipTests install && \
+    cd ../waves-common && mvn -B -q -DskipTests install && \
+    cd ../waves-eventing && mvn -B -q -DskipTests install && \
+    cd ../waves-goods-client && mvn -B -q -DskipTests install && \
+    cd ../waves-inventory-client && mvn -B -q -DskipTests install && \
+    cd ../waves-logistics-client && mvn -B -q -DskipTests install && \
+    cd ../waves-settlement-client && mvn -B -q -DskipTests install
