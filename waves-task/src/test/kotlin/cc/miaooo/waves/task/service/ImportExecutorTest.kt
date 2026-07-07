@@ -1,0 +1,205 @@
+package cc.miaooo.waves.task.service
+
+import cc.miaooo.waves.task.entity.Task
+import cc.miaooo.waves.task.enum.TaskCategory
+import cc.miaooo.waves.task.enum.TaskStatus
+import cc.miaooo.waves.task.handler.HandlerRegistry
+import cc.miaooo.waves.task.handler.ImportRowResult
+import cc.miaooo.waves.task.handler.Importer
+import cc.miaooo.waves.task.handler.Violation
+import cc.miaooo.waves.task.repository.InMemoryTaskRepository
+import cc.miaooo.waves.task.service.executor.ImportExecutor
+import cc.miaooo.waves.task.storage.TaskStorage
+import com.fasterxml.jackson.databind.ObjectMapper
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+
+/**
+ * ImportExecutor 状态机覆盖：SUCCESS / PARTIAL_SUCCESS / FAILED (fatal) /
+ * FAILED (all rows fail execute) / parse 失败 / CANCELLED 中途。
+ *
+ * 用假的 Importer + 内存 storage + 真 InMemoryTaskRepository，避免 Spring 上下文。
+ */
+class ImportExecutorTest {
+
+    private lateinit var repository: InMemoryTaskRepository
+    private lateinit var storage: FakeStorage
+    private lateinit var importer: FakeImporter
+    private lateinit var executor: ImportExecutor
+    private lateinit var taskCode: String
+
+    @BeforeEach
+    fun setUp() {
+        repository = InMemoryTaskRepository()
+        storage = FakeStorage()
+        importer = FakeImporter()
+        val registry = HandlerRegistry(listOf(importer), emptyList(), emptyList())
+        executor = ImportExecutor(repository, storage, registry, ObjectMapper())
+    }
+
+    @Test
+    fun `empty file produces SUCCESS`() {
+        importer.rowsToParse = emptyList()
+        runImport()
+
+        val task = repository.findByCode(taskCode)!!
+        assertThat(task.status).isEqualTo(TaskStatus.SUCCESS)
+        assertThat(task.totalRows).isEqualTo(0)
+        assertThat(task.failedRows).isEqualTo(0)
+    }
+
+    @Test
+    fun `all rows success produces SUCCESS`() {
+        importer.rowsToParse = listOf("a", "b", "c")
+        importer.execResults += { ImportRowResult.Success("ok") }
+        importer.execResults += { ImportRowResult.Success("ok") }
+        importer.execResults += { ImportRowResult.Success("ok") }
+        runImport()
+
+        val task = repository.findByCode(taskCode)!!
+        assertThat(task.status).isEqualTo(TaskStatus.SUCCESS)
+        assertThat(task.totalRows).isEqualTo(3)
+        assertThat(task.processedRows).isEqualTo(3)
+        assertThat(task.failedRows).isEqualTo(0)
+    }
+
+    @Test
+    fun `partial failure produces PARTIAL_SUCCESS and writes report`() {
+        importer.rowsToParse = listOf("a", "b", "c")
+        importer.execResults += { ImportRowResult.Success("ok") }
+        importer.execResults += { ImportRowResult.Failure("dup") }
+        importer.execResults += { ImportRowResult.Success("ok") }
+        runImport()
+
+        val task = repository.findByCode(taskCode)!!
+        assertThat(task.status).isEqualTo(TaskStatus.PARTIAL_SUCCESS)
+        assertThat(task.failedRows).isEqualTo(1)
+        assertThat(task.processedRows).isEqualTo(3)
+        assertThat(task.outputFileUrl).isNotNull()
+    }
+
+    @Test
+    fun `all rows fail execute produces FAILED`() {
+        importer.rowsToParse = listOf("a", "b")
+        importer.execResults += { ImportRowResult.Failure("err1") }
+        importer.execResults += { ImportRowResult.Failure("err2") }
+        runImport()
+
+        val task = repository.findByCode(taskCode)!!
+        assertThat(task.status).isEqualTo(TaskStatus.FAILED)
+        assertThat(task.failedRows).isEqualTo(2)
+        assertThat(task.errorMessage).contains("全部 2 行失败")
+    }
+
+    @Test
+    fun `fatal violation produces FAILED with message`() {
+        importer.rowsToParse = listOf("a", "b")
+        importer.violations = listOf(
+            Violation(rowIndex = -1, field = "header", reason = "缺少必填列: skuCode", fatal = true),
+        )
+        runImport()
+
+        val task = repository.findByCode(taskCode)!!
+        assertThat(task.status).isEqualTo(TaskStatus.FAILED)
+        assertThat(task.errorMessage).contains("fatal 校验失败")
+        assertThat(task.totalRows).isEqualTo(2)
+    }
+
+    @Test
+    fun `non-fatal violation rows are skipped, others execute`() {
+        importer.rowsToParse = listOf("a", "b", "c")
+        importer.violations = listOf(
+            Violation(rowIndex = 3, field = "skuCode", reason = "为空", fatal = false),
+        )
+        importer.execResults += { ImportRowResult.Success("ok") }
+        importer.execResults += { ImportRowResult.Success("ok") }
+        runImport()
+
+        val task = repository.findByCode(taskCode)!!
+        assertThat(task.status).isEqualTo(TaskStatus.SUCCESS)
+        assertThat(task.processedRows).isEqualTo(2)
+        assertThat(task.failedRows).isEqualTo(0)
+    }
+
+    @Test
+    fun `parse exception produces FAILED`() {
+        importer.parseException = RuntimeException("bad xlsx")
+        runImport()
+
+        val task = repository.findByCode(taskCode)!!
+        assertThat(task.status).isEqualTo(TaskStatus.FAILED)
+        assertThat(task.errorMessage).contains("parse 失败")
+    }
+
+    @Test
+    fun `cancelled mid-flight stops execute`() {
+        importer.rowsToParse = listOf("a", "b", "c", "d")
+        importer.execResults += { ImportRowResult.Success("a") }
+        importer.execResults += {
+            val task = repository.findByCode(taskCode)!!
+            task.status = TaskStatus.CANCELLED
+            repository.save(task)
+            ImportRowResult.Success("b")
+        }
+        runImport()
+
+        val task = repository.findByCode(taskCode)!!
+        assertThat(task.status).isEqualTo(TaskStatus.CANCELLED)
+        assertThat(task.processedRows).isEqualTo(2)
+    }
+
+    private fun runImport() {
+        val task = Task().apply {
+            taskCode = "TASK-TEST-${System.nanoTime()}"
+            type = "test.type"
+            category = TaskCategory.IMPORT
+            status = TaskStatus.PENDING
+            inputFileUrl = storage.upload(ByteArrayInputStream(byteArrayOf()), "input.xlsx")
+        }
+        repository.save(task)
+        taskCode = task.taskCode
+        executor.run<String>(task.taskCode)
+    }
+}
+
+/** 内存 storage：upload 把 byte 数组存起来，download 取出对应 key 的 stream。 */
+private class FakeStorage : TaskStorage {
+    private val files = mutableMapOf<String, ByteArray>()
+
+    override fun upload(inputStream: InputStream, key: String): String {
+        files[key] = inputStream.readBytes()
+        return "fake:///$key"
+    }
+
+    override fun download(url: String): InputStream {
+        val key = url.substringAfterLast('/')
+        return ByteArrayInputStream(files[key] ?: error("no file: $key"))
+    }
+
+    override fun delete(url: String) {
+        files.remove(url.substringAfterLast('/'))
+    }
+}
+
+/** 假 Importer：通过成员变量控制 parse / validate / execute 行为，便于测试。 */
+private class FakeImporter : Importer<String> {
+    override val type: String = "test.type"
+
+    var rowsToParse: List<String> = listOf("a", "b")
+    var violations: List<Violation> = emptyList()
+    var parseException: Throwable? = null
+    val execResults: ArrayDeque<() -> ImportRowResult> = ArrayDeque()
+
+    override fun parse(stream: InputStream): List<String> {
+        parseException?.let { throw it }
+        return rowsToParse
+    }
+
+    override fun validate(rows: List<String>): List<Violation> = violations
+
+    override fun execute(item: String): ImportRowResult =
+        execResults.removeFirstOrNull()?.invoke() ?: ImportRowResult.Success(item)
+}
