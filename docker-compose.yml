@@ -1,25 +1,258 @@
+# Waves 全系统本地集成编排。
+# 用法：
+#   docker compose build        # 首次构建镜像（~10-15 min）
+#   docker compose up -d        # 启动全部
+#   docker compose ps           # 查看状态
+#   docker compose logs -f waves-goods   # 跟踪某个服务日志
+#
+# 混合调试模式（只起 Kafka，服务跑宿主）请用 docker-compose.kafka.yml。
+
 services:
+  # ---------- 基础设施 ----------
   kafka:
     image: confluentinc/cp-kafka:7.7.0
     container_name: waves-kafka
     ports:
       - "9092:9092"
+      - "29092:29092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
-      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:29093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093,EXTERNAL://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,EXTERNAL://localhost:9092
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       CLUSTER_ID: MkU3OEVGRkIyMzVERTNGNDk=
+      TZ: Asia/Shanghai
     volumes:
       - kafka-data:/var/lib/kafka/data
 
+  # ---------- 业务服务（按依赖顺序） ----------
+  waves-goods:
+    build:
+      context: .
+      dockerfile: waves-goods/Dockerfile
+    image: waves-goods:0.0.1-SNAPSHOT
+    container_name: waves-goods
+    ports:
+      - "8081:8081"
+    environment:
+      TZ: Asia/Shanghai
+    depends_on:
+      - kafka
+
+  waves-inventory:
+    build:
+      context: .
+      dockerfile: waves-inventory/Dockerfile
+    image: waves-inventory:0.0.1-SNAPSHOT
+    container_name: waves-inventory
+    ports:
+      - "8086:8086"
+    environment:
+      TZ: Asia/Shanghai
+      GOODS_SERVICE_URL: http://waves-goods:8081
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      - kafka
+      - waves-goods
+
+  waves-logistics:
+    build:
+      context: .
+      dockerfile: waves-logistics/Dockerfile
+    image: waves-logistics:0.0.1-SNAPSHOT
+    container_name: waves-logistics
+    ports:
+      - "8088:8088"
+    environment:
+      TZ: Asia/Shanghai
+      ORDER_SERVICE_URL: http://waves-order:8082
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      - kafka
+
+  waves-transfer:
+    build:
+      context: .
+      dockerfile: waves-transfer/Dockerfile
+    image: waves-transfer:0.0.1-SNAPSHOT
+    container_name: waves-transfer
+    ports:
+      - "8087:8087"
+    environment:
+      TZ: Asia/Shanghai
+      INVENTORY_SERVICE_URL: http://waves-inventory:8086
+      LOGISTICS_SERVICE_URL: http://waves-logistics:8088
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      - kafka
+      - waves-inventory
+      - waves-logistics
+
+  waves-order:
+    build:
+      context: .
+      dockerfile: waves-order/Dockerfile
+    image: waves-order:0.0.1-SNAPSHOT
+    container_name: waves-order
+    ports:
+      - "8082:8082"
+    environment:
+      TZ: Asia/Shanghai
+      GOODS_SERVICE_URL: http://waves-goods:8081
+      INVENTORY_SERVICE_URL: http://waves-inventory:8086
+      LOGISTICS_SERVICE_URL: http://waves-logistics:8088
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      - kafka
+      - waves-goods
+      - waves-inventory
+      - waves-logistics
+
+  waves-settlement:
+    build:
+      context: .
+      dockerfile: waves-settlement/Dockerfile
+    image: waves-settlement:0.0.1-SNAPSHOT
+    container_name: waves-settlement
+    ports:
+      - "8083:8083"
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      - kafka
+
+  waves-purchase:
+    build:
+      context: .
+      dockerfile: waves-purchase/Dockerfile
+    image: waves-purchase:0.0.1-SNAPSHOT
+    container_name: waves-purchase
+    ports:
+      - "8085:8085"
+    environment:
+      TZ: Asia/Shanghai
+      GOODS_SERVICE_URL: http://waves-goods:8081
+      INVENTORY_SERVICE_URL: http://waves-inventory:8086
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      - kafka
+      - waves-goods
+      - waves-inventory
+
+  waves-order-sync:
+    build:
+      context: .
+      dockerfile: waves-order-sync/Dockerfile
+    image: waves-order-sync:0.0.1-SNAPSHOT
+    container_name: waves-order-sync
+    ports:
+      - "8090:8090"
+    environment:
+      TZ: Asia/Shanghai
+      GOODS_SERVICE_URL: http://waves-goods:8081
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # 启用 Mock 同步器（默认 false）
+      WAVES_SYNC_MOCK_ENABLED: "true"
+      WAVES_SYNC_MOCK_BATCH_SIZE: "1"
+      WAVES_SYNC_MOCK_INTERVAL_MS: "5000"
+    depends_on:
+      - kafka
+      - waves-goods
+
+  waves-task:
+    build:
+      context: .
+      dockerfile: waves-task/Dockerfile
+    image: waves-task:0.0.1-SNAPSHOT
+    container_name: waves-task
+    ports:
+      - "8091:8091"
+    environment:
+      TZ: Asia/Shanghai
+      GOODS_SERVICE_URL: http://waves-goods:8081
+    volumes:
+      # 任务产物 xlsx 持久化到命名卷，避免容器重建后丢文件
+      - waves-task-data:/app/data
+    depends_on:
+      - waves-goods
+
+  # ---------- 网关 ----------
+  waves-gateway:
+    build:
+      context: .
+      dockerfile: waves-gateway/Dockerfile
+    image: waves-gateway:0.0.1-SNAPSHOT
+    container_name: waves-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      TZ: Asia/Shanghai
+      # 31 条路由的 URI 通过 env 覆盖：localhost:PORT → waves-{service}:PORT
+      # routes[3]=base 未容器化（waves-base 是库模块），保留默认 localhost:8084，调用 /api/base/** 会 502
+      SPRING_CLOUD_GATEWAY_ROUTES_0_URI: http://waves-goods:8081
+      SPRING_CLOUD_GATEWAY_ROUTES_1_URI: http://waves-order:8082
+      SPRING_CLOUD_GATEWAY_ROUTES_2_URI: http://waves-settlement:8083
+      SPRING_CLOUD_GATEWAY_ROUTES_4_URI: http://waves-goods:8081
+      SPRING_CLOUD_GATEWAY_ROUTES_5_URI: http://waves-goods:8081
+      SPRING_CLOUD_GATEWAY_ROUTES_6_URI: http://waves-goods:8081
+      SPRING_CLOUD_GATEWAY_ROUTES_7_URI: http://waves-goods:8081
+      SPRING_CLOUD_GATEWAY_ROUTES_8_URI: http://waves-goods:8081
+      SPRING_CLOUD_GATEWAY_ROUTES_9_URI: http://waves-purchase:8085
+      SPRING_CLOUD_GATEWAY_ROUTES_10_URI: http://waves-purchase:8085
+      SPRING_CLOUD_GATEWAY_ROUTES_11_URI: http://waves-purchase:8085
+      SPRING_CLOUD_GATEWAY_ROUTES_12_URI: http://waves-purchase:8085
+      SPRING_CLOUD_GATEWAY_ROUTES_13_URI: http://waves-purchase:8085
+      SPRING_CLOUD_GATEWAY_ROUTES_14_URI: http://waves-inventory:8086
+      SPRING_CLOUD_GATEWAY_ROUTES_15_URI: http://waves-inventory:8086
+      SPRING_CLOUD_GATEWAY_ROUTES_16_URI: http://waves-inventory:8086
+      SPRING_CLOUD_GATEWAY_ROUTES_17_URI: http://waves-inventory:8086
+      SPRING_CLOUD_GATEWAY_ROUTES_18_URI: http://waves-order:8082
+      SPRING_CLOUD_GATEWAY_ROUTES_19_URI: http://waves-order:8082
+      SPRING_CLOUD_GATEWAY_ROUTES_20_URI: http://waves-logistics:8088
+      SPRING_CLOUD_GATEWAY_ROUTES_21_URI: http://waves-logistics:8088
+      SPRING_CLOUD_GATEWAY_ROUTES_22_URI: http://waves-logistics:8088
+      SPRING_CLOUD_GATEWAY_ROUTES_23_URI: http://waves-logistics:8088
+      SPRING_CLOUD_GATEWAY_ROUTES_24_URI: http://waves-logistics:8088
+      SPRING_CLOUD_GATEWAY_ROUTES_25_URI: http://waves-transfer:8087
+      SPRING_CLOUD_GATEWAY_ROUTES_26_URI: http://waves-transfer:8087
+      SPRING_CLOUD_GATEWAY_ROUTES_27_URI: http://waves-settlement:8083
+      SPRING_CLOUD_GATEWAY_ROUTES_28_URI: http://waves-settlement:8083
+      SPRING_CLOUD_GATEWAY_ROUTES_29_URI: http://waves-order-sync:8090
+      SPRING_CLOUD_GATEWAY_ROUTES_30_URI: http://waves-task:8091
+    depends_on:
+      - waves-goods
+      - waves-order
+      - waves-settlement
+      - waves-purchase
+      - waves-inventory
+      - waves-transfer
+      - waves-logistics
+      - waves-order-sync
+      - waves-task
+
+  # ---------- 前端 ----------
+  waves-frontend:
+    build:
+      context: ./waves-frontend
+      dockerfile: Dockerfile
+    image: waves-frontend:0.0.1-SNAPSHOT
+    container_name: waves-frontend
+    ports:
+      - "80:80"
+    environment:
+      TZ: Asia/Shanghai
+    depends_on:
+      - waves-gateway
+
 volumes:
   kafka-data:
+  waves-task-data:

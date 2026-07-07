@@ -1,0 +1,8 @@
+node_modules
+dist
+.git
+*.log
+
+# pnpm-workspace.yaml 缺 packages 字段，pnpm 9.x 见到会报错；
+# 项目根目录只用作 pnpm 10+ 的 allowBuilds，构建镜像时不需要它。
+pnpm-workspace.yaml
