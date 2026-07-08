@@ -20,8 +20,8 @@ class SkuService(
         if (skuRepository.existsBySkuCode(request.skuCode)) {
             throw BusinessException(BusinessException.SKU_CODE_DUPLICATE, "SKU编码已存在: ${request.skuCode}")
         }
-        val spu = spuService.findBySpuCode(request.skuCode)
-            ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: ${request.skuCode}")
+        val spu = spuService.findBySpuCode(request.spuCode)
+            ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: ${request.spuCode}")
 
         val resolvedItems = attributeGroupService.resolveAttributeCodes(
             spu.attributeGroupCodes, spu.extraAttributeCodes

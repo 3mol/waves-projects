@@ -196,38 +196,9 @@ services:
       - "8080:8080"
     environment:
       TZ: Asia/Shanghai
-      # 31 条路由的 URI 通过 env 覆盖：localhost:PORT → waves-{service}:PORT
-      # routes[3]=base 未容器化（waves-base 是库模块），保留默认 localhost:8084，调用 /api/base/** 会 502
-      SPRING_CLOUD_GATEWAY_ROUTES_0_URI: http://waves-goods:8081
-      SPRING_CLOUD_GATEWAY_ROUTES_1_URI: http://waves-order:8082
-      SPRING_CLOUD_GATEWAY_ROUTES_2_URI: http://waves-settlement:8083
-      SPRING_CLOUD_GATEWAY_ROUTES_4_URI: http://waves-goods:8081
-      SPRING_CLOUD_GATEWAY_ROUTES_5_URI: http://waves-goods:8081
-      SPRING_CLOUD_GATEWAY_ROUTES_6_URI: http://waves-goods:8081
-      SPRING_CLOUD_GATEWAY_ROUTES_7_URI: http://waves-goods:8081
-      SPRING_CLOUD_GATEWAY_ROUTES_8_URI: http://waves-goods:8081
-      SPRING_CLOUD_GATEWAY_ROUTES_9_URI: http://waves-purchase:8085
-      SPRING_CLOUD_GATEWAY_ROUTES_10_URI: http://waves-purchase:8085
-      SPRING_CLOUD_GATEWAY_ROUTES_11_URI: http://waves-purchase:8085
-      SPRING_CLOUD_GATEWAY_ROUTES_12_URI: http://waves-purchase:8085
-      SPRING_CLOUD_GATEWAY_ROUTES_13_URI: http://waves-purchase:8085
-      SPRING_CLOUD_GATEWAY_ROUTES_14_URI: http://waves-inventory:8086
-      SPRING_CLOUD_GATEWAY_ROUTES_15_URI: http://waves-inventory:8086
-      SPRING_CLOUD_GATEWAY_ROUTES_16_URI: http://waves-inventory:8086
-      SPRING_CLOUD_GATEWAY_ROUTES_17_URI: http://waves-inventory:8086
-      SPRING_CLOUD_GATEWAY_ROUTES_18_URI: http://waves-order:8082
-      SPRING_CLOUD_GATEWAY_ROUTES_19_URI: http://waves-order:8082
-      SPRING_CLOUD_GATEWAY_ROUTES_20_URI: http://waves-logistics:8088
-      SPRING_CLOUD_GATEWAY_ROUTES_21_URI: http://waves-logistics:8088
-      SPRING_CLOUD_GATEWAY_ROUTES_22_URI: http://waves-logistics:8088
-      SPRING_CLOUD_GATEWAY_ROUTES_23_URI: http://waves-logistics:8088
-      SPRING_CLOUD_GATEWAY_ROUTES_24_URI: http://waves-logistics:8088
-      SPRING_CLOUD_GATEWAY_ROUTES_25_URI: http://waves-transfer:8087
-      SPRING_CLOUD_GATEWAY_ROUTES_26_URI: http://waves-transfer:8087
-      SPRING_CLOUD_GATEWAY_ROUTES_27_URI: http://waves-settlement:8083
-      SPRING_CLOUD_GATEWAY_ROUTES_28_URI: http://waves-settlement:8083
-      SPRING_CLOUD_GATEWAY_ROUTES_29_URI: http://waves-order-sync:8090
-      SPRING_CLOUD_GATEWAY_ROUTES_30_URI: http://waves-task:8091
+      # 用 docker profile 激活 application-docker.properties 里的路由 URI 覆盖
+      # 不用 env var 是因为 Spring Boot 3.x 对索引 list 的 env var 绑定在大数量路由时会 "left unbound" 失败
+      SPRING_PROFILES_ACTIVE: docker
     depends_on:
       - waves-goods
       - waves-order
