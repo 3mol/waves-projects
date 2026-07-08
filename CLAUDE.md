@@ -60,6 +60,52 @@ waves-gateway → all services (routing)
 
 ## Common Development Commands
 
+### Docker 容器化构建与运行（默认方式）
+
+后续测试默认在容器中跑。所有服务都有多阶段 Dockerfile,时区统一 Asia/Shanghai。
+
+**关键文件**:
+- `Dockerfile.base` — 共享构建镜像,把 7 个共享模块(waves-bom / waves-common / waves-eventing / 4 个 `*-client`)install 到 `/root/.m2`。按模块分层(每模块 COPY + RUN 独立成层),改单个 client 只重跑对应 2 层(~7s)
+- `waves-{service}/Dockerfile` — 各服务镜像,均 `FROM waves-base:local AS build`,build context 是 repo 根(`.`)
+- `waves-frontend/Dockerfile` + `waves-frontend/nginx.conf` — pnpm build + nginx 托管,`/api/` 反代到 gateway,build context 是 `waves-frontend/` 子目录
+- `docker-compose.yml` — 全系统编排(kafka + 10 后端 + 前端),跨服务 URL 通过 env 覆盖(如 `GOODS_SERVICE_URL=http://waves-goods:8081`)
+- `docker-compose.kafka.yml` — 仅 Kafka(混合调试模式:服务跑宿主机,连 `localhost:9092`)
+- `docker/maven-settings.xml` — 内部 nexus 镜像加速(gitignored,不入库)
+- `scripts/docker-build.sh` — 智能构建入口
+
+**构建镜像**:
+```bash
+./scripts/docker-build.sh                  # TUI 多选(fzf,Tab 多选 + 模糊搜索)
+./scripts/docker-build.sh waves-goods      # 直接指定服务
+./scripts/docker-build.sh --all            # 全部 11 个服务
+./scripts/docker-build.sh --backend        # 10 个后端服务
+./scripts/docker-build.sh --frontend       # 仅前端
+./scripts/docker-build.sh --no-base waves-goods  # 跳过 base 构建(罕见,只为省 ~0.1s)
+```
+
+脚本自动先 `docker build Dockerfile.base`(Docker 分层缓存命中 <1s),再 `docker compose build <选中服务>`。改单个共享模块(如 `waves-goods-client`)时,Docker 自动只重跑 base 中该模块的 COPY+RUN 2 层 + 受影响的服务,不需要手动判断。
+
+**启动系统**:
+```bash
+docker compose up -d                              # 全容器化模式
+docker compose -f docker-compose.kafka.yml up -d  # 仅 Kafka,服务跑宿主机做混合调试
+```
+
+**缓存性能基线**(参考):
+| 场景 | 耗时 |
+|---|---|
+| base 全缓存命中 | ~0.1s |
+| 单后端服务冷构建(`--no-cache`) | ~28s |
+| 前端冷构建 | ~38s |
+| 单服务缓存命中 | ~0.25s |
+| 全部 11 服务缓存命中(串行) | ~1-3 min |
+
+**注意事项**:
+- 不要用 `docker compose build --parallel`,全缓存命中时反而更慢(Docker daemon 锁竞争)
+- `waves-base:local` 只是本地构建缓存,不要 push 到 registry
+- 首次构建前确保 `docker/maven-settings.xml` 存在(从宿主 `~/.m2/settings.xml` 复制,含内部 nexus 配置)
+- 业务服务间互相调用走容器网络(`http://waves-{service}:{port}`),宿主访问走 `localhost:{port}` 或经 gateway `http://localhost:8080/api/...`
+
 ### Build
 ```bash
 # Build entire project
