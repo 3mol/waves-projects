@@ -105,6 +105,9 @@ docker compose -f docker-compose.kafka.yml up -d  # 仅 Kafka,服务跑宿主机
 - `waves-base:local` 只是本地构建缓存,不要 push 到 registry
 - 首次构建前确保 `docker/maven-settings.xml` 存在(从宿主 `~/.m2/settings.xml` 复制,含内部 nexus 配置)
 - 业务服务间互相调用走容器网络(`http://waves-{service}:{port}`),宿主访问走 `localhost:{port}` 或经 gateway `http://localhost:8080/api/...`
+- **重建后端容器后必须重启 `waves-frontend` 和 `waves-gateway`** — nginx 和 Spring Cloud Gateway 都会缓存后端容器 IP,`docker compose up -d` 重建任何后端服务后,这两个反代/网关容器需要一起 `docker compose restart` 才能刷新 DNS,否则前端访问 `/api/**` 会 502
+- **测试间需重启业务服务清空 in-memory 数据** — 当前 `spring.profiles.active=in-memory`,数据存在 JVM 堆里,`docker compose restart` 业务服务即可清空。连续两次跑 `happy-path.sh` 中间不重启的话,第二次会因 "编码已存在" 失败
+- **所有服务暴露 `/actuator/health`** — `spring-boot-starter-actuator` 已加到 `waves-common`,所有业务服务传递继承,健康检查: `curl http://localhost:{port}/actuator/health` → `{"status":"UP"}`
 
 ### Build
 ```bash
@@ -147,11 +150,14 @@ curl http://localhost:8080/actuator/gateway/routes
 
 ### Testing
 ```bash
-# Run automated API test script
+# 完整 happy path 端到端测试（采购 → 入库 → 销售订单 → 履约单 → 出库）
+./scripts/happy-path.sh
+
+# 旧版简化测试（goods → order → settlement 三服务链路）
 ./test-api.sh
 ```
 
-The test script creates a product → creates order → completes order → creates settlement → completes settlement.
+`happy-path.sh` 通过 gateway 调用,验证完整业务链路:基础数据(category/warehouse/supplier/SPU/SKU/logistics-channel) → 采购单(建/提交/确认/发货) → 收货单确认(库存 +100) → 销售订单确认 → 履约单(自动锁定 10 + 拣货) → 包裹(打包/交接,自动建运单 + 扣减 locked) → 验证运单生成。脚本同时检查 HTTP 200 和业务 `code=200`,并打印每步库存状态。**运行前确保业务服务已重启清空 in-memory 数据。**
 
 ### Manual API Testing
 ```bash
