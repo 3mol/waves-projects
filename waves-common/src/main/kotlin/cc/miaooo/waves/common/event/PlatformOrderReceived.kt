@@ -38,12 +38,12 @@ data class PlatformOrderPayload(
 )
 
 /**
- * @property skuCode SKU 编码，需与 waves-goods 中 SKU 一致；不存在会被订单服务拒绝。
+ * @property platformSku 平台 SKU 编码（商品刊登），需在 waves-goods 存在且 ON_SALE；订单服务消费时解析出产品 SKU。
  * @property quantity 购买数量。
  * @property unitPrice 单价。
  */
 data class PlatformOrderItemPayload(
-    val skuCode: String,
+    val platformSku: String,
     val quantity: Int,
     val unitPrice: BigDecimal,
 )

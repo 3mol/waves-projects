@@ -5,7 +5,7 @@ import cc.miaooo.waves.ordersync.OrderSynchronizer
 import cc.miaooo.waves.ordersync.PlatformOrder
 import cc.miaooo.waves.ordersync.impl.mock.MockOrderFactory
 import cc.miaooo.waves.ordersync.impl.mock.MockOrderProperties
-import cc.miaooo.waves.ordersync.impl.mock.SkuPoolLoader
+import cc.miaooo.waves.ordersync.impl.mock.PlatformSkuPoolLoader
 import org.springframework.stereotype.Component
 
 /**
@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component
 class AmazonOrderSynchronizer(
     private val props: MockOrderProperties,
     private val factory: MockOrderFactory,
-    private val skuPoolLoader: SkuPoolLoader,
+    private val platformSkuPoolLoader: PlatformSkuPoolLoader,
 ) : OrderSynchronizer {
 
     override val platform: SalesPlatform = SalesPlatform.AMAZON

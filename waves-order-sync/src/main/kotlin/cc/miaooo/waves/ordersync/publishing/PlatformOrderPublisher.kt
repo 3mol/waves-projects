@@ -46,7 +46,7 @@ class PlatformOrderPublisher(
                 salesPlatform = order.salesPlatform,
                 items = order.items.map {
                     PlatformOrderItemPayload(
-                        skuCode = it.skuCode,
+                        platformSku = it.platformSku,
                         quantity = it.quantity,
                         unitPrice = it.unitPrice,
                     )

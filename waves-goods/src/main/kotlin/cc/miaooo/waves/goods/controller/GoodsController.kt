@@ -30,6 +30,16 @@ class GoodsController(private val goodsService: GoodsService) {
         return ResponseDto.success(goodsService.listGoodsBySkuCode(skuCode))
     }
 
+    @GetMapping("/on-sale")
+    fun listOnSale(): ResponseDto<List<GoodsResponse>> {
+        return ResponseDto.success(goodsService.listOnSale())
+    }
+
+    @GetMapping("/by-platform-sku/{platformSku}")
+    fun getByPlatformSku(@PathVariable platformSku: String): ResponseDto<GoodsResponse> {
+        return ResponseDto.success(goodsService.findByPlatformSku(platformSku))
+    }
+
     @PutMapping("/{id}/status")
     fun updateStatus(@PathVariable id: Long, @Valid @RequestBody request: UpdateGoodsStatusRequest): ResponseDto<GoodsResponse> {
         return ResponseDto.success(goodsService.updateStatus(id, request.salesStatus))

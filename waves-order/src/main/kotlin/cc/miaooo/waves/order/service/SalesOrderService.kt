@@ -39,7 +39,7 @@ class SalesOrderService(
             )
         }
 
-        validateSkus(request.items.map { it.skuCode }.toSet())
+        val platformToProduct = resolvePlatformSkus(request.items.map { it.platformSku }.toSet())
 
         val order = SalesOrder().apply {
             salesOrderCode = request.salesOrderCode
@@ -48,8 +48,8 @@ class SalesOrderService(
             status = SalesOrderStatus.PENDING
             items = request.items.map {
                 SalesOrderItem(
-                    skuCode = it.skuCode,
-                    goodsId = it.goodsId,
+                    platformSku = it.platformSku,
+                    productSku = platformToProduct[it.platformSku] ?: "",
                     quantity = it.quantity,
                     unitPrice = it.unitPrice
                 )
@@ -168,23 +168,37 @@ class SalesOrderService(
         }
     }
 
-    private fun validateSkus(skuCodes: Set<String>) {
-        if (skuCodes.isEmpty()) return
-        try {
-            val response = goodsFeignClient.listSkus()
-            val data = response.data ?: emptyList()
-            val existing = data.map { it.skuCode }.toSet()
-            val missing = skuCodes - existing
+    /**
+     * 校验平台 SKU 存在且在售，并解析出对应的产品 SKU（relatedSkuCode）。
+     * 返回 platformSku → productSku 映射；下单时快照存入 SalesOrderItem（"实发产品"语义）。
+     *
+     * goods 服务保证 ON_SALE 状态的平台 SKU 一定有 relatedSkuCode（updateStatus 强制），
+     * 所以这里不再单独处理 productSku 为空的情况——若发生说明 goods 不变量被破坏，应暴露为错误。
+     */
+    private fun resolvePlatformSkus(platformSkus: Set<String>): Map<String, String> {
+        if (platformSkus.isEmpty()) return emptyMap()
+        return try {
+            val response = goodsFeignClient.listOnSaleGoods()
+            val onSale = response.data?.associate { it.platformSku to (it.relatedSkuCode ?: "") } ?: emptyMap()
+            val missing = platformSkus - onSale.keys
             if (missing.isNotEmpty()) {
                 throw BusinessException(
                     BusinessException.GOODS_NOT_FOUND,
-                    "SKU不存在: ${missing.joinToString(", ")}"
+                    "平台SKU不存在或未在售: ${missing.joinToString(", ")}"
                 )
             }
+            val unresolved = onSale.filter { it.key in platformSkus && it.value.isBlank() }.keys
+            if (unresolved.isNotEmpty()) {
+                throw BusinessException(
+                    BusinessException.GOODS_ON_SALE_REQUIRES_SKU,
+                    "平台SKU未关联产品SKU: ${unresolved.joinToString(", ")}"
+                )
+            }
+            onSale.filterKeys { it in platformSkus }
         } catch (e: FeignException) {
             throw BusinessException(
                 BusinessException.GOODS_NOT_FOUND,
-                "调用 goods 服务校验SKU失败: ${e.message}"
+                "调用 goods 服务校验平台SKU失败: ${e.message}"
             )
         }
     }
@@ -199,8 +213,8 @@ class SalesOrderService(
             totalAmount = order.totalAmount,
             items = order.items.map {
                 SalesOrderItemResponse(
-                    skuCode = it.skuCode,
-                    goodsId = it.goodsId,
+                    platformSku = it.platformSku,
+                    productSku = it.productSku,
                     quantity = it.quantity,
                     unitPrice = it.unitPrice
                 )

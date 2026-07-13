@@ -96,7 +96,8 @@ function SalesOrderDetailPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>SKU</TableHead>
+                <TableHead>平台 SKU</TableHead>
+                <TableHead>产品 SKU（实发）</TableHead>
                 <TableHead className="text-right">数量</TableHead>
                 <TableHead className="text-right">单价</TableHead>
                 <TableHead className="text-right">小计</TableHead>
@@ -104,8 +105,9 @@ function SalesOrderDetailPage() {
             </TableHeader>
             <TableBody>
               {data.items.map(it => (
-                <TableRow key={it.skuCode}>
-                  <TableCell className="font-mono">{it.skuCode}</TableCell>
+                <TableRow key={it.platformSku}>
+                  <TableCell className="font-mono">{it.platformSku}</TableCell>
+                  <TableCell className="font-mono">{it.productSku}</TableCell>
                   <TableCell className="text-right">{it.quantity}</TableCell>
                   <TableCell className="text-right">
                     {formatMoney(it.unitPrice)}

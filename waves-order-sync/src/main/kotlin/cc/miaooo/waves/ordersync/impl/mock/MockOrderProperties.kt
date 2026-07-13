@@ -9,7 +9,7 @@ import java.math.BigDecimal
  *
  * 控制三类行为：
  * 1. **节奏**：[enabled] / [intervalMs] / [initialDelayMs] / [batchSize]
- * 2. **数据来源**：[platforms] / [skuPool]（空则从 goods 服务拉，见 [SkuPoolLoader]）/ [skuRefreshMs]
+ * 2. **数据来源**：[platforms] / [skuPool]（空则从 goods 服务拉在售平台 SKU，见 [PlatformSkuPoolLoader]）/ [skuRefreshMs]
  * 3. **数值范围**：[priceMin]/[priceMax]、[qtyMin]/[qtyMax]、[itemsPerOrderMin]/[itemsPerOrderMax]
  *
  * 默认 `enabled=false`——Mock 同步器不在生产环境自动启动，需显式开启。
