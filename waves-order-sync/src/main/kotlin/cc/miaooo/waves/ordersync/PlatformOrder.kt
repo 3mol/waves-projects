@@ -12,7 +12,7 @@ import java.time.LocalDateTime
  *   天然幂等；Mock 用 `${prefix}${UUID}`。
  * @property platformOrderNo 平台侧的原始订单号，作为 Kafka 消息 key（保证同订单事件落到同 partition）。
  * @property salesPlatform 来源平台。
- * @property items 订单商品行，需保证 `skuCode` 在 goods 服务存在（消费侧会校验）。
+ * @property items 订单商品行，需保证 `platformSku` 在 goods 服务存在且 ON_SALE（消费侧会校验）。
  * @property placedAt 平台侧下单时间。
  */
 data class PlatformOrder(
@@ -24,12 +24,12 @@ data class PlatformOrder(
 )
 
 /**
- * @property skuCode 平台侧 SKU 编码，需与 waves-goods 中 SKU 一致。
+ * @property platformSku 平台 SKU 编码（商品刊登，Goods.platformSku），需在 goods 服务存在且 ON_SALE。
  * @property quantity 购买数量，>= 1。
  * @property unitPrice 单价，精度建议保留 2 位小数。
  */
 data class PlatformOrderItem(
-    val skuCode: String,
+    val platformSku: String,
     val quantity: Int,
     val unitPrice: BigDecimal,
 )

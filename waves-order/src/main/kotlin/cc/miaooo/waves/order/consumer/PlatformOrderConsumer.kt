@@ -32,8 +32,7 @@ class PlatformOrderConsumer(
             salesPlatform = p.salesPlatform,
             items = p.items.map {
                 SalesOrderItemRequest(
-                    skuCode = it.skuCode,
-                    goodsId = null,
+                    platformSku = it.platformSku,
                     quantity = it.quantity,
                     unitPrice = it.unitPrice,
                 )

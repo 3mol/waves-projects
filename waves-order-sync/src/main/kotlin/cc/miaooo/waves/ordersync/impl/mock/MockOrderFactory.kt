@@ -15,8 +15,8 @@ import kotlin.random.Random
  * [random] 默认 `Random.Default`，测试时可注入固定种子的 [Random] 让结果可重现
  * （见 `MockOrderFactoryTest`）。
  *
- * 单订单内 SKU 经 `distinctBy { skuCode }` 去重——若 [MockOrderProperties.itemsPerOrderMax]
- * 大于 SKU 池容量，实际 item 数会被压缩到池容量。
+ * 单订单内平台 SKU 经 `distinctBy { platformSku }` 去重——若 [MockOrderProperties.itemsPerOrderMax]
+ * 大于池容量，实际 item 数会被压缩到池容量。
  */
 @Component
 class MockOrderFactory(private val props: MockOrderProperties) {
@@ -24,10 +24,10 @@ class MockOrderFactory(private val props: MockOrderProperties) {
     var random: Random = Random.Default
 
     /**
-     * @param skuPool 当前可用的 SKU 池（由 [SkuPoolLoader] 提供）。不能为空。
+     * @param platformSkuPool 当前在售平台 SKU 编码池（由 [PlatformSkuPoolLoader] 提供）。不能为空。
      */
-    fun build(skuPool: List<String>): PlatformOrder {
-        require(skuPool.isNotEmpty()) { "mock sku pool is empty" }
+    fun build(platformSkuPool: List<String>): PlatformOrder {
+        require(platformSkuPool.isNotEmpty()) { "mock platform sku pool is empty" }
 
         val platform = props.platforms.random(random)
         val platformOrderNo = "${platform.name}-${UUID.randomUUID()}"
@@ -38,10 +38,10 @@ class MockOrderFactory(private val props: MockOrderProperties) {
             props.itemsPerOrderMax + 1,
         )
         val items = (1..itemCount).map {
-            val sku = skuPool.random(random)
+            val sku = platformSkuPool.random(random)
             val qty = random.nextInt(props.qtyMin, props.qtyMax + 1)
-            PlatformOrderItem(skuCode = sku, quantity = qty, unitPrice = randomPrice())
-        }.distinctBy { it.skuCode }
+            PlatformOrderItem(platformSku = sku, quantity = qty, unitPrice = randomPrice())
+        }.distinctBy { it.platformSku }
 
         return PlatformOrder(
             salesOrderCode = salesOrderCode,

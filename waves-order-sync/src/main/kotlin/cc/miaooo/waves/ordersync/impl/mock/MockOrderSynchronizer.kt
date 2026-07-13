@@ -10,14 +10,14 @@ import org.springframework.stereotype.Component
  * Mock 同步器——按 [MockOrderProperties] 在本地随机生成订单，供联调/压测使用。
  *
  * 用 [ConditionalOnProperty] 门控：仅当 `waves.sync.mock.enabled=true` 时才注册 bean，
- * 生产环境默认关闭。SKU 池为空时 `pull()` 返回空列表，不抛异常（等 goods 服务就绪后自动恢复）。
+ * 生产环境默认关闭。在售平台 SKU 池为空时 `pull()` 返回空列表，不抛异常（等 goods 服务就绪后自动恢复）。
  */
 @Component
 @ConditionalOnProperty(name = ["waves.sync.mock.enabled"], havingValue = "true")
 class MockOrderSynchronizer(
     private val props: MockOrderProperties,
     private val factory: MockOrderFactory,
-    private val skuPoolLoader: SkuPoolLoader,
+    private val platformSkuPoolLoader: PlatformSkuPoolLoader,
 ) : OrderSynchronizer {
 
     // Mock 同时跨多平台时仍用 INDEPENDENT 作为统计/admin 路由用的「逻辑平台」标识。
@@ -27,9 +27,9 @@ class MockOrderSynchronizer(
     override val initialDelayMs: Long get() = props.initialDelayMs
 
     override fun pull(): List<PlatformOrder> {
-        val skuPool = skuPoolLoader.skus()
-        if (skuPool.isEmpty()) return emptyList()
+        val platformSkuPool = platformSkuPoolLoader.platformSkus()
+        if (platformSkuPool.isEmpty()) return emptyList()
         val count = props.batchSize.coerceAtLeast(1)
-        return (1..count).map { factory.build(skuPool) }
+        return (1..count).map { factory.build(platformSkuPool) }
     }
 }

@@ -105,7 +105,7 @@ docker compose -f docker-compose.kafka.yml up -d  # 仅 Kafka,服务跑宿主机
 - `waves-base:local` 只是本地构建缓存,不要 push 到 registry
 - 首次构建前确保 `docker/maven-settings.xml` 存在(从宿主 `~/.m2/settings.xml` 复制,含内部 nexus 配置)
 - 业务服务间互相调用走容器网络(`http://waves-{service}:{port}`),宿主访问走 `localhost:{port}` 或经 gateway `http://localhost:8080/api/...`
-- **重建后端容器后必须重启 `waves-frontend` 和 `waves-gateway`** — nginx 和 Spring Cloud Gateway 都会缓存后端容器 IP,`docker compose up -d` 重建任何后端服务后,这两个反代/网关容器需要一起 `docker compose restart` 才能刷新 DNS,否则前端访问 `/api/**` 会 502
+- **重建后端容器后无需重启前端** — nginx.conf 已配置 `resolver 127.0.0.11 valid=5s` + `set $upstream` 动态解析,会定期重解析容器 IP,gateway 容器换 IP 后最多 5s 自动恢复。Spring Cloud Gateway 仍会缓存后端 IP,如果重建了被 gateway 直连的后端服务(goods/order 等),需 `docker compose restart waves-gateway` 刷新
 - **测试间需重启业务服务清空 in-memory 数据** — 当前 `spring.profiles.active=in-memory`,数据存在 JVM 堆里,`docker compose restart` 业务服务即可清空。连续两次跑 `happy-path.sh` 中间不重启的话,第二次会因 "编码已存在" 失败
 - **所有服务暴露 `/actuator/health`** — `spring-boot-starter-actuator` 已加到 `waves-common`,所有业务服务传递继承,健康检查: `curl http://localhost:{port}/actuator/health` → `{"status":"UP"}`
 

@@ -51,12 +51,12 @@ class FulfillmentOrderService(
             )
         }
 
-        // Enforce cumulative fulfillment qty ≤ order qty per SKU
+        // Enforce cumulative fulfillment qty ≤ order qty per product SKU
         request.items.forEach { reqItem ->
-            val orderedQty = so.items.find { it.skuCode == reqItem.skuCode }?.quantity
+            val orderedQty = so.items.find { it.productSku == reqItem.skuCode }?.quantity
                 ?: throw BusinessException(
                     BusinessException.FULFILLMENT_QTY_EXCEED,
-                    "销售订单中不存在此SKU: ${reqItem.skuCode}"
+                    "销售订单中不存在此产品SKU: ${reqItem.skuCode}"
                 )
             val alreadyFulfilled = fulfillmentOrderRepository
                 .listBySalesOrderCode(request.salesOrderCode)

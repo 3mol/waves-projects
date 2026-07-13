@@ -21,8 +21,8 @@ class SalesOrder : BaseEntity() {
 }
 
 class SalesOrderItem(
-    var skuCode: String = "",
-    var goodsId: Long? = null,
+    var platformSku: String = "",
+    var productSku: String = "",
     var quantity: Int = 0,
     var unitPrice: BigDecimal = BigDecimal.ZERO
 )

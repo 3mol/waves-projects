@@ -23,6 +23,7 @@ class BusinessException(
         const val ATTR_ENUM_VALUE_INVALID = 1015
         const val CATEGORY_NOT_FOUND = 1016
         const val CATEGORY_CODE_DUPLICATE = 1017
+        const val GOODS_ON_SALE_REQUIRES_SKU = 1018
 
         const val SALES_ORDER_NOT_FOUND = 2001
         const val SALES_ORDER_CODE_DUPLICATE = 2002

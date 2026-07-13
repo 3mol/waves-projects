@@ -19,6 +19,8 @@ step() { echo; echo "── $* ──"; }
 
 # 调 API，同时检查 HTTP 200 和业务 code=200
 # $1 = method, $2 = path, $3 = json body (optional)
+# 响应体存入 LAST_RESP 供调用方提取字段
+LAST_RESP=""
 call() {
   local method="$1" path="$2" body="${3:-}"
   local resp code biz_code biz_msg
@@ -29,9 +31,9 @@ call() {
     resp=$(curl -s -w '\n__HTTP_%{http_code}__' -X "$method" "$GW$path")
   fi
   local http_code=$(echo "$resp" | grep -oE '__HTTP_[0-9]+__' | tr -d '_HTTP')
-  local body_out=$(echo "$resp" | sed '/__HTTP_/d')
-  biz_code=$(echo "$body_out" | jq -r '.code // "?"')
-  biz_msg=$(echo "$body_out" | jq -r '.message // ""')
+  LAST_RESP=$(echo "$resp" | sed '/__HTTP_/d')
+  biz_code=$(echo "$LAST_RESP" | jq -r '.code // "?"')
+  biz_msg=$(echo "$LAST_RESP" | jq -r '.message // ""')
 
   printf "  %s %-32s → HTTP %s, code=%s" "$method" "$path" "$http_code" "$biz_code"
   if [[ "$biz_msg" != "" && "$biz_msg" != "success" ]]; then
@@ -67,6 +69,12 @@ call POST /api/spu            '{"spuCode":"SPU-001","name":"测试手机","categ
 call POST /api/sku/single     '{"spuCode":"SPU-001","skuCode":"SKU-001","name":"P60 Pro 256G 黑色","price":99.99}'
 call POST /api/logistics-channel '{"code":"CH-001","name":"顺丰国际","carrier":"SF","type":"INTERNATIONAL_EXPRESS","enabled":true}'
 
+# 平台 SKU 刊登：建（DRAFT）→ 关联产品 SKU → 上架（ON_SALE，校验已关联）
+call POST /api/goods           '{"platformSku":"PSKU-001","salesId":"AMZ-12345","name":"P60 Pro 平台刊登","salesPlatform":"AMAZON"}'
+GOODS_ID=$(echo "$LAST_RESP" | jq -r '.data.id')
+call PUT  /api/goods/$GOODS_ID/link-sku '{"relatedSkuCode":"SKU-001"}'
+call PUT  /api/goods/$GOODS_ID/status   '{"salesStatus":"ON_SALE"}'
+
 # ── 采购 ──
 step "2. 采购单：建单 → 提交 → 确认 → 发货"
 call POST /api/purchase-order '{"purchaseOrderCode":"PO-001","supplierCode":"SUPP-001","items":[{"skuCode":"SKU-001","quantity":100,"unitPrice":25.50}]}'
@@ -82,9 +90,11 @@ echo "  期望：available=100, locked=0"
 inv
 
 # ── 销售订单 ──
-step "4. 销售订单：建单 → 确认"
-call POST /api/sales-order    '{"salesOrderCode":"SO-001","salesPlatform":"INDEPENDENT","items":[{"skuCode":"SKU-001","quantity":10,"unitPrice":99.99}]}'
+step "4. 销售订单：建单（用平台 SKU，服务端解析出产品 SKU）→ 确认"
+call POST /api/sales-order    '{"salesOrderCode":"SO-001","salesPlatform":"INDEPENDENT","items":[{"platformSku":"PSKU-001","quantity":10,"unitPrice":99.99}]}'
 call PUT  /api/sales-order/code/SO-001/confirm
+echo "  销售订单明细："
+curl -s "$GW/api/sales-order/code/SO-001" | jq -r '.data.items[] | "    平台SKU=\(.platformSku) 产品SKU=\(.productSku) 数量=\(.quantity)"'
 
 # ── 履约单 ──
 step "5. 履约单：建单（自动创建出库单 + 锁定 10）→ 拣货"

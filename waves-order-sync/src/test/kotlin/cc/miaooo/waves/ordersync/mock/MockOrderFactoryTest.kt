@@ -10,7 +10,7 @@ import kotlin.random.Random
 
 class MockOrderFactoryTest {
 
-    private val skuPool = listOf("SKU-A", "SKU-B", "SKU-C")
+    private val skuPool = listOf("PSKU-A", "PSKU-B", "PSKU-C")
 
     private fun props(
         platforms: List<SalesPlatform> = listOf(SalesPlatform.AMAZON, SalesPlatform.SHOPIFY),
@@ -51,8 +51,8 @@ class MockOrderFactoryTest {
         repeat(20) {
             val order = factory.build(skuPool)
             assertThat(order.items.size).isBetween(1, 3)
-            // distinctBy(skuCode) 保证 SKU 不重复；itemCount 上限也可能因此 < itemsMin
-            assertThat(order.items.map { it.skuCode }).doesNotHaveDuplicates()
+            // distinctBy(platformSku) 保证平台 SKU 不重复；itemCount 上限也可能因此 < itemsMin
+            assertThat(order.items.map { it.platformSku }).doesNotHaveDuplicates()
         }
     }
 

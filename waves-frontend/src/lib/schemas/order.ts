@@ -9,8 +9,8 @@ import {
 const BigDecimal = z.union([z.number(), z.string()])
 
 export const SalesOrderItemResponseSchema = z.object({
-  skuCode: z.string(),
-  goodsId: z.number().nullable(),
+  platformSku: z.string(),
+  productSku: z.string(),
   quantity: z.number(),
   unitPrice: BigDecimal,
 })

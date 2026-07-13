@@ -1,5 +1,6 @@
 package cc.miaooo.waves.goods.repository
 
+import cc.miaooo.waves.common.enum.SalesStatus
 import cc.miaooo.waves.common.repository.InMemoryRepository
 import cc.miaooo.waves.goods.entity.Goods
 import org.springframework.context.annotation.Profile
@@ -17,4 +18,7 @@ class InMemoryGoodsRepository : InMemoryRepository<Goods>(), GoodsRepository {
 
     override fun listByRelatedSkuCode(skuCode: String): List<Goods> =
         store.values.filter { it.relatedSkuCode == skuCode }.toList()
+
+    override fun listBySalesStatus(status: SalesStatus): List<Goods> =
+        store.values.filter { it.salesStatus == status }.toList()
 }

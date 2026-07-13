@@ -68,9 +68,25 @@ class GoodsService(
         return goodsRepository.listByRelatedSkuCode(skuCode).map { toResponse(it) }
     }
 
+    fun listOnSale(): List<GoodsResponse> {
+        return goodsRepository.listBySalesStatus(SalesStatus.ON_SALE).map { toResponse(it) }
+    }
+
+    fun findByPlatformSku(platformSku: String): GoodsResponse {
+        val goods = goodsRepository.findByPlatformSku(platformSku)
+            ?: throw BusinessException(BusinessException.GOODS_NOT_FOUND, "商品不存在: $platformSku")
+        return toResponse(goods)
+    }
+
     fun updateStatus(id: Long, salesStatus: SalesStatus): GoodsResponse {
         val goods = goodsRepository.findById(id)
             ?: throw BusinessException(BusinessException.GOODS_NOT_FOUND, "商品不存在: $id")
+        if (salesStatus == SalesStatus.ON_SALE && goods.relatedSkuCode.isNullOrBlank()) {
+            throw BusinessException(
+                BusinessException.GOODS_ON_SALE_REQUIRES_SKU,
+                "上架前必须关联产品 SKU: ${goods.platformSku}"
+            )
+        }
         goods.salesStatus = salesStatus
         return toResponse(goods)
     }

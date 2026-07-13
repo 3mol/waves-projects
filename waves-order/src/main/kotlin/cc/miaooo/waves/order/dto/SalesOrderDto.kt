@@ -23,10 +23,8 @@ data class CreateSalesOrderRequest(
 )
 
 data class SalesOrderItemRequest(
-    @field:NotBlank(message = "SKU编码不能为空")
-    val skuCode: String,
-
-    val goodsId: Long? = null,
+    @field:NotBlank(message = "平台SKU不能为空")
+    val platformSku: String,
 
     @field:NotNull(message = "数量不能为空")
     @field:Min(value = 1, message = "数量必须大于0")
@@ -47,8 +45,8 @@ data class SalesOrderResponse(
 )
 
 data class SalesOrderItemResponse(
-    val skuCode: String,
-    val goodsId: Long?,
+    val platformSku: String,
+    val productSku: String,
     val quantity: Int,
     val unitPrice: BigDecimal
 )
