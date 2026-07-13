@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: 'Waves 预装仪表盘'
+    orgId: 1
+    folder: 'Waves'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards/json

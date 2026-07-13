@@ -1,0 +1,64 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'waves-goods'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['waves-goods:8081']
+        labels: { application: 'waves-goods' }
+
+  - job_name: 'waves-inventory'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['waves-inventory:8086']
+        labels: { application: 'waves-inventory' }
+
+  - job_name: 'waves-logistics'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['waves-logistics:8088']
+        labels: { application: 'waves-logistics' }
+
+  - job_name: 'waves-transfer'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['waves-transfer:8087']
+        labels: { application: 'waves-transfer' }
+
+  - job_name: 'waves-order'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['waves-order:8082']
+        labels: { application: 'waves-order' }
+
+  - job_name: 'waves-settlement'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['waves-settlement:8083']
+        labels: { application: 'waves-settlement' }
+
+  - job_name: 'waves-purchase'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['waves-purchase:8085']
+        labels: { application: 'waves-purchase' }
+
+  - job_name: 'waves-order-sync'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['waves-order-sync:8090']
+        labels: { application: 'waves-order-sync' }
+
+  - job_name: 'waves-task'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['waves-task:8091']
+        labels: { application: 'waves-task' }
+
+  - job_name: 'waves-gateway'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['waves-gateway:8080']
+        labels: { application: 'waves-gateway' }
