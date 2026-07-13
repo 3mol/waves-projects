@@ -3,6 +3,7 @@ package cc.miaooo.waves.task.handler
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import cc.miaooo.waves.goods.client.dto.CreateSingleSkuClientRequest
+import cc.miaooo.waves.goods.client.dto.GoodsClientResponse
 import cc.miaooo.waves.goods.client.dto.SkuClientResponse
 import cc.miaooo.waves.task.excel.XlsxWriter
 import org.assertj.core.api.Assertions.assertThat
@@ -120,6 +121,9 @@ class GoodsSkuImporterTest {
             ResponseDto.success(SkuClientResponse(id = id))
         override fun createSingleSku(request: CreateSingleSkuClientRequest): ResponseDto<SkuClientResponse> =
             ResponseDto.success(SkuClientResponse(skuCode = request.skuCode))
+        override fun listOnSaleGoods(): ResponseDto<List<GoodsClientResponse>> = ResponseDto.success(emptyList())
+        override fun getGoodsByPlatformSku(platformSku: String): ResponseDto<GoodsClientResponse> =
+            ResponseDto.success(GoodsClientResponse(platformSku = platformSku))
     }
 
     private class ErrorFeign(private val code: Int, private val message: String) : GoodsFeignClient {
@@ -128,6 +132,9 @@ class GoodsSkuImporterTest {
             ResponseDto.success(SkuClientResponse(id = id))
         override fun createSingleSku(request: CreateSingleSkuClientRequest): ResponseDto<SkuClientResponse> =
             ResponseDto.error(code, message)
+        override fun listOnSaleGoods(): ResponseDto<List<GoodsClientResponse>> = ResponseDto.error(code, message)
+        override fun getGoodsByPlatformSku(platformSku: String): ResponseDto<GoodsClientResponse> =
+            ResponseDto.error(code, message)
     }
 
     private class ThrowingFeign(private val e: RuntimeException) : GoodsFeignClient {
@@ -135,5 +142,7 @@ class GoodsSkuImporterTest {
         override fun getSkuById(id: Long): ResponseDto<SkuClientResponse> =
             ResponseDto.success(SkuClientResponse(id = id))
         override fun createSingleSku(request: CreateSingleSkuClientRequest): ResponseDto<SkuClientResponse> = throw e
+        override fun listOnSaleGoods(): ResponseDto<List<GoodsClientResponse>> = throw e
+        override fun getGoodsByPlatformSku(platformSku: String): ResponseDto<GoodsClientResponse> = throw e
     }
 }
