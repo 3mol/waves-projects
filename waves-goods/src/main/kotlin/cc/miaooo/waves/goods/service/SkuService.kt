@@ -8,8 +8,10 @@ import cc.miaooo.waves.goods.entity.BundleComponent
 import cc.miaooo.waves.goods.entity.Sku
 import cc.miaooo.waves.goods.repository.SkuRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional
 class SkuService(
     private val skuRepository: SkuRepository,
     private val attributeDefService: AttributeDefService,

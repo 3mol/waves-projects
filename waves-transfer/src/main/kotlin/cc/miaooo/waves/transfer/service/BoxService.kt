@@ -5,9 +5,11 @@ import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.transfer.entity.Box
 import cc.miaooo.waves.transfer.repository.BoxRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
 
 @Service
+@Transactional
 class BoxService(private val boxRepository: BoxRepository) {
 
     fun save(box: Box): Box = boxRepository.save(box)

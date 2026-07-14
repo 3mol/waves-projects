@@ -20,13 +20,14 @@ import cc.miaooo.waves.logistics.entity.MultiPackageShipmentBoxItem
 import cc.miaooo.waves.logistics.repository.MultiPackageShipmentRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.math.RoundingMode
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
 @Service
+@Transactional
 class MultiPackageShipmentService(
     private val multiPackageShipmentRepository: MultiPackageShipmentRepository,
     private val logisticsChannelService: LogisticsChannelService,
@@ -35,9 +36,6 @@ class MultiPackageShipmentService(
 ) {
 
     private val log = LoggerFactory.getLogger(MultiPackageShipmentService::class.java)
-
-    private val boxIdGenerator = AtomicLong(1)
-    private val boxItemIdGenerator = AtomicLong(1)
 
     fun create(request: CreateMultiPackageShipmentRequest): MultiPackageShipmentResponse {
         if (multiPackageShipmentRepository.existsByCode(request.shipmentCode)) {
@@ -94,13 +92,11 @@ class MultiPackageShipmentService(
             status = ShipmentStatus.CREATED
             boxes = request.boxes.map { boxReq ->
                 MultiPackageShipmentBox(
-                    id = boxIdGenerator.getAndIncrement(),
                     boxCode = boxReq.boxCode,
                     transferOrderCode = boxReq.transferOrderCode,
                     status = BoxStatus.CREATED,
                     items = boxReq.items.map { sq ->
                         MultiPackageShipmentBoxItem(
-                            id = boxItemIdGenerator.getAndIncrement(),
                             skuCode = sq.skuCode,
                             quantity = sq.quantity
                         )
@@ -236,13 +232,13 @@ class MultiPackageShipmentService(
 
     private fun toBoxResponse(b: MultiPackageShipmentBox): MultiPackageShipmentBoxResponse =
         MultiPackageShipmentBoxResponse(
-            id = b.id,
+            id = b.id ?: 0,
             boxCode = b.boxCode,
             transferOrderCode = b.transferOrderCode,
             status = b.status,
             items = b.items.map {
                 MultiPackageShipmentBoxItemResponse(
-                    id = it.id,
+                    id = it.id ?: 0,
                     skuCode = it.skuCode,
                     quantity = it.quantity
                 )

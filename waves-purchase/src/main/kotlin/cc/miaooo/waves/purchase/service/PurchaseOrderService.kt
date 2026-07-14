@@ -11,9 +11,11 @@ import cc.miaooo.waves.purchase.entity.PurchaseOrder
 import cc.miaooo.waves.purchase.entity.PurchaseOrderItem
 import cc.miaooo.waves.purchase.repository.PurchaseOrderRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 
 @Service
+@Transactional
 class PurchaseOrderService(
     private val purchaseOrderRepository: PurchaseOrderRepository,
     private val supplierService: SupplierService,

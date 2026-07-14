@@ -10,6 +10,7 @@ import cc.miaooo.waves.task.storage.TaskStorage
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.LocalDateTime
@@ -27,6 +28,7 @@ import java.time.LocalDateTime
  * 任何阶段异常都吸收为 FAILED，写入 [Task.errorMessage]。
  */
 @Component
+@Transactional
 class ImportExecutor(
     private val taskRepository: TaskRepository,
     private val storage: TaskStorage,

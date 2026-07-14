@@ -1,0 +1,35 @@
+package cc.miaooo.waves.transfer.repository.jpa
+
+import cc.miaooo.waves.transfer.entity.TransferOrder
+import cc.miaooo.waves.transfer.repository.TransferOrderRepository
+import org.springframework.context.annotation.Profile
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.stereotype.Repository
+
+interface JpaTransferOrderRepositoryInner : JpaRepository<TransferOrder, Long> {
+    fun findByTransferOrderCode(code: String): TransferOrder?
+    fun existsByTransferOrderCode(code: String): Boolean
+}
+
+@Repository
+@Profile("db")
+class JpaTransferOrderRepositoryAdapter(
+    private val inner: JpaTransferOrderRepositoryInner,
+) : TransferOrderRepository {
+
+    override fun save(entity: TransferOrder): TransferOrder = inner.save(entity)
+
+    override fun findById(id: Long): TransferOrder? = inner.findById(id).orElse(null)
+
+    override fun findAll(): List<TransferOrder> = inner.findAll()
+
+    override fun deleteById(id: Long): Boolean {
+        val exists = inner.existsById(id)
+        if (exists) inner.deleteById(id)
+        return exists
+    }
+
+    override fun findByCode(code: String): TransferOrder? = inner.findByTransferOrderCode(code)
+
+    override fun existsByCode(code: String): Boolean = inner.existsByTransferOrderCode(code)
+}

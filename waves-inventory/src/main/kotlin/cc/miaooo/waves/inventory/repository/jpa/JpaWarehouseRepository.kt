@@ -1,0 +1,30 @@
+package cc.miaooo.waves.inventory.repository.jpa
+
+import cc.miaooo.waves.inventory.entity.Warehouse
+import cc.miaooo.waves.inventory.repository.WarehouseRepository
+import org.springframework.context.annotation.Profile
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.stereotype.Repository
+
+interface JpaWarehouseRepositoryInner : JpaRepository<Warehouse, Long> {
+    fun findByCode(code: String): Warehouse?
+    fun existsByCode(code: String): Boolean
+}
+
+@Repository
+@Profile("db")
+class JpaWarehouseRepositoryAdapter(
+    private val inner: JpaWarehouseRepositoryInner,
+) : WarehouseRepository {
+
+    override fun save(entity: Warehouse): Warehouse = inner.save(entity)
+    override fun findById(id: Long): Warehouse? = inner.findById(id).orElse(null)
+    override fun findAll(): List<Warehouse> = inner.findAll()
+    override fun deleteById(id: Long): Boolean {
+        val exists = inner.existsById(id)
+        if (exists) inner.deleteById(id)
+        return exists
+    }
+    override fun findByCode(code: String): Warehouse? = inner.findByCode(code)
+    override fun existsByCode(code: String): Boolean = inner.existsByCode(code)
+}

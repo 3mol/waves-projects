@@ -498,8 +498,217 @@ DDL 由 Flyway 独占。代价：改实体字段时要手写一条 migration SQL
 
 ## 不在本次范围
 
-- 实际写代码（实体注解、Jpa*Repository、SQL 脚本、Dockerfile 修改、compose 修改）—— 按本文档分阶段实施
 - 性能压测（连接池调优、慢 SQL 分析）—— 待 DB 模式跑通后做
 - 备份/恢复策略（pg_dump 定时、WAL 归档）—— 待上生产前做
 - 读写分离、分库分表 —— 当前规模无需求
 - Postgres exporter 接 Prometheus（监控 DB 自身指标）—— 可选，待 DB 模式稳定后追加
+
+---
+
+## 实施记录
+
+按设计文档逐步落地。每个模块完成后在此追加一节，作为后续模块的参考清单。
+
+### waves-order（pilot，2026-07-14 完成）
+
+第一个接入 DB 的业务服务，覆盖 SalesOrder / FulfillmentOrder / Package 三个聚合 + SalesOrderItem / FulfillmentItem / PackageItem 三个子实体。
+
+#### 改动清单
+
+**waves-common（共享底座）**
+
+- `waves-common/pom.xml`：加 `jakarta.persistence-api` 依赖（仅 API，不含 Hibernate 实现，避免非 DB 模块触发 JPA 自动配置）
+- `waves-common/src/main/kotlin/.../entity/BaseEntity.kt`：加 `@MappedSuperclass` + `@Id @GeneratedValue(strategy=IDENTITY)` + `@Column(name="created_at", nullable=false, updatable=false)` + `@Column(name="updated_at", nullable=false)`。字段保持 `var`，供 JPA 写回；服务层不直接修改这三个字段。
+
+**waves-order**
+
+- `waves-order/pom.xml`：加 `spring-boot-starter-data-jpa`（含 Hibernate）+ `flyway-core` + `flyway-database-postgresql` + `postgresql` 驱动；`kotlin-maven-plugin` 加 `<plugin>jpa</plugin>`（启用 all-open + noarg，JPA 实体类自动生成无参构造并 open 化）
+- `waves-order/src/main/kotlin/.../entity/SalesOrder.kt`、`FulfillmentOrder.kt`、`Package.kt`：加 `@Entity @Table(name="...")`；业务字段加 `@Column`；`SalesOrder.items` 用 `@OneToMany(cascade=[CascadeType.ALL], orphanRemoval=true) @JoinColumn(name="sales_order_id")` 维护子表；`SalesOrderItem` / `FulfillmentItem` / `PackageItem` extends BaseEntity 并加 `@Entity`
+- `FulfillmentOrder.packages` 字段标记 `@Transient`（DTO 拼装由 PackageService 二次查询完成，避免双向关联复杂性）
+- `waves-order/src/main/kotlin/.../repository/jpa/JpaSalesOrderRepository.kt` / `JpaFulfillmentOrderRepository.kt` / `JpaPackageRepository.kt`：**适配器模式**，每个文件含 `Jpa<Entity>RepositoryInner`（Spring Data JPA 接口，仅供内部委托）+ `Jpa<Entity>RepositoryAdapter`（`@Repository @Profile("db")`，实现领域 `Repository` 端口，把 `Optional<T>` 转 `T?`）
+- `waves-order/src/main/kotlin/.../service/SalesOrderService.kt` / `FulfillmentOrderService.kt` / `PackageService.kt`：类级加 `@Transactional`（`org.springframework.transaction.annotation.Transactional`），让所有 public 方法都跑在事务里，Hibernate 在事务提交时做 dirty checking 自动写回状态变更
+- `waves-order/src/main/resources/application-db.properties`：新建，DB profile 配置（datasource / `ddl-auto=validate` / Flyway 指向 `filesystem:/app/db/migration/waves-order` / `baseline-on-migrate=true`）
+- `waves-order/Dockerfile`：加 `COPY db/migration/waves-order /app/db/migration/waves-order`，build context 是 repo 根所以能拿到 `db/` 目录
+
+**db/**（仓库根新增目录）
+
+- `db/init/01-create-databases.sql`：`CREATE DATABASE waves_order;`（其他 7 个库预留，注释掉）
+- `db/init/02-create-users.sql`：`CREATE USER waves_order_app WITH PASSWORD 'waves_order_pwd';` + `GRANT ALL PRIVILEGES ON DATABASE waves_order TO waves_order_app;` + `\c waves_order` + `GRANT ALL ON SCHEMA public TO waves_order_app;`（PostgreSQL 15+ 默认不给 PUBLIC 授 public 的 CREATE，必须显式）
+- `db/migration/waves-order/V1__init_schema.sql`：6 张表（sales_order / sales_order_item / fulfillment_order / fulfillment_item / package / package_item），`BIGSERIAL` 主键，`TIMESTAMP` 时间字段，外键级联，`sales_order_code` / `fulfillment_order_code` / `package_code` 加唯一索引
+
+**docker-compose.yml**
+
+- 新增 `waves-postgres` 服务（`postgres:16-alpine` + healthcheck + `postgres-data` 命名卷 + `./db/init:/docker-entrypoint-initdb.d:ro`）
+- `waves-order` 段：`SPRING_PROFILES_ACTIVE: db`（**不**叠加 `in-memory`，两套实现同时激活会 bean 冲突）+ datasource env
+
+#### 踩坑记录（按踩中顺序）
+
+1. **`Optional<T>` vs `T?` 签名冲突**
+   - 报错：`'fun findById(id: Long!): Optional<T!>!' clashes with 'fun findById(id: Long): T?'`
+   - 原因：直接让 `Jpa<Entity>Repository` 继承 `JpaRepository<T, Long>` + 我们的 `Repository<T, Long>` 时，两个 `findById` 同名不同返回类型，Kotlin 编译器拒绝
+   - 解决：拆成 `Inner` 接口（仅继承 `JpaRepository`）+ `Adapter` class（仅继承领域 `Repository`，构造注入 Inner 并委托）。Optional 到 T? 的转换在 Adapter 完成
+
+2. **`internal` 暴露错误**
+   - 报错：`'public' function exposes its 'internal' parameter type 'Jpa*RepositoryInner'`
+   - 原因：Inner 接口标了 `internal`，但 Adapter 的构造参数类型暴露在 public
+   - 解决：去掉 `internal`，Inner 接口保持默认 public 可见性
+
+3. **Flyway location 前缀写错**
+   - 报错：`Unknown prefix for location (should be one of filesystem:, classpath:, gcs:, or s3:): file:/app/db/migration/waves-order`
+   - 原因：Flyway 10+ 要求 `filesystem:` 而不是 `file:`
+   - 解决：`spring.flyway.locations=filesystem:/app/db/migration/waves-order`
+
+4. **PostgreSQL 16 schema 权限**
+   - 报错：`ERROR: permission denied for schema public`
+   - 原因：PG 15+ 不再给 PUBLIC 默认授 public schema 的 CREATE，应用账号无法让 Flyway 建 `flyway_schema_history` 表
+   - 解决：`02-create-users.sql` 里 `\c waves_order` 切库后 `GRANT ALL ON SCHEMA public TO waves_order_app;`。首次切换需要 `docker compose down -v` 清卷重建
+
+5. **`SPRING_PROFILES_ACTIVE=in-memory,db` 触发 bean 冲突**
+   - 报错：两套 `Repository` 实现同时激活
+   - 解决：DB 模式只用 `SPRING_PROFILES_ACTIVE=db`，不叠加 in-memory。in-memory profile 仅在切回兜底时单独使用
+
+6. **状态变更不持久化（最隐蔽的一个）**
+   - 现象：`POST /api/sales-order/code/SO-001/confirm` 返回 200/code=200，但 DB 里 `status` 仍是 `PENDING`
+   - 根因：`SalesOrderService.confirm()` 只做 `order.status = SalesOrderStatus.CONFIRMED`，**没有调 `save()`**。in-memory 模式下因为实体即存储对象所以 work；JPA 模式下没有事务边界，Hibernate 不做 dirty checking，提交时不会写回
+   - 解决：三个 Service 类（SalesOrderService / FulfillmentOrderService / PackageService）加类级 `@Transactional`，让所有 public 方法都跑在事务里。读取方法也一起事务化代价可忽略，未来可读优化时单独标 `@Transactional(readOnly = true)`
+   - **教训**：迁移到 JPA 时，所有「修改实体字段但没显式 save」的服务方法都必须有事务边界。改造其他模块时这是必查项
+
+#### 验证
+
+- `./scripts/happy-path.sh`：22/22 步全通过
+- DB 直查：`SELECT sales_order_code, status FROM sales_order WHERE sales_order_code='SO-001'` → `SHIPPED`，状态流转 PENDING → CONFIRMED → FULFILLING → SHIPPED 全持久化
+- 持久性验证：`docker compose restart waves-order` 重启容器，重启后 `GET /api/sales-order/code/SO-001` 仍返回 SHIPPED + items 完整 + 关联 fulfillment + package 嵌套正常
+- Flyway：`flyway_schema_history` 表有 V1 记录，状态 `Success`
+
+#### 改造耗时
+
+约 4 小时（含踩 6 个坑）。预期后续模块按此清单 + 设计文档走，单模块 ~1 小时（goods 略多，inventory 因并发模型变更额外加 1 小时）。
+
+### waves-goods（2026-07-14 完成）
+
+goods 是字段最多的模块（6 个聚合 + 多个 `MutableList<String>` / `MutableList<Embeddable>` 字段）。和 order 的差异主要在值对象集合的处理。
+
+#### 关键决策
+
+- **`MutableList<String>` 用 `@ElementCollection + @CollectionTable + @Column`**（如 `AttributeDef.options`、`Spu.attributeGroupCodes`）。Hibernate 自动生成子表 `(owner_id, value)`。
+- **`MutableList<值对象>` 把值对象声明为 `@Embeddable`**（如 `AttributeTriple`、`AttributeGroupItem`、`BundleComponent`），同样用 `@ElementCollection`。kotlin-maven-plugin `<plugin>jpa</plugin>` 自动为 `@Embeddable` 合成无参构造。
+- **`@ElementCollection` 默认 LAZY**，但本模块所有集合字段都加了 `fetch = FetchType.EAGER`：服务层假设加载实体即可读集合（无 command/查询分离），LAZY 会在事务外触发 `LazyInitializationException`。
+
+#### 表结构
+
+6 主表 + 12 子表 = 18 张表。子表命名规则：`<owner_table>_<field_name>`（如 `sku_attribute`、`goods_platform_attribute`）。所有子表 FK `ON DELETE CASCADE`，由父实体 `@OneToMany(cascade=[ALL], orphanRemoval=true)` 驱动。
+
+#### 验证
+
+22/22 happy-path 通过，DB 直查确认 category/spu/sku/goods 各落 1 行。
+
+### waves-purchase（2026-07-14 完成）
+
+和 order 几乎同构：4 个聚合（Supplier / PurchaseOrder+Item / ReceiveOrder+Item / PurchaseReturn+Item），3 个子实体（items）有可变状态（如 `PurchaseOrderItem.receivedQuantity`）。
+
+#### 踩坑（kotlin 编译）
+
+- **错误做法**：子实体保留 `class Item : BaseEntity()` + 手写的 `constructor()` + `constructor(skuCode, quantity, ...)` 双构造
+- **报错**：`Conflicting overloads: constructor(): Item` + `error_constructor(): Item` —— kotlin-maven-noarg 插件为 `@Entity` 合成的无参构造和手写的冲突
+- **正确做法**：把可变字段全部挪进主构造，全部给默认值 `class Item(var skuCode: String = "", var quantity: Int = 0, ...) : BaseEntity()`。Kotlin 编译器自动合成无参构造，noarg 插件不再需要合成。**子实体的可变衍生字段（如 `receivedQuantity`）放类体里**，不在主构造中。
+
+后续模块（logistics / transfer / inventory）凡有手写双构造的子实体，全部按此模式重构。
+
+### waves-logistics（2026-07-14 完成）
+
+5 个聚合（LogisticsChannel / FreightTemplate / Shipment+Event / MultiPackageShipment+Box+BoxItem），含 3 层嵌套（MPS → Box → BoxItem）。
+
+#### 关键决策
+
+- **嵌套子实体**：每层 `@OneToMany(cascade=[ALL], orphanRemoval=true) @JoinColumn(name="<parent>_id")`。MPS 持有 Box 列表，Box 持有 BoxItem 列表，单次 save MPS 级联保存全部。
+- **ShipmentEvent 这类 append-only 事件**仍用 `orphanRemoval=true`，但服务层从不调用 `events.remove(...)`——只追加。语义上等价 append-only，但享受 JPA 自动持久化。
+
+#### 踩坑
+
+- **`BaseEntity.id` 是 `Long?`**，但子响应 DTO 声明 `val id: Long`（非空），导致 `id ?: 0` 强制转换。子实体在 save 后 id 必然非空，运行期不会出现 0，但代码层面是 smell。order 模块当初没把子 id 暴露到 DTO 所以没遇到。**后续约定**：响应 DTO 子对象的 id 字段也用 `Long?`。
+
+- **服务层 `AtomicLong` id 生成器**必须移除：原 `ShipmentService` 用 `AtomicLong` 给 ShipmentEvent / Box / BoxItem 预分配 id。在 JPA 下 `@GeneratedValue(IDENTITY)` 由 DB 分配，预分配会冲突。所有服务层的 `*IdGenerator: AtomicLong` 全部删除。
+
+### waves-transfer（2026-07-14 完成）
+
+4 个聚合（TransferOrder / TransferItem / Box / BoxItem），同 logistics 的嵌套模式。
+
+#### 踩坑（JPA schema validation）
+
+- **报错**：`Schema-validation: missing column [transfer_order_id] in table [box]`
+- **原因**：原 `Box` 实体只有 `transferOrderCode: String` 字段引用父，没有 FK id。但 `TransferOrder.boxes` 用 `@JoinColumn(name="transfer_order_id")`，意味着 `box` 表需要一个 `transfer_order_id BIGINT` 列承载 FK
+- **修复**：迁移脚本加 `transfer_order_id BIGINT NOT NULL REFERENCES transfer_order(id) ON DELETE CASCADE`。JPA 自动维护这个 FK 列，业务码读 `transferOrderCode` 字段不受影响
+- **教训**：`@OneToMany @JoinColumn` 总会在子表创建一列。原实体如果只有业务码没有 FK 字段，迁移必须补 FK 列。设计阶段应该提前规划 FK 列名
+
+### waves-settlement（2026-07-14 完成）
+
+3 个聚合（SettlementOrder / SettlementItem / Payment）。**特殊**：SettlementItem 和 Payment 都有独立 repository（先独立创建，后聚合到 order），但又通过 `@OneToMany` 引用。
+
+#### 关键决策
+
+- **`orphanRemoval = false`**：order 取消时 `order.items.clear()`，但子实体不能被删除（仍然存在，只是脱离 order）。FK 用 `ON DELETE SET NULL` 匹配。
+- **`settlement_order_id` FK 列可空**：item/payment 可以先创建（standalone），后通过 `order.items.add(item)` 反向回填 FK。
+
+#### 无踩坑
+
+build 一次通过，Flyway baseline 成功，启动 2 秒。
+
+### waves-task（2026-07-14 完成）
+
+单个聚合（Task），无子实体。最简单的模块。
+
+#### 踩坑（@Lob vs VARCHAR）
+
+- **报错**：`Schema-validation: wrong column type encountered in column [params_json] ... found [text (Types#VARCHAR)], expecting [oid (Types#CLOB)]`
+- **原因**：原实体 `params_json` 字段加了 `@Lob`。Hibernate 把 `@Lob` 映射到 PostgreSQL 的 OID（large object），但迁移脚本用 `TEXT` 类型，验证失败
+- **修复**：去掉 `@Lob`，改 `@Column(length = 4000)`，迁移列类型同步改为 `VARCHAR(4000)`
+- **教训**：PostgreSQL 的 `@Lob` 行为反直觉（用 OID 间接引用，而不是 inline 存储）。需要存大 JSON 字段时直接用 `@Column(columnDefinition = "jsonb")` 或 `@JdbcTypeCode(SqlTypes.JSON)`，避免 `@Lob`
+
+#### 注意
+
+`TaskService.taskCodeGenerator: AtomicLong` **保留**——它生成业务码（`TASK-${timestamp}-${seq}`），不是实体 id。JPA id 仍由 `@GeneratedValue(IDENTITY)` 分配。
+
+### waves-inventory（2026-07-14 完成，含 @Version 乐观锁）
+
+最特殊的模块：5 个聚合中 Inventory 用复合业务键 `(warehouseCode, skuCode)`，不继承 `Repository<T, Long>`。`InventoryService` 内部 `synchronized(inv)` 块保护并发修改。
+
+#### 关键设计
+
+- **`Inventory` 加 `@Version private var version: Long? = null`**：Hibernate 在 update 时校验 version，并发冲突抛 `OptimisticLockException`/`StaleObjectStateException`
+- **保留 `synchronized(inv)` 块**：单 JVM 内仍提供强一致，DB 层 @Version 兜底。两者叠加，正确性更高。注释说明：未来多实例部署时 @Version 是真正的并发控制点
+- **保留 `getOrCreate` 的 `synchronized(this)` 双检**：单 JVM 防止并发首次创建两条记录。同时 DB 层加 `UNIQUE(warehouse_code, sku_code)` 约束兜底——即使双检失效（例如多实例），DB 也会拒绝重复插入
+- **`InventoryService` 类级 `@Transactional`**：每个 public 方法独立事务，方法返回时 Hibernate 检查 @Version 写回
+
+#### 没踩的坑（设计阶段就规避了）
+
+- 没有把 `synchronized` 完全换成 `@Version` —— 那样需要写重试模板，复杂度高且收益不明朗
+- 没有引入 `SELECT ... FOR UPDATE` 悲观锁 —— 当前并发量下 `@Version` 足够
+
+#### 验证
+
+22/22 happy-path 全通过。库存 `WH-001/SKU-001` 从 100（收货）→ 90 avail + 10 locked（履约锁）→ 90 avail + 0 locked（出库扣减），状态流转正确。`inventory_transaction` 流水表每步都有对应记录。
+
+### 跨模块总览（2026-07-14 完成）
+
+| 模块 | 主表数 | 子表数 | 踩坑数 | 耗时 |
+|---|---:|---:|---:|---:|
+| waves-order | 3 | 3 | 6 | ~4h（pilot） |
+| waves-goods | 6 | 12 | 0 | ~1h |
+| waves-purchase | 4 | 3 | 1（子实体构造冲突） | ~1h |
+| waves-logistics | 4 | 7 | 2（DTO id 空值 / AtomicLong 移除） | ~1.5h |
+| waves-transfer | 2 | 2 | 1（FK 列缺失） | ~1h |
+| waves-settlement | 3 | 0 | 0 | ~0.5h |
+| waves-task | 1 | 0 | 1（@Lob 类型） | ~0.5h |
+| waves-inventory | 5 | 2 | 0（@Version 设计阶段规划） | ~1h |
+| **合计** | **28** | **29** | **11** | **~10.5h** |
+
+**全 DB 模式 happy-path**：22/22 步全通过，8 个业务库均有数据落盘，`flyway_schema_history` 表每库都有 V1 Success 记录。
+
+#### 跨模块复用的关键经验
+
+1. **子实体用主构造 + 全默认值**，不要手写双构造（noarg 插件会冲突）
+2. **`@OneToMany @JoinColumn(name="x_id")`** 会在子表创建 `x_id` 列，迁移必须配套
+3. **`@Lob` 在 PostgreSQL 反直觉**，避免使用；大文本用 `@Column(length=N)` 或 JSONB
+4. **响应 DTO 的 id 字段用 `Long?`**，避免 `Long?` → `Long` 的强制转换
+5. **服务层 `AtomicLong` id 生成器全部移除**（业务码生成器保留）
+6. **类级 `@Transactional` 是默认动作**，所有写服务都加

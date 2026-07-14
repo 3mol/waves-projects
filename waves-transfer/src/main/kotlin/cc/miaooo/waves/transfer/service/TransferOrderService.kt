@@ -30,10 +30,11 @@ import cc.miaooo.waves.transfer.entity.TransferOrder
 import cc.miaooo.waves.transfer.repository.TransferOrderRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
-import java.util.concurrent.atomic.AtomicLong
 
 @Service
+@Transactional
 class TransferOrderService(
     private val transferOrderRepository: TransferOrderRepository,
     private val boxService: BoxService,
@@ -43,9 +44,6 @@ class TransferOrderService(
 ) {
 
     private val log = LoggerFactory.getLogger(TransferOrderService::class.java)
-
-    private val transferItemIdGenerator = AtomicLong(1)
-    private val boxItemIdGenerator = AtomicLong(1)
 
     fun create(request: CreateTransferOrderRequest): TransferOrderResponse {
         if (transferOrderRepository.existsByCode(request.transferOrderCode)) {
@@ -71,7 +69,6 @@ class TransferOrderService(
             remark = request.remark
             items = request.items.map {
                 TransferItem(
-                    id = transferItemIdGenerator.getAndIncrement(),
                     transferOrderCode = request.transferOrderCode,
                     skuCode = it.skuCode,
                     quantity = it.quantity
@@ -160,7 +157,6 @@ class TransferOrderService(
             this.transferOrderCode = order.transferOrderCode
             this.items = request.items.map {
                 BoxItem(
-                    id = boxItemIdGenerator.getAndIncrement(),
                     skuCode = it.skuCode,
                     quantity = it.quantity
                 )

@@ -17,9 +17,11 @@ import cc.miaooo.waves.purchase.entity.ReturnItem
 import cc.miaooo.waves.purchase.repository.PurchaseReturnRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 
 @Service
+@Transactional
 class PurchaseReturnService(
     private val purchaseReturnRepository: PurchaseReturnRepository,
     private val supplierService: SupplierService,

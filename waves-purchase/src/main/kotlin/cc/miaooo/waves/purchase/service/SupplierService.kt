@@ -7,8 +7,10 @@ import cc.miaooo.waves.purchase.dto.UpdateSupplierRequest
 import cc.miaooo.waves.purchase.entity.Supplier
 import cc.miaooo.waves.purchase.repository.SupplierRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional
 class SupplierService(private val supplierRepository: SupplierRepository) {
 
     fun create(request: CreateSupplierRequest): SupplierResponse {

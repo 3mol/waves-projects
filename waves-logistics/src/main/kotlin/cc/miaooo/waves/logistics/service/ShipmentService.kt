@@ -18,14 +18,15 @@ import cc.miaooo.waves.logistics.entity.ShipmentEvent
 import cc.miaooo.waves.logistics.repository.ShipmentRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
 @Service
+@Transactional
 class ShipmentService(
     private val shipmentRepository: ShipmentRepository,
     private val logisticsChannelService: LogisticsChannelService,
@@ -34,8 +35,6 @@ class ShipmentService(
 ) {
 
     private val log = LoggerFactory.getLogger(ShipmentService::class.java)
-
-    private val eventIdGenerator = AtomicLong(1)
 
     fun create(request: CreateShipmentRequest): ShipmentResponse {
         if (shipmentRepository.existsByCode(request.shipmentCode)) {
@@ -197,7 +196,6 @@ class ShipmentService(
 
     private fun addEventInternal(s: Shipment, request: CreateShipmentEventRequest): ShipmentEvent {
         val event = ShipmentEvent(
-            id = eventIdGenerator.getAndIncrement(),
             shipmentCode = s.shipmentCode,
             eventTime = request.eventTime,
             location = request.location,
@@ -244,7 +242,7 @@ class ShipmentService(
     )
 
     private fun toEventResponse(e: ShipmentEvent): ShipmentEventResponse = ShipmentEventResponse(
-        id = e.id,
+        id = e.id ?: 0,
         shipmentCode = e.shipmentCode,
         eventTime = e.eventTime,
         location = e.location,

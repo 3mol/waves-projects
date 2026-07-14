@@ -93,8 +93,13 @@ services:
       - "8081:8081"
     environment:
       TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_goods
+      SPRING_DATASOURCE_USERNAME: waves_goods_app
+      SPRING_DATASOURCE_PASSWORD: waves_goods_pwd
     depends_on:
       - kafka
+      - waves-postgres
 
   waves-inventory:
     build:
@@ -106,11 +111,16 @@ services:
       - "8086:8086"
     environment:
       TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_inventory
+      SPRING_DATASOURCE_USERNAME: waves_inventory_app
+      SPRING_DATASOURCE_PASSWORD: waves_inventory_pwd
       GOODS_SERVICE_URL: http://waves-goods:8081
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     depends_on:
       - kafka
       - waves-goods
+      - waves-postgres
 
   waves-logistics:
     build:
@@ -124,8 +134,13 @@ services:
       TZ: Asia/Shanghai
       ORDER_SERVICE_URL: http://waves-order:8082
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_PROFILES_ACTIVE: db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_logistics
+      SPRING_DATASOURCE_USERNAME: waves_logistics_app
+      SPRING_DATASOURCE_PASSWORD: waves_logistics_pwd
     depends_on:
       - kafka
+      - waves-postgres
 
   waves-transfer:
     build:
@@ -137,13 +152,18 @@ services:
       - "8087:8087"
     environment:
       TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: db
       INVENTORY_SERVICE_URL: http://waves-inventory:8086
       LOGISTICS_SERVICE_URL: http://waves-logistics:8088
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_transfer
+      SPRING_DATASOURCE_USERNAME: waves_transfer_app
+      SPRING_DATASOURCE_PASSWORD: waves_transfer_pwd
     depends_on:
       - kafka
       - waves-inventory
       - waves-logistics
+      - waves-postgres
 
   waves-order:
     build:
@@ -180,9 +200,14 @@ services:
       - "8083:8083"
     environment:
       TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: db
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_settlement
+      SPRING_DATASOURCE_USERNAME: waves_settlement_app
+      SPRING_DATASOURCE_PASSWORD: waves_settlement_pwd
     depends_on:
       - kafka
+      - waves-postgres
 
   waves-purchase:
     build:
@@ -194,6 +219,10 @@ services:
       - "8085:8085"
     environment:
       TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_purchase
+      SPRING_DATASOURCE_USERNAME: waves_purchase_app
+      SPRING_DATASOURCE_PASSWORD: waves_purchase_pwd
       GOODS_SERVICE_URL: http://waves-goods:8081
       INVENTORY_SERVICE_URL: http://waves-inventory:8086
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
@@ -201,6 +230,7 @@ services:
       - kafka
       - waves-goods
       - waves-inventory
+      - waves-postgres
 
   waves-order-sync:
     build:
@@ -232,12 +262,17 @@ services:
       - "8091:8091"
     environment:
       TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: db
       GOODS_SERVICE_URL: http://waves-goods:8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_task
+      SPRING_DATASOURCE_USERNAME: waves_task_app
+      SPRING_DATASOURCE_PASSWORD: waves_task_pwd
     volumes:
       # 任务产物 xlsx 持久化到命名卷，避免容器重建后丢文件
       - waves-task-data:/app/data
     depends_on:
       - waves-goods
+      - waves-postgres
 
   # ---------- 网关 ----------
   waves-gateway:

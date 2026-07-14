@@ -7,6 +7,7 @@ import cc.miaooo.waves.task.storage.TaskStorage
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.LocalDateTime
@@ -15,6 +16,7 @@ import java.time.LocalDateTime
  * 导出任务执行器：query → render → 上传产物。
  */
 @Component
+@Transactional
 class ExportExecutor(
     private val taskRepository: TaskRepository,
     private val storage: TaskStorage,

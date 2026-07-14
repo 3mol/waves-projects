@@ -5,10 +5,12 @@ import cc.miaooo.waves.purchase.dto.PurchaseSummaryAnalysis
 import cc.miaooo.waves.purchase.dto.SkuPurchaseAnalysis
 import cc.miaooo.waves.purchase.dto.SupplierPurchaseAnalysis
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.math.RoundingMode
 
 @Service
+@Transactional
 class PurchaseAnalysisService(
     private val purchaseOrderService: PurchaseOrderService,
     private val supplierService: SupplierService

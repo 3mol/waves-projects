@@ -5,8 +5,10 @@ import cc.miaooo.waves.goods.dto.*
 import cc.miaooo.waves.goods.entity.Spu
 import cc.miaooo.waves.goods.repository.SpuRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional
 class SpuService(
     private val spuRepository: SpuRepository,
     private val categoryService: CategoryService,

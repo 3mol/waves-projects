@@ -15,6 +15,8 @@ WORKDIR /app
 RUN ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
     echo "Asia/Shanghai" > /etc/timezone
 COPY --from=build /src/waves-transfer/target/waves-transfer-*.jar app.jar
+# Flyway 迁移脚本：每服务独立子目录，运行时挂载到 /app/db/migration/waves-transfer
+COPY db/migration/waves-transfer /app/db/migration/waves-transfer
 ENV TZ=Asia/Shanghai \
     JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -Duser.timezone=Asia/Shanghai"
 EXPOSE 8087
