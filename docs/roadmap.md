@@ -110,6 +110,8 @@
 
 完整设计见 `docs/persistence-design.md`。
 
+**DB 模式**：选型已确定为 **PostgreSQL 16 + Spring Data JPA + Flyway**。沿用本节端口抽象，每业务服务新增 `@Profile("db")` 的 `Jpa*Repository` 实现即可切换；服务层零改动。迁移脚本统一放仓库根 `db/migration/<service-name>/V*.sql`。完整方案见 `docs/postgresql-jpa-flyway-design.md`。
+
 ## 前端模块（waves-frontend）
 
 独立 pnpm 工程（非 Maven 子模块），承载**后台管理系统**，覆盖商品/库存/采购/订单/物流/结算/调拨 7 大业务域。
@@ -139,6 +141,7 @@
 | P2 | waves-task（导入/导出/后台） | 各业务模块（注册 Importer/Exporter） | 设计完成，待实现 |
 | P0 | waves-frontend 基础设施 + goods pilot | waves-goods + gateway | 设计完成，待脚手架 |
 | P1 | waves-frontend 业务模块全量 | 各业务服务可用 | 设计完成，待实现 |
+| P1 | PostgreSQL + JPA + Flyway 接入 | 持久化抽象已完成 | 设计完成，待实现 |
 
 ---
 
@@ -698,3 +701,40 @@ waves-task/
 | 大文件 | 流式 POI（SXSSF） | 单文件超过 ~10k 行时切换，避免 OOM |
 | 导入分阶段 | parse → validate → execute 三阶段 | 校验是 contract 闸门：通过的数据可直接落库；校验失败与执行失败分开记录，报告更可读 |
 | 校验 fatal/non-fatal | `Violation.fatal: Boolean` | 表头/结构错是批级 fatal（整任务 FAILED）；单行重复/格式错是 non-fatal（仅跳过该行） |
+
+---
+
+## 持久化 DB 模式（PostgreSQL + JPA + Flyway）
+
+把当前 `@Profile("in-memory")` 的内存存储切换为真实数据库。沿用 `docs/persistence-design.md` 设计的 `Repository<T, ID>` 端口抽象，**业务服务层零改动**，每模块新增 `@Profile("db")` 的 `Jpa*Repository` 实现完成切换。
+
+### 选型
+
+- **数据库**：PostgreSQL 16（JSON 字段原生、严格 SQL 标准、生态成熟）
+- **ORM**：Spring Data JPA（与现有 Repository 接口签名天然契合；已有 BaseEntity 可复用）
+- **迁移工具**：Flyway（SQL-first，Spring Boot 原生集成）
+- **隔离策略**：单 Postgres 容器 + 每服务独立 database（`waves_goods`、`waves_inventory`、… 共 8 个）
+
+### 迁移脚本目录约定
+
+```
+db/migration/                    ← 仓库根，统一存放
+├── waves-goods/
+│   └── V1__init_schema.sql
+├── waves-inventory/
+│   └── V1__init_schema.sql
+... 每服务一个子目录，从 V1 起编号，互不影响
+```
+
+每个业务服务的 Dockerfile `COPY db/migration/waves-<service> /app/db/migration/waves-<service>`；Spring 配置 `spring.flyway.locations=file:/app/db/migration/waves-<service>`。这样容器重启时 Flyway 自动按版本号顺序应用未执行的脚本。
+
+### 实施阶段
+
+| 阶段 | 内容 | 验收 |
+|---|---|---|
+| 0. 基础设施 | Postgres 容器 + 8 个 database init 脚本 + waves-common 加 JPA/Flyway/PG 驱动依赖 | psql 能连 8 个库 |
+| 1. pilot | 选 `waves-goods`（实体最多、关系典型）跑通完整链路：实体注解 + `Jpa*Repository` + `V1__init_schema.sql` + `application-db.properties` | happy-path goods 相关步骤通过；`flyway_schema_history` 有记录 |
+| 2. 简单 CRUD 批量 | inventory / logistics / transfer / order / settlement / purchase / task 7 个按 pilot 模板复制 | happy-path 全 22 步通过 |
+| 3. Inventory 事务 | `Inventory` 实体加 `@Version`；服务层 `synchronized(inv)` 替换为乐观锁 + 重试 | 并发测试不超扣 |
+
+完整设计（决策表、连接规划、JPA 注解规则、docker-compose 改造、验证策略、已知权衡）见 `docs/postgresql-jpa-flyway-design.md`。
