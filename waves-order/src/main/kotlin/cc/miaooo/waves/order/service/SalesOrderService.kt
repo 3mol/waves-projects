@@ -19,9 +19,11 @@ import feign.FeignException
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 
 @Service
+@Transactional
 class SalesOrderService(
     private val salesOrderRepository: SalesOrderRepository,
     private val goodsFeignClient: GoodsFeignClient,
