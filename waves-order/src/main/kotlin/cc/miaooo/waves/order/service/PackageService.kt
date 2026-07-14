@@ -15,9 +15,11 @@ import cc.miaooo.waves.order.repository.PackageRepository
 import feign.FeignException
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 
 @Service
+@Transactional
 class PackageService(
     private val packageRepository: PackageRepository,
     @Lazy private val fulfillmentOrderService: FulfillmentOrderService,

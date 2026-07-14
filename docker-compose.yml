@@ -33,6 +33,25 @@ services:
     volumes:
       - kafka-data:/var/lib/kafka/data
 
+  # ---------- 数据库 ----------
+  waves-postgres:
+    image: postgres:16-alpine
+    container_name: waves-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: waves
+      POSTGRES_PASSWORD: waves-pwd
+      TZ: Asia/Shanghai
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U waves"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   # ---------- 监控 ----------
   prometheus:
     image: prom/prometheus:v2.54.1
@@ -136,15 +155,20 @@ services:
       - "8082:8082"
     environment:
       TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: db
       GOODS_SERVICE_URL: http://waves-goods:8081
       INVENTORY_SERVICE_URL: http://waves-inventory:8086
       LOGISTICS_SERVICE_URL: http://waves-logistics:8088
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_order
+      SPRING_DATASOURCE_USERNAME: waves_order_app
+      SPRING_DATASOURCE_PASSWORD: waves_order_pwd
     depends_on:
       - kafka
       - waves-goods
       - waves-inventory
       - waves-logistics
+      - waves-postgres
 
   waves-settlement:
     build:
@@ -259,3 +283,4 @@ volumes:
   waves-task-data:
   prometheus-data:
   grafana-data:
+  postgres-data:

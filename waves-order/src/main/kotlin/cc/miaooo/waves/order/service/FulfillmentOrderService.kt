@@ -14,8 +14,10 @@ import cc.miaooo.waves.order.entity.FulfillmentOrder
 import cc.miaooo.waves.order.repository.FulfillmentOrderRepository
 import feign.FeignException
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional
 class FulfillmentOrderService(
     private val fulfillmentOrderRepository: FulfillmentOrderRepository,
     private val salesOrderService: SalesOrderService,
