@@ -6,8 +6,10 @@ import cc.miaooo.waves.goods.dto.CreateAttributeDefRequest
 import cc.miaooo.waves.goods.entity.AttributeDef
 import cc.miaooo.waves.goods.repository.AttributeDefRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional
 class AttributeDefService(private val attributeDefRepository: AttributeDefRepository) {
 
     fun createAttributeDef(request: CreateAttributeDefRequest): AttributeDefResponse {

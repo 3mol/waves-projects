@@ -11,10 +11,12 @@ import cc.miaooo.waves.settlement.dto.SettlementOrderResponse
 import cc.miaooo.waves.settlement.entity.SettlementOrder
 import cc.miaooo.waves.settlement.repository.SettlementOrderRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
 @Service
+@Transactional
 class SettlementOrderService(
     private val settlementOrderRepository: SettlementOrderRepository,
     private val settlementItemService: SettlementItemService,

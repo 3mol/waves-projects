@@ -8,8 +8,10 @@ import cc.miaooo.waves.inventory.entity.InventoryTransaction
 import cc.miaooo.waves.inventory.repository.InventoryRepository
 import cc.miaooo.waves.inventory.repository.InventoryTransactionRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional
 class InventoryService(
     private val inventoryRepository: InventoryRepository,
     private val transactionRepository: InventoryTransactionRepository

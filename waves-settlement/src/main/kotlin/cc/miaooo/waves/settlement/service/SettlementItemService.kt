@@ -6,9 +6,11 @@ import cc.miaooo.waves.settlement.dto.SettlementItemResponse
 import cc.miaooo.waves.settlement.entity.SettlementItem
 import cc.miaooo.waves.settlement.repository.SettlementItemRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
 
 @Service
+@Transactional
 class SettlementItemService(private val settlementItemRepository: SettlementItemRepository) {
 
     fun create(request: CreateSettlementItemRequest): SettlementItemResponse {

@@ -7,8 +7,10 @@ import cc.miaooo.waves.inventory.dto.WarehouseResponse
 import cc.miaooo.waves.inventory.entity.Warehouse
 import cc.miaooo.waves.inventory.repository.WarehouseRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional
 class WarehouseService(private val warehouseRepository: WarehouseRepository) {
 
     fun create(request: CreateWarehouseRequest): WarehouseResponse {

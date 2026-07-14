@@ -6,12 +6,14 @@ import cc.miaooo.waves.task.repository.TaskRepository
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
 
 /**
  * 后台任务执行器：直接 run，SUCCESS / FAILED 二态。
  */
 @Component
+@Transactional
 class BackgroundExecutor(
     private val taskRepository: TaskRepository,
     private val handlerRegistry: HandlerRegistry,

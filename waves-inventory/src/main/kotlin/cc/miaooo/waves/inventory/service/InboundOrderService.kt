@@ -12,8 +12,10 @@ import cc.miaooo.waves.inventory.entity.InboundOrder
 import cc.miaooo.waves.inventory.entity.InboundOrderItem
 import cc.miaooo.waves.inventory.repository.InboundOrderRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional
 class InboundOrderService(
     private val warehouseService: WarehouseService,
     private val inventoryService: InventoryService,

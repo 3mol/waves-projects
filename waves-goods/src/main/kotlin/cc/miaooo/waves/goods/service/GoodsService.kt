@@ -7,8 +7,10 @@ import cc.miaooo.waves.goods.entity.AttributeTriple
 import cc.miaooo.waves.goods.entity.Goods
 import cc.miaooo.waves.goods.repository.GoodsRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional
 class GoodsService(
     private val goodsRepository: GoodsRepository,
     private val attributeDefService: AttributeDefService,

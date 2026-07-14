@@ -10,9 +10,11 @@ import cc.miaooo.waves.settlement.entity.Payment
 import cc.miaooo.waves.settlement.repository.PaymentRepository
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 
 @Service
+@Transactional
 class PaymentService(
     private val paymentRepository: PaymentRepository,
     @Lazy private val settlementOrderService: SettlementOrderService

@@ -1,0 +1,44 @@
+package cc.miaooo.waves.logistics.repository.jpa
+
+import cc.miaooo.waves.logistics.entity.MultiPackageShipmentBox
+import cc.miaooo.waves.logistics.entity.MultiPackageShipment
+import cc.miaooo.waves.logistics.repository.MultiPackageShipmentRepository
+import org.springframework.context.annotation.Profile
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.stereotype.Repository
+
+interface JpaMultiPackageShipmentRepositoryInner : JpaRepository<MultiPackageShipment, Long> {
+    fun findByShipmentCode(code: String): MultiPackageShipment?
+    fun existsByShipmentCode(code: String): Boolean
+}
+
+interface JpaMultiPackageShipmentBoxRepositoryInner : JpaRepository<MultiPackageShipmentBox, Long> {
+    fun existsByBoxCodeIn(boxCodes: Collection<String>): Boolean
+}
+
+@Repository
+@Profile("db")
+class JpaMultiPackageShipmentRepositoryAdapter(
+    private val inner: JpaMultiPackageShipmentRepositoryInner,
+    private val boxInner: JpaMultiPackageShipmentBoxRepositoryInner,
+) : MultiPackageShipmentRepository {
+
+    override fun save(entity: MultiPackageShipment): MultiPackageShipment = inner.save(entity)
+
+    override fun findById(id: Long): MultiPackageShipment? = inner.findById(id).orElse(null)
+
+    override fun findAll(): List<MultiPackageShipment> = inner.findAll()
+
+    override fun deleteById(id: Long): Boolean {
+        val exists = inner.existsById(id)
+        if (exists) inner.deleteById(id)
+        return exists
+    }
+
+    override fun findByCode(code: String): MultiPackageShipment? = inner.findByShipmentCode(code)
+
+    override fun existsByCode(code: String): Boolean = inner.existsByShipmentCode(code)
+
+    override fun existsAnyBoxCode(boxCodes: Set<String>): Boolean =
+        if (boxCodes.isEmpty()) false else boxInner.existsByBoxCodeIn(boxCodes)
+}

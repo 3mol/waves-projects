@@ -2,30 +2,50 @@ package cc.miaooo.waves.purchase.entity
 
 import cc.miaooo.waves.common.entity.BaseEntity
 import cc.miaooo.waves.common.enum.ReceiveOrderStatus
+import jakarta.persistence.CascadeType
+import jakarta.persistence.Column
+import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
+import jakarta.persistence.JoinColumn
+import jakarta.persistence.OneToMany
+import jakarta.persistence.Table
+import jakarta.persistence.UniqueConstraint
 
+@Entity
+@Table(
+    name = "receive_order",
+    uniqueConstraints = [UniqueConstraint(columnNames = ["receive_order_code"])],
+)
 class ReceiveOrder : BaseEntity() {
 
+    @Column(name = "receive_order_code", nullable = false)
     var receiveOrderCode: String = ""
 
+    @Column(name = "supplier_code", nullable = false)
     var supplierCode: String = ""
 
+    @Column(name = "warehouse_code", nullable = false)
     var warehouseCode: String = ""
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
     var status: ReceiveOrderStatus = ReceiveOrderStatus.DRAFT
 
+    @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
+    @JoinColumn(name = "receive_order_id")
     var items: MutableList<ReceiveOrderItem> = mutableListOf()
 }
 
-class ReceiveOrderItem {
-    var purchaseOrderCode: String = ""
-    var skuCode: String = ""
-    var quantity: Int = 0
+@Entity
+@Table(name = "receive_order_item")
+class ReceiveOrderItem(
+    @Column(name = "purchase_order_code", nullable = false)
+    var purchaseOrderCode: String = "",
 
-    constructor()
+    @Column(name = "sku_code", nullable = false)
+    var skuCode: String = "",
 
-    constructor(purchaseOrderCode: String, skuCode: String, quantity: Int) {
-        this.purchaseOrderCode = purchaseOrderCode
-        this.skuCode = skuCode
-        this.quantity = quantity
-    }
-}
+    @Column(nullable = false)
+    var quantity: Int = 0,
+) : BaseEntity()

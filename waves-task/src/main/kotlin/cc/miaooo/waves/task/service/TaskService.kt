@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.multipart.MultipartFile
 import java.io.InputStream
 import java.time.LocalDate
@@ -35,6 +36,7 @@ import java.util.concurrent.atomic.AtomicLong
  * 取消：仅 PENDING / RUNNING 可置 CANCELLED，executor 循环检查。
  */
 @Service
+@Transactional
 class TaskService(
     private val taskRepository: TaskRepository,
     private val storage: TaskStorage,

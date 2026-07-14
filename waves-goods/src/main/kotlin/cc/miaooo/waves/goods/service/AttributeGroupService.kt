@@ -8,8 +8,10 @@ import cc.miaooo.waves.goods.entity.AttributeGroup
 import cc.miaooo.waves.goods.entity.AttributeGroupItem
 import cc.miaooo.waves.goods.repository.AttributeGroupRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional
 class AttributeGroupService(
     private val attributeGroupRepository: AttributeGroupRepository,
     private val attributeDefService: AttributeDefService

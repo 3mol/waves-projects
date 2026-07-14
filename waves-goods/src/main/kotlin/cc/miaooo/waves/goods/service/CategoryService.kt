@@ -6,8 +6,10 @@ import cc.miaooo.waves.goods.dto.CreateCategoryRequest
 import cc.miaooo.waves.goods.entity.Category
 import cc.miaooo.waves.goods.repository.CategoryRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional
 class CategoryService(private val categoryRepository: CategoryRepository) {
 
     fun createCategory(request: CreateCategoryRequest): CategoryResponse {

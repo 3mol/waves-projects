@@ -7,9 +7,11 @@ import cc.miaooo.waves.logistics.dto.UpdateFreightTemplateRequest
 import cc.miaooo.waves.logistics.entity.FreightTemplate
 import cc.miaooo.waves.logistics.repository.FreightTemplateRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 
 @Service
+@Transactional
 class FreightTemplateService(
     private val freightTemplateRepository: FreightTemplateRepository,
     private val logisticsChannelService: LogisticsChannelService

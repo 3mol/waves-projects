@@ -15,6 +15,7 @@ WORKDIR /app
 RUN ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
     echo "Asia/Shanghai" > /etc/timezone
 COPY --from=build /src/waves-purchase/target/waves-purchase-*.jar app.jar
+COPY db/migration/waves-purchase /app/db/migration/waves-purchase
 ENV TZ=Asia/Shanghai \
     JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -Duser.timezone=Asia/Shanghai"
 EXPOSE 8085

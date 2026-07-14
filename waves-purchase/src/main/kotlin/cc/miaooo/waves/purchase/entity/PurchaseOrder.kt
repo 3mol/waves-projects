@@ -2,32 +2,55 @@ package cc.miaooo.waves.purchase.entity
 
 import cc.miaooo.waves.common.entity.BaseEntity
 import cc.miaooo.waves.common.enum.PurchaseOrderStatus
+import jakarta.persistence.CascadeType
+import jakarta.persistence.Column
+import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
+import jakarta.persistence.JoinColumn
+import jakarta.persistence.OneToMany
+import jakarta.persistence.Table
+import jakarta.persistence.UniqueConstraint
 import java.math.BigDecimal
 
+@Entity
+@Table(
+    name = "purchase_order",
+    uniqueConstraints = [UniqueConstraint(columnNames = ["purchase_order_code"])],
+)
 class PurchaseOrder : BaseEntity() {
 
+    @Column(name = "purchase_order_code", nullable = false)
     var purchaseOrderCode: String = ""
 
+    @Column(name = "supplier_code", nullable = false)
     var supplierCode: String = ""
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
     var status: PurchaseOrderStatus = PurchaseOrderStatus.DRAFT
 
+    @Column(name = "total_amount", nullable = false, precision = 19, scale = 4)
     var totalAmount: BigDecimal = BigDecimal.ZERO
 
+    @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
+    @JoinColumn(name = "purchase_order_id")
     var items: MutableList<PurchaseOrderItem> = mutableListOf()
 }
 
-class PurchaseOrderItem {
-    var skuCode: String = ""
-    var quantity: Int = 0
-    var unitPrice: BigDecimal = BigDecimal.ZERO
+@Entity
+@Table(name = "purchase_order_item")
+class PurchaseOrderItem(
+    @Column(name = "sku_code", nullable = false)
+    var skuCode: String = "",
+
+    @Column(nullable = false)
+    var quantity: Int = 0,
+
+    @Column(name = "unit_price", nullable = false, precision = 19, scale = 4)
+    var unitPrice: BigDecimal = BigDecimal.ZERO,
+) : BaseEntity() {
+
+    @Column(name = "received_quantity", nullable = false)
     var receivedQuantity: Int = 0
-
-    constructor()
-
-    constructor(skuCode: String, quantity: Int, unitPrice: BigDecimal) {
-        this.skuCode = skuCode
-        this.quantity = quantity
-        this.unitPrice = unitPrice
-    }
 }

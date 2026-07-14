@@ -3,6 +3,12 @@ package cc.miaooo.waves.task.entity
 import cc.miaooo.waves.common.entity.BaseEntity
 import cc.miaooo.waves.task.enum.TaskCategory
 import cc.miaooo.waves.task.enum.TaskStatus
+import jakarta.persistence.Column
+import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
+import jakarta.persistence.Index
+import jakarta.persistence.Table
 import java.time.LocalDateTime
 
 /**
@@ -23,34 +29,59 @@ import java.time.LocalDateTime
  * @property errorMessage FAILED 时记录异常摘要。
  * @property cancelledBy CANCELLED 时记录取消人。
  */
+@Entity
+@Table(
+    name = "task",
+    indexes = [
+        Index(name = "idx_task_code", columnList = "task_code", unique = true),
+        Index(name = "idx_task_status", columnList = "status"),
+        Index(name = "idx_task_category", columnList = "category"),
+    ],
+)
 class Task : BaseEntity() {
 
+    @Column(name = "task_code", nullable = false, length = 64, unique = true)
     var taskCode: String = ""
 
+    @Column(name = "type", nullable = false, length = 64)
     var type: String = ""
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category", nullable = false, length = 32)
     var category: TaskCategory = TaskCategory.IMPORT
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 32)
     var status: TaskStatus = TaskStatus.PENDING
 
+    @Column(name = "input_file_url", length = 512)
     var inputFileUrl: String? = null
 
+    @Column(name = "output_file_url", length = 512)
     var outputFileUrl: String? = null
 
+    @Column(name = "params_json", nullable = false, length = 4000)
     var paramsJson: String = ""
 
+    @Column(name = "total_rows", nullable = false)
     var totalRows: Int = 0
 
+    @Column(name = "processed_rows", nullable = false)
     var processedRows: Int = 0
 
+    @Column(name = "failed_rows", nullable = false)
     var failedRows: Int = 0
 
+    @Column(name = "started_at")
     var startedAt: LocalDateTime? = null
 
+    @Column(name = "finished_at")
     var finishedAt: LocalDateTime? = null
 
+    @Column(name = "error_message", length = 1024)
     var errorMessage: String? = null
 
+    @Column(name = "cancelled_by", length = 64)
     var cancelledBy: String? = null
 
     val isTerminal: Boolean

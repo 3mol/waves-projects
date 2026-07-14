@@ -7,8 +7,10 @@ import cc.miaooo.waves.logistics.dto.UpdateLogisticsChannelRequest
 import cc.miaooo.waves.logistics.entity.LogisticsChannel
 import cc.miaooo.waves.logistics.repository.LogisticsChannelRepository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional
 class LogisticsChannelService(private val logisticsChannelRepository: LogisticsChannelRepository) {
 
     fun create(request: CreateLogisticsChannelRequest): LogisticsChannelResponse {
