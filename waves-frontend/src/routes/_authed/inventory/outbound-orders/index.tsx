@@ -3,10 +3,7 @@ import { useOutboundOrderList } from "@/lib/queries/use-inventory"
 import { DataTable } from "@/components/data-table/data-table"
 import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  OutboundOrderStatusLabels,
-  OutboundSourceTypeLabels,
-} from "@/lib/schemas/common"
+import { OutboundOrderStatusLabels, OutboundSourceTypeLabels } from "@/lib/schemas/common"
 import type { ColumnDef } from "@tanstack/react-table"
 import type { OutboundOrderResponse } from "@/lib/schemas/inventory"
 
@@ -18,30 +15,22 @@ const columns: ColumnDef<OutboundOrderResponse>[] = [
   {
     accessorKey: "outboundOrderCode",
     header: "出库单号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.outboundOrderCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.outboundOrderCode}</span>,
   },
   {
     accessorKey: "warehouseCode",
     header: "仓库",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.warehouseCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.warehouseCode}</span>,
   },
   {
     accessorKey: "sourceType",
     header: "来源类型",
-    cell: ({ row }) =>
-      OutboundSourceTypeLabels[row.original.sourceType] ??
-      row.original.sourceType,
+    cell: ({ row }) => OutboundSourceTypeLabels[row.original.sourceType] ?? row.original.sourceType,
   },
   {
     accessorKey: "sourceCode",
     header: "来源单号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.sourceCode || "—"}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.sourceCode || "—"}</span>,
   },
   {
     id: "items",
@@ -52,10 +41,7 @@ const columns: ColumnDef<OutboundOrderResponse>[] = [
     accessorKey: "status",
     header: "状态",
     cell: ({ row }) => (
-      <StatusBadge
-        value={row.original.status}
-        labelMap={OutboundOrderStatusLabels}
-      />
+      <StatusBadge value={row.original.status} labelMap={OutboundOrderStatusLabels} />
     ),
   },
 ]
@@ -76,7 +62,7 @@ function OutboundOrderListPage() {
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={6}
-          onRowClick={row =>
+          onRowClick={(row) =>
             navigate({
               to: "/inventory/outbound-orders/$code",
               params: { code: row.outboundOrderCode },

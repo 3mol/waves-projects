@@ -1,13 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useTransferOrder } from "@/lib/queries/use-transfer"
 import { StatusBadge } from "@/components/status-badge/status-badge"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,10 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  TransferStatusLabels,
-  BoxStatusLabels,
-} from "@/lib/schemas/common"
+import { TransferStatusLabels, BoxStatusLabels } from "@/lib/schemas/common"
 import { formatDateTime } from "@/lib/utils"
 import { ArrowLeft } from "lucide-react"
 
@@ -55,9 +46,7 @@ function TransferOrderDetailPage() {
           <CardTitle>调拨单详情</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-destructive text-sm">
-            加载失败：{error?.message ?? "未知错误"}
-          </p>
+          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
         </CardContent>
       </Card>
     )
@@ -78,10 +67,7 @@ function TransferOrderDetailPage() {
             <span className="font-mono">
               {data.fromWarehouseCode} → {data.toWarehouseCode}
             </span>
-            <StatusBadge
-              value={data.status}
-              labelMap={TransferStatusLabels}
-            />
+            <StatusBadge value={data.status} labelMap={TransferStatusLabels} />
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -115,16 +101,12 @@ function TransferOrderDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.items.map(it => (
+              {data.items.map((it) => (
                 <TableRow key={it.skuCode}>
                   <TableCell className="font-mono">{it.skuCode}</TableCell>
                   <TableCell className="text-right">{it.quantity}</TableCell>
-                  <TableCell className="text-right">
-                    {it.dispatchedQuantity}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {it.deliveredQuantity}
-                  </TableCell>
+                  <TableCell className="text-right">{it.dispatchedQuantity}</TableCell>
+                  <TableCell className="text-right">{it.deliveredQuantity}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -143,18 +125,13 @@ function TransferOrderDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.boxes.map(b => (
+              {data.boxes.map((b) => (
                 <TableRow key={b.boxCode}>
                   <TableCell className="font-mono">{b.boxCode}</TableCell>
                   <TableCell>
-                    <StatusBadge
-                      value={b.status}
-                      labelMap={BoxStatusLabels}
-                    />
+                    <StatusBadge value={b.status} labelMap={BoxStatusLabels} />
                   </TableCell>
-                  <TableCell className="font-mono">
-                    {b.shipmentCode || "—"}
-                  </TableCell>
+                  <TableCell className="font-mono">{b.shipmentCode || "—"}</TableCell>
                   <TableCell className="text-right">{b.items.length}</TableCell>
                   <TableCell>{formatDateTime(b.dispatchedAt)}</TableCell>
                   <TableCell>{formatDateTime(b.deliveredAt)}</TableCell>

@@ -1,8 +1,5 @@
 import { apiGet } from "./client"
-import {
-  TransferOrderListSchema,
-  type TransferOrderResponse,
-} from "@/lib/schemas/transfer"
+import { TransferOrderListSchema, type TransferOrderResponse } from "@/lib/schemas/transfer"
 
 export function listTransferOrders(): Promise<TransferOrderResponse[]> {
   return apiGet("/transfer-order", TransferOrderListSchema)

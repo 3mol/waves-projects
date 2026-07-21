@@ -1,13 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useInboundOrder } from "@/lib/queries/use-inventory"
 import { StatusBadge } from "@/components/status-badge/status-badge"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,10 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  InboundOrderStatusLabels,
-  InboundSourceTypeLabels,
-} from "@/lib/schemas/common"
+import { InboundOrderStatusLabels, InboundSourceTypeLabels } from "@/lib/schemas/common"
 import { ArrowLeft } from "lucide-react"
 
 export const Route = createFileRoute("/_authed/inventory/inbound-orders/$code")({
@@ -54,9 +45,7 @@ function InboundOrderDetailPage() {
           <CardTitle>入库单详情</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-destructive text-sm">
-            加载失败：{error?.message ?? "未知错误"}
-          </p>
+          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
         </CardContent>
       </Card>
     )
@@ -75,13 +64,8 @@ function InboundOrderDetailPage() {
           <CardTitle>{data.inboundOrderCode}</CardTitle>
           <CardDescription className="flex items-center gap-3">
             <span className="font-mono">仓库：{data.warehouseCode}</span>
-            <span>
-              来源：{InboundSourceTypeLabels[data.sourceType] ?? data.sourceType}
-            </span>
-            <StatusBadge
-              value={data.status}
-              labelMap={InboundOrderStatusLabels}
-            />
+            <span>来源：{InboundSourceTypeLabels[data.sourceType] ?? data.sourceType}</span>
+            <StatusBadge value={data.status} labelMap={InboundOrderStatusLabels} />
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -101,7 +85,7 @@ function InboundOrderDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.items.map(it => (
+              {data.items.map((it) => (
                 <TableRow key={it.skuCode}>
                   <TableCell className="font-mono">{it.skuCode}</TableCell>
                   <TableCell className="text-right">{it.quantity}</TableCell>

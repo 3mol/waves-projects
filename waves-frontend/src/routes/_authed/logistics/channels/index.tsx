@@ -15,9 +15,7 @@ const columns: ColumnDef<LogisticsChannelResponse>[] = [
   {
     accessorKey: "code",
     header: "渠道编码",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.code}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.code}</span>,
   },
   {
     accessorKey: "name",
@@ -30,8 +28,7 @@ const columns: ColumnDef<LogisticsChannelResponse>[] = [
   {
     accessorKey: "type",
     header: "类型",
-    cell: ({ row }) =>
-      ChannelTypeLabels[row.original.type] ?? row.original.type,
+    cell: ({ row }) => ChannelTypeLabels[row.original.type] ?? row.original.type,
   },
   {
     accessorKey: "supportedLogisticsAttributes",
@@ -41,7 +38,7 @@ const columns: ColumnDef<LogisticsChannelResponse>[] = [
         "—"
       ) : (
         <div className="flex flex-wrap gap-1">
-          {row.original.supportedLogisticsAttributes.map(a => (
+          {row.original.supportedLogisticsAttributes.map((a) => (
             <Badge key={a} variant="outline" className="text-xs">
               {a}
             </Badge>

@@ -58,9 +58,7 @@ export const FulfillmentOrderResponseSchema = z.object({
   items: z.array(FulfillmentItemSchema),
   packages: z.array(PackageResponseInlineSchema),
 })
-export type FulfillmentOrderResponse = z.infer<
-  typeof FulfillmentOrderResponseSchema
->
+export type FulfillmentOrderResponse = z.infer<typeof FulfillmentOrderResponseSchema>
 export const FulfillmentOrderListSchema = z.array(FulfillmentOrderResponseSchema)
 
 // 包裹

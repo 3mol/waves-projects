@@ -14,9 +14,7 @@ const columns: ColumnDef<SupplierResponse>[] = [
   {
     accessorKey: "code",
     header: "供应商编码",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.code}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.code}</span>,
   },
   {
     accessorKey: "name",

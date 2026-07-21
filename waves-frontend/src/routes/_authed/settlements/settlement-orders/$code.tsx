@@ -1,13 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useSettlementOrder } from "@/lib/queries/use-settlement"
 import { StatusBadge } from "@/components/status-badge/status-badge"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import {
@@ -29,9 +23,7 @@ import {
 import { formatMoney, formatDateTime, formatDate } from "@/lib/utils"
 import { ArrowLeft } from "lucide-react"
 
-export const Route = createFileRoute(
-  "/_authed/settlements/settlement-orders/$code",
-)({
+export const Route = createFileRoute("/_authed/settlements/settlement-orders/$code")({
   component: SettlementOrderDetailPage,
 })
 
@@ -61,9 +53,7 @@ function SettlementOrderDetailPage() {
           <CardTitle>结算单详情</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-destructive text-sm">
-            加载失败：{error?.message ?? "未知错误"}
-          </p>
+          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
         </CardContent>
       </Card>
     )
@@ -81,19 +71,12 @@ function SettlementOrderDetailPage() {
         <CardHeader>
           <CardTitle>{data.settlementOrderCode}</CardTitle>
           <CardDescription className="flex items-center gap-3">
-            <StatusBadge
-              value={data.direction}
-              labelMap={SettlementDirectionLabels}
-            />
+            <StatusBadge value={data.direction} labelMap={SettlementDirectionLabels} />
             <span>
-              {CounterpartyTypeLabels[data.counterpartyType] ??
-                data.counterpartyType}
-              ：{data.counterpartyName || data.counterpartyCode}
+              {CounterpartyTypeLabels[data.counterpartyType] ?? data.counterpartyType}：
+              {data.counterpartyName || data.counterpartyCode}
             </span>
-            <StatusBadge
-              value={data.status}
-              labelMap={SettlementOrderStatusLabels}
-            />
+            <StatusBadge value={data.status} labelMap={SettlementOrderStatusLabels} />
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -133,16 +116,14 @@ function SettlementOrderDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.items.map(it => (
+              {data.items.map((it) => (
                 <TableRow key={it.itemCode}>
                   <TableCell className="font-mono">{it.itemCode}</TableCell>
                   <TableCell>
                     {SettlementSourceTypeLabels[it.sourceType] ?? it.sourceType}
                   </TableCell>
                   <TableCell className="font-mono">{it.sourceCode}</TableCell>
-                  <TableCell className="text-right">
-                    {formatMoney(it.amount)}
-                  </TableCell>
+                  <TableCell className="text-right">{formatMoney(it.amount)}</TableCell>
                 </TableRow>
               ))}
               {data.items.length === 0 && (
@@ -167,16 +148,12 @@ function SettlementOrderDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.payments.map(p => (
+              {data.payments.map((p) => (
                 <TableRow key={p.paymentCode}>
                   <TableCell className="font-mono">{p.paymentCode}</TableCell>
-                  <TableCell>
-                    {PaymentDirectionLabels[p.direction]}
-                  </TableCell>
+                  <TableCell>{PaymentDirectionLabels[p.direction]}</TableCell>
                   <TableCell>{PaymentChannelLabels[p.channel]}</TableCell>
-                  <TableCell className="text-right">
-                    {formatMoney(p.amount)}
-                  </TableCell>
+                  <TableCell className="text-right">{formatMoney(p.amount)}</TableCell>
                   <TableCell>{formatDateTime(p.paidAt)}</TableCell>
                 </TableRow>
               ))}

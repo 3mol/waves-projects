@@ -1,8 +1,5 @@
 import { z } from "zod"
-import {
-  PurchaseOrderStatusSchema,
-  ReceiveOrderStatusSchema,
-} from "./common"
+import { PurchaseOrderStatusSchema, ReceiveOrderStatusSchema } from "./common"
 
 const BigDecimal = z.union([z.number(), z.string()])
 

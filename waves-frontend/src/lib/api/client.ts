@@ -13,11 +13,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(
-  path: string,
-  schema: ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
+async function request<T>(path: string, schema: ZodType<T>, init?: RequestInit): Promise<T> {
   let res: Response
   try {
     res = await fetch(`/api${path}`, {
@@ -28,21 +24,14 @@ async function request<T>(
       },
     })
   } catch (e) {
-    throw new ApiError(
-      -1,
-      `无法连接到后端：${e instanceof Error ? e.message : String(e)}`,
-    )
+    throw new ApiError(-1, `无法连接到后端：${e instanceof Error ? e.message : String(e)}`)
   }
 
   let json: unknown
   try {
     json = await res.json()
   } catch {
-    throw new ApiError(
-      -1,
-      `后端返回非 JSON 响应（HTTP ${res.status}）`,
-      res.status,
-    )
+    throw new ApiError(-1, `后端返回非 JSON 响应（HTTP ${res.status}）`, res.status)
   }
 
   const parsed = ResponseDto(schema).safeParse(json)
@@ -61,22 +50,14 @@ export function apiGet<T>(path: string, schema: ZodType<T>): Promise<T> {
   return request(path, schema, { method: "GET" })
 }
 
-export function apiPost<T>(
-  path: string,
-  schema: ZodType<T>,
-  body?: unknown,
-): Promise<T> {
+export function apiPost<T>(path: string, schema: ZodType<T>, body?: unknown): Promise<T> {
   return request(path, schema, {
     method: "POST",
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 }
 
-export function apiPut<T>(
-  path: string,
-  schema: ZodType<T>,
-  body?: unknown,
-): Promise<T> {
+export function apiPut<T>(path: string, schema: ZodType<T>, body?: unknown): Promise<T> {
   return request(path, schema, {
     method: "PUT",
     body: body === undefined ? undefined : JSON.stringify(body),

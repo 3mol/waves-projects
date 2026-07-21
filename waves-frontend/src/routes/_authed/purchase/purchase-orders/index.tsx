@@ -16,25 +16,18 @@ const columns: ColumnDef<PurchaseOrderResponse>[] = [
   {
     accessorKey: "purchaseOrderCode",
     header: "采购单号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.purchaseOrderCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.purchaseOrderCode}</span>,
   },
   {
     accessorKey: "supplierCode",
     header: "供应商",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.supplierCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.supplierCode}</span>,
   },
   {
     accessorKey: "status",
     header: "状态",
     cell: ({ row }) => (
-      <StatusBadge
-        value={row.original.status}
-        labelMap={PurchaseOrderStatusLabels}
-      />
+      <StatusBadge value={row.original.status} labelMap={PurchaseOrderStatusLabels} />
     ),
   },
   {
@@ -65,7 +58,7 @@ function PurchaseOrderListPage() {
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={5}
-          onRowClick={row =>
+          onRowClick={(row) =>
             navigate({
               to: "/purchase/purchase-orders/$code",
               params: { code: row.purchaseOrderCode },

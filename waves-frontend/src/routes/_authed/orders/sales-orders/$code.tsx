@@ -1,13 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useSalesOrder } from "@/lib/queries/use-order"
 import { StatusBadge } from "@/components/status-badge/status-badge"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,10 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  SalesOrderStatusLabels,
-  SalesPlatformLabels,
-} from "@/lib/schemas/common"
+import { SalesOrderStatusLabels, SalesPlatformLabels } from "@/lib/schemas/common"
 import { formatMoney } from "@/lib/utils"
 import { ArrowLeft } from "lucide-react"
 
@@ -55,9 +46,7 @@ function SalesOrderDetailPage() {
           <CardTitle>销售订单详情</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-destructive text-sm">
-            加载失败：{error?.message ?? "未知错误"}
-          </p>
+          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
         </CardContent>
       </Card>
     )
@@ -76,10 +65,7 @@ function SalesOrderDetailPage() {
           <CardTitle>{data.salesOrderCode}</CardTitle>
           <CardDescription className="flex items-center gap-3">
             <span>平台：{SalesPlatformLabels[data.salesPlatform]}</span>
-            <StatusBadge
-              value={data.status}
-              labelMap={SalesOrderStatusLabels}
-            />
+            <StatusBadge value={data.status} labelMap={SalesOrderStatusLabels} />
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -104,14 +90,12 @@ function SalesOrderDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.items.map(it => (
+              {data.items.map((it) => (
                 <TableRow key={it.platformSku}>
                   <TableCell className="font-mono">{it.platformSku}</TableCell>
                   <TableCell className="font-mono">{it.productSku}</TableCell>
                   <TableCell className="text-right">{it.quantity}</TableCell>
-                  <TableCell className="text-right">
-                    {formatMoney(it.unitPrice)}
-                  </TableCell>
+                  <TableCell className="text-right">{formatMoney(it.unitPrice)}</TableCell>
                   <TableCell className="text-right">
                     {formatMoney(Number(it.unitPrice) * it.quantity)}
                   </TableCell>

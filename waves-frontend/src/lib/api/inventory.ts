@@ -16,14 +16,8 @@ export function listInventory(): Promise<InventoryResponse[]> {
   return apiGet("/inventory", InventoryListSchema)
 }
 
-export function getInventory(
-  warehouseCode: string,
-  skuCode: string,
-): Promise<InventoryResponse> {
-  return apiGet(
-    `/inventory/${warehouseCode}/${skuCode}`,
-    InventoryListSchema.element,
-  )
+export function getInventory(warehouseCode: string, skuCode: string): Promise<InventoryResponse> {
+  return apiGet(`/inventory/${warehouseCode}/${skuCode}`, InventoryListSchema.element)
 }
 
 export function listWarehouses(): Promise<WarehouseResponse[]> {

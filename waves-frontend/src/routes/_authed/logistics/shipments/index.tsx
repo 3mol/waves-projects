@@ -16,30 +16,22 @@ const columns: ColumnDef<ShipmentResponse>[] = [
   {
     accessorKey: "shipmentCode",
     header: "运单号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.shipmentCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.shipmentCode}</span>,
   },
   {
     accessorKey: "trackingNo",
     header: "跟踪号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.trackingNo || "—"}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.trackingNo || "—"}</span>,
   },
   {
     accessorKey: "packageCode",
     header: "包裹号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.packageCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.packageCode}</span>,
   },
   {
     accessorKey: "channelCode",
     header: "渠道",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.channelCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.channelCode}</span>,
   },
   {
     accessorKey: "destinationCountry",
@@ -49,8 +41,7 @@ const columns: ColumnDef<ShipmentResponse>[] = [
   {
     accessorKey: "weight",
     header: "重量",
-    cell: ({ row }) =>
-      row.original.weight ? `${row.original.weight} kg` : "—",
+    cell: ({ row }) => (row.original.weight ? `${row.original.weight} kg` : "—"),
   },
   {
     accessorKey: "freight",
@@ -60,12 +51,7 @@ const columns: ColumnDef<ShipmentResponse>[] = [
   {
     accessorKey: "status",
     header: "状态",
-    cell: ({ row }) => (
-      <StatusBadge
-        value={row.original.status}
-        labelMap={ShipmentStatusLabels}
-      />
-    ),
+    cell: ({ row }) => <StatusBadge value={row.original.status} labelMap={ShipmentStatusLabels} />,
   },
 ]
 
@@ -85,7 +71,7 @@ function ShipmentListPage() {
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={8}
-          onRowClick={row =>
+          onRowClick={(row) =>
             navigate({
               to: "/logistics/shipments/$code",
               params: { code: row.shipmentCode },

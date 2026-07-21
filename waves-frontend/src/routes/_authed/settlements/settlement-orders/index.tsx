@@ -20,26 +20,20 @@ const columns: ColumnDef<SettlementOrderResponse>[] = [
   {
     accessorKey: "settlementOrderCode",
     header: "结算单号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.settlementOrderCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.settlementOrderCode}</span>,
   },
   {
     accessorKey: "direction",
     header: "方向",
     cell: ({ row }) => (
-      <StatusBadge
-        value={row.original.direction}
-        labelMap={SettlementDirectionLabels}
-      />
+      <StatusBadge value={row.original.direction} labelMap={SettlementDirectionLabels} />
     ),
   },
   {
     accessorKey: "counterpartyType",
     header: "对手方类型",
     cell: ({ row }) =>
-      CounterpartyTypeLabels[row.original.counterpartyType] ??
-      row.original.counterpartyType,
+      CounterpartyTypeLabels[row.original.counterpartyType] ?? row.original.counterpartyType,
   },
   {
     accessorKey: "counterpartyName",
@@ -61,10 +55,7 @@ const columns: ColumnDef<SettlementOrderResponse>[] = [
     accessorKey: "status",
     header: "状态",
     cell: ({ row }) => (
-      <StatusBadge
-        value={row.original.status}
-        labelMap={SettlementOrderStatusLabels}
-      />
+      <StatusBadge value={row.original.status} labelMap={SettlementOrderStatusLabels} />
     ),
   },
 ]
@@ -85,7 +76,7 @@ function SettlementOrderListPage() {
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={7}
-          onRowClick={row =>
+          onRowClick={(row) =>
             navigate({
               to: "/settlements/settlement-orders/$code",
               params: { code: row.settlementOrderCode },

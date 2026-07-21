@@ -45,15 +45,8 @@ function GoodsListPage() {
           <CardTitle>商品列表</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-destructive text-sm">
-            加载失败：{(error as ApiError).message}
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            className="mt-3"
-            onClick={() => location.reload()}
-          >
+          <p className="text-destructive text-sm">加载失败：{(error as ApiError).message}</p>
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => location.reload()}>
             重试
           </Button>
         </CardContent>
@@ -79,13 +72,11 @@ function GoodsListPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {data?.map(g => (
+            {data?.map((g) => (
               <TableRow
                 key={g.id}
                 className="cursor-pointer"
-                onClick={() =>
-                  navigate({ to: "/goods/$id", params: { id: String(g.id) } })
-                }
+                onClick={() => navigate({ to: "/goods/$id", params: { id: String(g.id) } })}
               >
                 <TableCell className="font-mono">{g.platformSku}</TableCell>
                 <TableCell>{g.name}</TableCell>
@@ -93,9 +84,7 @@ function GoodsListPage() {
                 <TableCell>
                   <SalesStatusBadge status={g.salesStatus} />
                 </TableCell>
-                <TableCell className="font-mono">
-                  {g.relatedSkuCode ?? "—"}
-                </TableCell>
+                <TableCell className="font-mono">{g.relatedSkuCode ?? "—"}</TableCell>
                 <TableCell>{formatDateTime(g.createdAt)}</TableCell>
               </TableRow>
             ))}

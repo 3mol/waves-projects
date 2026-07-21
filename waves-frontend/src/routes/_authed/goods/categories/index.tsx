@@ -14,9 +14,7 @@ const columns: ColumnDef<CategoryResponse>[] = [
   {
     accessorKey: "code",
     header: "分类编码",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.code}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.code}</span>,
   },
   {
     accessorKey: "name",
