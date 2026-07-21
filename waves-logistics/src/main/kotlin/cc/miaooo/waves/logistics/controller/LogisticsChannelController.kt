@@ -1,17 +1,20 @@
 package cc.miaooo.waves.logistics.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.logistics.dto.CreateLogisticsChannelRequest
 import cc.miaooo.waves.logistics.dto.LogisticsChannelResponse
 import cc.miaooo.waves.logistics.dto.UpdateLogisticsChannelRequest
 import cc.miaooo.waves.logistics.service.LogisticsChannelService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -34,6 +37,9 @@ class LogisticsChannelController(private val channelService: LogisticsChannelSer
         ResponseDto.success(channelService.getByCode(channelCode))
 
     @GetMapping
-    fun list(): ResponseDto<List<LogisticsChannelResponse>> =
-        ResponseDto.success(channelService.list())
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<LogisticsChannelResponse>> =
+        ResponseDto.success(channelService.list(PageRequest.of(page, size)))
 }

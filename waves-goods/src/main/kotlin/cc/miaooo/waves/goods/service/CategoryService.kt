@@ -1,10 +1,13 @@
 package cc.miaooo.waves.goods.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.CategoryResponse
 import cc.miaooo.waves.goods.dto.CreateCategoryRequest
 import cc.miaooo.waves.goods.entity.Category
 import cc.miaooo.waves.goods.repository.CategoryRepository
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -36,9 +39,8 @@ class CategoryService(private val categoryRepository: CategoryRepository) {
         return toResponse(category)
     }
 
-    fun listCategories(): List<CategoryResponse> {
-        return categoryRepository.findAll().map { toResponse(it) }
-    }
+    fun listCategories(pageable: Pageable): PageResponse<CategoryResponse> =
+        categoryRepository.findAll(pageable).toResponse(::toResponse)
 
     fun existsByCode(code: String): Boolean {
         return categoryRepository.existsByCode(code)

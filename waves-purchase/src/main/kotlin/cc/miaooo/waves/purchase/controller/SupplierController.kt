@@ -1,11 +1,13 @@
 package cc.miaooo.waves.purchase.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.purchase.dto.CreateSupplierRequest
 import cc.miaooo.waves.purchase.dto.SupplierResponse
 import cc.miaooo.waves.purchase.dto.UpdateSupplierRequest
 import cc.miaooo.waves.purchase.service.SupplierService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -31,7 +33,10 @@ class SupplierController(private val supplierService: SupplierService) {
     }
 
     @GetMapping
-    fun list(): ResponseDto<List<SupplierResponse>> {
-        return ResponseDto.success(supplierService.list())
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<SupplierResponse>> {
+        return ResponseDto.success(supplierService.list(PageRequest.of(page, size)))
     }
 }

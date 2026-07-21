@@ -1,11 +1,13 @@
 package cc.miaooo.waves.inventory.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.inventory.dto.ConfirmPartialRequest
 import cc.miaooo.waves.inventory.dto.CreateOutboundOrderRequest
 import cc.miaooo.waves.inventory.dto.OutboundOrderResponse
 import cc.miaooo.waves.inventory.service.OutboundOrderService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -23,8 +25,11 @@ class OutboundOrderController(private val outboundOrderService: OutboundOrderSer
     }
 
     @GetMapping
-    fun list(): ResponseDto<List<OutboundOrderResponse>> {
-        return ResponseDto.success(outboundOrderService.list())
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<OutboundOrderResponse>> {
+        return ResponseDto.success(outboundOrderService.list(PageRequest.of(page, size)))
     }
 
     @PutMapping("/code/{outboundOrderCode}/confirm")

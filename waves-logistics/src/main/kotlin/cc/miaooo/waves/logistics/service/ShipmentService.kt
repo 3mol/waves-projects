@@ -7,6 +7,8 @@ import cc.miaooo.waves.common.enum.ShipmentStatus
 import cc.miaooo.waves.common.event.EventPublisher
 import cc.miaooo.waves.common.event.SettlementItemPayload
 import cc.miaooo.waves.common.event.ShipmentFreightSettlementRequested
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.logistics.dto.CalculateFreightRequest
 import cc.miaooo.waves.logistics.dto.CreateShipmentEventRequest
@@ -17,6 +19,7 @@ import cc.miaooo.waves.logistics.entity.Shipment
 import cc.miaooo.waves.logistics.entity.ShipmentEvent
 import cc.miaooo.waves.logistics.repository.ShipmentRepository
 import org.slf4j.LoggerFactory
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -108,7 +111,8 @@ class ShipmentService(
         return toResponse(s)
     }
 
-    fun list(): List<ShipmentResponse> = shipmentRepository.findAll().map { toResponse(it) }
+    fun list(pageable: Pageable): PageResponse<ShipmentResponse> =
+        shipmentRepository.findAll(pageable).toResponse(::toResponse)
 
     fun listByPackage(packageCode: String): List<ShipmentResponse> =
         shipmentRepository.listByPackageCode(packageCode).map { toResponse(it) }

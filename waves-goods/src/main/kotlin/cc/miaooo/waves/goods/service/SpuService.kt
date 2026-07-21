@@ -1,9 +1,12 @@
 package cc.miaooo.waves.goods.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.*
 import cc.miaooo.waves.goods.entity.Spu
 import cc.miaooo.waves.goods.repository.SpuRepository
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -46,9 +49,8 @@ class SpuService(
         return toDetailResponse(spu)
     }
 
-    fun listSpus(): List<SpuResponse> {
-        return spuRepository.findAll().map { toResponse(it) }
-    }
+    fun listSpus(pageable: Pageable): PageResponse<SpuResponse> =
+        spuRepository.findAll(pageable).toResponse(::toResponse)
 
     fun findBySpuCode(spuCode: String): Spu? {
         return spuRepository.findBySpuCode(spuCode)

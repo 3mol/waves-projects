@@ -1,10 +1,12 @@
 package cc.miaooo.waves.goods.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.goods.dto.CreateCategoryRequest
 import cc.miaooo.waves.goods.dto.CategoryResponse
 import cc.miaooo.waves.goods.service.CategoryService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -27,8 +29,11 @@ class CategoryController(private val categoryService: CategoryService) {
     }
 
     @GetMapping
-    fun list(): ResponseDto<List<CategoryResponse>> {
-        return ResponseDto.success(categoryService.listCategories())
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<CategoryResponse>> {
+        return ResponseDto.success(categoryService.listCategories(PageRequest.of(page, size)))
     }
 
 }

@@ -7,6 +7,8 @@ import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.PurchaseReturnStatus
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import cc.miaooo.waves.purchase.dto.CreatePurchaseReturnRequest
@@ -16,6 +18,7 @@ import cc.miaooo.waves.purchase.entity.PurchaseReturn
 import cc.miaooo.waves.purchase.entity.ReturnItem
 import cc.miaooo.waves.purchase.repository.PurchaseReturnRepository
 import org.slf4j.LoggerFactory
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -94,9 +97,8 @@ class PurchaseReturnService(
         return toResponse(pr)
     }
 
-    fun list(): List<PurchaseReturnResponse> {
-        return purchaseReturnRepository.findAll().map { toResponse(it) }
-    }
+    fun list(pageable: Pageable): PageResponse<PurchaseReturnResponse> =
+        purchaseReturnRepository.findAll(pageable).toResponse(::toResponse)
 
     fun submit(code: String): PurchaseReturnResponse {
         val pr = findByCode(code)

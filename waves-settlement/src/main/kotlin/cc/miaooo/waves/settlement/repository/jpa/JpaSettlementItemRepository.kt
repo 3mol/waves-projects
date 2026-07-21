@@ -6,6 +6,8 @@ import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.settlement.entity.SettlementItem
 import cc.miaooo.waves.settlement.repository.SettlementItemRepository
 import org.springframework.context.annotation.Profile
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
 
@@ -34,6 +36,8 @@ class JpaSettlementItemRepositoryAdapter(
     override fun findById(id: Long): SettlementItem? = inner.findById(id).orElse(null)
 
     override fun findAll(): List<SettlementItem> = inner.findAll()
+
+    override fun findAll(pageable: Pageable): Page<SettlementItem> = inner.findAll(pageable)
 
     override fun deleteById(id: Long): Boolean {
         val exists = inner.existsById(id)

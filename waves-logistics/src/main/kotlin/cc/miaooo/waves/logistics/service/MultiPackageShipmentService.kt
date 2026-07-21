@@ -7,6 +7,8 @@ import cc.miaooo.waves.common.event.ShipmentBoxPayload
 import cc.miaooo.waves.common.event.ShipmentCompleted
 import cc.miaooo.waves.common.event.ShipmentCompletedPayload
 import cc.miaooo.waves.common.event.TransferItemSnapshot
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.logistics.dto.CalculateFreightRequest
 import cc.miaooo.waves.logistics.dto.CreateMultiPackageShipmentRequest
@@ -19,6 +21,7 @@ import cc.miaooo.waves.logistics.entity.MultiPackageShipmentBox
 import cc.miaooo.waves.logistics.entity.MultiPackageShipmentBoxItem
 import cc.miaooo.waves.logistics.repository.MultiPackageShipmentRepository
 import org.slf4j.LoggerFactory
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.RoundingMode
@@ -130,7 +133,8 @@ class MultiPackageShipmentService(
         return toResponse(s)
     }
 
-    fun list(): List<MultiPackageShipmentResponse> = multiPackageShipmentRepository.findAll().map { toResponse(it) }
+    fun list(pageable: Pageable): PageResponse<MultiPackageShipmentResponse> =
+        multiPackageShipmentRepository.findAll(pageable).toResponse(::toResponse)
 
     fun dispatch(code: String): MultiPackageShipmentResponse {
         val s = findByCode(code)

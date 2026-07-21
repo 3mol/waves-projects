@@ -3,6 +3,8 @@ package cc.miaooo.waves.inventory.repository.jpa
 import cc.miaooo.waves.inventory.entity.Inventory
 import cc.miaooo.waves.inventory.repository.InventoryRepository
 import org.springframework.context.annotation.Profile
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
 
@@ -29,4 +31,6 @@ class JpaInventoryRepositoryAdapter(
     override fun listBySku(skuCode: String): List<Inventory> = inner.findBySkuCode(skuCode)
 
     override fun findAll(): List<Inventory> = inner.findAll()
+
+    override fun findAll(pageable: Pageable): Page<Inventory> = inner.findAll(pageable)
 }

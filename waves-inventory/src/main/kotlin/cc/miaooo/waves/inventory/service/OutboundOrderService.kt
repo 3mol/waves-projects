@@ -1,5 +1,7 @@
 package cc.miaooo.waves.inventory.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.InventoryTxType
 import cc.miaooo.waves.common.enum.OutboundOrderStatus
 import cc.miaooo.waves.common.enum.OutboundSourceType
@@ -11,6 +13,7 @@ import cc.miaooo.waves.inventory.dto.OutboundOrderResponse
 import cc.miaooo.waves.inventory.entity.OutboundOrder
 import cc.miaooo.waves.inventory.entity.OutboundOrderItem
 import cc.miaooo.waves.inventory.repository.OutboundOrderRepository
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -72,9 +75,8 @@ class OutboundOrderService(
         return toResponse(order)
     }
 
-    fun list(): List<OutboundOrderResponse> {
-        return outboundOrderRepository.findAll().map { toResponse(it) }
-    }
+    fun list(pageable: Pageable): PageResponse<OutboundOrderResponse> =
+        outboundOrderRepository.findAll(pageable).toResponse(::toResponse)
 
     fun confirm(code: String): OutboundOrderResponse {
         val order = findByCode(code)

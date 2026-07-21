@@ -1,5 +1,7 @@
 package cc.miaooo.waves.order.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.SalesOrderStatus
 import cc.miaooo.waves.common.enum.SettlementDirection
@@ -18,6 +20,7 @@ import cc.miaooo.waves.order.repository.SalesOrderRepository
 import feign.FeignException
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Lazy
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -84,9 +87,8 @@ class SalesOrderService(
         return toResponse(order)
     }
 
-    fun list(): List<SalesOrderResponse> {
-        return salesOrderRepository.findAll().map { toResponse(it) }
-    }
+    fun list(pageable: Pageable): PageResponse<SalesOrderResponse> =
+        salesOrderRepository.findAll(pageable).toResponse(::toResponse)
 
     fun confirm(code: String): SalesOrderResponse {
         val order = findByCode(code)

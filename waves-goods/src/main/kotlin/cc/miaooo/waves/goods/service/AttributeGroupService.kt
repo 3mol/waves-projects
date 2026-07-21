@@ -1,5 +1,7 @@
 package cc.miaooo.waves.goods.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.AttributeGroupItemResponse
 import cc.miaooo.waves.goods.dto.AttributeGroupResponse
@@ -7,6 +9,7 @@ import cc.miaooo.waves.goods.dto.CreateAttributeGroupRequest
 import cc.miaooo.waves.goods.entity.AttributeGroup
 import cc.miaooo.waves.goods.entity.AttributeGroupItem
 import cc.miaooo.waves.goods.repository.AttributeGroupRepository
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -41,9 +44,8 @@ class AttributeGroupService(
         return toResponse(group)
     }
 
-    fun listAttributeGroups(): List<AttributeGroupResponse> {
-        return attributeGroupRepository.findAll().map { toResponse(it) }
-    }
+    fun listAttributeGroups(pageable: Pageable): PageResponse<AttributeGroupResponse> =
+        attributeGroupRepository.findAll(pageable).toResponse(::toResponse)
 
     fun findByGroupCode(groupCode: String): AttributeGroup? {
         return attributeGroupRepository.findByGroupCode(groupCode)

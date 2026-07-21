@@ -1,11 +1,14 @@
 package cc.miaooo.waves.logistics.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.logistics.dto.CreateFreightTemplateRequest
 import cc.miaooo.waves.logistics.dto.FreightTemplateResponse
 import cc.miaooo.waves.logistics.dto.UpdateFreightTemplateRequest
 import cc.miaooo.waves.logistics.entity.FreightTemplate
 import cc.miaooo.waves.logistics.repository.FreightTemplateRepository
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -70,7 +73,8 @@ class FreightTemplateService(
         return toResponse(template)
     }
 
-    fun list(): List<FreightTemplateResponse> = freightTemplateRepository.findAll().map { toResponse(it) }
+    fun list(pageable: Pageable): PageResponse<FreightTemplateResponse> =
+        freightTemplateRepository.findAll(pageable).toResponse(::toResponse)
 
     fun listByChannel(channelCode: String): List<FreightTemplateResponse> =
         freightTemplateRepository.listByChannel(channelCode).map { toResponse(it) }

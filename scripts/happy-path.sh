@@ -113,7 +113,7 @@ inv
 
 # ── 验证运单 ──
 step "7. 验证：运单已生成"
-shipment_count=$(curl -s "$GW/api/shipment" | jq -r '.data | length')
+shipment_count=$(curl -s "$GW/api/shipment?page=0&size=100" | jq -r '.data.content | length')
 echo "  运单总数: $shipment_count (期望 ≥ 1)"
 
 # ── 汇总 ──

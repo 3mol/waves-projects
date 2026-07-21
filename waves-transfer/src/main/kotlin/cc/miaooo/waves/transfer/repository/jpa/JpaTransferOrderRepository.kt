@@ -3,6 +3,8 @@ package cc.miaooo.waves.transfer.repository.jpa
 import cc.miaooo.waves.transfer.entity.TransferOrder
 import cc.miaooo.waves.transfer.repository.TransferOrderRepository
 import org.springframework.context.annotation.Profile
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
 
@@ -22,6 +24,8 @@ class JpaTransferOrderRepositoryAdapter(
     override fun findById(id: Long): TransferOrder? = inner.findById(id).orElse(null)
 
     override fun findAll(): List<TransferOrder> = inner.findAll()
+
+    override fun findAll(pageable: Pageable): Page<TransferOrder> = inner.findAll(pageable)
 
     override fun deleteById(id: Long): Boolean {
         val exists = inner.existsById(id)

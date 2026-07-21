@@ -1,11 +1,14 @@
 package cc.miaooo.waves.inventory.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.dto.CreateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.UpdateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.WarehouseResponse
 import cc.miaooo.waves.inventory.entity.Warehouse
 import cc.miaooo.waves.inventory.repository.WarehouseRepository
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -56,9 +59,8 @@ class WarehouseService(private val warehouseRepository: WarehouseRepository) {
         return toResponse(w)
     }
 
-    fun list(): List<WarehouseResponse> {
-        return warehouseRepository.findAll().map { toResponse(it) }
-    }
+    fun list(pageable: Pageable): PageResponse<WarehouseResponse> =
+        warehouseRepository.findAll(pageable).toResponse(::toResponse)
 
     fun findByCode(code: String): Warehouse? = warehouseRepository.findByCode(code)
 
