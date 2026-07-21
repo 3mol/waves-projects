@@ -1,11 +1,11 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useFulfillmentOrderList } from "@/lib/queries/use-order"
 import { DataTable } from "@/components/data-table/data-table"
 import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useFulfillmentOrderList } from "@/lib/queries/use-order"
 import { FulfillmentStatusLabels } from "@/lib/schemas/common"
-import type { ColumnDef } from "@tanstack/react-table"
 import type { FulfillmentOrderResponse } from "@/lib/schemas/order"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
 
 export const Route = createFileRoute("/_authed/orders/fulfillment-orders/")({
   component: FulfillmentOrderListPage,
@@ -52,18 +52,18 @@ const columns: ColumnDef<FulfillmentOrderResponse>[] = [
 ]
 
 function FulfillmentOrderListPage() {
-  const { data, isLoading, error } = useFulfillmentOrderList()
+  const { content, total, pagination, isLoading, error } = useFulfillmentOrderList()
   const navigate = useNavigate()
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>履约订单（{data?.length ?? 0} 条）</CardTitle>
+        <CardTitle>履约订单（{total} 条）</CardTitle>
       </CardHeader>
       <CardContent>
         <DataTable
           columns={columns}
-          data={data}
+          data={content}
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={7}
@@ -73,6 +73,7 @@ function FulfillmentOrderListPage() {
               params: { code: row.fulfillmentOrderCode },
             })
           }
+          pagination={pagination}
         />
       </CardContent>
     </Card>

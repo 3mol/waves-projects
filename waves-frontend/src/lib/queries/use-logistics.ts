@@ -1,15 +1,16 @@
-import { useQuery } from "@tanstack/react-query"
 import {
   getShipment,
-  listShipments,
-  listLogisticsChannels,
   listFreightTemplates,
+  listLogisticsChannels,
+  listShipments,
 } from "@/lib/api/logistics"
+import { usePagedQuery } from "@/lib/hooks/use-paged-query"
+import { useQuery } from "@tanstack/react-query"
 
 export function useShipmentList() {
-  return useQuery({
-    queryKey: ["shipment", "list"],
-    queryFn: listShipments,
+  return usePagedQuery({
+    queryKey: "shipment",
+    fetcher: (page, size) => listShipments(page, size),
   })
 }
 
@@ -22,15 +23,15 @@ export function useShipment(code: string | undefined) {
 }
 
 export function useLogisticsChannelList() {
-  return useQuery({
-    queryKey: ["logistics-channel", "list"],
-    queryFn: listLogisticsChannels,
+  return usePagedQuery({
+    queryKey: "logistics-channel",
+    fetcher: (page, size) => listLogisticsChannels(page, size),
   })
 }
 
 export function useFreightTemplateList() {
-  return useQuery({
-    queryKey: ["freight-template", "list"],
-    queryFn: listFreightTemplates,
+  return usePagedQuery({
+    queryKey: "freight-template",
+    fetcher: (page, size) => listFreightTemplates(page, size),
   })
 }

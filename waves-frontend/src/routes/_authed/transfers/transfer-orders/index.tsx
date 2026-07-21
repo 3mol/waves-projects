@@ -1,11 +1,11 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useTransferOrderList } from "@/lib/queries/use-transfer"
 import { DataTable } from "@/components/data-table/data-table"
 import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useTransferOrderList } from "@/lib/queries/use-transfer"
 import { TransferStatusLabels } from "@/lib/schemas/common"
-import type { ColumnDef } from "@tanstack/react-table"
 import type { TransferOrderResponse } from "@/lib/schemas/transfer"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
 
 export const Route = createFileRoute("/_authed/transfers/transfer-orders/")({
   component: TransferOrderListPage,
@@ -45,18 +45,18 @@ const columns: ColumnDef<TransferOrderResponse>[] = [
 ]
 
 function TransferOrderListPage() {
-  const { data, isLoading, error } = useTransferOrderList()
+  const { content, total, pagination, isLoading, error } = useTransferOrderList()
   const navigate = useNavigate()
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>调拨单（{data?.length ?? 0} 条）</CardTitle>
+        <CardTitle>调拨单（{total} 条）</CardTitle>
       </CardHeader>
       <CardContent>
         <DataTable
           columns={columns}
-          data={data}
+          data={content}
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={6}
@@ -66,6 +66,7 @@ function TransferOrderListPage() {
               params: { code: row.transferOrderCode },
             })
           }
+          pagination={pagination}
         />
       </CardContent>
     </Card>

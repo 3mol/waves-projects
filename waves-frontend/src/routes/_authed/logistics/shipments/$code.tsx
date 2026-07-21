@@ -1,10 +1,8 @@
-import { createFileRoute, Link } from "@tanstack/react-router"
-import { useShipment } from "@/lib/queries/use-logistics"
 import { StatusBadge } from "@/components/status-badge/status-badge"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import {
   Table,
   TableBody,
@@ -13,8 +11,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { useShipment } from "@/lib/queries/use-logistics"
 import { ShipmentStatusLabels } from "@/lib/schemas/common"
-import { formatMoney, formatDateTime } from "@/lib/utils"
+import { formatDateTime, formatMoney } from "@/lib/utils"
+import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
 
 export const Route = createFileRoute("/_authed/logistics/shipments/$code")({

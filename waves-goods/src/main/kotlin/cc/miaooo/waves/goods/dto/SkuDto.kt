@@ -49,7 +49,9 @@ data class UpdateSkuRequest(
 
     @field:NotNull(message = "价格不能为空")
     @field:Min(value = 0, message = "价格不能为负数")
-    val price: BigDecimal
+    val price: BigDecimal,
+
+    val attributes: List<AttributeRequest> = emptyList()
 )
 
 data class AttributeRequest(

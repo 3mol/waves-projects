@@ -1,11 +1,11 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useReceiveOrderList } from "@/lib/queries/use-purchase"
 import { DataTable } from "@/components/data-table/data-table"
 import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useReceiveOrderList } from "@/lib/queries/use-purchase"
 import { ReceiveOrderStatusLabels } from "@/lib/schemas/common"
-import type { ColumnDef } from "@tanstack/react-table"
 import type { ReceiveOrderResponse } from "@/lib/schemas/purchase"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
 
 export const Route = createFileRoute("/_authed/purchase/receive-orders/")({
   component: ReceiveOrderListPage,
@@ -42,18 +42,18 @@ const columns: ColumnDef<ReceiveOrderResponse>[] = [
 ]
 
 function ReceiveOrderListPage() {
-  const { data, isLoading, error } = useReceiveOrderList()
+  const { content, total, pagination, isLoading, error } = useReceiveOrderList()
   const navigate = useNavigate()
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>收货单（{data?.length ?? 0} 条）</CardTitle>
+        <CardTitle>收货单（{total} 条）</CardTitle>
       </CardHeader>
       <CardContent>
         <DataTable
           columns={columns}
-          data={data}
+          data={content}
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={5}
@@ -63,6 +63,7 @@ function ReceiveOrderListPage() {
               params: { code: row.receiveOrderCode },
             })
           }
+          pagination={pagination}
         />
       </CardContent>
     </Card>

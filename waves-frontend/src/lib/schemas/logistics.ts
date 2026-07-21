@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { ShipmentStatusSchema, ChannelTypeSchema } from "./common"
+import { ChannelTypeSchema, ShipmentStatusSchema, pageSchema } from "./common"
 
 const BigDecimal = z.union([z.number(), z.string()])
 
@@ -30,6 +30,7 @@ export const ShipmentResponseSchema = z.object({
 export type ShipmentResponse = z.infer<typeof ShipmentResponseSchema>
 
 export const ShipmentListSchema = z.array(ShipmentResponseSchema)
+export const ShipmentPageSchema = pageSchema(ShipmentResponseSchema)
 
 // 物流渠道
 export const LogisticsChannelResponseSchema = z.object({
@@ -43,6 +44,7 @@ export const LogisticsChannelResponseSchema = z.object({
 })
 export type LogisticsChannelResponse = z.infer<typeof LogisticsChannelResponseSchema>
 export const LogisticsChannelListSchema = z.array(LogisticsChannelResponseSchema)
+export const LogisticsChannelPageSchema = pageSchema(LogisticsChannelResponseSchema)
 
 // 运费模板
 export const FreightTemplateResponseSchema = z.object({
@@ -57,3 +59,4 @@ export const FreightTemplateResponseSchema = z.object({
 })
 export type FreightTemplateResponse = z.infer<typeof FreightTemplateResponseSchema>
 export const FreightTemplateListSchema = z.array(FreightTemplateResponseSchema)
+export const FreightTemplatePageSchema = pageSchema(FreightTemplateResponseSchema)

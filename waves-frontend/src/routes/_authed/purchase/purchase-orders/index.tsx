@@ -1,12 +1,12 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { usePurchaseOrderList } from "@/lib/queries/use-purchase"
 import { DataTable } from "@/components/data-table/data-table"
 import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { usePurchaseOrderList } from "@/lib/queries/use-purchase"
 import { PurchaseOrderStatusLabels } from "@/lib/schemas/common"
-import { formatMoney } from "@/lib/utils"
-import type { ColumnDef } from "@tanstack/react-table"
 import type { PurchaseOrderResponse } from "@/lib/schemas/purchase"
+import { formatMoney } from "@/lib/utils"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
 
 export const Route = createFileRoute("/_authed/purchase/purchase-orders/")({
   component: PurchaseOrderListPage,
@@ -43,18 +43,18 @@ const columns: ColumnDef<PurchaseOrderResponse>[] = [
 ]
 
 function PurchaseOrderListPage() {
-  const { data, isLoading, error } = usePurchaseOrderList()
+  const { content, total, pagination, isLoading, error } = usePurchaseOrderList()
   const navigate = useNavigate()
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>采购单（{data?.length ?? 0} 条）</CardTitle>
+        <CardTitle>采购单（{total} 条）</CardTitle>
       </CardHeader>
       <CardContent>
         <DataTable
           columns={columns}
-          data={data}
+          data={content}
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={5}
@@ -64,6 +64,7 @@ function PurchaseOrderListPage() {
               params: { code: row.purchaseOrderCode },
             })
           }
+          pagination={pagination}
         />
       </CardContent>
     </Card>

@@ -25,6 +25,11 @@ class SpuController(private val spuService: SpuService) {
         return ResponseDto.success(spuService.getSpuById(id))
     }
 
+    @GetMapping("/code/{spuCode}")
+    fun getByCode(@PathVariable spuCode: String): ResponseDto<SpuResponse> {
+        return ResponseDto.success(spuService.getSpuByCode(spuCode))
+    }
+
     @PutMapping("/code/{spuCode}")
     fun updateByCode(
         @PathVariable spuCode: String,

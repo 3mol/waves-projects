@@ -1,9 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router"
-import { useSalesOrder } from "@/lib/queries/use-order"
 import { StatusBadge } from "@/components/status-badge/status-badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Button } from "@/components/ui/button"
 import {
   Table,
   TableBody,
@@ -12,8 +10,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { useSalesOrder } from "@/lib/queries/use-order"
 import { SalesOrderStatusLabels, SalesPlatformLabels } from "@/lib/schemas/common"
 import { formatMoney } from "@/lib/utils"
+import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
 
 export const Route = createFileRoute("/_authed/orders/sales-orders/$code")({

@@ -1,10 +1,11 @@
-import { useQuery } from "@tanstack/react-query"
 import { getTransferOrder, listTransferOrders } from "@/lib/api/transfer"
+import { usePagedQuery } from "@/lib/hooks/use-paged-query"
+import { useQuery } from "@tanstack/react-query"
 
 export function useTransferOrderList() {
-  return useQuery({
-    queryKey: ["transfer-order", "list"],
-    queryFn: listTransferOrders,
+  return usePagedQuery({
+    queryKey: "transfer-order",
+    fetcher: (page, size) => listTransferOrders(page, size),
   })
 }
 

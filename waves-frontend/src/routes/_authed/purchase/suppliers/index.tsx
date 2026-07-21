@@ -1,10 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router"
-import { useSupplierList } from "@/lib/queries/use-purchase"
 import { DataTable } from "@/components/data-table/data-table"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import type { ColumnDef } from "@tanstack/react-table"
+import { useSupplierList } from "@/lib/queries/use-purchase"
 import type { SupplierResponse } from "@/lib/schemas/purchase"
+import { createFileRoute } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
 
 export const Route = createFileRoute("/_authed/purchase/suppliers/")({
   component: SupplierListPage,
@@ -48,20 +48,21 @@ const columns: ColumnDef<SupplierResponse>[] = [
 ]
 
 function SupplierListPage() {
-  const { data, isLoading, error } = useSupplierList()
+  const { content, total, pagination, isLoading, error } = useSupplierList()
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>供应商（{data?.length ?? 0} 条）</CardTitle>
+        <CardTitle>供应商（{total} 条）</CardTitle>
       </CardHeader>
       <CardContent>
         <DataTable
           columns={columns}
-          data={data}
+          data={content}
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={6}
+          pagination={pagination}
         />
       </CardContent>
     </Card>

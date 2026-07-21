@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
@@ -7,8 +7,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
 import { ApiError } from "@/lib/api/client"
+import { type ReactNode, useEffect, useState } from "react"
 
 export interface EditDialogFieldSpec {
   name: string
@@ -80,9 +80,7 @@ export function EditDialog({
       await onSubmit(payload)
       onOpenChange(false)
     } catch (err) {
-      setSubmitError(
-        err instanceof ApiError || err instanceof Error ? err.message : String(err),
-      )
+      setSubmitError(err instanceof ApiError || err instanceof Error ? err.message : String(err))
     } finally {
       setSubmitting(false)
     }

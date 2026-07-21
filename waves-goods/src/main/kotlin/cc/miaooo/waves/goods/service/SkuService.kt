@@ -1,5 +1,7 @@
 package cc.miaooo.waves.goods.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.SkuType
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.*
@@ -84,8 +86,18 @@ class SkuService(
         return toResponse(sku)
     }
 
+    fun getSkuByCode(skuCode: String): SkuResponse {
+        val sku = skuRepository.findBySkuCode(skuCode)
+            ?: throw BusinessException(BusinessException.SKU_NOT_FOUND, "SKU不存在: $skuCode")
+        return toResponse(sku)
+    }
+
     fun listSkus(): List<SkuResponse> {
         return skuRepository.findAll().map { toResponse(it) }
+    }
+
+    fun listSkus(pageable: org.springframework.data.domain.Pageable): PageResponse<SkuResponse> {
+        return skuRepository.findAll(pageable).toResponse(::toResponse)
     }
 
     fun listSkusBySpuCode(spuCode: String): List<SkuSummaryResponse> {
@@ -100,12 +112,19 @@ class SkuService(
         return toResponse(sku)
     }
 
-    fun updateSkuByCode(skuCode: String, request: UpdateSkuRequest): SkuResponse {
+    fun updateSkuByCode(skuCode: String, request: UpdateSkuRequest, spuService: SpuService): SkuResponse {
         val sku = skuRepository.findBySkuCode(skuCode)
             ?: throw BusinessException(BusinessException.SKU_NOT_FOUND, "SKU不存在: $skuCode")
+        val spu = spuService.findBySpuCode(sku.spuCode)
+            ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: ${sku.spuCode}")
+        val resolvedItems = attributeGroupService.resolveAttributeCodes(
+            spu.attributeGroupCodes, spu.extraAttributeCodes
+        )
+        val attributes = resolveAndFillAttributes(resolvedItems, request.attributes)
         sku.apply {
             name = request.name
             price = request.price
+            this.attributes = attributes
         }
         skuRepository.save(sku)
         return toResponse(sku)

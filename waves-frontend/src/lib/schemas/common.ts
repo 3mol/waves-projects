@@ -320,3 +320,18 @@ export const ChannelTypeLabels: Record<string, string> = {
   OVERSEAS_WAREHOUSE: "海外仓",
   DOMESTIC_EXPRESS: "国内快递",
 }
+
+export const SkuTypeSchema = z.enum(["SINGLE", "BUNDLE"])
+export type SkuType = z.infer<typeof SkuTypeSchema>
+export const SkuTypeLabels: Record<SkuType, string> = {
+  SINGLE: "单品",
+  BUNDLE: "组合品",
+}
+
+export const AttributeValueTypeSchema = z.enum(["TEXT", "NUMBER", "ENUM"])
+export type AttributeValueType = z.infer<typeof AttributeValueTypeSchema>
+export const AttributeValueTypeLabels: Record<AttributeValueType, string> = {
+  TEXT: "文本",
+  NUMBER: "数值",
+  ENUM: "枚举",
+}

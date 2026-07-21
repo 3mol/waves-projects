@@ -35,7 +35,11 @@ import { Route as AuthedLogisticsChannelsIndexRouteImport } from './routes/_auth
 import { Route as AuthedInventoryTransactionsIndexRouteImport } from './routes/_authed/inventory/transactions/index'
 import { Route as AuthedInventoryOutboundOrdersIndexRouteImport } from './routes/_authed/inventory/outbound-orders/index'
 import { Route as AuthedInventoryInboundOrdersIndexRouteImport } from './routes/_authed/inventory/inbound-orders/index'
+import { Route as AuthedGoodsSpusIndexRouteImport } from './routes/_authed/goods/spus/index'
+import { Route as AuthedGoodsSkusIndexRouteImport } from './routes/_authed/goods/skus/index'
 import { Route as AuthedGoodsCategoriesIndexRouteImport } from './routes/_authed/goods/categories/index'
+import { Route as AuthedGoodsAttributeGroupsIndexRouteImport } from './routes/_authed/goods/attribute-groups/index'
+import { Route as AuthedGoodsAttributeDefsIndexRouteImport } from './routes/_authed/goods/attribute-defs/index'
 import { Route as AuthedTransfersTransferOrdersCodeRouteImport } from './routes/_authed/transfers/transfer-orders/$code'
 import { Route as AuthedSettlementsSettlementOrdersCodeRouteImport } from './routes/_authed/settlements/settlement-orders/$code'
 import { Route as AuthedPurchaseReceiveOrdersCodeRouteImport } from './routes/_authed/purchase/receive-orders/$code'
@@ -46,6 +50,8 @@ import { Route as AuthedOrdersFulfillmentOrdersCodeRouteImport } from './routes/
 import { Route as AuthedLogisticsShipmentsCodeRouteImport } from './routes/_authed/logistics/shipments/$code'
 import { Route as AuthedInventoryOutboundOrdersCodeRouteImport } from './routes/_authed/inventory/outbound-orders/$code'
 import { Route as AuthedInventoryInboundOrdersCodeRouteImport } from './routes/_authed/inventory/inbound-orders/$code'
+import { Route as AuthedGoodsSpusCodeRouteImport } from './routes/_authed/goods/spus/$code'
+import { Route as AuthedGoodsSkusCodeRouteImport } from './routes/_authed/goods/skus/$code'
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
@@ -192,10 +198,32 @@ const AuthedInventoryInboundOrdersIndexRoute =
     path: '/inventory/inbound-orders/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedGoodsSpusIndexRoute = AuthedGoodsSpusIndexRouteImport.update({
+  id: '/goods/spus/',
+  path: '/goods/spus/',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedGoodsSkusIndexRoute = AuthedGoodsSkusIndexRouteImport.update({
+  id: '/goods/skus/',
+  path: '/goods/skus/',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedGoodsCategoriesIndexRoute =
   AuthedGoodsCategoriesIndexRouteImport.update({
     id: '/goods/categories/',
     path: '/goods/categories/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedGoodsAttributeGroupsIndexRoute =
+  AuthedGoodsAttributeGroupsIndexRouteImport.update({
+    id: '/goods/attribute-groups/',
+    path: '/goods/attribute-groups/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedGoodsAttributeDefsIndexRoute =
+  AuthedGoodsAttributeDefsIndexRouteImport.update({
+    id: '/goods/attribute-defs/',
+    path: '/goods/attribute-defs/',
     getParentRoute: () => AuthedRoute,
   } as any)
 const AuthedTransfersTransferOrdersCodeRoute =
@@ -258,6 +286,16 @@ const AuthedInventoryInboundOrdersCodeRoute =
     path: '/inventory/inbound-orders/$code',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedGoodsSpusCodeRoute = AuthedGoodsSpusCodeRouteImport.update({
+  id: '/goods/spus/$code',
+  path: '/goods/spus/$code',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedGoodsSkusCodeRoute = AuthedGoodsSkusCodeRouteImport.update({
+  id: '/goods/skus/$code',
+  path: '/goods/skus/$code',
+  getParentRoute: () => AuthedRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -269,6 +307,8 @@ export interface FileRoutesByFullPath {
   '/purchase/': typeof AuthedPurchaseIndexRoute
   '/settlements/': typeof AuthedSettlementsIndexRoute
   '/transfers/': typeof AuthedTransfersIndexRoute
+  '/goods/skus/$code': typeof AuthedGoodsSkusCodeRoute
+  '/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
   '/inventory/inbound-orders/$code': typeof AuthedInventoryInboundOrdersCodeRoute
   '/inventory/outbound-orders/$code': typeof AuthedInventoryOutboundOrdersCodeRoute
   '/logistics/shipments/$code': typeof AuthedLogisticsShipmentsCodeRoute
@@ -279,7 +319,11 @@ export interface FileRoutesByFullPath {
   '/purchase/receive-orders/$code': typeof AuthedPurchaseReceiveOrdersCodeRoute
   '/settlements/settlement-orders/$code': typeof AuthedSettlementsSettlementOrdersCodeRoute
   '/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
+  '/goods/attribute-defs/': typeof AuthedGoodsAttributeDefsIndexRoute
+  '/goods/attribute-groups/': typeof AuthedGoodsAttributeGroupsIndexRoute
   '/goods/categories/': typeof AuthedGoodsCategoriesIndexRoute
+  '/goods/skus/': typeof AuthedGoodsSkusIndexRoute
+  '/goods/spus/': typeof AuthedGoodsSpusIndexRoute
   '/inventory/inbound-orders/': typeof AuthedInventoryInboundOrdersIndexRoute
   '/inventory/outbound-orders/': typeof AuthedInventoryOutboundOrdersIndexRoute
   '/inventory/transactions/': typeof AuthedInventoryTransactionsIndexRoute
@@ -307,6 +351,8 @@ export interface FileRoutesByTo {
   '/purchase': typeof AuthedPurchaseIndexRoute
   '/settlements': typeof AuthedSettlementsIndexRoute
   '/transfers': typeof AuthedTransfersIndexRoute
+  '/goods/skus/$code': typeof AuthedGoodsSkusCodeRoute
+  '/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
   '/inventory/inbound-orders/$code': typeof AuthedInventoryInboundOrdersCodeRoute
   '/inventory/outbound-orders/$code': typeof AuthedInventoryOutboundOrdersCodeRoute
   '/logistics/shipments/$code': typeof AuthedLogisticsShipmentsCodeRoute
@@ -317,7 +363,11 @@ export interface FileRoutesByTo {
   '/purchase/receive-orders/$code': typeof AuthedPurchaseReceiveOrdersCodeRoute
   '/settlements/settlement-orders/$code': typeof AuthedSettlementsSettlementOrdersCodeRoute
   '/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
+  '/goods/attribute-defs': typeof AuthedGoodsAttributeDefsIndexRoute
+  '/goods/attribute-groups': typeof AuthedGoodsAttributeGroupsIndexRoute
   '/goods/categories': typeof AuthedGoodsCategoriesIndexRoute
+  '/goods/skus': typeof AuthedGoodsSkusIndexRoute
+  '/goods/spus': typeof AuthedGoodsSpusIndexRoute
   '/inventory/inbound-orders': typeof AuthedInventoryInboundOrdersIndexRoute
   '/inventory/outbound-orders': typeof AuthedInventoryOutboundOrdersIndexRoute
   '/inventory/transactions': typeof AuthedInventoryTransactionsIndexRoute
@@ -347,6 +397,8 @@ export interface FileRoutesById {
   '/_authed/purchase/': typeof AuthedPurchaseIndexRoute
   '/_authed/settlements/': typeof AuthedSettlementsIndexRoute
   '/_authed/transfers/': typeof AuthedTransfersIndexRoute
+  '/_authed/goods/skus/$code': typeof AuthedGoodsSkusCodeRoute
+  '/_authed/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
   '/_authed/inventory/inbound-orders/$code': typeof AuthedInventoryInboundOrdersCodeRoute
   '/_authed/inventory/outbound-orders/$code': typeof AuthedInventoryOutboundOrdersCodeRoute
   '/_authed/logistics/shipments/$code': typeof AuthedLogisticsShipmentsCodeRoute
@@ -357,7 +409,11 @@ export interface FileRoutesById {
   '/_authed/purchase/receive-orders/$code': typeof AuthedPurchaseReceiveOrdersCodeRoute
   '/_authed/settlements/settlement-orders/$code': typeof AuthedSettlementsSettlementOrdersCodeRoute
   '/_authed/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
+  '/_authed/goods/attribute-defs/': typeof AuthedGoodsAttributeDefsIndexRoute
+  '/_authed/goods/attribute-groups/': typeof AuthedGoodsAttributeGroupsIndexRoute
   '/_authed/goods/categories/': typeof AuthedGoodsCategoriesIndexRoute
+  '/_authed/goods/skus/': typeof AuthedGoodsSkusIndexRoute
+  '/_authed/goods/spus/': typeof AuthedGoodsSpusIndexRoute
   '/_authed/inventory/inbound-orders/': typeof AuthedInventoryInboundOrdersIndexRoute
   '/_authed/inventory/outbound-orders/': typeof AuthedInventoryOutboundOrdersIndexRoute
   '/_authed/inventory/transactions/': typeof AuthedInventoryTransactionsIndexRoute
@@ -387,6 +443,8 @@ export interface FileRouteTypes {
     | '/purchase/'
     | '/settlements/'
     | '/transfers/'
+    | '/goods/skus/$code'
+    | '/goods/spus/$code'
     | '/inventory/inbound-orders/$code'
     | '/inventory/outbound-orders/$code'
     | '/logistics/shipments/$code'
@@ -397,7 +455,11 @@ export interface FileRouteTypes {
     | '/purchase/receive-orders/$code'
     | '/settlements/settlement-orders/$code'
     | '/transfers/transfer-orders/$code'
+    | '/goods/attribute-defs/'
+    | '/goods/attribute-groups/'
     | '/goods/categories/'
+    | '/goods/skus/'
+    | '/goods/spus/'
     | '/inventory/inbound-orders/'
     | '/inventory/outbound-orders/'
     | '/inventory/transactions/'
@@ -425,6 +487,8 @@ export interface FileRouteTypes {
     | '/purchase'
     | '/settlements'
     | '/transfers'
+    | '/goods/skus/$code'
+    | '/goods/spus/$code'
     | '/inventory/inbound-orders/$code'
     | '/inventory/outbound-orders/$code'
     | '/logistics/shipments/$code'
@@ -435,7 +499,11 @@ export interface FileRouteTypes {
     | '/purchase/receive-orders/$code'
     | '/settlements/settlement-orders/$code'
     | '/transfers/transfer-orders/$code'
+    | '/goods/attribute-defs'
+    | '/goods/attribute-groups'
     | '/goods/categories'
+    | '/goods/skus'
+    | '/goods/spus'
     | '/inventory/inbound-orders'
     | '/inventory/outbound-orders'
     | '/inventory/transactions'
@@ -464,6 +532,8 @@ export interface FileRouteTypes {
     | '/_authed/purchase/'
     | '/_authed/settlements/'
     | '/_authed/transfers/'
+    | '/_authed/goods/skus/$code'
+    | '/_authed/goods/spus/$code'
     | '/_authed/inventory/inbound-orders/$code'
     | '/_authed/inventory/outbound-orders/$code'
     | '/_authed/logistics/shipments/$code'
@@ -474,7 +544,11 @@ export interface FileRouteTypes {
     | '/_authed/purchase/receive-orders/$code'
     | '/_authed/settlements/settlement-orders/$code'
     | '/_authed/transfers/transfer-orders/$code'
+    | '/_authed/goods/attribute-defs/'
+    | '/_authed/goods/attribute-groups/'
     | '/_authed/goods/categories/'
+    | '/_authed/goods/skus/'
+    | '/_authed/goods/spus/'
     | '/_authed/inventory/inbound-orders/'
     | '/_authed/inventory/outbound-orders/'
     | '/_authed/inventory/transactions/'
@@ -682,11 +756,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedInventoryInboundOrdersIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/goods/spus/': {
+      id: '/_authed/goods/spus/'
+      path: '/goods/spus'
+      fullPath: '/goods/spus/'
+      preLoaderRoute: typeof AuthedGoodsSpusIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/goods/skus/': {
+      id: '/_authed/goods/skus/'
+      path: '/goods/skus'
+      fullPath: '/goods/skus/'
+      preLoaderRoute: typeof AuthedGoodsSkusIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/goods/categories/': {
       id: '/_authed/goods/categories/'
       path: '/goods/categories'
       fullPath: '/goods/categories/'
       preLoaderRoute: typeof AuthedGoodsCategoriesIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/goods/attribute-groups/': {
+      id: '/_authed/goods/attribute-groups/'
+      path: '/goods/attribute-groups'
+      fullPath: '/goods/attribute-groups/'
+      preLoaderRoute: typeof AuthedGoodsAttributeGroupsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/goods/attribute-defs/': {
+      id: '/_authed/goods/attribute-defs/'
+      path: '/goods/attribute-defs'
+      fullPath: '/goods/attribute-defs/'
+      preLoaderRoute: typeof AuthedGoodsAttributeDefsIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/transfers/transfer-orders/$code': {
@@ -759,6 +861,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedInventoryInboundOrdersCodeRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/goods/spus/$code': {
+      id: '/_authed/goods/spus/$code'
+      path: '/goods/spus/$code'
+      fullPath: '/goods/spus/$code'
+      preLoaderRoute: typeof AuthedGoodsSpusCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/goods/skus/$code': {
+      id: '/_authed/goods/skus/$code'
+      path: '/goods/skus/$code'
+      fullPath: '/goods/skus/$code'
+      preLoaderRoute: typeof AuthedGoodsSkusCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
   }
 }
 
@@ -771,6 +887,8 @@ interface AuthedRouteChildren {
   AuthedPurchaseIndexRoute: typeof AuthedPurchaseIndexRoute
   AuthedSettlementsIndexRoute: typeof AuthedSettlementsIndexRoute
   AuthedTransfersIndexRoute: typeof AuthedTransfersIndexRoute
+  AuthedGoodsSkusCodeRoute: typeof AuthedGoodsSkusCodeRoute
+  AuthedGoodsSpusCodeRoute: typeof AuthedGoodsSpusCodeRoute
   AuthedInventoryInboundOrdersCodeRoute: typeof AuthedInventoryInboundOrdersCodeRoute
   AuthedInventoryOutboundOrdersCodeRoute: typeof AuthedInventoryOutboundOrdersCodeRoute
   AuthedLogisticsShipmentsCodeRoute: typeof AuthedLogisticsShipmentsCodeRoute
@@ -781,7 +899,11 @@ interface AuthedRouteChildren {
   AuthedPurchaseReceiveOrdersCodeRoute: typeof AuthedPurchaseReceiveOrdersCodeRoute
   AuthedSettlementsSettlementOrdersCodeRoute: typeof AuthedSettlementsSettlementOrdersCodeRoute
   AuthedTransfersTransferOrdersCodeRoute: typeof AuthedTransfersTransferOrdersCodeRoute
+  AuthedGoodsAttributeDefsIndexRoute: typeof AuthedGoodsAttributeDefsIndexRoute
+  AuthedGoodsAttributeGroupsIndexRoute: typeof AuthedGoodsAttributeGroupsIndexRoute
   AuthedGoodsCategoriesIndexRoute: typeof AuthedGoodsCategoriesIndexRoute
+  AuthedGoodsSkusIndexRoute: typeof AuthedGoodsSkusIndexRoute
+  AuthedGoodsSpusIndexRoute: typeof AuthedGoodsSpusIndexRoute
   AuthedInventoryInboundOrdersIndexRoute: typeof AuthedInventoryInboundOrdersIndexRoute
   AuthedInventoryOutboundOrdersIndexRoute: typeof AuthedInventoryOutboundOrdersIndexRoute
   AuthedInventoryTransactionsIndexRoute: typeof AuthedInventoryTransactionsIndexRoute
@@ -809,6 +931,8 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedPurchaseIndexRoute: AuthedPurchaseIndexRoute,
   AuthedSettlementsIndexRoute: AuthedSettlementsIndexRoute,
   AuthedTransfersIndexRoute: AuthedTransfersIndexRoute,
+  AuthedGoodsSkusCodeRoute: AuthedGoodsSkusCodeRoute,
+  AuthedGoodsSpusCodeRoute: AuthedGoodsSpusCodeRoute,
   AuthedInventoryInboundOrdersCodeRoute: AuthedInventoryInboundOrdersCodeRoute,
   AuthedInventoryOutboundOrdersCodeRoute:
     AuthedInventoryOutboundOrdersCodeRoute,
@@ -823,7 +947,11 @@ const AuthedRouteChildren: AuthedRouteChildren = {
     AuthedSettlementsSettlementOrdersCodeRoute,
   AuthedTransfersTransferOrdersCodeRoute:
     AuthedTransfersTransferOrdersCodeRoute,
+  AuthedGoodsAttributeDefsIndexRoute: AuthedGoodsAttributeDefsIndexRoute,
+  AuthedGoodsAttributeGroupsIndexRoute: AuthedGoodsAttributeGroupsIndexRoute,
   AuthedGoodsCategoriesIndexRoute: AuthedGoodsCategoriesIndexRoute,
+  AuthedGoodsSkusIndexRoute: AuthedGoodsSkusIndexRoute,
+  AuthedGoodsSpusIndexRoute: AuthedGoodsSpusIndexRoute,
   AuthedInventoryInboundOrdersIndexRoute:
     AuthedInventoryInboundOrdersIndexRoute,
   AuthedInventoryOutboundOrdersIndexRoute:
