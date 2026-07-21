@@ -20,13 +20,8 @@ export function listFulfillmentOrders(): Promise<FulfillmentOrderResponse[]> {
   return apiGet("/fulfillment-order", FulfillmentOrderListSchema)
 }
 
-export function getFulfillmentOrder(
-  code: string,
-): Promise<FulfillmentOrderResponse> {
-  return apiGet(
-    `/fulfillment-order/code/${code}`,
-    FulfillmentOrderListSchema.element,
-  )
+export function getFulfillmentOrder(code: string): Promise<FulfillmentOrderResponse> {
+  return apiGet(`/fulfillment-order/code/${code}`, FulfillmentOrderListSchema.element)
 }
 
 export function listPackages(): Promise<PackageResponse[]> {

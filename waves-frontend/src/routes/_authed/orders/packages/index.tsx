@@ -16,29 +16,22 @@ const columns: ColumnDef<PackageResponse>[] = [
   {
     accessorKey: "packageCode",
     header: "包裹号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.packageCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.packageCode}</span>,
   },
   {
     accessorKey: "fulfillmentOrderCode",
     header: "履约单号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.fulfillmentOrderCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.fulfillmentOrderCode}</span>,
   },
   {
     accessorKey: "shipmentCode",
     header: "运单号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.shipmentCode || "—"}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.shipmentCode || "—"}</span>,
   },
   {
     accessorKey: "weight",
     header: "重量",
-    cell: ({ row }) =>
-      row.original.weight != null ? formatMoney(row.original.weight) : "—",
+    cell: ({ row }) => (row.original.weight != null ? formatMoney(row.original.weight) : "—"),
   },
   {
     id: "items",
@@ -48,12 +41,7 @@ const columns: ColumnDef<PackageResponse>[] = [
   {
     accessorKey: "status",
     header: "状态",
-    cell: ({ row }) => (
-      <StatusBadge
-        value={row.original.status}
-        labelMap={PackageStatusLabels}
-      />
-    ),
+    cell: ({ row }) => <StatusBadge value={row.original.status} labelMap={PackageStatusLabels} />,
   },
 ]
 
@@ -73,7 +61,7 @@ function PackageListPage() {
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={6}
-          onRowClick={row =>
+          onRowClick={(row) =>
             navigate({
               to: "/orders/packages/$code",
               params: { code: row.packageCode },

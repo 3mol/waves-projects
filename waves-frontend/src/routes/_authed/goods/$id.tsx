@@ -1,13 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useGoods } from "@/lib/queries/use-goods"
 import { SalesStatusBadge } from "@/components/status-badge/sales-status-badge"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { ApiError } from "@/lib/api/client"
@@ -54,12 +48,7 @@ function GoodsDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Button
-        asChild
-        variant="ghost"
-        size="sm"
-        className="w-fit"
-      >
+      <Button asChild variant="ghost" size="sm" className="w-fit">
         <Link to="/goods">
           <ArrowLeft className="size-4" />
           返回列表
@@ -87,9 +76,7 @@ function GoodsDetailPage() {
             <dt className="text-muted-foreground">关联 SKU</dt>
             <dd className="font-mono">
               {data.relatedSkuCode
-                ? `${data.relatedSkuCode}${
-                    data.relatedSkuName ? `（${data.relatedSkuName}）` : ""
-                  }`
+                ? `${data.relatedSkuCode}${data.relatedSkuName ? `（${data.relatedSkuName}）` : ""}`
                 : "—"}
             </dd>
 
@@ -121,11 +108,8 @@ function AttributeList({
   }
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      {items.map(a => (
-        <div
-          key={a.code}
-          className="bg-muted/40 rounded-md border px-3 py-2 text-sm"
-        >
+      {items.map((a) => (
+        <div key={a.code} className="bg-muted/40 rounded-md border px-3 py-2 text-sm">
           <div className="text-muted-foreground text-xs">{a.name}</div>
           <div>
             {a.value}

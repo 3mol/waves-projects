@@ -1,10 +1,7 @@
 import { Badge } from "@/components/ui/badge"
 import { SalesStatusLabels, type SalesStatus } from "@/lib/schemas/common"
 
-const variantByStatus: Record<
-  SalesStatus,
-  "default" | "secondary" | "destructive" | "outline"
-> = {
+const variantByStatus: Record<SalesStatus, "default" | "secondary" | "destructive" | "outline"> = {
   DRAFT: "secondary",
   ON_SALE: "default",
   OFF_SALE: "outline",

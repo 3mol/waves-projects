@@ -15,23 +15,17 @@ const columns: ColumnDef<ReceiveOrderResponse>[] = [
   {
     accessorKey: "receiveOrderCode",
     header: "收货单号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.receiveOrderCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.receiveOrderCode}</span>,
   },
   {
     accessorKey: "supplierCode",
     header: "供应商",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.supplierCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.supplierCode}</span>,
   },
   {
     accessorKey: "warehouseCode",
     header: "仓库",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.warehouseCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.warehouseCode}</span>,
   },
   {
     id: "items",
@@ -42,10 +36,7 @@ const columns: ColumnDef<ReceiveOrderResponse>[] = [
     accessorKey: "status",
     header: "状态",
     cell: ({ row }) => (
-      <StatusBadge
-        value={row.original.status}
-        labelMap={ReceiveOrderStatusLabels}
-      />
+      <StatusBadge value={row.original.status} labelMap={ReceiveOrderStatusLabels} />
     ),
   },
 ]
@@ -66,7 +57,7 @@ function ReceiveOrderListPage() {
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={5}
-          onRowClick={row =>
+          onRowClick={(row) =>
             navigate({
               to: "/purchase/receive-orders/$code",
               params: { code: row.receiveOrderCode },

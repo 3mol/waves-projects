@@ -19,9 +19,7 @@ const columns: ColumnDef<FreightTemplateResponse>[] = [
   {
     accessorKey: "channelCode",
     header: "渠道",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.channelCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.channelCode}</span>,
   },
   {
     accessorKey: "destinationZone",
@@ -32,27 +30,21 @@ const columns: ColumnDef<FreightTemplateResponse>[] = [
     accessorKey: "firstWeight",
     header: "首重",
     cell: ({ row }) => (
-      <span className="font-mono text-right">
-        {formatMoney(row.original.firstWeight)}
-      </span>
+      <span className="font-mono text-right">{formatMoney(row.original.firstWeight)}</span>
     ),
   },
   {
     accessorKey: "firstWeightPrice",
     header: "首重运费",
     cell: ({ row }) => (
-      <span className="font-mono text-right">
-        {formatMoney(row.original.firstWeightPrice)}
-      </span>
+      <span className="font-mono text-right">{formatMoney(row.original.firstWeightPrice)}</span>
     ),
   },
   {
     accessorKey: "additionalWeight",
     header: "续重单位",
     cell: ({ row }) => (
-      <span className="font-mono text-right">
-        {formatMoney(row.original.additionalWeight)}
-      </span>
+      <span className="font-mono text-right">{formatMoney(row.original.additionalWeight)}</span>
     ),
   },
   {

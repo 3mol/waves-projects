@@ -15,30 +15,22 @@ const columns: ColumnDef<FulfillmentOrderResponse>[] = [
   {
     accessorKey: "fulfillmentOrderCode",
     header: "履约单号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.fulfillmentOrderCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.fulfillmentOrderCode}</span>,
   },
   {
     accessorKey: "salesOrderCode",
     header: "销售单号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.salesOrderCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.salesOrderCode}</span>,
   },
   {
     accessorKey: "warehouseCode",
     header: "仓库",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.warehouseCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.warehouseCode}</span>,
   },
   {
     accessorKey: "outboundOrderCode",
     header: "出库单号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.outboundOrderCode || "—"}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.outboundOrderCode || "—"}</span>,
   },
   {
     id: "items",
@@ -54,10 +46,7 @@ const columns: ColumnDef<FulfillmentOrderResponse>[] = [
     accessorKey: "status",
     header: "状态",
     cell: ({ row }) => (
-      <StatusBadge
-        value={row.original.status}
-        labelMap={FulfillmentStatusLabels}
-      />
+      <StatusBadge value={row.original.status} labelMap={FulfillmentStatusLabels} />
     ),
   },
 ]
@@ -78,7 +67,7 @@ function FulfillmentOrderListPage() {
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={7}
-          onRowClick={row =>
+          onRowClick={(row) =>
             navigate({
               to: "/orders/fulfillment-orders/$code",
               params: { code: row.fulfillmentOrderCode },

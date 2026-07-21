@@ -12,9 +12,7 @@ export function listSettlementOrders(): Promise<SettlementOrderResponse[]> {
   return apiGet("/settlement-order", SettlementOrderListSchema)
 }
 
-export function getSettlementOrder(
-  code: string,
-): Promise<SettlementOrderResponse> {
+export function getSettlementOrder(code: string): Promise<SettlementOrderResponse> {
   return apiGet(`/settlement-order/code/${code}`, SettlementOrderListSchema.element)
 }
 

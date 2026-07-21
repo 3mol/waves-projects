@@ -7,6 +7,30 @@ export const ResponseDto = <T extends z.ZodTypeAny>(schema: T) =>
     data: schema,
   })
 
+export function pageSchema<T extends z.ZodTypeAny>(itemSchema: T) {
+  return z.object({
+    content: z.array(itemSchema),
+    total: z.number(),
+    page: z.number(),
+    size: z.number(),
+  })
+}
+
+export const paginationParamsSchema = z.object({
+  page: z.number().int().min(0).default(0),
+  size: z.number().int().min(1).max(200).default(20),
+})
+export type PaginationParams = z.infer<typeof paginationParamsSchema>
+
+export type Page<T> = {
+  content: T[]
+  total: number
+  page: number
+  size: number
+}
+
+export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const
+
 export const SalesStatusSchema = z.enum(["DRAFT", "ON_SALE", "OFF_SALE", "SUSPENDED"])
 export type SalesStatus = z.infer<typeof SalesStatusSchema>
 
@@ -17,12 +41,7 @@ export const SalesStatusLabels: Record<SalesStatus, string> = {
   SUSPENDED: "暂停",
 }
 
-export const WarehouseTypeSchema = z.enum([
-  "SELF_OWNED",
-  "THIRD_PARTY",
-  "OVERSEAS",
-  "RETURN",
-])
+export const WarehouseTypeSchema = z.enum(["SELF_OWNED", "THIRD_PARTY", "OVERSEAS", "RETURN"])
 export const WarehouseTypeLabels: Record<string, string> = {
   SELF_OWNED: "自有仓",
   THIRD_PARTY: "第三方仓",
@@ -68,13 +87,7 @@ export const SalesOrderStatusLabels: Record<string, string> = {
   CANCELLED: "已取消",
 }
 
-export const SalesPlatformSchema = z.enum([
-  "AMAZON",
-  "SHOPIFY",
-  "EBAY",
-  "WALMART",
-  "INDEPENDENT",
-])
+export const SalesPlatformSchema = z.enum(["AMAZON", "SHOPIFY", "EBAY", "WALMART", "INDEPENDENT"])
 export const SalesPlatformLabels: Record<string, string> = {
   AMAZON: "Amazon",
   SHOPIFY: "Shopify",
@@ -108,12 +121,7 @@ export const SettlementDirectionLabels: Record<string, string> = {
   RECEIVABLE: "应收",
 }
 
-export const CounterpartyTypeSchema = z.enum([
-  "SUPPLIER",
-  "LOGISTICS",
-  "CUSTOMER",
-  "PLATFORM",
-])
+export const CounterpartyTypeSchema = z.enum(["SUPPLIER", "LOGISTICS", "CUSTOMER", "PLATFORM"])
 export const CounterpartyTypeLabels: Record<string, string> = {
   SUPPLIER: "供应商",
   LOGISTICS: "物流",
@@ -134,13 +142,7 @@ export const SettlementSourceTypeLabels: Record<string, string> = {
   SALES_ORDER: "销售订单",
 }
 
-export const PaymentChannelSchema = z.enum([
-  "BANK_TRANSFER",
-  "ALIPAY",
-  "WECHAT",
-  "OFFSET",
-  "OTHER",
-])
+export const PaymentChannelSchema = z.enum(["BANK_TRANSFER", "ALIPAY", "WECHAT", "OFFSET", "OTHER"])
 export const PaymentChannelLabels: Record<string, string> = {
   BANK_TRANSFER: "银行转账",
   ALIPAY: "支付宝",
@@ -208,11 +210,7 @@ export const InboundOrderStatusLabels: Record<string, string> = {
   CONFIRMED: "已确认",
 }
 
-export const OutboundOrderStatusSchema = z.enum([
-  "PROCESSING",
-  "CONFIRMED",
-  "CANCELLED",
-])
+export const OutboundOrderStatusSchema = z.enum(["PROCESSING", "CONFIRMED", "CANCELLED"])
 export const OutboundOrderStatusLabels: Record<string, string> = {
   PROCESSING: "进行中",
   CONFIRMED: "已确认",
@@ -272,12 +270,7 @@ export const InventoryTxTypeLabels: Record<string, string> = {
   QUALITY_RELEASE: "质检释放",
 }
 
-export const InventoryQtyTypeSchema = z.enum([
-  "AVAILABLE",
-  "LOCKED",
-  "IN_TRANSIT",
-  "UNAVAILABLE",
-])
+export const InventoryQtyTypeSchema = z.enum(["AVAILABLE", "LOCKED", "IN_TRANSIT", "UNAVAILABLE"])
 export const InventoryQtyTypeLabels: Record<string, string> = {
   AVAILABLE: "可用",
   LOCKED: "锁定",

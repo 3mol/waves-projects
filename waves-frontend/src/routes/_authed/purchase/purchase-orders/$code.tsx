@@ -1,13 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { usePurchaseOrder } from "@/lib/queries/use-purchase"
 import { StatusBadge } from "@/components/status-badge/status-badge"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import {
@@ -52,9 +46,7 @@ function PurchaseOrderDetailPage() {
           <CardTitle>采购单详情</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-destructive text-sm">
-            加载失败：{error?.message ?? "未知错误"}
-          </p>
+          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
         </CardContent>
       </Card>
     )
@@ -73,10 +65,7 @@ function PurchaseOrderDetailPage() {
           <CardTitle>{data.purchaseOrderCode}</CardTitle>
           <CardDescription className="flex items-center gap-3">
             <span className="font-mono">供应商：{data.supplierCode}</span>
-            <StatusBadge
-              value={data.status}
-              labelMap={PurchaseOrderStatusLabels}
-            />
+            <StatusBadge value={data.status} labelMap={PurchaseOrderStatusLabels} />
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -99,20 +88,14 @@ function PurchaseOrderDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.items.map(it => (
+              {data.items.map((it) => (
                 <TableRow key={it.skuCode}>
                   <TableCell className="font-mono">{it.skuCode}</TableCell>
                   <TableCell className="text-right">{it.quantity}</TableCell>
+                  <TableCell className="text-right">{it.receivedQuantity}</TableCell>
+                  <TableCell className="text-right">{formatMoney(it.unitPrice)}</TableCell>
                   <TableCell className="text-right">
-                    {it.receivedQuantity}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {formatMoney(it.unitPrice)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {formatMoney(
-                      Number(it.unitPrice) * it.quantity,
-                    )}
+                    {formatMoney(Number(it.unitPrice) * it.quantity)}
                   </TableCell>
                 </TableRow>
               ))}

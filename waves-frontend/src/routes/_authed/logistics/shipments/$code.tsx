@@ -1,13 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useShipment } from "@/lib/queries/use-logistics"
 import { StatusBadge } from "@/components/status-badge/status-badge"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -53,9 +47,7 @@ function ShipmentDetailPage() {
           <CardTitle>运单详情</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-destructive text-sm">
-            加载失败：{error?.message ?? "未知错误"}
-          </p>
+          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
         </CardContent>
       </Card>
     )
@@ -78,10 +70,7 @@ function ShipmentDetailPage() {
           <CardTitle>{data.shipmentCode}</CardTitle>
           <CardDescription className="flex items-center gap-3">
             <span className="font-mono">跟踪号：{data.trackingNo || "—"}</span>
-            <StatusBadge
-              value={data.status}
-              labelMap={ShipmentStatusLabels}
-            />
+            <StatusBadge value={data.status} labelMap={ShipmentStatusLabels} />
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -102,7 +91,7 @@ function ShipmentDetailPage() {
             <dd className="flex flex-wrap gap-1">
               {data.logisticsAttributes.length === 0
                 ? "—"
-                : data.logisticsAttributes.map(a => (
+                : data.logisticsAttributes.map((a) => (
                     <Badge key={a} variant="outline" className="text-xs">
                       {a}
                     </Badge>
@@ -121,16 +110,14 @@ function ShipmentDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {timeline.map(ev => (
+              {timeline.map((ev) => (
                 <TableRow key={ev.id}>
                   <TableCell className="whitespace-nowrap">
                     {formatDateTime(ev.eventTime)}
                   </TableCell>
                   <TableCell>{ev.location || "—"}</TableCell>
                   <TableCell>{ev.description}</TableCell>
-                  <TableCell className="font-mono">
-                    {ev.statusCode || "—"}
-                  </TableCell>
+                  <TableCell className="font-mono">{ev.statusCode || "—"}</TableCell>
                 </TableRow>
               ))}
               {timeline.length === 0 && (

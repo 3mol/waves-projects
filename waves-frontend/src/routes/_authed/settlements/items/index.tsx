@@ -20,65 +20,48 @@ const columns: ColumnDef<SettlementItem>[] = [
   {
     accessorKey: "itemCode",
     header: "明细号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.itemCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.itemCode}</span>,
   },
   {
     accessorKey: "direction",
     header: "方向",
     cell: ({ row }) => (
-      <StatusBadge
-        value={row.original.direction}
-        labelMap={SettlementDirectionLabels}
-      />
+      <StatusBadge value={row.original.direction} labelMap={SettlementDirectionLabels} />
     ),
   },
   {
     accessorKey: "counterpartyType",
     header: "对手方类型",
     cell: ({ row }) =>
-      CounterpartyTypeLabels[row.original.counterpartyType] ??
-      row.original.counterpartyType,
+      CounterpartyTypeLabels[row.original.counterpartyType] ?? row.original.counterpartyType,
   },
   {
     accessorKey: "counterpartyCode",
     header: "对手方编码",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.counterpartyCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.counterpartyCode}</span>,
   },
   {
     accessorKey: "sourceType",
     header: "来源类型",
     cell: ({ row }) =>
-      SettlementSourceTypeLabels[row.original.sourceType] ??
-      row.original.sourceType,
+      SettlementSourceTypeLabels[row.original.sourceType] ?? row.original.sourceType,
   },
   {
     accessorKey: "sourceCode",
     header: "来源单号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.sourceCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.sourceCode}</span>,
   },
   {
     accessorKey: "amount",
     header: "金额",
     cell: ({ row }) => (
-      <span className="text-right font-mono">
-        {formatMoney(row.original.amount)}
-      </span>
+      <span className="text-right font-mono">{formatMoney(row.original.amount)}</span>
     ),
   },
   {
     accessorKey: "settlementOrderCode",
     header: "所属结算单",
-    cell: ({ row }) => (
-      <span className="font-mono">
-        {row.original.settlementOrderCode || "—"}
-      </span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.settlementOrderCode || "—"}</span>,
   },
   {
     accessorKey: "billedAt",

@@ -95,13 +95,11 @@ const navGroups: NavGroup[] = [
 ]
 
 export function Sidebar() {
-  const pathname = useRouterState({ select: s => s.location.pathname })
-  const [open, setOpen] = useState<Record<string, boolean>>(() =>
-    initialOpenState(pathname),
-  )
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const [open, setOpen] = useState<Record<string, boolean>>(() => initialOpenState(pathname))
 
   useEffect(() => {
-    setOpen(prev => {
+    setOpen((prev) => {
       const next = { ...prev }
       for (const g of navGroups) {
         if (pathname === g.prefix || pathname.startsWith(`${g.prefix}/`)) {
@@ -119,18 +117,15 @@ export function Sidebar() {
         <span className="text-muted-foreground text-xs">后台管理</span>
       </div>
       <nav className="flex-1 overflow-y-auto py-2">
-        {navGroups.map(group => {
+        {navGroups.map((group) => {
           const isOpen = open[group.prefix] ?? false
-          const groupActive =
-            pathname === group.prefix || pathname.startsWith(`${group.prefix}/`)
+          const groupActive = pathname === group.prefix || pathname.startsWith(`${group.prefix}/`)
           const Icon = group.icon
           return (
             <div key={group.prefix} className="mb-0.5">
               <button
                 type="button"
-                onClick={() =>
-                  setOpen(p => ({ ...p, [group.prefix]: !isOpen }))
-                }
+                onClick={() => setOpen((p) => ({ ...p, [group.prefix]: !isOpen }))}
                 className={cn(
                   "flex w-full items-center gap-2 px-4 py-2 text-sm transition-colors",
                   groupActive
@@ -149,7 +144,7 @@ export function Sidebar() {
               </button>
               {isOpen && (
                 <div className="mb-1">
-                  {group.children.map(child => {
+                  {group.children.map((child) => {
                     const active = pathname === child.to
                     return (
                       <Link

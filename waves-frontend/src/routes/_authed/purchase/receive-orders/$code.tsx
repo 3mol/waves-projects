@@ -1,13 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useReceiveOrder } from "@/lib/queries/use-purchase"
 import { StatusBadge } from "@/components/status-badge/status-badge"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import {
@@ -51,9 +45,7 @@ function ReceiveOrderDetailPage() {
           <CardTitle>收货单详情</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-destructive text-sm">
-            加载失败：{error?.message ?? "未知错误"}
-          </p>
+          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
         </CardContent>
       </Card>
     )
@@ -73,10 +65,7 @@ function ReceiveOrderDetailPage() {
           <CardDescription className="flex items-center gap-3">
             <span className="font-mono">供应商：{data.supplierCode}</span>
             <span className="font-mono">仓库：{data.warehouseCode}</span>
-            <StatusBadge
-              value={data.status}
-              labelMap={ReceiveOrderStatusLabels}
-            />
+            <StatusBadge value={data.status} labelMap={ReceiveOrderStatusLabels} />
           </CardDescription>
         </CardHeader>
         <CardContent>

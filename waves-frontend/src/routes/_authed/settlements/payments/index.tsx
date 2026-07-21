@@ -2,10 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { usePaymentList } from "@/lib/queries/use-settlement"
 import { DataTable } from "@/components/data-table/data-table"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  PaymentDirectionLabels,
-  PaymentChannelLabels,
-} from "@/lib/schemas/common"
+import { PaymentDirectionLabels, PaymentChannelLabels } from "@/lib/schemas/common"
 import { formatMoney, formatDateTime } from "@/lib/utils"
 import type { ColumnDef } from "@tanstack/react-table"
 import type { Payment } from "@/lib/schemas/settlement"
@@ -18,16 +15,12 @@ const columns: ColumnDef<Payment>[] = [
   {
     accessorKey: "paymentCode",
     header: "付款号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.paymentCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.paymentCode}</span>,
   },
   {
     accessorKey: "settlementOrderCode",
     header: "所属结算单",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.settlementOrderCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.settlementOrderCode}</span>,
   },
   {
     accessorKey: "direction",
@@ -38,9 +31,7 @@ const columns: ColumnDef<Payment>[] = [
     accessorKey: "amount",
     header: "金额",
     cell: ({ row }) => (
-      <span className="text-right font-mono">
-        {formatMoney(row.original.amount)}
-      </span>
+      <span className="text-right font-mono">{formatMoney(row.original.amount)}</span>
     ),
   },
   {
@@ -51,9 +42,7 @@ const columns: ColumnDef<Payment>[] = [
   {
     accessorKey: "voucherNo",
     header: "凭证号",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.voucherNo || "—"}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.voucherNo || "—"}</span>,
   },
   {
     accessorKey: "paidAt",

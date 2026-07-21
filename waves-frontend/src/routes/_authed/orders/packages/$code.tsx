@@ -1,13 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { usePackage } from "@/lib/queries/use-order"
 import { StatusBadge } from "@/components/status-badge/status-badge"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import {
@@ -52,9 +46,7 @@ function PackageDetailPage() {
           <CardTitle>包裹详情</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-destructive text-sm">
-            加载失败：{error?.message ?? "未知错误"}
-          </p>
+          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
         </CardContent>
       </Card>
     )
@@ -74,10 +66,7 @@ function PackageDetailPage() {
           <CardDescription className="flex items-center gap-3">
             <span className="font-mono">履约单：{data.fulfillmentOrderCode}</span>
             <span className="font-mono">运单：{data.shipmentCode || "—"}</span>
-            <StatusBadge
-              value={data.status}
-              labelMap={PackageStatusLabels}
-            />
+            <StatusBadge value={data.status} labelMap={PackageStatusLabels} />
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -95,7 +84,7 @@ function PackageDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.items.map(it => (
+              {data.items.map((it) => (
                 <TableRow key={it.skuCode}>
                   <TableCell className="font-mono">{it.skuCode}</TableCell>
                   <TableCell className="text-right">{it.quantity}</TableCell>

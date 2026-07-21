@@ -14,9 +14,7 @@ const columns: ColumnDef<InventoryResponse>[] = [
   {
     accessorKey: "warehouseCode",
     header: "仓库编码",
-    cell: ({ row }) => (
-      <span className="font-mono">{row.original.warehouseCode}</span>
-    ),
+    cell: ({ row }) => <span className="font-mono">{row.original.warehouseCode}</span>,
   },
   {
     accessorKey: "skuCode",
@@ -31,32 +29,22 @@ const columns: ColumnDef<InventoryResponse>[] = [
   {
     accessorKey: "lockedQty",
     header: "锁定",
-    cell: ({ row }) => (
-      <span className="text-amber-600">{row.original.lockedQty}</span>
-    ),
+    cell: ({ row }) => <span className="text-amber-600">{row.original.lockedQty}</span>,
   },
   {
     accessorKey: "inTransitQty",
     header: "在途",
-    cell: ({ row }) => (
-      <span className="text-blue-600">{row.original.inTransitQty}</span>
-    ),
+    cell: ({ row }) => <span className="text-blue-600">{row.original.inTransitQty}</span>,
   },
   {
     accessorKey: "unavailableQty",
     header: "不可用",
-    cell: ({ row }) => (
-      <span className="text-muted-foreground">
-        {row.original.unavailableQty}
-      </span>
-    ),
+    cell: ({ row }) => <span className="text-muted-foreground">{row.original.unavailableQty}</span>,
   },
   {
     accessorKey: "totalQty",
     header: "总量",
-    cell: ({ row }) => (
-      <span className="font-medium">{row.original.totalQty}</span>
-    ),
+    cell: ({ row }) => <span className="font-medium">{row.original.totalQty}</span>,
   },
 ]
 
@@ -77,7 +65,10 @@ function InventoryListPage() {
           skeletonCols={7}
         />
         <p className="text-muted-foreground mt-4 text-xs">
-          仓库类型字典：{Object.entries(WarehouseTypeLabels).map(([k, v]) => `${k}=${v}`).join("，")}
+          仓库类型字典：
+          {Object.entries(WarehouseTypeLabels)
+            .map(([k, v]) => `${k}=${v}`)
+            .join("，")}
         </p>
       </CardContent>
     </Card>
