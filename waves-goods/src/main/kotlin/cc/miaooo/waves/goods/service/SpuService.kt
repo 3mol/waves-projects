@@ -43,6 +43,23 @@ class SpuService(
         return toResponse(spu)
     }
 
+    fun updateSpuByCode(spuCode: String, request: UpdateSpuRequest): SpuResponse {
+        val spu = spuRepository.findBySpuCode(spuCode)
+            ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: $spuCode")
+        if (!categoryService.existsByCode(request.categoryCode)) {
+            throw BusinessException(BusinessException.CATEGORY_NOT_FOUND, "分类不存在: ${request.categoryCode}")
+        }
+        spu.apply {
+            name = request.name
+            description = request.description
+            categoryCode = request.categoryCode
+            brand = request.brand
+            images = request.images
+        }
+        spuRepository.save(spu)
+        return toResponse(spu)
+    }
+
     fun getSpuById(id: Long): SpuDetailResponse {
         val spu = spuRepository.findById(id)
             ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: $id")

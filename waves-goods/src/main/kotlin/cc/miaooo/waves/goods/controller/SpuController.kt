@@ -3,6 +3,7 @@ package cc.miaooo.waves.goods.controller
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.goods.dto.CreateSpuRequest
+import cc.miaooo.waves.goods.dto.UpdateSpuRequest
 import cc.miaooo.waves.goods.dto.SpuResponse
 import cc.miaooo.waves.goods.dto.SpuDetailResponse
 import cc.miaooo.waves.goods.service.SpuService
@@ -22,6 +23,14 @@ class SpuController(private val spuService: SpuService) {
     @GetMapping("/{id}")
     fun getById(@PathVariable id: Long): ResponseDto<SpuDetailResponse> {
         return ResponseDto.success(spuService.getSpuById(id))
+    }
+
+    @PutMapping("/code/{spuCode}")
+    fun updateByCode(
+        @PathVariable spuCode: String,
+        @Valid @RequestBody request: UpdateSpuRequest
+    ): ResponseDto<SpuResponse> {
+        return ResponseDto.success(spuService.updateSpuByCode(spuCode, request))
     }
 
     @GetMapping

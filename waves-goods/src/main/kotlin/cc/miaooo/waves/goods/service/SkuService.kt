@@ -100,6 +100,17 @@ class SkuService(
         return toResponse(sku)
     }
 
+    fun updateSkuByCode(skuCode: String, request: UpdateSkuRequest): SkuResponse {
+        val sku = skuRepository.findBySkuCode(skuCode)
+            ?: throw BusinessException(BusinessException.SKU_NOT_FOUND, "SKU不存在: $skuCode")
+        sku.apply {
+            name = request.name
+            price = request.price
+        }
+        skuRepository.save(sku)
+        return toResponse(sku)
+    }
+
     fun findBySkuCode(skuCode: String): Sku? {
         return skuRepository.findBySkuCode(skuCode)
     }

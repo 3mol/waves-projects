@@ -43,6 +43,15 @@ data class CreateBundleSkuRequest(
     val components: List<BundleComponentRequest>
 )
 
+data class UpdateSkuRequest(
+    @field:NotBlank(message = "SKU名称不能为空")
+    val name: String,
+
+    @field:NotNull(message = "价格不能为空")
+    @field:Min(value = 0, message = "价格不能为负数")
+    val price: BigDecimal
+)
+
 data class AttributeRequest(
     @field:NotBlank(message = "属性编码不能为空")
     val code: String,

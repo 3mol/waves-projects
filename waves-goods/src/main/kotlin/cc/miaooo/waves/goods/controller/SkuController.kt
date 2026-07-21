@@ -40,6 +40,14 @@ class SkuController(
         return ResponseDto.success(skuService.listSkusBySpuCode(spuCode))
     }
 
+    @PutMapping("/code/{skuCode}")
+    fun updateByCode(
+        @PathVariable skuCode: String,
+        @Valid @RequestBody request: UpdateSkuRequest
+    ): ResponseDto<SkuResponse> {
+        return ResponseDto.success(skuService.updateSkuByCode(skuCode, request))
+    }
+
     @PutMapping("/{id}/price")
     fun updatePrice(@PathVariable id: Long, @RequestBody body: Map<String, BigDecimal>): ResponseDto<SkuResponse> {
         val price = body["price"] ?: throw IllegalArgumentException("price不能为空")

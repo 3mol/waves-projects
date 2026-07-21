@@ -3,6 +3,7 @@ package cc.miaooo.waves.goods.controller
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.goods.dto.CreateAttributeDefRequest
+import cc.miaooo.waves.goods.dto.UpdateAttributeDefRequest
 import cc.miaooo.waves.goods.dto.AttributeDefResponse
 import cc.miaooo.waves.goods.service.AttributeDefService
 import jakarta.validation.Valid
@@ -26,6 +27,14 @@ class AttributeDefController(private val attributeDefService: AttributeDefServic
     @GetMapping("/code/{code}")
     fun getByCode(@PathVariable code: String): ResponseDto<AttributeDefResponse> {
         return ResponseDto.success(attributeDefService.getAttributeDefByCode(code))
+    }
+
+    @PutMapping("/code/{code}")
+    fun updateByCode(
+        @PathVariable code: String,
+        @Valid @RequestBody request: UpdateAttributeDefRequest
+    ): ResponseDto<AttributeDefResponse> {
+        return ResponseDto.success(attributeDefService.updateAttributeDefByCode(code, request))
     }
 
     @GetMapping
