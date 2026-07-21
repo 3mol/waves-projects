@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { SalesStatusSchema } from "./common"
+import { pageSchema, SalesStatusSchema } from "./common"
 
 const AttributeValueTypeSchema = z.enum(["TEXT", "NUMBER", "ENUM"])
 
@@ -28,7 +28,7 @@ export const GoodsResponseSchema = z.object({
 })
 export type GoodsResponse = z.infer<typeof GoodsResponseSchema>
 
-export const GoodsListSchema = z.array(GoodsResponseSchema)
+export const GoodsPageSchema = pageSchema(GoodsResponseSchema)
 
 export const CategoryResponseSchema = z.object({
   id: z.number().nullable(),
@@ -38,4 +38,9 @@ export const CategoryResponseSchema = z.object({
   updatedAt: z.string(),
 })
 export type CategoryResponse = z.infer<typeof CategoryResponseSchema>
-export const CategoryListSchema = z.array(CategoryResponseSchema)
+export const CategoryPageSchema = pageSchema(CategoryResponseSchema)
+
+export const UpdateCategoryRequestSchema = z.object({
+  name: z.string().min(1, "分类名称不能为空"),
+})
+export type UpdateCategoryRequest = z.infer<typeof UpdateCategoryRequestSchema>

@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query"
 import { getGoods, listGoods, listCategories } from "@/lib/api/goods"
 
-export function useGoodsList() {
+export function useGoodsList(page: number, size: number) {
   return useQuery({
-    queryKey: ["goods", "list"],
-    queryFn: listGoods,
+    queryKey: ["goods", "list", { page, size }],
+    queryFn: () => listGoods(page, size),
   })
 }
 
@@ -16,9 +16,9 @@ export function useGoods(id: number | string | undefined) {
   })
 }
 
-export function useCategoryList() {
+export function useCategoryList(page: number, size: number) {
   return useQuery({
-    queryKey: ["category", "list"],
-    queryFn: listCategories,
+    queryKey: ["category", "list", { page, size }],
+    queryFn: () => listCategories(page, size),
   })
 }
