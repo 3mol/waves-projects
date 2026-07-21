@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import {
   Dialog,
   DialogContent,
@@ -28,9 +28,12 @@ interface EditDialogProps {
   defaultValues: Record<string, unknown>
   fields: EditDialogFieldSpec[]
   onSubmit: (values: Record<string, unknown>) => Promise<void>
-  onSuccess?: () => void
   submitLabel?: string
-  renderField: (field: EditDialogFieldSpec) => ReactNode
+  renderField: (
+    field: EditDialogFieldSpec,
+    value: string,
+    onChange: (v: string) => void,
+  ) => ReactNode
 }
 
 export function EditDialog({
@@ -38,52 +41,55 @@ export function EditDialog({
   onOpenChange,
   title,
   description,
+  defaultValues,
   fields,
   onSubmit,
-  onSuccess,
   submitLabel = "保存",
   renderField,
 }: EditDialogProps) {
+  const [values, setValues] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
-  function handleOpenChange(next: boolean) {
-    if (next) {
+  useEffect(() => {
+    if (open) {
+      const init: Record<string, string> = {}
+      for (const f of fields) {
+        const raw = defaultValues[f.name]
+        init[f.name] = raw === undefined || raw === null ? "" : String(raw)
+      }
+      setValues(init)
       setSubmitError(null)
     }
-    onOpenChange(next)
+  }, [open, defaultValues, fields])
+
+  function handleChange(name: string, v: string) {
+    setValues((prev) => ({ ...prev, [name]: v }))
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setSubmitting(true)
     setSubmitError(null)
-
-    const form = e.target as HTMLFormElement
-    const formData = new FormData(form)
-    const values: Record<string, unknown> = {}
-    for (const field of fields) {
-      const raw = formData.get(field.name)
-      if (field.type === "number") {
-        values[field.name] = raw === "" || raw === null ? undefined : Number(raw)
-      } else {
-        values[field.name] = raw ?? ""
-      }
+    const payload: Record<string, unknown> = {}
+    for (const f of fields) {
+      const v = values[f.name] ?? ""
+      payload[f.name] = f.type === "number" ? (v === "" ? undefined : Number(v)) : v
     }
-
     try {
-      await onSubmit(values)
-      onSuccess?.()
+      await onSubmit(payload)
       onOpenChange(false)
     } catch (err) {
-      setSubmitError(err instanceof ApiError || err instanceof Error ? err.message : String(err))
+      setSubmitError(
+        err instanceof ApiError || err instanceof Error ? err.message : String(err),
+      )
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -92,7 +98,9 @@ export function EditDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {fields.map((f) => (
-            <div key={f.name}>{renderField(f)}</div>
+            <div key={f.name}>
+              {renderField(f, values[f.name] ?? "", (v) => handleChange(f.name, v))}
+            </div>
           ))}
 
           {submitError && <p className="text-destructive text-sm">{submitError}</p>}
