@@ -3,6 +3,8 @@ package cc.miaooo.waves.inventory.repository.jpa
 import cc.miaooo.waves.inventory.entity.InboundOrder
 import cc.miaooo.waves.inventory.repository.InboundOrderRepository
 import org.springframework.context.annotation.Profile
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
 
@@ -20,6 +22,8 @@ class JpaInboundOrderRepositoryAdapter(
     override fun save(entity: InboundOrder): InboundOrder = inner.save(entity)
     override fun findById(id: Long): InboundOrder? = inner.findById(id).orElse(null)
     override fun findAll(): List<InboundOrder> = inner.findAll()
+
+    override fun findAll(pageable: Pageable): Page<InboundOrder> = inner.findAll(pageable)
     override fun deleteById(id: Long): Boolean {
         val exists = inner.existsById(id)
         if (exists) inner.deleteById(id)

@@ -1,6 +1,8 @@
 package cc.miaooo.waves.inventory.repository
 
 import cc.miaooo.waves.inventory.entity.Inventory
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 
 /**
  * 库存主表仓储。键为 (warehouseCode, skuCode) 复合业务键，
@@ -18,4 +20,6 @@ interface InventoryRepository {
     fun listBySku(skuCode: String): List<Inventory>
 
     fun findAll(): List<Inventory>
+
+    fun findAll(pageable: Pageable): Page<Inventory>
 }

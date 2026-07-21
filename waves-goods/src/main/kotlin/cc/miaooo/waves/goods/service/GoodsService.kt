@@ -1,11 +1,14 @@
 package cc.miaooo.waves.goods.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.SalesStatus
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.*
 import cc.miaooo.waves.goods.entity.AttributeTriple
 import cc.miaooo.waves.goods.entity.Goods
 import cc.miaooo.waves.goods.repository.GoodsRepository
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -62,9 +65,8 @@ class GoodsService(
         return toResponse(goods)
     }
 
-    fun listGoods(): List<GoodsResponse> {
-        return goodsRepository.findAll().map { toResponse(it) }
-    }
+    fun listGoods(pageable: Pageable): PageResponse<GoodsResponse> =
+        goodsRepository.findAll(pageable).toResponse(::toResponse)
 
     fun listGoodsBySkuCode(skuCode: String): List<GoodsResponse> {
         return goodsRepository.listByRelatedSkuCode(skuCode).map { toResponse(it) }

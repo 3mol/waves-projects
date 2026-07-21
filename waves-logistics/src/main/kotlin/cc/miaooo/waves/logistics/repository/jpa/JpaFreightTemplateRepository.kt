@@ -3,6 +3,8 @@ package cc.miaooo.waves.logistics.repository.jpa
 import cc.miaooo.waves.logistics.entity.FreightTemplate
 import cc.miaooo.waves.logistics.repository.FreightTemplateRepository
 import org.springframework.context.annotation.Profile
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
 
@@ -25,6 +27,8 @@ class JpaFreightTemplateRepositoryAdapter(
     override fun findById(id: Long): FreightTemplate? = inner.findById(id).orElse(null)
 
     override fun findAll(): List<FreightTemplate> = inner.findAll()
+
+    override fun findAll(pageable: Pageable): Page<FreightTemplate> = inner.findAll(pageable)
 
     override fun deleteById(id: Long): Boolean {
         val exists = inner.existsById(id)

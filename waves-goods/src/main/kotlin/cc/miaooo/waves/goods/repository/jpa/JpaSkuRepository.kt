@@ -3,6 +3,8 @@ package cc.miaooo.waves.goods.repository.jpa
 import cc.miaooo.waves.goods.entity.Sku
 import cc.miaooo.waves.goods.repository.SkuRepository
 import org.springframework.context.annotation.Profile
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
 
@@ -23,6 +25,8 @@ class JpaSkuRepositoryAdapter(
     override fun findById(id: Long): Sku? = inner.findById(id).orElse(null)
 
     override fun findAll(): List<Sku> = inner.findAll()
+
+    override fun findAll(pageable: Pageable): Page<Sku> = inner.findAll(pageable)
 
     override fun deleteById(id: Long): Boolean {
         val exists = inner.existsById(id)

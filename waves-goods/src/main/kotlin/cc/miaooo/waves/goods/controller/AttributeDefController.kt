@@ -1,10 +1,12 @@
 package cc.miaooo.waves.goods.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.goods.dto.CreateAttributeDefRequest
 import cc.miaooo.waves.goods.dto.AttributeDefResponse
 import cc.miaooo.waves.goods.service.AttributeDefService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -27,8 +29,11 @@ class AttributeDefController(private val attributeDefService: AttributeDefServic
     }
 
     @GetMapping
-    fun list(): ResponseDto<List<AttributeDefResponse>> {
-        return ResponseDto.success(attributeDefService.listAttributeDefs())
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<AttributeDefResponse>> {
+        return ResponseDto.success(attributeDefService.listAttributeDefs(PageRequest.of(page, size)))
     }
 
 }

@@ -1,5 +1,6 @@
 package cc.miaooo.waves.order.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.order.dto.CreatePackageRequest
 import cc.miaooo.waves.order.dto.HandoverRequest
@@ -7,12 +8,14 @@ import cc.miaooo.waves.order.dto.PackageResponse
 import cc.miaooo.waves.order.dto.WeighRequest
 import cc.miaooo.waves.order.service.PackageService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -28,8 +31,11 @@ class PackageController(private val packageService: PackageService) {
         ResponseDto.success(packageService.getByCode(packageCode))
 
     @GetMapping
-    fun list(): ResponseDto<List<PackageResponse>> =
-        ResponseDto.success(packageService.list())
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<PackageResponse>> =
+        ResponseDto.success(packageService.list(PageRequest.of(page, size)))
 
     @GetMapping("/by-fulfillment/{fulfillmentOrderCode}")
     fun listByFulfillment(@PathVariable fulfillmentOrderCode: String): ResponseDto<List<PackageResponse>> =

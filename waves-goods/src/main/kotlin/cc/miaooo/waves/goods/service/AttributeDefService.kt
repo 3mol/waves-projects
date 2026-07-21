@@ -1,10 +1,13 @@
 package cc.miaooo.waves.goods.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.AttributeDefResponse
 import cc.miaooo.waves.goods.dto.CreateAttributeDefRequest
 import cc.miaooo.waves.goods.entity.AttributeDef
 import cc.miaooo.waves.goods.repository.AttributeDefRepository
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -39,9 +42,8 @@ class AttributeDefService(private val attributeDefRepository: AttributeDefReposi
         return toResponse(attrDef)
     }
 
-    fun listAttributeDefs(): List<AttributeDefResponse> {
-        return attributeDefRepository.findAll().map { toResponse(it) }
-    }
+    fun listAttributeDefs(pageable: Pageable): PageResponse<AttributeDefResponse> =
+        attributeDefRepository.findAll(pageable).toResponse(::toResponse)
 
     fun findByCode(code: String): AttributeDef? {
         return attributeDefRepository.findByCode(code)

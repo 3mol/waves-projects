@@ -1,11 +1,14 @@
 package cc.miaooo.waves.purchase.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.purchase.dto.CreateSupplierRequest
 import cc.miaooo.waves.purchase.dto.SupplierResponse
 import cc.miaooo.waves.purchase.dto.UpdateSupplierRequest
 import cc.miaooo.waves.purchase.entity.Supplier
 import cc.miaooo.waves.purchase.repository.SupplierRepository
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -57,9 +60,8 @@ class SupplierService(private val supplierRepository: SupplierRepository) {
         return toResponse(supplier)
     }
 
-    fun list(): List<SupplierResponse> {
-        return supplierRepository.findAll().map { toResponse(it) }
-    }
+    fun list(pageable: Pageable): PageResponse<SupplierResponse> =
+        supplierRepository.findAll(pageable).toResponse(::toResponse)
 
     fun findByCode(code: String): Supplier? {
         return supplierRepository.findByCode(code)

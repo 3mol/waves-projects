@@ -3,6 +3,8 @@ package cc.miaooo.waves.order.repository.jpa
 import cc.miaooo.waves.order.entity.FulfillmentOrder
 import cc.miaooo.waves.order.repository.FulfillmentOrderRepository
 import org.springframework.context.annotation.Profile
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
 
@@ -23,6 +25,8 @@ class JpaFulfillmentOrderRepositoryAdapter(
     override fun findById(id: Long): FulfillmentOrder? = inner.findById(id).orElse(null)
 
     override fun findAll(): List<FulfillmentOrder> = inner.findAll()
+
+    override fun findAll(pageable: Pageable): Page<FulfillmentOrder> = inner.findAll(pageable)
 
     override fun deleteById(id: Long): Boolean {
         val exists = inner.existsById(id)

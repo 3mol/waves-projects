@@ -8,6 +8,8 @@ import cc.miaooo.waves.common.event.EventPublisher
 import cc.miaooo.waves.common.event.TransferCompleted
 import cc.miaooo.waves.common.event.TransferCompletedPayload
 import cc.miaooo.waves.common.event.TransferItemSnapshot
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.client.InventoryFeignClient
 import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
@@ -29,6 +31,7 @@ import cc.miaooo.waves.transfer.entity.TransferItem
 import cc.miaooo.waves.transfer.entity.TransferOrder
 import cc.miaooo.waves.transfer.repository.TransferOrderRepository
 import org.slf4j.LoggerFactory
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
@@ -338,7 +341,8 @@ class TransferOrderService(
 
     fun getByCode(code: String): TransferOrderResponse = toResponse(getByCodeEntity(code))
 
-    fun list(): List<TransferOrderResponse> = transferOrderRepository.findAll().map { toResponse(it) }
+    fun list(pageable: Pageable): PageResponse<TransferOrderResponse> =
+        transferOrderRepository.findAll(pageable).toResponse(::toResponse)
 
     private fun getByCodeEntity(code: String): TransferOrder = transferOrderRepository.findByCode(code)
         ?: throw BusinessException(BusinessException.TRANSFER_NOT_FOUND, "调拨单不存在: $code")

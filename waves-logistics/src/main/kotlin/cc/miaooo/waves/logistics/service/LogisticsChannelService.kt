@@ -1,11 +1,14 @@
 package cc.miaooo.waves.logistics.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.logistics.dto.CreateLogisticsChannelRequest
 import cc.miaooo.waves.logistics.dto.LogisticsChannelResponse
 import cc.miaooo.waves.logistics.dto.UpdateLogisticsChannelRequest
 import cc.miaooo.waves.logistics.entity.LogisticsChannel
 import cc.miaooo.waves.logistics.repository.LogisticsChannelRepository
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -49,7 +52,8 @@ class LogisticsChannelService(private val logisticsChannelRepository: LogisticsC
         return toResponse(channel)
     }
 
-    fun list(): List<LogisticsChannelResponse> = logisticsChannelRepository.findAll().map { toResponse(it) }
+    fun list(pageable: Pageable): PageResponse<LogisticsChannelResponse> =
+        logisticsChannelRepository.findAll(pageable).toResponse(::toResponse)
 
     fun findByCode(code: String): LogisticsChannel? =
         logisticsChannelRepository.findByCode(code)

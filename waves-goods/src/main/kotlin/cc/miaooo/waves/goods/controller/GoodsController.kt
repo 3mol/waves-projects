@@ -1,9 +1,11 @@
 package cc.miaooo.waves.goods.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.goods.dto.*
 import cc.miaooo.waves.goods.service.GoodsService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -21,8 +23,11 @@ class GoodsController(private val goodsService: GoodsService) {
     }
 
     @GetMapping
-    fun list(): ResponseDto<List<GoodsResponse>> {
-        return ResponseDto.success(goodsService.listGoods())
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<GoodsResponse>> {
+        return ResponseDto.success(goodsService.listGoods(PageRequest.of(page, size)))
     }
 
     @GetMapping("/by-sku/{skuCode}")

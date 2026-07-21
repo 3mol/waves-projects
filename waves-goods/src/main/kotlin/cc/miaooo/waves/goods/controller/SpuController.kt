@@ -1,11 +1,13 @@
 package cc.miaooo.waves.goods.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.goods.dto.CreateSpuRequest
 import cc.miaooo.waves.goods.dto.SpuResponse
 import cc.miaooo.waves.goods.dto.SpuDetailResponse
 import cc.miaooo.waves.goods.service.SpuService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -23,8 +25,11 @@ class SpuController(private val spuService: SpuService) {
     }
 
     @GetMapping
-    fun list(): ResponseDto<List<SpuResponse>> {
-        return ResponseDto.success(spuService.listSpus())
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<SpuResponse>> {
+        return ResponseDto.success(spuService.listSpus(PageRequest.of(page, size)))
     }
 
     @PutMapping("/{id}/status")

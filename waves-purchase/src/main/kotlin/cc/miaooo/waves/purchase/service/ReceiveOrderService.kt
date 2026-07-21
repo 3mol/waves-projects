@@ -8,6 +8,8 @@ import cc.miaooo.waves.common.enum.PurchaseOrderStatus
 import cc.miaooo.waves.common.enum.ReceiveOrderStatus
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.client.InventoryFeignClient
 import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
@@ -20,6 +22,7 @@ import cc.miaooo.waves.purchase.entity.ReceiveOrderItem
 import cc.miaooo.waves.purchase.repository.ReceiveOrderRepository
 import feign.FeignException
 import org.slf4j.LoggerFactory
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -79,9 +82,8 @@ class ReceiveOrderService(
         return toResponse(ro)
     }
 
-    fun list(): List<ReceiveOrderResponse> {
-        return receiveOrderRepository.findAll().map { toResponse(it) }
-    }
+    fun list(pageable: Pageable): PageResponse<ReceiveOrderResponse> =
+        receiveOrderRepository.findAll(pageable).toResponse(::toResponse)
 
     fun confirm(code: String): ReceiveOrderResponse {
         val ro = findByCode(code)

@@ -1,5 +1,7 @@
 package cc.miaooo.waves.inventory.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.InboundOrderStatus
 import cc.miaooo.waves.common.enum.InboundSourceType
 import cc.miaooo.waves.common.enum.InventoryTxType
@@ -11,6 +13,7 @@ import cc.miaooo.waves.inventory.dto.InboundOrderResponse
 import cc.miaooo.waves.inventory.entity.InboundOrder
 import cc.miaooo.waves.inventory.entity.InboundOrderItem
 import cc.miaooo.waves.inventory.repository.InboundOrderRepository
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -70,9 +73,8 @@ class InboundOrderService(
         return toResponse(order)
     }
 
-    fun list(): List<InboundOrderResponse> {
-        return inboundOrderRepository.findAll().map { toResponse(it) }
-    }
+    fun list(pageable: Pageable): PageResponse<InboundOrderResponse> =
+        inboundOrderRepository.findAll(pageable).toResponse(::toResponse)
 
     fun confirm(code: String): InboundOrderResponse {
         val order = findByCode(code)

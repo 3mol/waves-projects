@@ -1,11 +1,13 @@
 package cc.miaooo.waves.inventory.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.inventory.dto.CreateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.UpdateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.WarehouseResponse
 import cc.miaooo.waves.inventory.service.WarehouseService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -31,7 +33,10 @@ class WarehouseController(private val warehouseService: WarehouseService) {
     }
 
     @GetMapping
-    fun list(): ResponseDto<List<WarehouseResponse>> {
-        return ResponseDto.success(warehouseService.list())
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<WarehouseResponse>> {
+        return ResponseDto.success(warehouseService.list(PageRequest.of(page, size)))
     }
 }

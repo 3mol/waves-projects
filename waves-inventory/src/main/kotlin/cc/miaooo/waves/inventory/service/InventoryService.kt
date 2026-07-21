@@ -1,5 +1,7 @@
 package cc.miaooo.waves.inventory.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.InventoryQtyType
 import cc.miaooo.waves.common.enum.InventoryTxType
 import cc.miaooo.waves.common.exception.BusinessException
@@ -7,6 +9,8 @@ import cc.miaooo.waves.inventory.entity.Inventory
 import cc.miaooo.waves.inventory.entity.InventoryTransaction
 import cc.miaooo.waves.inventory.repository.InventoryRepository
 import cc.miaooo.waves.inventory.repository.InventoryTransactionRepository
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -18,6 +22,8 @@ class InventoryService(
 ) {
 
     fun list(): List<Inventory> = inventoryRepository.findAll()
+
+    fun list(pageable: Pageable): Page<Inventory> = inventoryRepository.findAll(pageable)
 
     fun find(warehouseCode: String, skuCode: String): Inventory? =
         inventoryRepository.findByKey(warehouseCode, skuCode)

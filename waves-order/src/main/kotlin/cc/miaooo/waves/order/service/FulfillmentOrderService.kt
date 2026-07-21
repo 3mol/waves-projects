@@ -1,5 +1,7 @@
 package cc.miaooo.waves.order.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.FulfillmentStatus
 import cc.miaooo.waves.common.enum.SalesOrderStatus
 import cc.miaooo.waves.common.exception.BusinessException
@@ -13,6 +15,7 @@ import cc.miaooo.waves.order.entity.FulfillmentItem
 import cc.miaooo.waves.order.entity.FulfillmentOrder
 import cc.miaooo.waves.order.repository.FulfillmentOrderRepository
 import feign.FeignException
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -102,9 +105,8 @@ class FulfillmentOrderService(
         return toResponse(f)
     }
 
-    fun list(): List<FulfillmentOrderResponse> {
-        return fulfillmentOrderRepository.findAll().map { toResponse(it) }
-    }
+    fun list(pageable: Pageable): PageResponse<FulfillmentOrderResponse> =
+        fulfillmentOrderRepository.findAll(pageable).toResponse(::toResponse)
 
     fun findBySalesOrderCode(salesOrderCode: String): List<FulfillmentOrder> {
         return fulfillmentOrderRepository.listBySalesOrderCode(salesOrderCode)

@@ -4,6 +4,8 @@ import cc.miaooo.waves.logistics.entity.MultiPackageShipmentBox
 import cc.miaooo.waves.logistics.entity.MultiPackageShipment
 import cc.miaooo.waves.logistics.repository.MultiPackageShipmentRepository
 import org.springframework.context.annotation.Profile
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
 
@@ -28,6 +30,8 @@ class JpaMultiPackageShipmentRepositoryAdapter(
     override fun findById(id: Long): MultiPackageShipment? = inner.findById(id).orElse(null)
 
     override fun findAll(): List<MultiPackageShipment> = inner.findAll()
+
+    override fun findAll(pageable: Pageable): Page<MultiPackageShipment> = inner.findAll(pageable)
 
     override fun deleteById(id: Long): Boolean {
         val exists = inner.existsById(id)

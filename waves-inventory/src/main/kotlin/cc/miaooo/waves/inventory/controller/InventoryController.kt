@@ -1,12 +1,15 @@
 package cc.miaooo.waves.inventory.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.InventoryQtyType
 import cc.miaooo.waves.inventory.dto.AdjustmentRequest
 import cc.miaooo.waves.inventory.dto.InventoryResponse
 import cc.miaooo.waves.inventory.dto.InventoryTransactionResponse
 import cc.miaooo.waves.inventory.dto.QualityRequest
 import cc.miaooo.waves.inventory.service.InventoryService
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -14,8 +17,12 @@ import org.springframework.web.bind.annotation.*
 class InventoryController(private val inventoryService: InventoryService) {
 
     @GetMapping
-    fun list(): ResponseDto<List<InventoryResponse>> {
-        return ResponseDto.success(inventoryService.list().map { it.toResponse() })
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<InventoryResponse>> {
+        val result = inventoryService.list(PageRequest.of(page, size))
+        return ResponseDto.success(result.toResponse { it.toResponse() })
     }
 
     @GetMapping("/{warehouseCode}/{skuCode}")

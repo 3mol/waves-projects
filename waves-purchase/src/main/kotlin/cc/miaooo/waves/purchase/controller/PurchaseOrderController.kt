@@ -1,11 +1,13 @@
 package cc.miaooo.waves.purchase.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.purchase.dto.CreatePurchaseOrderRequest
 import cc.miaooo.waves.purchase.dto.PurchaseOrderResponse
 import cc.miaooo.waves.purchase.dto.UpdatePurchaseOrderRequest
 import cc.miaooo.waves.purchase.service.PurchaseOrderService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -31,8 +33,11 @@ class PurchaseOrderController(private val purchaseOrderService: PurchaseOrderSer
     }
 
     @GetMapping
-    fun list(): ResponseDto<List<PurchaseOrderResponse>> {
-        return ResponseDto.success(purchaseOrderService.list())
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<PurchaseOrderResponse>> {
+        return ResponseDto.success(purchaseOrderService.list(PageRequest.of(page, size)))
     }
 
     @PutMapping("/code/{purchaseOrderCode}/submit")

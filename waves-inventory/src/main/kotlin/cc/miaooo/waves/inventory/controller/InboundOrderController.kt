@@ -1,10 +1,12 @@
 package cc.miaooo.waves.inventory.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.inventory.dto.CreateInboundOrderRequest
 import cc.miaooo.waves.inventory.dto.InboundOrderResponse
 import cc.miaooo.waves.inventory.service.InboundOrderService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -22,8 +24,11 @@ class InboundOrderController(private val inboundOrderService: InboundOrderServic
     }
 
     @GetMapping
-    fun list(): ResponseDto<List<InboundOrderResponse>> {
-        return ResponseDto.success(inboundOrderService.list())
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<InboundOrderResponse>> {
+        return ResponseDto.success(inboundOrderService.list(PageRequest.of(page, size)))
     }
 
     @PutMapping("/code/{inboundOrderCode}/confirm")

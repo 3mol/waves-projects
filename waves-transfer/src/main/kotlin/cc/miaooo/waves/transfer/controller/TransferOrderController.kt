@@ -1,5 +1,6 @@
 package cc.miaooo.waves.transfer.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.transfer.dto.AddBoxRequest
 import cc.miaooo.waves.transfer.dto.CreateTransferOrderRequest
@@ -9,12 +10,14 @@ import cc.miaooo.waves.transfer.dto.TransferOrderResponse
 import cc.miaooo.waves.transfer.service.BoxService
 import cc.miaooo.waves.transfer.service.TransferOrderService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -29,8 +32,11 @@ class TransferOrderController(
         ResponseDto.success(transferOrderService.create(request))
 
     @GetMapping
-    fun list(): ResponseDto<List<TransferOrderResponse>> =
-        ResponseDto.success(transferOrderService.list())
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<TransferOrderResponse>> =
+        ResponseDto.success(transferOrderService.list(PageRequest.of(page, size)))
 
     @GetMapping("/code/{code}")
     fun getByCode(@PathVariable code: String): ResponseDto<TransferOrderResponse> =

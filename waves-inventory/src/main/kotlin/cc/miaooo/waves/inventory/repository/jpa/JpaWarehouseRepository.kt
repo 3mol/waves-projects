@@ -3,6 +3,8 @@ package cc.miaooo.waves.inventory.repository.jpa
 import cc.miaooo.waves.inventory.entity.Warehouse
 import cc.miaooo.waves.inventory.repository.WarehouseRepository
 import org.springframework.context.annotation.Profile
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
 
@@ -20,6 +22,8 @@ class JpaWarehouseRepositoryAdapter(
     override fun save(entity: Warehouse): Warehouse = inner.save(entity)
     override fun findById(id: Long): Warehouse? = inner.findById(id).orElse(null)
     override fun findAll(): List<Warehouse> = inner.findAll()
+
+    override fun findAll(pageable: Pageable): Page<Warehouse> = inner.findAll(pageable)
     override fun deleteById(id: Long): Boolean {
         val exists = inner.existsById(id)
         if (exists) inner.deleteById(id)

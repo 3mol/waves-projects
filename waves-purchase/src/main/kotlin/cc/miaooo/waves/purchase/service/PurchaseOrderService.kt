@@ -1,6 +1,8 @@
 package cc.miaooo.waves.purchase.service
 
 import cc.miaooo.waves.common.enum.PurchaseOrderStatus
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import cc.miaooo.waves.purchase.dto.CreatePurchaseOrderRequest
@@ -10,6 +12,7 @@ import cc.miaooo.waves.purchase.dto.UpdatePurchaseOrderRequest
 import cc.miaooo.waves.purchase.entity.PurchaseOrder
 import cc.miaooo.waves.purchase.entity.PurchaseOrderItem
 import cc.miaooo.waves.purchase.repository.PurchaseOrderRepository
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -92,9 +95,8 @@ class PurchaseOrderService(
         return toResponse(po)
     }
 
-    fun list(): List<PurchaseOrderResponse> {
-        return purchaseOrderRepository.findAll().map { toResponse(it) }
-    }
+    fun list(pageable: Pageable): PageResponse<PurchaseOrderResponse> =
+        purchaseOrderRepository.findAll(pageable).toResponse(::toResponse)
 
     fun submit(code: String): PurchaseOrderResponse {
         val po = findByCode(code)
