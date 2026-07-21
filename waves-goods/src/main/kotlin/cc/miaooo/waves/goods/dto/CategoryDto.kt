@@ -11,6 +11,11 @@ data class CreateCategoryRequest(
     val name: String
 )
 
+data class UpdateCategoryRequest(
+    @field:NotBlank(message = "分类名称不能为空")
+    val name: String
+)
+
 data class CategoryResponse(
     val id: Long?,
     val code: String,

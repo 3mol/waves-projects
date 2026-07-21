@@ -14,6 +14,13 @@ data class CreateAttributeGroupRequest(
     val items: List<AttributeGroupItemRequest> = emptyList()
 )
 
+data class UpdateAttributeGroupRequest(
+    @field:NotBlank(message = "属性组名称不能为空")
+    val name: String,
+
+    val items: List<AttributeGroupItemRequest> = emptyList()
+)
+
 data class AttributeGroupItemRequest(
     @field:NotBlank(message = "属性编码不能为空")
     val attributeCode: String,

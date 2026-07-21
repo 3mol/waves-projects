@@ -5,6 +5,7 @@ import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.AttributeDefResponse
 import cc.miaooo.waves.goods.dto.CreateAttributeDefRequest
+import cc.miaooo.waves.goods.dto.UpdateAttributeDefRequest
 import cc.miaooo.waves.goods.entity.AttributeDef
 import cc.miaooo.waves.goods.repository.AttributeDefRepository
 import org.springframework.data.domain.Pageable
@@ -39,6 +40,19 @@ class AttributeDefService(private val attributeDefRepository: AttributeDefReposi
     fun getAttributeDefByCode(code: String): AttributeDefResponse {
         val attrDef = attributeDefRepository.findByCode(code)
             ?: throw BusinessException(BusinessException.ATTR_DEF_NOT_FOUND, "属性定义不存在: $code")
+        return toResponse(attrDef)
+    }
+
+    fun updateAttributeDefByCode(code: String, request: UpdateAttributeDefRequest): AttributeDefResponse {
+        val attrDef = attributeDefRepository.findByCode(code)
+            ?: throw BusinessException(BusinessException.ATTR_DEF_NOT_FOUND, "属性定义不存在: $code")
+        attrDef.apply {
+            name = request.name
+            valueType = request.valueType
+            unit = request.unit
+            options = request.options.toMutableList()
+        }
+        attributeDefRepository.save(attrDef)
         return toResponse(attrDef)
     }
 

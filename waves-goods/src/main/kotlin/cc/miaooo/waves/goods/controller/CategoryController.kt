@@ -3,6 +3,7 @@ package cc.miaooo.waves.goods.controller
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.goods.dto.CreateCategoryRequest
+import cc.miaooo.waves.goods.dto.UpdateCategoryRequest
 import cc.miaooo.waves.goods.dto.CategoryResponse
 import cc.miaooo.waves.goods.service.CategoryService
 import jakarta.validation.Valid
@@ -26,6 +27,14 @@ class CategoryController(private val categoryService: CategoryService) {
     @GetMapping("/code/{code}")
     fun getByCode(@PathVariable code: String): ResponseDto<CategoryResponse> {
         return ResponseDto.success(categoryService.getCategoryByCode(code))
+    }
+
+    @PutMapping("/code/{code}")
+    fun updateByCode(
+        @PathVariable code: String,
+        @Valid @RequestBody request: UpdateCategoryRequest
+    ): ResponseDto<CategoryResponse> {
+        return ResponseDto.success(categoryService.updateCategoryByCode(code, request))
     }
 
     @GetMapping

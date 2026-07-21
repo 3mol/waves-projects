@@ -3,6 +3,7 @@ package cc.miaooo.waves.goods.controller
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.goods.dto.CreateAttributeGroupRequest
+import cc.miaooo.waves.goods.dto.UpdateAttributeGroupRequest
 import cc.miaooo.waves.goods.dto.AttributeGroupResponse
 import cc.miaooo.waves.goods.service.AttributeGroupService
 import jakarta.validation.Valid
@@ -21,6 +22,14 @@ class AttributeGroupController(private val attributeGroupService: AttributeGroup
     @GetMapping("/{id}")
     fun getById(@PathVariable id: Long): ResponseDto<AttributeGroupResponse> {
         return ResponseDto.success(attributeGroupService.getAttributeGroupById(id))
+    }
+
+    @PutMapping("/code/{groupCode}")
+    fun updateByCode(
+        @PathVariable groupCode: String,
+        @Valid @RequestBody request: UpdateAttributeGroupRequest
+    ): ResponseDto<AttributeGroupResponse> {
+        return ResponseDto.success(attributeGroupService.updateAttributeGroupByCode(groupCode, request))
     }
 
     @GetMapping

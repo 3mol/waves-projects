@@ -6,6 +6,7 @@ import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.AttributeGroupItemResponse
 import cc.miaooo.waves.goods.dto.AttributeGroupResponse
 import cc.miaooo.waves.goods.dto.CreateAttributeGroupRequest
+import cc.miaooo.waves.goods.dto.UpdateAttributeGroupRequest
 import cc.miaooo.waves.goods.entity.AttributeGroup
 import cc.miaooo.waves.goods.entity.AttributeGroupItem
 import cc.miaooo.waves.goods.repository.AttributeGroupRepository
@@ -41,6 +42,22 @@ class AttributeGroupService(
     fun getAttributeGroupById(id: Long): AttributeGroupResponse {
         val group = attributeGroupRepository.findById(id)
             ?: throw BusinessException(BusinessException.ATTR_GROUP_NOT_FOUND, "属性组不存在: $id")
+        return toResponse(group)
+    }
+
+    fun updateAttributeGroupByCode(groupCode: String, request: UpdateAttributeGroupRequest): AttributeGroupResponse {
+        val group = attributeGroupRepository.findByGroupCode(groupCode)
+            ?: throw BusinessException(BusinessException.ATTR_GROUP_NOT_FOUND, "属性组不存在: $groupCode")
+        for (item in request.items) {
+            if (attributeDefService.findByCode(item.attributeCode) == null) {
+                throw BusinessException(BusinessException.ATTR_DEF_NOT_FOUND, "属性定义不存在: ${item.attributeCode}")
+            }
+        }
+        group.apply {
+            name = request.name
+            items = request.items.map { AttributeGroupItem(it.attributeCode, it.required) }.toMutableList()
+        }
+        attributeGroupRepository.save(group)
         return toResponse(group)
     }
 

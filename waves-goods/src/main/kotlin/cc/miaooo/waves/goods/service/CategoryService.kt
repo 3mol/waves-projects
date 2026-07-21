@@ -5,6 +5,7 @@ import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.CategoryResponse
 import cc.miaooo.waves.goods.dto.CreateCategoryRequest
+import cc.miaooo.waves.goods.dto.UpdateCategoryRequest
 import cc.miaooo.waves.goods.entity.Category
 import cc.miaooo.waves.goods.repository.CategoryRepository
 import org.springframework.data.domain.Pageable
@@ -36,6 +37,14 @@ class CategoryService(private val categoryRepository: CategoryRepository) {
     fun getCategoryByCode(code: String): CategoryResponse {
         val category = categoryRepository.findByCode(code)
             ?: throw BusinessException(BusinessException.CATEGORY_NOT_FOUND, "分类不存在: $code")
+        return toResponse(category)
+    }
+
+    fun updateCategoryByCode(code: String, request: UpdateCategoryRequest): CategoryResponse {
+        val category = categoryRepository.findByCode(code)
+            ?: throw BusinessException(BusinessException.CATEGORY_NOT_FOUND, "分类不存在: $code")
+        category.name = request.name
+        categoryRepository.save(category)
         return toResponse(category)
     }
 

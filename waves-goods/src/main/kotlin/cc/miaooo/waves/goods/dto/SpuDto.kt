@@ -26,6 +26,21 @@ data class CreateSpuRequest(
     val extraAttributeCodes: List<String> = emptyList()
 )
 
+data class UpdateSpuRequest(
+    @field:NotBlank(message = "产品名称不能为空")
+    val name: String,
+
+    val description: String = "",
+
+    @field:NotBlank(message = "分类编码不能为空")
+    val categoryCode: String,
+
+    @field:NotBlank(message = "品牌不能为空")
+    val brand: String,
+
+    val images: String = ""
+)
+
 data class SpuResponse(
     val id: Long?,
     val spuCode: String,
