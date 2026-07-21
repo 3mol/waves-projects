@@ -1,17 +1,17 @@
+import { cn } from "@/lib/utils"
 import { Link, useRouterState } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
 import {
+  ArrowLeftRight,
   Boxes,
+  ChevronRight,
+  type LucideIcon,
   Package,
   ShoppingCart,
   Truck,
   Wallet,
   Warehouse,
-  ArrowLeftRight,
-  ChevronRight,
-  type LucideIcon,
 } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { useEffect, useState } from "react"
 
 interface NavChild {
   label: string
@@ -32,7 +32,11 @@ const navGroups: NavGroup[] = [
     prefix: "/goods",
     children: [
       { label: "商品管理", to: "/goods" },
+      { label: "SPU", to: "/goods/spus" },
+      { label: "SKU", to: "/goods/skus" },
       { label: "类目", to: "/goods/categories" },
+      { label: "属性定义", to: "/goods/attribute-defs" },
+      { label: "属性组", to: "/goods/attribute-groups" },
     ],
   },
   {

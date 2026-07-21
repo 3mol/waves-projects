@@ -1,10 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router"
-import { useFreightTemplateList } from "@/lib/queries/use-logistics"
 import { DataTable } from "@/components/data-table/data-table"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { formatMoney } from "@/lib/utils"
-import type { ColumnDef } from "@tanstack/react-table"
+import { useFreightTemplateList } from "@/lib/queries/use-logistics"
 import type { FreightTemplateResponse } from "@/lib/schemas/logistics"
+import { formatMoney } from "@/lib/utils"
+import { createFileRoute } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
 
 export const Route = createFileRoute("/_authed/logistics/freight-templates/")({
   component: FreightTemplateListPage,
@@ -59,20 +59,21 @@ const columns: ColumnDef<FreightTemplateResponse>[] = [
 ]
 
 function FreightTemplateListPage() {
-  const { data, isLoading, error } = useFreightTemplateList()
+  const { content, total, pagination, isLoading, error } = useFreightTemplateList()
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>运费模板（{data?.length ?? 0} 条）</CardTitle>
+        <CardTitle>运费模板（{total} 条）</CardTitle>
       </CardHeader>
       <CardContent>
         <DataTable
           columns={columns}
-          data={data}
+          data={content}
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={7}
+          pagination={pagination}
         />
       </CardContent>
     </Card>

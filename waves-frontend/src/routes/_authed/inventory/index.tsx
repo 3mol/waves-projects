@@ -1,10 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router"
-import { useInventoryList } from "@/lib/queries/use-inventory"
 import { DataTable } from "@/components/data-table/data-table"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useInventoryList } from "@/lib/queries/use-inventory"
 import { WarehouseTypeLabels } from "@/lib/schemas/common"
-import type { ColumnDef } from "@tanstack/react-table"
 import type { InventoryResponse } from "@/lib/schemas/inventory"
+import { createFileRoute } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
 
 export const Route = createFileRoute("/_authed/inventory/")({
   component: InventoryListPage,
@@ -49,20 +49,21 @@ const columns: ColumnDef<InventoryResponse>[] = [
 ]
 
 function InventoryListPage() {
-  const { data, isLoading, error } = useInventoryList()
+  const { content, total, pagination, isLoading, error } = useInventoryList()
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>库存查询（{data?.length ?? 0} 条）</CardTitle>
+        <CardTitle>库存查询（{total} 条）</CardTitle>
       </CardHeader>
       <CardContent>
         <DataTable
           columns={columns}
-          data={data}
+          data={content}
           isLoading={isLoading}
-          error={error}
+          error={error as Error | null}
           skeletonCols={7}
+          pagination={pagination}
         />
         <p className="text-muted-foreground mt-4 text-xs">
           仓库类型字典：

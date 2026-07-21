@@ -1,10 +1,12 @@
 package cc.miaooo.waves.goods.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.goods.dto.*
 import cc.miaooo.waves.goods.service.SkuService
 import cc.miaooo.waves.goods.service.SpuService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.*
 import java.math.BigDecimal
 
@@ -30,9 +32,22 @@ class SkuController(
         return ResponseDto.success(skuService.getSkuById(id))
     }
 
+    @GetMapping("/code/{skuCode}")
+    fun getByCode(@PathVariable skuCode: String): ResponseDto<SkuResponse> {
+        return ResponseDto.success(skuService.getSkuByCode(skuCode))
+    }
+
     @GetMapping
     fun list(): ResponseDto<List<SkuResponse>> {
         return ResponseDto.success(skuService.listSkus())
+    }
+
+    @GetMapping("/page")
+    fun listPage(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<SkuResponse>> {
+        return ResponseDto.success(skuService.listSkus(PageRequest.of(page, size)))
     }
 
     @GetMapping("/by-spu/{spuCode}")
@@ -45,7 +60,7 @@ class SkuController(
         @PathVariable skuCode: String,
         @Valid @RequestBody request: UpdateSkuRequest
     ): ResponseDto<SkuResponse> {
-        return ResponseDto.success(skuService.updateSkuByCode(skuCode, request))
+        return ResponseDto.success(skuService.updateSkuByCode(skuCode, request, spuService))
     }
 
     @PutMapping("/{id}/price")

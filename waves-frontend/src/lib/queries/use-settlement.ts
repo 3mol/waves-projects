@@ -1,15 +1,16 @@
-import { useQuery } from "@tanstack/react-query"
 import {
   getSettlementOrder,
-  listSettlementOrders,
-  listSettlementItems,
   listPayments,
+  listSettlementItems,
+  listSettlementOrders,
 } from "@/lib/api/settlement"
+import { usePagedQuery } from "@/lib/hooks/use-paged-query"
+import { useQuery } from "@tanstack/react-query"
 
 export function useSettlementOrderList() {
-  return useQuery({
-    queryKey: ["settlement-order", "list"],
-    queryFn: listSettlementOrders,
+  return usePagedQuery({
+    queryKey: "settlement-order",
+    fetcher: (page, size) => listSettlementOrders(page, size),
   })
 }
 
@@ -22,15 +23,15 @@ export function useSettlementOrder(code: string | undefined) {
 }
 
 export function useSettlementItemList() {
-  return useQuery({
-    queryKey: ["settlement-item", "list"],
-    queryFn: listSettlementItems,
+  return usePagedQuery({
+    queryKey: "settlement-item",
+    fetcher: (page, size) => listSettlementItems(page, size),
   })
 }
 
 export function usePaymentList() {
-  return useQuery({
-    queryKey: ["payment", "list"],
-    queryFn: listPayments,
+  return usePagedQuery({
+    queryKey: "payment",
+    fetcher: (page, size) => listPayments(page, size),
   })
 }

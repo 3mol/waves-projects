@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { TransferStatusSchema, BoxStatusSchema } from "./common"
+import { BoxStatusSchema, TransferStatusSchema, pageSchema } from "./common"
 
 export const TransferItemResponseSchema = z.object({
   skuCode: z.string(),
@@ -44,3 +44,4 @@ export const TransferOrderResponseSchema = z.object({
 export type TransferOrderResponse = z.infer<typeof TransferOrderResponseSchema>
 
 export const TransferOrderListSchema = z.array(TransferOrderResponseSchema)
+export const TransferOrderPageSchema = pageSchema(TransferOrderResponseSchema)

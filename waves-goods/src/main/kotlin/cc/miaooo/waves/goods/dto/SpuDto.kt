@@ -38,7 +38,11 @@ data class UpdateSpuRequest(
     @field:NotBlank(message = "品牌不能为空")
     val brand: String,
 
-    val images: String = ""
+    val images: String = "",
+
+    val attributeGroupCodes: List<String> = emptyList(),
+
+    val extraAttributeCodes: List<String> = emptyList()
 )
 
 data class SpuResponse(

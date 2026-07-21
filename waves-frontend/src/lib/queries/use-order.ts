@@ -1,17 +1,18 @@
-import { useQuery } from "@tanstack/react-query"
 import {
-  getSalesOrder,
-  listSalesOrders,
   getFulfillmentOrder,
-  listFulfillmentOrders,
   getPackage,
+  getSalesOrder,
+  listFulfillmentOrders,
   listPackages,
+  listSalesOrders,
 } from "@/lib/api/order"
+import { usePagedQuery } from "@/lib/hooks/use-paged-query"
+import { useQuery } from "@tanstack/react-query"
 
 export function useSalesOrderList() {
-  return useQuery({
-    queryKey: ["sales-order", "list"],
-    queryFn: listSalesOrders,
+  return usePagedQuery({
+    queryKey: "sales-order",
+    fetcher: (page, size) => listSalesOrders(page, size),
   })
 }
 
@@ -24,9 +25,9 @@ export function useSalesOrder(code: string | undefined) {
 }
 
 export function useFulfillmentOrderList() {
-  return useQuery({
-    queryKey: ["fulfillment-order", "list"],
-    queryFn: listFulfillmentOrders,
+  return usePagedQuery({
+    queryKey: "fulfillment-order",
+    fetcher: (page, size) => listFulfillmentOrders(page, size),
   })
 }
 
@@ -39,9 +40,9 @@ export function useFulfillmentOrder(code: string) {
 }
 
 export function usePackageList() {
-  return useQuery({
-    queryKey: ["package", "list"],
-    queryFn: listPackages,
+  return usePagedQuery({
+    queryKey: "package",
+    fetcher: (page, size) => listPackages(page, size),
   })
 }
 

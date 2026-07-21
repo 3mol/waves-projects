@@ -1,28 +1,24 @@
-import { useState } from "react"
-import { createFileRoute } from "@tanstack/react-router"
-import { useQueryClient } from "@tanstack/react-query"
-import { toast } from "sonner"
-import { useCategoryList } from "@/lib/queries/use-goods"
-import { updateCategoryByCode } from "@/lib/api/goods"
-import { EditDialog, type EditDialogFieldSpec } from "@/features/common/edit-dialog"
+import { DataTable } from "@/components/data-table/data-table"
 import { Field } from "@/components/form/field"
 import { Button } from "@/components/ui/button"
-import { DataTable } from "@/components/data-table/data-table"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { formatDateTime } from "@/lib/utils"
-import type { ColumnDef } from "@tanstack/react-table"
+import { EditDialog, type EditDialogFieldSpec } from "@/features/common/edit-dialog"
+import { updateCategoryByCode } from "@/lib/api/goods"
+import { useCategoryList } from "@/lib/queries/use-goods"
 import type { CategoryResponse } from "@/lib/schemas/goods"
+import { formatDateTime } from "@/lib/utils"
+import { useQueryClient } from "@tanstack/react-query"
+import { createFileRoute } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
+import { useState } from "react"
+import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/goods/categories/")({
   component: CategoryListPage,
 })
 
-const PAGE_SIZE = 20
-
 function CategoryListPage() {
-  const [page, setPage] = useState(0)
-  const [size, setSize] = useState(PAGE_SIZE)
-  const { data, isLoading, error } = useCategoryList(page, size)
+  const { content, total, pagination, isLoading, error } = useCategoryList()
   const queryClient = useQueryClient()
   const [editTarget, setEditTarget] = useState<CategoryResponse | null>(null)
 
@@ -31,7 +27,7 @@ function CategoryListPage() {
     await updateCategoryByCode(editTarget.code, { name: String(values.name) })
     toast.success("分类已更新")
     setEditTarget(null)
-    await queryClient.invalidateQueries({ queryKey: ["category", "list"] })
+    await queryClient.invalidateQueries({ queryKey: ["category"] })
   }
 
   const columns: ColumnDef<CategoryResponse>[] = [
@@ -72,36 +68,21 @@ function CategoryListPage() {
     },
   ]
 
-  const editFields: EditDialogFieldSpec[] = [
-    { name: "name", label: "分类名称", required: true },
-  ]
+  const editFields: EditDialogFieldSpec[] = [{ name: "name", label: "分类名称", required: true }]
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>类目（{data?.total ?? 0} 条）</CardTitle>
+        <CardTitle>类目（{total} 条）</CardTitle>
       </CardHeader>
       <CardContent>
         <DataTable
           columns={columns}
-          data={data?.content}
+          data={content}
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={5}
-          pagination={
-            data
-              ? {
-                  page,
-                  size,
-                  total: data.total,
-                  onPageChange: setPage,
-                  onSizeChange: (s) => {
-                    setSize(s)
-                    setPage(0)
-                  },
-                }
-              : undefined
-          }
+          pagination={pagination}
         />
       </CardContent>
 

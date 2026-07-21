@@ -1,11 +1,11 @@
-import { createFileRoute, Link } from "@tanstack/react-router"
-import { useGoods } from "@/lib/queries/use-goods"
 import { SalesStatusBadge } from "@/components/status-badge/sales-status-badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Button } from "@/components/ui/button"
-import { ApiError } from "@/lib/api/client"
+import type { ApiError } from "@/lib/api/client"
+import { useGoods } from "@/lib/queries/use-goods"
 import { formatDateTime } from "@/lib/utils"
+import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
 
 export const Route = createFileRoute("/_authed/goods/$id")({

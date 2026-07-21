@@ -1,12 +1,12 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useSalesOrderList } from "@/lib/queries/use-order"
 import { DataTable } from "@/components/data-table/data-table"
 import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useSalesOrderList } from "@/lib/queries/use-order"
 import { SalesOrderStatusLabels, SalesPlatformLabels } from "@/lib/schemas/common"
-import { formatMoney } from "@/lib/utils"
-import type { ColumnDef } from "@tanstack/react-table"
 import type { SalesOrderResponse } from "@/lib/schemas/order"
+import { formatMoney } from "@/lib/utils"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
 
 export const Route = createFileRoute("/_authed/orders/sales-orders/")({
   component: SalesOrderListPage,
@@ -48,18 +48,18 @@ const columns: ColumnDef<SalesOrderResponse>[] = [
 ]
 
 function SalesOrderListPage() {
-  const { data, isLoading, error } = useSalesOrderList()
+  const { content, total, pagination, isLoading, error } = useSalesOrderList()
   const navigate = useNavigate()
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>销售订单（{data?.length ?? 0} 条）</CardTitle>
+        <CardTitle>销售订单（{total} 条）</CardTitle>
       </CardHeader>
       <CardContent>
         <DataTable
           columns={columns}
-          data={data}
+          data={content}
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={6}
@@ -69,6 +69,7 @@ function SalesOrderListPage() {
               params: { code: row.salesOrderCode },
             })
           }
+          pagination={pagination}
         />
       </CardContent>
     </Card>

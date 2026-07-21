@@ -1,16 +1,17 @@
-import { useQuery } from "@tanstack/react-query"
 import {
   getPurchaseOrder,
-  listPurchaseOrders,
   getReceiveOrder,
+  listPurchaseOrders,
   listReceiveOrders,
   listSuppliers,
 } from "@/lib/api/purchase"
+import { usePagedQuery } from "@/lib/hooks/use-paged-query"
+import { useQuery } from "@tanstack/react-query"
 
 export function usePurchaseOrderList() {
-  return useQuery({
-    queryKey: ["purchase-order", "list"],
-    queryFn: listPurchaseOrders,
+  return usePagedQuery({
+    queryKey: "purchase-order",
+    fetcher: (page, size) => listPurchaseOrders(page, size),
   })
 }
 
@@ -23,9 +24,9 @@ export function usePurchaseOrder(code: string | undefined) {
 }
 
 export function useReceiveOrderList() {
-  return useQuery({
-    queryKey: ["receive-order", "list"],
-    queryFn: listReceiveOrders,
+  return usePagedQuery({
+    queryKey: "receive-order",
+    fetcher: (page, size) => listReceiveOrders(page, size),
   })
 }
 
@@ -38,8 +39,8 @@ export function useReceiveOrder(code: string) {
 }
 
 export function useSupplierList() {
-  return useQuery({
-    queryKey: ["supplier", "list"],
-    queryFn: listSuppliers,
+  return usePagedQuery({
+    queryKey: "supplier",
+    fetcher: (page, size) => listSuppliers(page, size),
   })
 }

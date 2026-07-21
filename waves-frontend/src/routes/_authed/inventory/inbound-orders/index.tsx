@@ -1,11 +1,11 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useInboundOrderList } from "@/lib/queries/use-inventory"
 import { DataTable } from "@/components/data-table/data-table"
 import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useInboundOrderList } from "@/lib/queries/use-inventory"
 import { InboundOrderStatusLabels, InboundSourceTypeLabels } from "@/lib/schemas/common"
-import type { ColumnDef } from "@tanstack/react-table"
 import type { InboundOrderResponse } from "@/lib/schemas/inventory"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
 
 export const Route = createFileRoute("/_authed/inventory/inbound-orders/")({
   component: InboundOrderListPage,
@@ -47,18 +47,18 @@ const columns: ColumnDef<InboundOrderResponse>[] = [
 ]
 
 function InboundOrderListPage() {
-  const { data, isLoading, error } = useInboundOrderList()
+  const { content, total, pagination, isLoading, error } = useInboundOrderList()
   const navigate = useNavigate()
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>入库单（{data?.length ?? 0} 条）</CardTitle>
+        <CardTitle>入库单（{total} 条）</CardTitle>
       </CardHeader>
       <CardContent>
         <DataTable
           columns={columns}
-          data={data}
+          data={content}
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={6}
@@ -68,6 +68,7 @@ function InboundOrderListPage() {
               params: { code: row.inboundOrderCode },
             })
           }
+          pagination={pagination}
         />
       </CardContent>
     </Card>

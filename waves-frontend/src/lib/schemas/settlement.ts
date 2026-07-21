@@ -1,11 +1,12 @@
 import { z } from "zod"
 import {
-  SettlementOrderStatusSchema,
-  SettlementDirectionSchema,
   CounterpartyTypeSchema,
-  SettlementSourceTypeSchema,
-  PaymentDirectionSchema,
   PaymentChannelSchema,
+  PaymentDirectionSchema,
+  SettlementDirectionSchema,
+  SettlementOrderStatusSchema,
+  SettlementSourceTypeSchema,
+  pageSchema,
 } from "./common"
 
 const BigDecimal = z.union([z.number(), z.string()])
@@ -64,6 +65,9 @@ export const SettlementOrderResponseSchema = z.object({
 export type SettlementOrderResponse = z.infer<typeof SettlementOrderResponseSchema>
 
 export const SettlementOrderListSchema = z.array(SettlementOrderResponseSchema)
+export const SettlementOrderPageSchema = pageSchema(SettlementOrderResponseSchema)
 
 export const SettlementItemListSchema = z.array(SettlementItemResponseSchema)
+export const SettlementItemPageSchema = pageSchema(SettlementItemResponseSchema)
 export const PaymentListSchema = z.array(PaymentResponseSchema)
+export const PaymentPageSchema = pageSchema(PaymentResponseSchema)

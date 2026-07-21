@@ -1,60 +1,61 @@
-import { useQuery } from "@tanstack/react-query"
 import {
-  listInventory,
-  listWarehouses,
-  listInventoryTransactions,
-  listInboundOrders,
   getInboundOrder,
-  listOutboundOrders,
   getOutboundOrder,
+  listInboundOrders,
+  listInventory,
+  listInventoryTransactions,
+  listOutboundOrders,
+  listWarehouses,
 } from "@/lib/api/inventory"
+import { usePagedQuery } from "@/lib/hooks/use-paged-query"
+import { useQuery } from "@tanstack/react-query"
 
 export function useInventoryList() {
-  return useQuery({
-    queryKey: ["inventory", "list"],
-    queryFn: listInventory,
+  return usePagedQuery({
+    queryKey: "inventory",
+    fetcher: (page, size) => listInventory(page, size),
   })
 }
 
 export function useWarehouseList() {
-  return useQuery({
-    queryKey: ["warehouse", "list"],
-    queryFn: listWarehouses,
+  return usePagedQuery({
+    queryKey: "warehouse",
+    fetcher: (page, size) => listWarehouses(page, size),
   })
 }
 
 export function useInventoryTransactionList() {
-  return useQuery({
-    queryKey: ["inventory", "transactions"],
-    queryFn: listInventoryTransactions,
+  return usePagedQuery({
+    queryKey: "inventory-transactions",
+    fetcher: (page, size) => listInventoryTransactions(page, size),
   })
 }
 
 export function useInboundOrderList() {
-  return useQuery({
-    queryKey: ["inbound-orders", "list"],
-    queryFn: listInboundOrders,
+  return usePagedQuery({
+    queryKey: "inbound-orders",
+    fetcher: (page, size) => listInboundOrders(page, size),
   })
 }
 
 export function useInboundOrder(code: string) {
   return useQuery({
-    queryKey: ["inbound-orders", code],
+    queryKey: ["inbound-orders", "detail", code],
     queryFn: () => getInboundOrder(code),
     enabled: !!code,
   })
 }
 
 export function useOutboundOrderList() {
-  return useQuery({
-    queryKey: ["outbound-orders", "list"],
-    queryFn: listOutboundOrders,
+  return usePagedQuery({
+    queryKey: "outbound-orders",
+    fetcher: (page, size) => listOutboundOrders(page, size),
   })
 }
 
 export function useOutboundOrder(code: string) {
   return useQuery({
-    queryKey: ["outbound-orders", code],
+    queryKey: ["outbound-orders", "detail", code],
     queryFn: () => getOutboundOrder(code),
     enabled: !!code,
   })

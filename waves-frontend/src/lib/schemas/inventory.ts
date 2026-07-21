@@ -1,11 +1,12 @@
 import { z } from "zod"
 import {
   InboundOrderStatusSchema,
-  OutboundOrderStatusSchema,
   InboundSourceTypeSchema,
-  OutboundSourceTypeSchema,
-  InventoryTxTypeSchema,
   InventoryQtyTypeSchema,
+  InventoryTxTypeSchema,
+  OutboundOrderStatusSchema,
+  OutboundSourceTypeSchema,
+  pageSchema,
 } from "./common"
 
 export const WarehouseResponseSchema = z.object({
@@ -31,7 +32,9 @@ export const InventoryResponseSchema = z.object({
 export type InventoryResponse = z.infer<typeof InventoryResponseSchema>
 
 export const WarehouseListSchema = z.array(WarehouseResponseSchema)
+export const WarehousePageSchema = pageSchema(WarehouseResponseSchema)
 export const InventoryListSchema = z.array(InventoryResponseSchema)
+export const InventoryPageSchema = pageSchema(InventoryResponseSchema)
 
 // 库存流水
 export const InventoryTransactionSchema = z.object({
@@ -49,6 +52,7 @@ export const InventoryTransactionSchema = z.object({
 })
 export type InventoryTransaction = z.infer<typeof InventoryTransactionSchema>
 export const InventoryTransactionListSchema = z.array(InventoryTransactionSchema)
+export const InventoryTransactionPageSchema = pageSchema(InventoryTransactionSchema)
 
 // 入库单
 export const InboundOrderItemSchema = z.object({
@@ -66,6 +70,7 @@ export const InboundOrderResponseSchema = z.object({
 })
 export type InboundOrderResponse = z.infer<typeof InboundOrderResponseSchema>
 export const InboundOrderListSchema = z.array(InboundOrderResponseSchema)
+export const InboundOrderPageSchema = pageSchema(InboundOrderResponseSchema)
 
 // 出库单
 export const OutboundOrderItemSchema = z.object({
@@ -84,6 +89,7 @@ export const OutboundOrderResponseSchema = z.object({
 })
 export type OutboundOrderResponse = z.infer<typeof OutboundOrderResponseSchema>
 export const OutboundOrderListSchema = z.array(OutboundOrderResponseSchema)
+export const OutboundOrderPageSchema = pageSchema(OutboundOrderResponseSchema)
 
 // 用于详情页（占用）
 export const InventoryTxSchema = z.object({

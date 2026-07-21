@@ -1,11 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router"
-import { usePaymentList } from "@/lib/queries/use-settlement"
 import { DataTable } from "@/components/data-table/data-table"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { PaymentDirectionLabels, PaymentChannelLabels } from "@/lib/schemas/common"
-import { formatMoney, formatDateTime } from "@/lib/utils"
-import type { ColumnDef } from "@tanstack/react-table"
+import { usePaymentList } from "@/lib/queries/use-settlement"
+import { PaymentChannelLabels, PaymentDirectionLabels } from "@/lib/schemas/common"
 import type { Payment } from "@/lib/schemas/settlement"
+import { formatDateTime, formatMoney } from "@/lib/utils"
+import { createFileRoute } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
 
 export const Route = createFileRoute("/_authed/settlements/payments/")({
   component: PaymentListPage,
@@ -52,20 +52,21 @@ const columns: ColumnDef<Payment>[] = [
 ]
 
 function PaymentListPage() {
-  const { data, isLoading, error } = usePaymentList()
+  const { content, total, pagination, isLoading, error } = usePaymentList()
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>付款记录（{data?.length ?? 0} 条）</CardTitle>
+        <CardTitle>付款记录（{total} 条）</CardTitle>
       </CardHeader>
       <CardContent>
         <DataTable
           columns={columns}
-          data={data}
+          data={content}
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={7}
+          pagination={pagination}
         />
       </CardContent>
     </Card>

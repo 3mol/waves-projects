@@ -1,9 +1,7 @@
-import { useState } from "react"
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useGoodsList } from "@/lib/queries/use-goods"
 import { SalesStatusBadge } from "@/components/status-badge/sales-status-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -12,20 +10,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Skeleton } from "@/components/ui/skeleton"
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
-import { ApiError } from "@/lib/api/client"
-import { formatDateTime } from "@/lib/utils"
+import type { ApiError } from "@/lib/api/client"
+import { useGoodsList } from "@/lib/queries/use-goods"
 import { PAGE_SIZE_OPTIONS } from "@/lib/schemas/common"
+import { formatDateTime } from "@/lib/utils"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
 export const Route = createFileRoute("/_authed/goods/")({
   component: GoodsListPage,
 })
 
 function GoodsListPage() {
-  const [page, setPage] = useState(0)
-  const [size, setSize] = useState(20)
-  const { data, isLoading, error } = useGoodsList(page, size)
+  const { content, total, page, size, setPage, setSize, isLoading, error } = useGoodsList()
   const navigate = useNavigate()
 
   if (isLoading) {
@@ -59,7 +56,6 @@ function GoodsListPage() {
     )
   }
 
-  const total = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / size))
 
   return (
@@ -80,7 +76,7 @@ function GoodsListPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {data?.content.map((g) => (
+            {content?.map((g) => (
               <TableRow
                 key={g.id}
                 className="cursor-pointer"
@@ -96,7 +92,7 @@ function GoodsListPage() {
                 <TableCell>{formatDateTime(g.createdAt)}</TableCell>
               </TableRow>
             ))}
-            {data && data.content.length === 0 && (
+            {content && content.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="text-muted-foreground py-8 text-center">
                   暂无商品
@@ -114,10 +110,7 @@ function GoodsListPage() {
               <select
                 className="border-input bg-background h-8 rounded-md border px-2 text-sm"
                 value={size}
-                onChange={(e) => {
-                  setSize(Number(e.target.value))
-                  setPage(0)
-                }}
+                onChange={(e) => setSize(Number(e.target.value))}
               >
                 {PAGE_SIZE_OPTIONS.map((s) => (
                   <option key={s} value={s}>

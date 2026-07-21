@@ -1,12 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router"
-import { useInventoryTransactionList } from "@/lib/queries/use-inventory"
 import { DataTable } from "@/components/data-table/data-table"
 import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { InventoryTxTypeLabels, InventoryQtyTypeLabels } from "@/lib/schemas/common"
-import { formatDateTime } from "@/lib/utils"
-import type { ColumnDef } from "@tanstack/react-table"
+import { useInventoryTransactionList } from "@/lib/queries/use-inventory"
+import { InventoryQtyTypeLabels, InventoryTxTypeLabels } from "@/lib/schemas/common"
 import type { InventoryTransaction } from "@/lib/schemas/inventory"
+import { formatDateTime } from "@/lib/utils"
+import { createFileRoute } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
 
 export const Route = createFileRoute("/_authed/inventory/transactions/")({
   component: InventoryTransactionListPage,
@@ -68,20 +68,21 @@ const columns: ColumnDef<InventoryTransaction>[] = [
 ]
 
 function InventoryTransactionListPage() {
-  const { data, isLoading, error } = useInventoryTransactionList()
+  const { content, total, pagination, isLoading, error } = useInventoryTransactionList()
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>库存日志（{data?.length ?? 0} 条）</CardTitle>
+        <CardTitle>库存日志（{total} 条）</CardTitle>
       </CardHeader>
       <CardContent>
         <DataTable
           columns={columns}
-          data={data}
+          data={content}
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={10}
+          pagination={pagination}
         />
       </CardContent>
     </Card>

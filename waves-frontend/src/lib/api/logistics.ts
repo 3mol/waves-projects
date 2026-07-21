@@ -1,25 +1,30 @@
-import { apiGet } from "./client"
+import type { Page } from "@/lib/schemas/common"
 import {
-  ShipmentListSchema,
-  LogisticsChannelListSchema,
-  FreightTemplateListSchema,
-  type ShipmentResponse,
-  type LogisticsChannelResponse,
+  FreightTemplatePageSchema,
   type FreightTemplateResponse,
+  LogisticsChannelPageSchema,
+  type LogisticsChannelResponse,
+  ShipmentPageSchema,
+  type ShipmentResponse,
+  ShipmentResponseSchema,
 } from "@/lib/schemas/logistics"
+import { apiGet } from "./client"
 
-export function listShipments(): Promise<ShipmentResponse[]> {
-  return apiGet("/shipment", ShipmentListSchema)
+export function listShipments(page = 0, size = 20): Promise<Page<ShipmentResponse>> {
+  return apiGet(`/shipment?page=${page}&size=${size}`, ShipmentPageSchema)
 }
 
 export function getShipment(code: string): Promise<ShipmentResponse> {
-  return apiGet(`/shipment/code/${code}`, ShipmentListSchema.element)
+  return apiGet(`/shipment/code/${code}`, ShipmentResponseSchema)
 }
 
-export function listLogisticsChannels(): Promise<LogisticsChannelResponse[]> {
-  return apiGet("/logistics-channel", LogisticsChannelListSchema)
+export function listLogisticsChannels(
+  page = 0,
+  size = 20,
+): Promise<Page<LogisticsChannelResponse>> {
+  return apiGet(`/logistics-channel?page=${page}&size=${size}`, LogisticsChannelPageSchema)
 }
 
-export function listFreightTemplates(): Promise<FreightTemplateResponse[]> {
-  return apiGet("/freight-template", FreightTemplateListSchema)
+export function listFreightTemplates(page = 0, size = 20): Promise<Page<FreightTemplateResponse>> {
+  return apiGet(`/freight-template?page=${page}&size=${size}`, FreightTemplatePageSchema)
 }

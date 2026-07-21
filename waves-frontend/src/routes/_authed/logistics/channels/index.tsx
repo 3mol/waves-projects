@@ -1,11 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router"
-import { useLogisticsChannelList } from "@/lib/queries/use-logistics"
 import { DataTable } from "@/components/data-table/data-table"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useLogisticsChannelList } from "@/lib/queries/use-logistics"
 import { ChannelTypeLabels } from "@/lib/schemas/common"
-import type { ColumnDef } from "@tanstack/react-table"
 import type { LogisticsChannelResponse } from "@/lib/schemas/logistics"
+import { createFileRoute } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
 
 export const Route = createFileRoute("/_authed/logistics/channels/")({
   component: LogisticsChannelListPage,
@@ -59,20 +59,21 @@ const columns: ColumnDef<LogisticsChannelResponse>[] = [
 ]
 
 function LogisticsChannelListPage() {
-  const { data, isLoading, error } = useLogisticsChannelList()
+  const { content, total, pagination, isLoading, error } = useLogisticsChannelList()
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>物流渠道（{data?.length ?? 0} 条）</CardTitle>
+        <CardTitle>物流渠道（{total} 条）</CardTitle>
       </CardHeader>
       <CardContent>
         <DataTable
           columns={columns}
-          data={data}
+          data={content}
           isLoading={isLoading}
           error={error as Error | null}
           skeletonCols={6}
+          pagination={pagination}
         />
       </CardContent>
     </Card>

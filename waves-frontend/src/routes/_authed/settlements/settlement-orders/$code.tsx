@@ -1,9 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router"
-import { useSettlementOrder } from "@/lib/queries/use-settlement"
 import { StatusBadge } from "@/components/status-badge/status-badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Button } from "@/components/ui/button"
 import {
   Table,
   TableBody,
@@ -12,15 +10,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { useSettlementOrder } from "@/lib/queries/use-settlement"
 import {
-  SettlementOrderStatusLabels,
-  SettlementDirectionLabels,
   CounterpartyTypeLabels,
-  SettlementSourceTypeLabels,
   PaymentChannelLabels,
   PaymentDirectionLabels,
+  SettlementDirectionLabels,
+  SettlementOrderStatusLabels,
+  SettlementSourceTypeLabels,
 } from "@/lib/schemas/common"
-import { formatMoney, formatDateTime, formatDate } from "@/lib/utils"
+import { formatDate, formatDateTime, formatMoney } from "@/lib/utils"
+import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
 
 export const Route = createFileRoute("/_authed/settlements/settlement-orders/$code")({

@@ -55,6 +55,8 @@ class SpuService(
             categoryCode = request.categoryCode
             brand = request.brand
             images = request.images
+            attributeGroupCodes = request.attributeGroupCodes.toMutableList()
+            extraAttributeCodes = request.extraAttributeCodes.toMutableList()
         }
         spuRepository.save(spu)
         return toResponse(spu)
@@ -64,6 +66,12 @@ class SpuService(
         val spu = spuRepository.findById(id)
             ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: $id")
         return toDetailResponse(spu)
+    }
+
+    fun getSpuByCode(spuCode: String): SpuResponse {
+        val spu = spuRepository.findBySpuCode(spuCode)
+            ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: $spuCode")
+        return toResponse(spu)
     }
 
     fun listSpus(pageable: Pageable): PageResponse<SpuResponse> =
