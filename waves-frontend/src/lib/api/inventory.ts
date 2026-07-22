@@ -14,7 +14,7 @@ import {
   WarehousePageSchema,
   type WarehouseResponse,
 } from "@/lib/schemas/inventory"
-import { apiGet } from "./client"
+import { apiGet, apiPut } from "./client"
 
 export function listInventory(page = 0, size = 20): Promise<Page<InventoryResponse>> {
   return apiGet(`/inventory?page=${page}&size=${size}`, InventoryPageSchema)
@@ -43,10 +43,26 @@ export function getInboundOrder(code: string): Promise<InboundOrderResponse> {
   return apiGet(`/inbound-order/code/${code}`, InboundOrderResponseSchema)
 }
 
+export function confirmInboundOrder(code: string): Promise<InboundOrderResponse> {
+  return apiPut(`/inbound-order/code/${code}/confirm`, InboundOrderResponseSchema)
+}
+
 export function listOutboundOrders(page = 0, size = 20): Promise<Page<OutboundOrderResponse>> {
   return apiGet(`/outbound-order?page=${page}&size=${size}`, OutboundOrderPageSchema)
 }
 
 export function getOutboundOrder(code: string): Promise<OutboundOrderResponse> {
   return apiGet(`/outbound-order/code/${code}`, OutboundOrderResponseSchema)
+}
+
+export function confirmOutboundOrder(code: string): Promise<OutboundOrderResponse> {
+  return apiPut(`/outbound-order/code/${code}/confirm`, OutboundOrderResponseSchema)
+}
+
+export function confirmPartialOutboundOrder(code: string): Promise<OutboundOrderResponse> {
+  return apiPut(`/outbound-order/code/${code}/confirm-partial`, OutboundOrderResponseSchema)
+}
+
+export function cancelOutboundOrder(code: string): Promise<OutboundOrderResponse> {
+  return apiPut(`/outbound-order/code/${code}/cancel`, OutboundOrderResponseSchema)
 }

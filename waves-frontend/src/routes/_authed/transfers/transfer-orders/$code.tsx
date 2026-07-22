@@ -10,11 +10,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { ApiError } from "@/lib/api/client"
+import { cancelTransferOrder, confirmTransferOrder } from "@/lib/api/transfer"
 import { useTransferOrder } from "@/lib/queries/use-transfer"
 import { BoxStatusLabels, TransferStatusLabels } from "@/lib/schemas/common"
 import { formatDateTime } from "@/lib/utils"
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/transfers/transfer-orders/$code")({
   component: TransferOrderDetailPage,
@@ -23,6 +28,21 @@ export const Route = createFileRoute("/_authed/transfers/transfer-orders/$code")
 function TransferOrderDetailPage() {
   const { code } = Route.useParams()
   const { data, isLoading, error } = useTransferOrder(code)
+  const queryClient = useQueryClient()
+  const [pending, setPending] = useState<string | null>(null)
+
+  async function run(action: string, fn: () => Promise<unknown>) {
+    setPending(action)
+    try {
+      await fn()
+      toast.success(`已${action}`)
+      await queryClient.invalidateQueries({ queryKey: ["transfer-order"] })
+    } catch (e) {
+      toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
+    } finally {
+      setPending(null)
+    }
+  }
 
   if (isLoading) {
     return (
@@ -61,14 +81,37 @@ function TransferOrderDetailPage() {
         </Link>
       </Button>
       <Card>
-        <CardHeader>
-          <CardTitle>{data.transferOrderCode}</CardTitle>
-          <CardDescription className="flex items-center gap-3">
-            <span className="font-mono">
-              {data.fromWarehouseCode} → {data.toWarehouseCode}
-            </span>
-            <StatusBadge value={data.status} labelMap={TransferStatusLabels} />
-          </CardDescription>
+        <CardHeader className="flex-row items-start justify-between space-y-0">
+          <div className="space-y-1">
+            <CardTitle>{data.transferOrderCode}</CardTitle>
+            <CardDescription className="flex items-center gap-3">
+              <span className="font-mono">
+                {data.fromWarehouseCode} → {data.toWarehouseCode}
+              </span>
+              <StatusBadge value={data.status} labelMap={TransferStatusLabels} />
+            </CardDescription>
+          </div>
+          <div className="flex gap-2">
+            {data.status === "DRAFT" && (
+              <Button
+                size="sm"
+                disabled={pending !== null}
+                onClick={() => run("确认", () => confirmTransferOrder(code))}
+              >
+                {pending === "确认" ? "确认中…" : "确认"}
+              </Button>
+            )}
+            {data.status === "DRAFT" && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending !== null}
+                onClick={() => run("作废", () => cancelTransferOrder(code))}
+              >
+                {pending === "作废" ? "作废中…" : "作废"}
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           <dl className="grid grid-cols-[140px_1fr] gap-y-3 text-sm">

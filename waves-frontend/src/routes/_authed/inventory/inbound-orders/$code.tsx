@@ -10,10 +10,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { ApiError } from "@/lib/api/client"
+import { confirmInboundOrder } from "@/lib/api/inventory"
 import { useInboundOrder } from "@/lib/queries/use-inventory"
 import { InboundOrderStatusLabels, InboundSourceTypeLabels } from "@/lib/schemas/common"
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/inventory/inbound-orders/$code")({
   component: InboundOrderDetailPage,
@@ -22,6 +27,21 @@ export const Route = createFileRoute("/_authed/inventory/inbound-orders/$code")(
 function InboundOrderDetailPage() {
   const { code } = Route.useParams()
   const { data, isLoading, error } = useInboundOrder(code)
+  const queryClient = useQueryClient()
+  const [pending, setPending] = useState(false)
+
+  async function handleConfirm() {
+    setPending(true)
+    try {
+      await confirmInboundOrder(code)
+      toast.success("已确认")
+      await queryClient.invalidateQueries({ queryKey: ["inbound-order"] })
+    } catch (e) {
+      toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
+    } finally {
+      setPending(false)
+    }
+  }
 
   if (isLoading) {
     return (
@@ -60,13 +80,20 @@ function InboundOrderDetailPage() {
         </Link>
       </Button>
       <Card>
-        <CardHeader>
-          <CardTitle>{data.inboundOrderCode}</CardTitle>
-          <CardDescription className="flex items-center gap-3">
-            <span className="font-mono">仓库：{data.warehouseCode}</span>
-            <span>来源：{InboundSourceTypeLabels[data.sourceType] ?? data.sourceType}</span>
-            <StatusBadge value={data.status} labelMap={InboundOrderStatusLabels} />
-          </CardDescription>
+        <CardHeader className="flex-row items-start justify-between space-y-0">
+          <div className="space-y-1">
+            <CardTitle>{data.inboundOrderCode}</CardTitle>
+            <CardDescription className="flex items-center gap-3">
+              <span className="font-mono">仓库：{data.warehouseCode}</span>
+              <span>来源：{InboundSourceTypeLabels[data.sourceType] ?? data.sourceType}</span>
+              <StatusBadge value={data.status} labelMap={InboundOrderStatusLabels} />
+            </CardDescription>
+          </div>
+          {data.status === "PROCESSING" && (
+            <Button size="sm" disabled={pending} onClick={handleConfirm}>
+              {pending ? "确认中…" : "确认入库"}
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
           {data.sourceCode && (

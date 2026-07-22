@@ -10,11 +10,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { ApiError } from "@/lib/api/client"
+import {
+  cancelPurchaseOrder,
+  confirmPurchaseOrder,
+  shipPurchaseOrder,
+  submitPurchaseOrder,
+} from "@/lib/api/purchase"
 import { usePurchaseOrder } from "@/lib/queries/use-purchase"
 import { PurchaseOrderStatusLabels } from "@/lib/schemas/common"
 import { formatMoney } from "@/lib/utils"
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/purchase/purchase-orders/$code")({
   component: PurchaseOrderDetailPage,
@@ -23,6 +33,21 @@ export const Route = createFileRoute("/_authed/purchase/purchase-orders/$code")(
 function PurchaseOrderDetailPage() {
   const { code } = Route.useParams()
   const { data, isLoading, error } = usePurchaseOrder(code)
+  const queryClient = useQueryClient()
+  const [pending, setPending] = useState<string | null>(null)
+
+  async function run(action: string, fn: () => Promise<unknown>) {
+    setPending(action)
+    try {
+      await fn()
+      toast.success(`已${action}`)
+      await queryClient.invalidateQueries({ queryKey: ["purchase-order"] })
+    } catch (e) {
+      toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
+    } finally {
+      setPending(null)
+    }
+  }
 
   if (isLoading) {
     return (
@@ -61,12 +86,53 @@ function PurchaseOrderDetailPage() {
         </Link>
       </Button>
       <Card>
-        <CardHeader>
-          <CardTitle>{data.purchaseOrderCode}</CardTitle>
-          <CardDescription className="flex items-center gap-3">
-            <span className="font-mono">供应商：{data.supplierCode}</span>
-            <StatusBadge value={data.status} labelMap={PurchaseOrderStatusLabels} />
-          </CardDescription>
+        <CardHeader className="flex-row items-start justify-between space-y-0">
+          <div className="space-y-1">
+            <CardTitle>{data.purchaseOrderCode}</CardTitle>
+            <CardDescription className="flex items-center gap-3">
+              <span className="font-mono">供应商：{data.supplierCode}</span>
+              <StatusBadge value={data.status} labelMap={PurchaseOrderStatusLabels} />
+            </CardDescription>
+          </div>
+          <div className="flex gap-2">
+            {data.status === "DRAFT" && (
+              <Button
+                size="sm"
+                disabled={pending !== null}
+                onClick={() => run("提交", () => submitPurchaseOrder(code))}
+              >
+                {pending === "提交" ? "提交中…" : "提交"}
+              </Button>
+            )}
+            {data.status === "SUBMITTED" && (
+              <Button
+                size="sm"
+                disabled={pending !== null}
+                onClick={() => run("确认", () => confirmPurchaseOrder(code))}
+              >
+                {pending === "确认" ? "确认中…" : "确认"}
+              </Button>
+            )}
+            {data.status === "CONFIRMED" && (
+              <Button
+                size="sm"
+                disabled={pending !== null}
+                onClick={() => run("发运", () => shipPurchaseOrder(code))}
+              >
+                {pending === "发运" ? "发运中…" : "发运"}
+              </Button>
+            )}
+            {data.status === "DRAFT" || data.status === "SUBMITTED" ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending !== null}
+                onClick={() => run("作废", () => cancelPurchaseOrder(code))}
+              >
+                {pending === "作废" ? "作废中…" : "作废"}
+              </Button>
+            ) : null}
+          </div>
         </CardHeader>
         <CardContent>
           <dl className="grid grid-cols-[140px_1fr] gap-y-3 text-sm">

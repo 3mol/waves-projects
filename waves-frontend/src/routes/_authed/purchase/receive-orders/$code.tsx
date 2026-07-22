@@ -10,10 +10,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { ApiError } from "@/lib/api/client"
+import { confirmReceiveOrder } from "@/lib/api/purchase"
 import { useReceiveOrder } from "@/lib/queries/use-purchase"
 import { ReceiveOrderStatusLabels } from "@/lib/schemas/common"
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/purchase/receive-orders/$code")({
   component: ReceiveOrderDetailPage,
@@ -22,6 +27,21 @@ export const Route = createFileRoute("/_authed/purchase/receive-orders/$code")({
 function ReceiveOrderDetailPage() {
   const { code } = Route.useParams()
   const { data, isLoading, error } = useReceiveOrder(code)
+  const queryClient = useQueryClient()
+  const [pending, setPending] = useState(false)
+
+  async function handleConfirm() {
+    setPending(true)
+    try {
+      await confirmReceiveOrder(code)
+      toast.success("已确认")
+      await queryClient.invalidateQueries({ queryKey: ["receive-order"] })
+    } catch (e) {
+      toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
+    } finally {
+      setPending(false)
+    }
+  }
 
   if (isLoading) {
     return (
@@ -60,13 +80,20 @@ function ReceiveOrderDetailPage() {
         </Link>
       </Button>
       <Card>
-        <CardHeader>
-          <CardTitle>{data.receiveOrderCode}</CardTitle>
-          <CardDescription className="flex items-center gap-3">
-            <span className="font-mono">供应商：{data.supplierCode}</span>
-            <span className="font-mono">仓库：{data.warehouseCode}</span>
-            <StatusBadge value={data.status} labelMap={ReceiveOrderStatusLabels} />
-          </CardDescription>
+        <CardHeader className="flex-row items-start justify-between space-y-0">
+          <div className="space-y-1">
+            <CardTitle>{data.receiveOrderCode}</CardTitle>
+            <CardDescription className="flex items-center gap-3">
+              <span className="font-mono">供应商：{data.supplierCode}</span>
+              <span className="font-mono">仓库：{data.warehouseCode}</span>
+              <StatusBadge value={data.status} labelMap={ReceiveOrderStatusLabels} />
+            </CardDescription>
+          </div>
+          {data.status === "DRAFT" && (
+            <Button size="sm" disabled={pending} onClick={handleConfirm}>
+              {pending ? "确认中…" : "确认收货"}
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
           <h3 className="mb-2 font-medium">收货明细（{data.items.length}）</h3>
