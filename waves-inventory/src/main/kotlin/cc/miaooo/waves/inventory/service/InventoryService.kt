@@ -37,6 +37,9 @@ class InventoryService(
     fun listTransactions(warehouseCode: String?, skuCode: String?): List<InventoryTransaction> =
         transactionRepository.listByWarehouseAndSku(warehouseCode, skuCode)
 
+    fun listTransactions(pageable: Pageable): Page<InventoryTransaction> =
+        transactionRepository.findAll(pageable)
+
     /**
      * 入库：available += N（所有入库类型共用）
      */

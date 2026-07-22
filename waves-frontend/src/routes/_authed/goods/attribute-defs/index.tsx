@@ -1,10 +1,11 @@
 import { DataTable } from "@/components/data-table/data-table"
+import { Combobox, type ComboboxOption } from "@/components/form/combobox"
 import { Field } from "@/components/form/field"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { EditDialog, type EditDialogFieldSpec } from "@/features/common/edit-dialog"
-import { updateAttributeDefByCode } from "@/lib/api/goods"
+import { createAttributeDef, updateAttributeDefByCode } from "@/lib/api/goods"
 import { useAttributeDefList } from "@/lib/queries/use-goods"
 import { AttributeValueTypeLabels } from "@/lib/schemas/common"
 import type { AttributeDefResponse } from "@/lib/schemas/goods"
@@ -19,19 +20,51 @@ export const Route = createFileRoute("/_authed/goods/attribute-defs/")({
   component: AttributeDefListPage,
 })
 
-const editFields: EditDialogFieldSpec[] = [
+const valueTypeOptions: ComboboxOption[] = (["TEXT", "NUMBER", "ENUM"] as const).map((v) => ({
+  value: v,
+  label: AttributeValueTypeLabels[v],
+}))
+
+const baseFields: EditDialogFieldSpec[] = [
   { name: "name", label: "属性名称", required: true },
-  { name: "valueType", label: "值类型（TEXT/NUMBER/ENUM）", required: true },
+  { name: "valueType", label: "值类型" },
   { name: "unit", label: "单位" },
   { name: "options", label: "枚举选项（逗号分隔）" },
+]
+
+const createFields: EditDialogFieldSpec[] = [
+  { name: "code", label: "属性编码", required: true },
+  ...baseFields,
 ]
 
 function AttributeDefListPage() {
   const { content, total, pagination, isLoading, error } = useAttributeDefList()
   const queryClient = useQueryClient()
   const [editTarget, setEditTarget] = useState<AttributeDefResponse | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
 
-  async function handleUpdate(values: Record<string, unknown>) {
+  async function commitCreate(values: Record<string, unknown>) {
+    const rawOptions = String(values.options ?? "")
+    const options =
+      rawOptions === ""
+        ? []
+        : rawOptions
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+    await createAttributeDef({
+      code: String(values.code),
+      name: String(values.name),
+      valueType: (values.valueType || "TEXT") as "TEXT" | "NUMBER" | "ENUM",
+      unit: String(values.unit ?? ""),
+      options,
+    })
+    toast.success("属性已创建")
+    setCreateOpen(false)
+    await queryClient.invalidateQueries({ queryKey: ["attr-def"] })
+  }
+
+  async function commitUpdate(values: Record<string, unknown>) {
     if (!editTarget) return
     const rawOptions = String(values.options ?? "")
     const options =
@@ -43,7 +76,7 @@ function AttributeDefListPage() {
             .filter(Boolean)
     await updateAttributeDefByCode(editTarget.code, {
       name: String(values.name),
-      valueType: String(values.valueType) as "TEXT" | "NUMBER" | "ENUM",
+      valueType: (values.valueType || "TEXT") as "TEXT" | "NUMBER" | "ENUM",
       unit: String(values.unit ?? ""),
       options,
     })
@@ -111,10 +144,32 @@ function AttributeDefListPage() {
     },
   ]
 
+  function renderField(f: EditDialogFieldSpec, value: string, onChange: (v: string) => void) {
+    if (f.name === "valueType") {
+      return (
+        <div className="space-y-1.5">
+          <label className="text-sm font-medium">{f.label}</label>
+          <Combobox
+            options={valueTypeOptions}
+            value={value || "TEXT"}
+            onChange={onChange}
+            placeholder="选择值类型"
+          />
+        </div>
+      )
+    }
+    return (
+      <Field id={f.name} label={f.label} required={f.required} value={value} onChange={onChange} />
+    )
+  }
+
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex-row items-center justify-between space-y-0">
         <CardTitle>属性定义（{total} 条）</CardTitle>
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
+          新建
+        </Button>
       </CardHeader>
       <CardContent>
         <DataTable
@@ -138,17 +193,28 @@ function AttributeDefListPage() {
             unit: editTarget.unit,
             options: editTarget.options.join(","),
           }}
-          fields={editFields}
-          onSubmit={handleUpdate}
-          renderField={(f, value, onChange) => (
-            <Field
-              id={f.name}
-              label={f.label}
-              required={f.required}
-              value={value}
-              onChange={onChange}
-            />
-          )}
+          fields={baseFields}
+          onSubmit={commitUpdate}
+          renderField={renderField}
+        />
+      )}
+
+      {createOpen && (
+        <EditDialog
+          open
+          onOpenChange={setCreateOpen}
+          title="新建属性"
+          defaultValues={{
+            code: "",
+            name: "",
+            valueType: "TEXT",
+            unit: "",
+            options: "",
+          }}
+          fields={createFields}
+          onSubmit={commitCreate}
+          submitLabel="创建"
+          renderField={renderField}
         />
       )}
     </Card>

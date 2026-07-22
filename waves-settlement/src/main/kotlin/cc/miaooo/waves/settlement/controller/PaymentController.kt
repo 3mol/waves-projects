@@ -1,5 +1,6 @@
 package cc.miaooo.waves.settlement.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.settlement.dto.CreatePaymentRequest
 import cc.miaooo.waves.settlement.dto.PaymentResponse
@@ -16,6 +17,13 @@ class PaymentController(
     @PostMapping
     fun create(@Valid @RequestBody request: CreatePaymentRequest): ResponseDto<PaymentResponse> =
         ResponseDto.success(paymentService.create(request))
+
+    @GetMapping
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<PaymentResponse>> =
+        ResponseDto.success(paymentService.list(page, size))
 
     @GetMapping("/code/{paymentCode}")
     fun getByCode(@PathVariable paymentCode: String): ResponseDto<PaymentResponse> =

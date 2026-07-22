@@ -1,5 +1,6 @@
 package cc.miaooo.waves.settlement.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.SettlementDirection
@@ -8,6 +9,7 @@ import cc.miaooo.waves.settlement.dto.CreateSettlementOrderRequest
 import cc.miaooo.waves.settlement.dto.SettlementOrderResponse
 import cc.miaooo.waves.settlement.service.SettlementOrderService
 import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -26,11 +28,13 @@ class SettlementOrderController(
 
     @GetMapping
     fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
         @RequestParam(name = "counterpartyCode", required = false) counterpartyCode: String?,
         @RequestParam(name = "status", required = false) status: SettlementOrderStatus?,
         @RequestParam(name = "direction", required = false) direction: SettlementDirection?
-    ): ResponseDto<List<SettlementOrderResponse>> =
-        ResponseDto.success(settlementOrderService.list(counterpartyCode, status, direction))
+    ): ResponseDto<PageResponse<SettlementOrderResponse>> =
+        ResponseDto.success(settlementOrderService.list(page, size, counterpartyCode, status, direction))
 
     @GetMapping("/by-counterparty/{type}/{code}")
     fun byCounterparty(

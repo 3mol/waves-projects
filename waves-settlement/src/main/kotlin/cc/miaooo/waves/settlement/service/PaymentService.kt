@@ -1,5 +1,7 @@
 package cc.miaooo.waves.settlement.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.common.enum.PaymentDirection
 import cc.miaooo.waves.common.enum.SettlementDirection
@@ -9,6 +11,8 @@ import cc.miaooo.waves.settlement.dto.PaymentResponse
 import cc.miaooo.waves.settlement.entity.Payment
 import cc.miaooo.waves.settlement.repository.PaymentRepository
 import org.springframework.context.annotation.Lazy
+import org.springframework.data.domain.PageImpl
+import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -80,6 +84,15 @@ class PaymentService(
 
     fun listBySettlement(settlementOrderCode: String): List<PaymentResponse> =
         paymentRepository.listBySettlementOrderCode(settlementOrderCode).map { toResponse(it) }
+
+    fun list(page: Int, size: Int): PageResponse<PaymentResponse> {
+        val all = paymentRepository.findAll().sortedBy { it.id }
+        val from = (page * size).coerceAtMost(all.size)
+        val to = (from + size).coerceAtMost(all.size)
+        val content = if (from >= to) emptyList() else all.subList(from, to)
+        val pageContent = PageImpl(content, PageRequest.of(page, size), all.size.toLong())
+        return pageContent.toResponse { toResponse(it) }
+    }
 
     fun toResponse(p: Payment): PaymentResponse = PaymentResponse(
         id = p.id,

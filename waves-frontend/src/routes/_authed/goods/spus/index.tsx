@@ -4,14 +4,20 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { EditDialog, type EditDialogFieldSpec } from "@/features/common/edit-dialog"
-import { updateSpuByCode } from "@/lib/api/goods"
-import { useSpuList } from "@/lib/queries/use-goods"
+import { SpuDialog } from "@/features/goods/spu-dialog"
+import { createSpu, updateSpuByCode } from "@/lib/api/goods"
+import {
+  useAttributeDefList,
+  useAttributeGroupList,
+  useCategoryList,
+  useSpuList,
+} from "@/lib/queries/use-goods"
 import type { SpuResponse } from "@/lib/schemas/goods"
 import { formatDateTime } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import type { ColumnDef } from "@tanstack/react-table"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/goods/spus/")({
@@ -28,9 +34,26 @@ const editFields: EditDialogFieldSpec[] = [
 
 function SpuListPage() {
   const { content, total, pagination, isLoading, error } = useSpuList()
+  const { content: categories } = useCategoryList()
+  const { content: attributeGroups } = useAttributeGroupList()
+  const { content: attributeDefs } = useAttributeDefList()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [editTarget, setEditTarget] = useState<SpuResponse | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
+
+  const categoryOptions = useMemo(
+    () => (categories ?? []).map((c) => ({ value: c.code, label: c.name })),
+    [categories],
+  )
+  const attributeGroupOptions = useMemo(
+    () => (attributeGroups ?? []).map((g) => ({ value: g.groupCode, label: g.name })),
+    [attributeGroups],
+  )
+  const attributeDefOptions = useMemo(
+    () => (attributeDefs ?? []).map((a) => ({ value: a.code, label: a.name })),
+    [attributeDefs],
+  )
 
   async function handleUpdate(values: Record<string, unknown>) {
     if (!editTarget) return
@@ -45,6 +68,21 @@ function SpuListPage() {
     })
     toast.success("SPU 已更新")
     setEditTarget(null)
+    await queryClient.invalidateQueries({ queryKey: ["spu"] })
+  }
+
+  async function handleCreate(v: {
+    spuCode: string
+    name: string
+    description: string
+    categoryCode: string
+    brand: string
+    images: string
+    attributeGroupCodes: string[]
+    extraAttributeCodes: string[]
+  }) {
+    await createSpu(v)
+    toast.success("SPU 已创建")
     await queryClient.invalidateQueries({ queryKey: ["spu"] })
   }
 
@@ -108,8 +146,11 @@ function SpuListPage() {
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex-row items-center justify-between space-y-0">
         <CardTitle>SPU（{total} 条）</CardTitle>
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
+          新建
+        </Button>
       </CardHeader>
       <CardContent>
         <DataTable
@@ -151,6 +192,19 @@ function SpuListPage() {
               onChange={onChange}
             />
           )}
+        />
+      )}
+
+      {createOpen && (
+        <SpuDialog
+          open
+          onOpenChange={setCreateOpen}
+          title="新建 SPU"
+          categoryOptions={categoryOptions}
+          attributeGroupOptions={attributeGroupOptions}
+          attributeDefOptions={attributeDefOptions}
+          onSubmit={handleCreate}
+          submitLabel="创建"
         />
       )}
     </Card>

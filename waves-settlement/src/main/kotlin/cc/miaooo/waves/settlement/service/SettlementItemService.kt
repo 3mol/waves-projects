@@ -1,10 +1,14 @@
 package cc.miaooo.waves.settlement.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.settlement.dto.CreateSettlementItemRequest
 import cc.miaooo.waves.settlement.dto.SettlementItemResponse
 import cc.miaooo.waves.settlement.entity.SettlementItem
 import cc.miaooo.waves.settlement.repository.SettlementItemRepository
+import org.springframework.data.domain.PageImpl
+import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
@@ -46,12 +50,34 @@ class SettlementItemService(private val settlementItemRepository: SettlementItem
         return toResponse(item)
     }
 
-    fun list(unbilled: Boolean? = null, direction: SettlementDirection? = null): List<SettlementItemResponse> {
+    fun list(
+        unbilled: Boolean? = null,
+        direction: SettlementDirection? = null
+    ): List<SettlementItemResponse> {
         return settlementItemRepository.findAll()
             .filter { unbilled != true || it.settlementOrderCode == null }
             .filter { direction == null || it.direction == direction }
             .sortedBy { it.id }
             .map { toResponse(it) }
+    }
+
+    fun list(
+        page: Int,
+        size: Int,
+        unbilled: Boolean? = null,
+        direction: SettlementDirection? = null
+    ): PageResponse<SettlementItemResponse> {
+        val filtered = settlementItemRepository.findAll()
+            .filter { unbilled != true || it.settlementOrderCode == null }
+            .filter { direction == null || it.direction == direction }
+            .sortedBy { it.id }
+
+        val from = (page * size).coerceAtMost(filtered.size)
+        val to = (from + size).coerceAtMost(filtered.size)
+        val content = if (from >= to) emptyList() else filtered.subList(from, to)
+
+        val pageContent = PageImpl(content, PageRequest.of(page, size), filtered.size.toLong())
+        return pageContent.toResponse { toResponse(it) }
     }
 
     fun findBySource(sourceType: cc.miaooo.waves.common.enum.SettlementSourceType, sourceCode: String): SettlementItem? =

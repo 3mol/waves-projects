@@ -1,5 +1,7 @@
 package cc.miaooo.waves.settlement.service
 
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.SettlementDirection
@@ -10,6 +12,7 @@ import cc.miaooo.waves.settlement.dto.SettlementItemResponse
 import cc.miaooo.waves.settlement.dto.SettlementOrderResponse
 import cc.miaooo.waves.settlement.entity.SettlementOrder
 import cc.miaooo.waves.settlement.repository.SettlementOrderRepository
+import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -74,16 +77,25 @@ class SettlementOrderService(
     }
 
     fun list(
+        page: Int = 0,
+        size: Int = 20,
         counterpartyCode: String? = null,
         status: SettlementOrderStatus? = null,
         direction: SettlementDirection? = null
-    ): List<SettlementOrderResponse> {
-        return settlementOrderRepository.findAll()
+    ): PageResponse<SettlementOrderResponse> {
+        val filtered = settlementOrderRepository.findAll()
             .filter { counterpartyCode == null || it.counterpartyCode == counterpartyCode }
             .filter { status == null || it.status == status }
             .filter { direction == null || it.direction == direction }
             .sortedBy { it.id }
-            .map { toResponse(it) }
+
+        val from = (page * size).coerceAtMost(filtered.size)
+        val to = (from + size).coerceAtMost(filtered.size)
+        val content = if (from >= to) emptyList() else filtered.subList(from, to)
+
+        val pageContent = PageRequest.of(page, size)
+            .let { org.springframework.data.domain.PageImpl(content, it, filtered.size.toLong()) }
+        return pageContent.toResponse { toResponse(it) }
     }
 
     fun listByCounterparty(type: CounterpartyType, code: String): List<SettlementOrderResponse> =

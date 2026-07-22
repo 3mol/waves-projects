@@ -1,5 +1,6 @@
 package cc.miaooo.waves.settlement.controller
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
@@ -25,10 +26,12 @@ class SettlementItemController(
 
     @GetMapping
     fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
         @RequestParam(name = "unbilled", required = false) unbilled: Boolean?,
         @RequestParam(name = "direction", required = false) direction: SettlementDirection?
-    ): ResponseDto<List<SettlementItemResponse>> =
-        ResponseDto.success(settlementItemService.list(unbilled, direction))
+    ): ResponseDto<PageResponse<SettlementItemResponse>> =
+        ResponseDto.success(settlementItemService.list(page, size, unbilled, direction))
 
     @GetMapping("/by-source/{sourceType}/{sourceCode}")
     fun bySource(

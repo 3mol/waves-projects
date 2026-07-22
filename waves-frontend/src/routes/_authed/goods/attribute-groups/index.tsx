@@ -1,54 +1,46 @@
 import { DataTable } from "@/components/data-table/data-table"
-import { Field } from "@/components/form/field"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { EditDialog, type EditDialogFieldSpec } from "@/features/common/edit-dialog"
-import { updateAttributeGroupByCode } from "@/lib/api/goods"
-import { useAttributeGroupList } from "@/lib/queries/use-goods"
+import {
+  AttributeGroupDialog,
+  type AttributeGroupItemValue,
+} from "@/features/goods/attribute-group-dialog"
+import { createAttributeGroup, updateAttributeGroupByCode } from "@/lib/api/goods"
+import { useAttributeDefList, useAttributeGroupList } from "@/lib/queries/use-goods"
 import type { AttributeGroupResponse } from "@/lib/schemas/goods"
 import { formatDateTime } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import type { ColumnDef } from "@tanstack/react-table"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/goods/attribute-groups/")({
   component: AttributeGroupListPage,
 })
 
-const editFields: EditDialogFieldSpec[] = [
-  { name: "name", label: "属性组名称", required: true },
-  {
-    name: "items",
-    label: "属性成员（格式：code:required, code2:optional）",
-  },
-]
-
 function AttributeGroupListPage() {
   const { content, total, pagination, isLoading, error } = useAttributeGroupList()
+  const { content: attributeDefs } = useAttributeDefList()
   const queryClient = useQueryClient()
   const [editTarget, setEditTarget] = useState<AttributeGroupResponse | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
 
-  async function handleUpdate(values: Record<string, unknown>) {
+  const attributeOptions = useMemo(
+    () => (attributeDefs ?? []).map((a) => ({ value: a.code, label: a.name })),
+    [attributeDefs],
+  )
+
+  async function handleCreate(code: string, name: string, items: AttributeGroupItemValue[]) {
+    await createAttributeGroup({ groupCode: code, name, items })
+    toast.success("属性组已创建")
+    await queryClient.invalidateQueries({ queryKey: ["attr-group"] })
+  }
+
+  async function handleUpdate(_code: string, name: string, items: AttributeGroupItemValue[]) {
     if (!editTarget) return
-    const raw = String(values.items ?? "")
-    const items = raw
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((entry) => {
-        const [code, flag] = entry.split(":").map((s) => s.trim())
-        return {
-          attributeCode: code,
-          required: flag !== "optional",
-        }
-      })
-    await updateAttributeGroupByCode(editTarget.groupCode, {
-      name: String(values.name),
-      items,
-    })
+    await updateAttributeGroupByCode(editTarget.groupCode, { name, items })
     toast.success("属性组已更新")
     setEditTarget(null)
     await queryClient.invalidateQueries({ queryKey: ["attr-group"] })
@@ -106,8 +98,11 @@ function AttributeGroupListPage() {
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex-row items-center justify-between space-y-0">
         <CardTitle>属性组（{total} 条）</CardTitle>
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
+          新建
+        </Button>
       </CardHeader>
       <CardContent>
         <DataTable
@@ -121,27 +116,31 @@ function AttributeGroupListPage() {
       </CardContent>
 
       {editTarget && (
-        <EditDialog
+        <AttributeGroupDialog
           open
           onOpenChange={(o) => !o && setEditTarget(null)}
           title={`编辑属性组 ${editTarget.groupCode}`}
-          defaultValues={{
-            name: editTarget.name,
-            items: editTarget.items
-              .map((it) => `${it.attributeCode}:${it.required ? "required" : "optional"}`)
-              .join(", "),
-          }}
-          fields={editFields}
+          defaultName={editTarget.name}
+          defaultItems={editTarget.items.map((it) => ({
+            attributeCode: it.attributeCode,
+            required: it.required,
+          }))}
+          attributeOptions={attributeOptions}
           onSubmit={handleUpdate}
-          renderField={(f, value, onChange) => (
-            <Field
-              id={f.name}
-              label={f.label}
-              required={f.required}
-              value={value}
-              onChange={onChange}
-            />
-          )}
+        />
+      )}
+
+      {createOpen && (
+        <AttributeGroupDialog
+          open
+          onOpenChange={setCreateOpen}
+          title="新建属性组"
+          showCode
+          defaultName=""
+          defaultItems={[]}
+          attributeOptions={attributeOptions}
+          onSubmit={handleCreate}
+          submitLabel="创建"
         />
       )}
     </Card>
