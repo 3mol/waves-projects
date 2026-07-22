@@ -3,7 +3,7 @@ import { Field } from "@/components/form/field"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { EditDialog, type EditDialogFieldSpec } from "@/features/common/edit-dialog"
-import { updateCategoryByCode } from "@/lib/api/goods"
+import { createCategory, updateCategoryByCode } from "@/lib/api/goods"
 import { useCategoryList } from "@/lib/queries/use-goods"
 import type { CategoryResponse } from "@/lib/schemas/goods"
 import { formatDateTime } from "@/lib/utils"
@@ -17,16 +17,34 @@ export const Route = createFileRoute("/_authed/goods/categories/")({
   component: CategoryListPage,
 })
 
+const editFields: EditDialogFieldSpec[] = [{ name: "name", label: "分类名称", required: true }]
+
+const createFields: EditDialogFieldSpec[] = [
+  { name: "code", label: "分类编码", required: true },
+  { name: "name", label: "分类名称", required: true },
+]
+
 function CategoryListPage() {
   const { content, total, pagination, isLoading, error } = useCategoryList()
   const queryClient = useQueryClient()
   const [editTarget, setEditTarget] = useState<CategoryResponse | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
 
   async function handleUpdate(values: Record<string, unknown>) {
     if (!editTarget) return
     await updateCategoryByCode(editTarget.code, { name: String(values.name) })
     toast.success("分类已更新")
     setEditTarget(null)
+    await queryClient.invalidateQueries({ queryKey: ["category"] })
+  }
+
+  async function handleCreate(values: Record<string, unknown>) {
+    await createCategory({
+      code: String(values.code),
+      name: String(values.name),
+    })
+    toast.success("分类已创建")
+    setCreateOpen(false)
     await queryClient.invalidateQueries({ queryKey: ["category"] })
   }
 
@@ -68,12 +86,13 @@ function CategoryListPage() {
     },
   ]
 
-  const editFields: EditDialogFieldSpec[] = [{ name: "name", label: "分类名称", required: true }]
-
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex-row items-center justify-between space-y-0">
         <CardTitle>类目（{total} 条）</CardTitle>
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
+          新建
+        </Button>
       </CardHeader>
       <CardContent>
         <DataTable
@@ -94,6 +113,27 @@ function CategoryListPage() {
           defaultValues={{ name: editTarget.name }}
           fields={editFields}
           onSubmit={handleUpdate}
+          renderField={(f, value, onChange) => (
+            <Field
+              id={f.name}
+              label={f.label}
+              required={f.required}
+              value={value}
+              onChange={onChange}
+            />
+          )}
+        />
+      )}
+
+      {createOpen && (
+        <EditDialog
+          open
+          onOpenChange={setCreateOpen}
+          title="新建分类"
+          defaultValues={{ code: "", name: "" }}
+          fields={createFields}
+          onSubmit={handleCreate}
+          submitLabel="创建"
           renderField={(f, value, onChange) => (
             <Field
               id={f.name}

@@ -25,7 +25,7 @@ import {
   type UpdateSkuRequest,
   type UpdateSpuRequest,
 } from "@/lib/schemas/goods"
-import { apiGet, apiPut } from "./client"
+import { apiGet, apiPost, apiPut } from "./client"
 
 export function listGoods(page = 0, size = 20): Promise<Page<GoodsResponse>> {
   return apiGet(`/goods?page=${page}&size=${size}`, GoodsPageSchema)
@@ -46,6 +46,13 @@ export function updateCategoryByCode(
   return apiPut(`/category/code/${code}`, CategoryResponseSchema, body)
 }
 
+export function createCategory(body: {
+  code: string
+  name: string
+}): Promise<CategoryResponse> {
+  return apiPost("/category", CategoryResponseSchema, body)
+}
+
 // SPU
 export function listSpus(page = 0, size = 20): Promise<Page<SpuResponse>> {
   return apiGet(`/spu?page=${page}&size=${size}`, SpuPageSchema)
@@ -63,6 +70,19 @@ export function updateSpuByCode(code: string, body: UpdateSpuRequest): Promise<S
   return apiPut(`/spu/code/${code}`, SpuResponseSchema, body)
 }
 
+export function createSpu(body: {
+  spuCode: string
+  name: string
+  description?: string
+  categoryCode: string
+  brand: string
+  images?: string
+  attributeGroupCodes?: string[]
+  extraAttributeCodes?: string[]
+}): Promise<SpuResponse> {
+  return apiPost("/spu", SpuResponseSchema, body)
+}
+
 // SKU
 export function listSkus(page = 0, size = 20): Promise<Page<SkuResponse>> {
   return apiGet(`/sku/page?page=${page}&size=${size}`, SkuPageSchema)
@@ -74,6 +94,16 @@ export function getSkuByCode(code: string): Promise<SkuResponse> {
 
 export function updateSkuByCode(code: string, body: UpdateSkuRequest): Promise<SkuResponse> {
   return apiPut(`/sku/code/${code}`, SkuResponseSchema, body)
+}
+
+export function createSingleSku(body: {
+  spuCode: string
+  skuCode: string
+  name: string
+  price: number
+  attributes?: { code: string; value: string }[]
+}): Promise<SkuResponse> {
+  return apiPost("/sku/single", SkuResponseSchema, body)
 }
 
 // AttributeDef
@@ -92,6 +122,16 @@ export function updateAttributeDefByCode(
   return apiPut(`/attr-def/code/${code}`, AttributeDefResponseSchema, body)
 }
 
+export function createAttributeDef(body: {
+  code: string
+  name: string
+  valueType?: "TEXT" | "NUMBER" | "ENUM"
+  unit?: string
+  options?: string[]
+}): Promise<AttributeDefResponse> {
+  return apiPost("/attr-def", AttributeDefResponseSchema, body)
+}
+
 // AttributeGroup
 export function listAttributeGroups(page = 0, size = 20): Promise<Page<AttributeGroupResponse>> {
   return apiGet(`/attr-group?page=${page}&size=${size}`, AttributeGroupPageSchema)
@@ -106,4 +146,12 @@ export function updateAttributeGroupByCode(
   body: UpdateAttributeGroupRequest,
 ): Promise<AttributeGroupResponse> {
   return apiPut(`/attr-group/code/${code}`, AttributeGroupResponseSchema, body)
+}
+
+export function createAttributeGroup(body: {
+  groupCode: string
+  name: string
+  items?: { attributeCode: string; required: boolean }[]
+}): Promise<AttributeGroupResponse> {
+  return apiPost("/attr-group", AttributeGroupResponseSchema, body)
 }

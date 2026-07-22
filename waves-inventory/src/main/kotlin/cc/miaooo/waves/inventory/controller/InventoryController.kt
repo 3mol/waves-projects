@@ -89,12 +89,13 @@ class InventoryController(private val inventoryService: InventoryService) {
 
     @GetMapping("/transaction")
     fun listTransactions(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
         @RequestParam(required = false) warehouseCode: String?,
         @RequestParam(required = false) skuCode: String?
-    ): ResponseDto<List<InventoryTransactionResponse>> {
-        return ResponseDto.success(
-            inventoryService.listTransactions(warehouseCode, skuCode).map { it.toResponse() }
-        )
+    ): ResponseDto<PageResponse<InventoryTransactionResponse>> {
+        val result = inventoryService.listTransactions(PageRequest.of(page, size))
+        return ResponseDto.success(result.toResponse { it.toResponse() })
     }
 
     private fun cc.miaooo.waves.inventory.entity.Inventory.toResponse() = InventoryResponse(

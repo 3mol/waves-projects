@@ -3,6 +3,8 @@ package cc.miaooo.waves.inventory.repository.jpa
 import cc.miaooo.waves.inventory.entity.InventoryTransaction
 import cc.miaooo.waves.inventory.repository.InventoryTransactionRepository
 import org.springframework.context.annotation.Profile
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
@@ -23,6 +25,8 @@ interface JpaInventoryTransactionRepositoryInner : JpaRepository<InventoryTransa
         @Param("warehouseCode") warehouseCode: String?,
         @Param("skuCode") skuCode: String?,
     ): List<InventoryTransaction>
+
+    fun findAllByOrderByIdDesc(pageable: Pageable): Page<InventoryTransaction>
 }
 
 @Repository
@@ -37,4 +41,7 @@ class JpaInventoryTransactionRepositoryAdapter(
         warehouseCode: String?,
         skuCode: String?,
     ): List<InventoryTransaction> = inner.search(warehouseCode, skuCode)
+
+    override fun findAll(pageable: Pageable): Page<InventoryTransaction> =
+        inner.findAllByOrderByIdDesc(pageable)
 }

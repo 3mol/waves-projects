@@ -4,15 +4,16 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { EditDialog, type EditDialogFieldSpec } from "@/features/common/edit-dialog"
-import { updateSkuByCode } from "@/lib/api/goods"
-import { useSkuList } from "@/lib/queries/use-goods"
+import { SkuDialog } from "@/features/goods/sku-dialog"
+import { createSingleSku, updateSkuByCode } from "@/lib/api/goods"
+import { useSkuList, useSpuList } from "@/lib/queries/use-goods"
 import { SkuTypeLabels } from "@/lib/schemas/common"
 import type { SkuResponse } from "@/lib/schemas/goods"
 import { formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import type { ColumnDef } from "@tanstack/react-table"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/goods/skus/")({
@@ -26,9 +27,16 @@ const editFields: EditDialogFieldSpec[] = [
 
 function SkuListPage() {
   const { content, total, pagination, isLoading, error } = useSkuList()
+  const { content: spus } = useSpuList()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [editTarget, setEditTarget] = useState<SkuResponse | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
+
+  const spuOptions = useMemo(
+    () => (spus ?? []).map((s) => ({ value: s.spuCode, label: s.name })),
+    [spus],
+  )
 
   async function handleUpdate(values: Record<string, unknown>) {
     if (!editTarget) return
@@ -39,6 +47,18 @@ function SkuListPage() {
     })
     toast.success("SKU 已更新")
     setEditTarget(null)
+    await queryClient.invalidateQueries({ queryKey: ["sku"] })
+  }
+
+  async function handleCreate(v: {
+    spuCode: string
+    skuCode: string
+    name: string
+    price: number
+    attributes: { code: string; value: string }[]
+  }) {
+    await createSingleSku(v)
+    toast.success("SKU 已创建")
     await queryClient.invalidateQueries({ queryKey: ["sku"] })
   }
 
@@ -113,8 +133,11 @@ function SkuListPage() {
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex-row items-center justify-between space-y-0">
         <CardTitle>SKU（{total} 条）</CardTitle>
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
+          新建
+        </Button>
       </CardHeader>
       <CardContent>
         <DataTable
@@ -156,6 +179,17 @@ function SkuListPage() {
               onChange={onChange}
             />
           )}
+        />
+      )}
+
+      {createOpen && (
+        <SkuDialog
+          open
+          onOpenChange={setCreateOpen}
+          title="新建 SKU"
+          spuOptions={spuOptions}
+          onSubmit={handleCreate}
+          submitLabel="创建"
         />
       )}
     </Card>
