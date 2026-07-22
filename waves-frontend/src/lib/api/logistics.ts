@@ -8,7 +8,7 @@ import {
   type ShipmentResponse,
   ShipmentResponseSchema,
 } from "@/lib/schemas/logistics"
-import { apiGet } from "./client"
+import { apiGet, apiPut } from "./client"
 
 export function listShipments(page = 0, size = 20): Promise<Page<ShipmentResponse>> {
   return apiGet(`/shipment?page=${page}&size=${size}`, ShipmentPageSchema)
@@ -16,6 +16,25 @@ export function listShipments(page = 0, size = 20): Promise<Page<ShipmentRespons
 
 export function getShipment(code: string): Promise<ShipmentResponse> {
   return apiGet(`/shipment/code/${code}`, ShipmentResponseSchema)
+}
+
+export function printShipmentLabel(code: string): Promise<ShipmentResponse> {
+  return apiPut(`/shipment/code/${code}/print-label`, ShipmentResponseSchema)
+}
+
+export function pickupShipment(code: string): Promise<ShipmentResponse> {
+  return apiPut(`/shipment/code/${code}/pick-up`, ShipmentResponseSchema)
+}
+
+export function completeShipment(code: string): Promise<ShipmentResponse> {
+  return apiPut(`/shipment/code/${code}/complete`, ShipmentResponseSchema)
+}
+
+export function markShipmentException(
+  code: string,
+  description: string,
+): Promise<ShipmentResponse> {
+  return apiPut(`/shipment/code/${code}/exception`, ShipmentResponseSchema, { description })
 }
 
 export function listLogisticsChannels(

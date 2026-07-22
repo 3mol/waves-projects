@@ -10,10 +10,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { ApiError } from "@/lib/api/client"
+import {
+  cancelOutboundOrder,
+  confirmOutboundOrder,
+  confirmPartialOutboundOrder,
+} from "@/lib/api/inventory"
 import { useOutboundOrder } from "@/lib/queries/use-inventory"
 import { OutboundOrderStatusLabels, OutboundSourceTypeLabels } from "@/lib/schemas/common"
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/inventory/outbound-orders/$code")({
   component: OutboundOrderDetailPage,
@@ -22,6 +31,21 @@ export const Route = createFileRoute("/_authed/inventory/outbound-orders/$code")
 function OutboundOrderDetailPage() {
   const { code } = Route.useParams()
   const { data, isLoading, error } = useOutboundOrder(code)
+  const queryClient = useQueryClient()
+  const [pending, setPending] = useState<string | null>(null)
+
+  async function run(action: string, fn: () => Promise<unknown>) {
+    setPending(action)
+    try {
+      await fn()
+      toast.success(`已${action}`)
+      await queryClient.invalidateQueries({ queryKey: ["outbound-order"] })
+    } catch (e) {
+      toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
+    } finally {
+      setPending(null)
+    }
+  }
 
   if (isLoading) {
     return (
@@ -60,13 +84,42 @@ function OutboundOrderDetailPage() {
         </Link>
       </Button>
       <Card>
-        <CardHeader>
-          <CardTitle>{data.outboundOrderCode}</CardTitle>
-          <CardDescription className="flex items-center gap-3">
-            <span className="font-mono">仓库：{data.warehouseCode}</span>
-            <span>来源：{OutboundSourceTypeLabels[data.sourceType] ?? data.sourceType}</span>
-            <StatusBadge value={data.status} labelMap={OutboundOrderStatusLabels} />
-          </CardDescription>
+        <CardHeader className="flex-row items-start justify-between space-y-0">
+          <div className="space-y-1">
+            <CardTitle>{data.outboundOrderCode}</CardTitle>
+            <CardDescription className="flex items-center gap-3">
+              <span className="font-mono">仓库：{data.warehouseCode}</span>
+              <span>来源：{OutboundSourceTypeLabels[data.sourceType] ?? data.sourceType}</span>
+              <StatusBadge value={data.status} labelMap={OutboundOrderStatusLabels} />
+            </CardDescription>
+          </div>
+          {data.status === "PROCESSING" && (
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                disabled={pending !== null}
+                onClick={() => run("全部确认", () => confirmOutboundOrder(code))}
+              >
+                {pending === "全部确认" ? "确认中…" : "全部确认"}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending !== null}
+                onClick={() => run("部分确认", () => confirmPartialOutboundOrder(code))}
+              >
+                {pending === "部分确认" ? "确认中…" : "部分确认"}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending !== null}
+                onClick={() => run("作废", () => cancelOutboundOrder(code))}
+              >
+                {pending === "作废" ? "作废中…" : "作废"}
+              </Button>
+            </div>
+          )}
         </CardHeader>
         <CardContent>
           {data.sourceCode && (

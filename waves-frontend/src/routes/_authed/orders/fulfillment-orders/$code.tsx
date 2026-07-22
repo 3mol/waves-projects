@@ -10,11 +10,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { PackageCreateDialog } from "@/features/orders/package-create-dialog"
+import { ApiError } from "@/lib/api/client"
+import { cancelFulfillmentOrder, createPackage, pickFulfillmentOrder } from "@/lib/api/order"
 import { useFulfillmentOrder } from "@/lib/queries/use-order"
 import { FulfillmentStatusLabels, PackageStatusLabels } from "@/lib/schemas/common"
 import { formatMoney } from "@/lib/utils"
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/orders/fulfillment-orders/$code")({
   component: FulfillmentOrderDetailPage,
@@ -23,6 +29,33 @@ export const Route = createFileRoute("/_authed/orders/fulfillment-orders/$code")
 function FulfillmentOrderDetailPage() {
   const { code } = Route.useParams()
   const { data, isLoading, error } = useFulfillmentOrder(code)
+  const queryClient = useQueryClient()
+  const [pending, setPending] = useState<string | null>(null)
+  const [pkgCreateOpen, setPkgCreateOpen] = useState(false)
+
+  async function run(action: string, fn: () => Promise<unknown>) {
+    setPending(action)
+    try {
+      await fn()
+      toast.success(`已${action}`)
+      await queryClient.invalidateQueries({ queryKey: ["fulfillment-order"] })
+    } catch (e) {
+      toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
+    } finally {
+      setPending(null)
+    }
+  }
+
+  async function handleCreatePackage(values: {
+    packageCode: string
+    fulfillmentOrderCode: string
+    items: { skuCode: string; quantity: number }[]
+  }) {
+    await createPackage(values)
+    toast.success("包裹已创建")
+    await queryClient.invalidateQueries({ queryKey: ["fulfillment-order"] })
+    await queryClient.invalidateQueries({ queryKey: ["package"] })
+  }
 
   if (isLoading) {
     return (
@@ -61,13 +94,41 @@ function FulfillmentOrderDetailPage() {
         </Link>
       </Button>
       <Card>
-        <CardHeader>
-          <CardTitle>{data.fulfillmentOrderCode}</CardTitle>
-          <CardDescription className="flex items-center gap-3">
-            <span className="font-mono">销售单：{data.salesOrderCode}</span>
-            <span className="font-mono">仓库：{data.warehouseCode}</span>
-            <StatusBadge value={data.status} labelMap={FulfillmentStatusLabels} />
-          </CardDescription>
+        <CardHeader className="flex-row items-start justify-between space-y-0">
+          <div className="space-y-1">
+            <CardTitle>{data.fulfillmentOrderCode}</CardTitle>
+            <CardDescription className="flex items-center gap-3">
+              <span className="font-mono">销售单：{data.salesOrderCode}</span>
+              <span className="font-mono">仓库：{data.warehouseCode}</span>
+              <StatusBadge value={data.status} labelMap={FulfillmentStatusLabels} />
+            </CardDescription>
+          </div>
+          <div className="flex gap-2">
+            {data.status === "PENDING" && (
+              <Button
+                size="sm"
+                disabled={pending !== null}
+                onClick={() => run("拣货", () => pickFulfillmentOrder(code))}
+              >
+                {pending === "拣货" ? "拣货中…" : "拣货"}
+              </Button>
+            )}
+            {data.status === "PICKING" && (
+              <Button size="sm" onClick={() => setPkgCreateOpen(true)}>
+                创建包裹
+              </Button>
+            )}
+            {data.status === "PENDING" && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending !== null}
+                onClick={() => run("取消", () => cancelFulfillmentOrder(code))}
+              >
+                {pending === "取消" ? "取消中…" : "取消"}
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           {data.outboundOrderCode && (
@@ -138,6 +199,19 @@ function FulfillmentOrderDetailPage() {
           </Table>
         </CardContent>
       </Card>
+
+      {pkgCreateOpen && (
+        <PackageCreateDialog
+          open
+          onOpenChange={setPkgCreateOpen}
+          fulfillmentOrderCode={data.fulfillmentOrderCode}
+          fulfillmentItems={data.items}
+          alreadyPackaged={data.packages.flatMap((p) =>
+            p.items.map((it) => ({ skuCode: it.skuCode, quantity: it.quantity })),
+          )}
+          onSubmit={handleCreatePackage}
+        />
+      )}
     </div>
   )
 }

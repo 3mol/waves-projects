@@ -2,6 +2,15 @@ import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -11,11 +20,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { ApiError } from "@/lib/api/client"
+import {
+  completeShipment,
+  markShipmentException,
+  pickupShipment,
+  printShipmentLabel,
+} from "@/lib/api/logistics"
 import { useShipment } from "@/lib/queries/use-logistics"
 import { ShipmentStatusLabels } from "@/lib/schemas/common"
 import { formatDateTime, formatMoney } from "@/lib/utils"
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/logistics/shipments/$code")({
   component: ShipmentDetailPage,
@@ -24,6 +43,33 @@ export const Route = createFileRoute("/_authed/logistics/shipments/$code")({
 function ShipmentDetailPage() {
   const { code } = Route.useParams()
   const { data, isLoading, error } = useShipment(code)
+  const queryClient = useQueryClient()
+  const [pending, setPending] = useState<string | null>(null)
+  const [excOpen, setExcOpen] = useState(false)
+  const [excDesc, setExcDesc] = useState("")
+
+  async function run(action: string, fn: () => Promise<unknown>) {
+    setPending(action)
+    try {
+      await fn()
+      toast.success(`已${action}`)
+      await queryClient.invalidateQueries({ queryKey: ["shipment"] })
+    } catch (e) {
+      toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
+    } finally {
+      setPending(null)
+    }
+  }
+
+  async function submitException() {
+    if (!excDesc.trim()) {
+      toast.error("请输入异常描述")
+      return
+    }
+    await run("标记异常", () => markShipmentException(code, excDesc))
+    setExcOpen(false)
+    setExcDesc("")
+  }
 
   if (isLoading) {
     return (
@@ -66,12 +112,49 @@ function ShipmentDetailPage() {
         </Link>
       </Button>
       <Card>
-        <CardHeader>
-          <CardTitle>{data.shipmentCode}</CardTitle>
-          <CardDescription className="flex items-center gap-3">
-            <span className="font-mono">跟踪号：{data.trackingNo || "—"}</span>
-            <StatusBadge value={data.status} labelMap={ShipmentStatusLabels} />
-          </CardDescription>
+        <CardHeader className="flex-row items-start justify-between space-y-0">
+          <div className="space-y-1">
+            <CardTitle>{data.shipmentCode}</CardTitle>
+            <CardDescription className="flex items-center gap-3">
+              <span className="font-mono">跟踪号：{data.trackingNo || "—"}</span>
+              <StatusBadge value={data.status} labelMap={ShipmentStatusLabels} />
+            </CardDescription>
+          </div>
+          <div className="flex gap-2">
+            {data.status === "CREATED" && (
+              <Button
+                size="sm"
+                disabled={pending !== null}
+                onClick={() => run("打印面单", () => printShipmentLabel(code))}
+              >
+                {pending === "打印面单" ? "处理中…" : "打印面单"}
+              </Button>
+            )}
+            {data.status === "LABEL_PRINTED" && (
+              <Button
+                size="sm"
+                disabled={pending !== null}
+                onClick={() => run("揽收", () => pickupShipment(code))}
+              >
+                {pending === "揽收" ? "处理中…" : "揽收"}
+              </Button>
+            )}
+            {data.status !== "COMPLETED" && data.status !== "EXCEPTION" && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={pending !== null}
+                  onClick={() => run("完成", () => completeShipment(code))}
+                >
+                  {pending === "完成" ? "处理中…" : "完成"}
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setExcOpen(true)}>
+                  标记异常
+                </Button>
+              </>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           <dl className="grid grid-cols-[140px_1fr] gap-y-3 text-sm">
@@ -131,6 +214,28 @@ function ShipmentDetailPage() {
           </Table>
         </CardContent>
       </Card>
+
+      <Dialog open={excOpen} onOpenChange={setExcOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>标记运单异常</DialogTitle>
+            <DialogDescription>请描述异常情况</DialogDescription>
+          </DialogHeader>
+          <Input
+            placeholder="异常描述"
+            value={excDesc}
+            onChange={(e) => setExcDesc(e.target.value)}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setExcOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={submitException} disabled={pending !== null}>
+              {pending === "标记异常" ? "提交中…" : "确认"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
