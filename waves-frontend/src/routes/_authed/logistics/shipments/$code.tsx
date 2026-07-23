@@ -23,6 +23,7 @@ import {
 import { ApiError } from "@/lib/api/client"
 import {
   completeShipment,
+  markShipmentDelivered,
   markShipmentException,
   pickupShipment,
   printShipmentLabel,
@@ -141,14 +142,25 @@ function ShipmentDetailPage() {
             )}
             {data.status !== "COMPLETED" && data.status !== "EXCEPTION" && (
               <>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={pending !== null}
-                  onClick={() => run("完成", () => completeShipment(code))}
-                >
-                  {pending === "完成" ? "处理中…" : "完成"}
-                </Button>
+                {data.status !== "DELIVERED" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={pending !== null}
+                    onClick={() => run("标记签收", () => markShipmentDelivered(code))}
+                  >
+                    {pending === "标记签收" ? "处理中…" : "标记签收"}
+                  </Button>
+                )}
+                {data.status === "DELIVERED" && (
+                  <Button
+                    size="sm"
+                    disabled={pending !== null}
+                    onClick={() => run("完成", () => completeShipment(code))}
+                  >
+                    {pending === "完成" ? "处理中…" : "完成"}
+                  </Button>
+                )}
                 <Button size="sm" variant="outline" onClick={() => setExcOpen(true)}>
                   标记异常
                 </Button>

@@ -33,7 +33,7 @@ class ReceiveOrder : BaseEntity() {
     var status: ReceiveOrderStatus = ReceiveOrderStatus.DRAFT
 
     @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
-    @JoinColumn(name = "receive_order_id")
+    @JoinColumn(name = "receive_order_id", nullable = false)
     var items: MutableList<ReceiveOrderItem> = mutableListOf()
 }
 

@@ -34,7 +34,7 @@ class PurchaseOrder : BaseEntity() {
     var totalAmount: BigDecimal = BigDecimal.ZERO
 
     @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
-    @JoinColumn(name = "purchase_order_id")
+    @JoinColumn(name = "purchase_order_id", nullable = false)
     var items: MutableList<PurchaseOrderItem> = mutableListOf()
 }
 
