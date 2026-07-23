@@ -4,13 +4,11 @@ import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.logistics.dto.CalculateFreightRequest
 import cc.miaooo.waves.logistics.dto.FreightResponse
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.math.ceil
 
 @Service
-@Transactional
 class FreightCalculationService(
     private val freightTemplateService: FreightTemplateService
 ) {
