@@ -38,7 +38,7 @@ class InboundOrder : BaseEntity() {
     var status: InboundOrderStatus = InboundOrderStatus.PROCESSING
 
     @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
-    @JoinColumn(name = "inbound_order_id")
+    @JoinColumn(name = "inbound_order_id", nullable = false)
     var items: MutableList<InboundOrderItem> = mutableListOf()
 }
 

@@ -66,7 +66,7 @@ class Shipment : BaseEntity() {
     var logisticsAttributes: MutableList<String> = mutableListOf()
 
     @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
-    @JoinColumn(name = "shipment_id")
+    @JoinColumn(name = "shipment_id", nullable = false)
     @OrderBy("eventTime")
     var events: MutableList<ShipmentEvent> = mutableListOf()
 }

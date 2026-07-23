@@ -34,7 +34,7 @@ class PurchaseReturn : BaseEntity() {
     var status: PurchaseReturnStatus = PurchaseReturnStatus.DRAFT
 
     @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
-    @JoinColumn(name = "purchase_return_id")
+    @JoinColumn(name = "purchase_return_id", nullable = false)
     var items: MutableList<ReturnItem> = mutableListOf()
 }
 

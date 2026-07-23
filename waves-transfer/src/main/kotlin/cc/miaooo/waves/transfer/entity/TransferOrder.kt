@@ -35,11 +35,11 @@ class TransferOrder : BaseEntity() {
     var status: TransferStatus = TransferStatus.DRAFT
 
     @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
-    @JoinColumn(name = "transfer_order_id")
+    @JoinColumn(name = "transfer_order_id", nullable = false)
     var items: MutableList<TransferItem> = mutableListOf()
 
     @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
-    @JoinColumn(name = "transfer_order_id")
+    @JoinColumn(name = "transfer_order_id", nullable = false)
     var boxes: MutableList<Box> = mutableListOf()
 
     @Column(name = "outbound_order_code")
@@ -94,7 +94,7 @@ class Box : BaseEntity() {
     var transferOrderCode: String = ""
 
     @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
-    @JoinColumn(name = "box_id")
+    @JoinColumn(name = "box_id", nullable = false)
     var items: MutableList<BoxItem> = mutableListOf()
 
     @Enumerated(EnumType.STRING)

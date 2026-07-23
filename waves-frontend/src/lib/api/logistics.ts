@@ -4,11 +4,12 @@ import {
   type FreightTemplateResponse,
   LogisticsChannelPageSchema,
   type LogisticsChannelResponse,
+  ShipmentEventResponseSchema,
   ShipmentPageSchema,
   type ShipmentResponse,
   ShipmentResponseSchema,
 } from "@/lib/schemas/logistics"
-import { apiGet, apiPut } from "./client"
+import { apiGet, apiPost, apiPut } from "./client"
 
 export function listShipments(page = 0, size = 20): Promise<Page<ShipmentResponse>> {
   return apiGet(`/shipment?page=${page}&size=${size}`, ShipmentPageSchema)
@@ -28,6 +29,13 @@ export function pickupShipment(code: string): Promise<ShipmentResponse> {
 
 export function completeShipment(code: string): Promise<ShipmentResponse> {
   return apiPut(`/shipment/code/${code}/complete`, ShipmentResponseSchema)
+}
+
+export function markShipmentDelivered(code: string): Promise<unknown> {
+  return apiPost(`/shipment/code/${code}/event`, ShipmentEventResponseSchema, {
+    description: "已签收",
+    statusCode: "DELIVERED",
+  })
 }
 
 export function markShipmentException(

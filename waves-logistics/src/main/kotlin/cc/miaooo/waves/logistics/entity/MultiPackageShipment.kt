@@ -64,7 +64,7 @@ class MultiPackageShipment : BaseEntity() {
     var status: ShipmentStatus = ShipmentStatus.CREATED
 
     @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
-    @JoinColumn(name = "shipment_id")
+    @JoinColumn(name = "shipment_id", nullable = false)
     @OrderBy
     var boxes: MutableList<MultiPackageShipmentBox> = mutableListOf()
 
@@ -92,7 +92,7 @@ class MultiPackageShipmentBox(
     var status: BoxStatus = BoxStatus.CREATED,
 
     @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
-    @JoinColumn(name = "box_id")
+    @JoinColumn(name = "box_id", nullable = false)
     @OrderBy
     var items: MutableList<MultiPackageShipmentBoxItem> = mutableListOf(),
 
