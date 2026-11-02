@@ -4,7 +4,7 @@
 
 Waves 是一个基于 **Spring Boot + Kotlin** 的电商后台系统：后端按业务域拆分为 **10 个可运行服务**，前端是独立的 **React 管理端**。服务间同步调用使用 OpenFeign（`waves-*-client` 契约模块），跨域联动通过 Kafka 领域事件解耦。
 
-仓库没有聚合 POM，每个服务用自己的 POM 独立构建。默认以 `in-memory` 配置运行，无需数据库即可启动；也可以切换 `db` profile 使用 PostgreSQL 16（Spring Data JPA + Flyway）。
+仓库没有根聚合 POM；每个服务用自己的 POM 独立构建，client 由 `clients/pom.xml` 聚合构建。默认以 `in-memory` 配置运行，无需数据库即可启动；也可以切换 `db` profile 使用 PostgreSQL 16（Spring Data JPA + Flyway）。
 
 ## 🏗️ 项目架构
 
@@ -30,7 +30,7 @@ Waves 是一个基于 **Spring Boot + Kotlin** 的电商后台系统：后端按
 | `waves-bom` | BOM | 统一依赖版本（Spring Boot / Cloud / Kotlin 等） |
 | `waves-common` | 共享库 | 实体基类、枚举、DTO、错误码、领域事件、Repository 端口 |
 | `waves-eventing` | 共享库 | Kafka 事件发布/消费自动配置 |
-| `waves-goods-client` 等 | 共享库 | Feign 契约与 DTO（goods / inventory / logistics / settlement） |
+| `clients/` | 共享库 | Feign 契约与 DTO（`waves-*-client`，goods / inventory / logistics / settlement），每个 client 独立模块与版本 |
 | `waves-base` | 共享库 | 基础模块，没有启动类（8084 仅作网关路由占位） |
 | `waves-test` | 测试模块 | 通过真实 HTTP 调用各服务的 E2E 测试 |
 | `waves-frontend` | 前端工程 | React 管理端，独立 pnpm 项目（非 Maven 模块） |
@@ -271,8 +271,7 @@ compose 会启动 Kafka、PostgreSQL、8 个持久化业务服务、order-sync�
 ./mvnw -f waves-bom/pom.xml install
 ./mvnw -f waves-common/pom.xml install
 ./mvnw -f waves-eventing/pom.xml install
-./mvnw -f waves-goods-client/pom.xml install
-# 其余 client 同理
+./mvnw -f clients/pom.xml install
 
 # 再按依赖顺序启动业务服务
 ./mvnw -f waves-goods/pom.xml spring-boot:run
@@ -322,16 +321,17 @@ waves-projects/
 ├── waves-bom/                     # 依赖版本 BOM
 ├── waves-common/                  # 共享实体、枚举、DTO、错误码、事件、Repository 端口
 ├── waves-eventing/                # Kafka 事件发布/消费自动配置
+├── clients/                       # Feign 契约聚合目录（每个 client 独立模块/版本）
+│   ├── goods-client/              # 商品 Feign 契约
+│   ├── inventory-client/          # 库存 Feign 契约
+│   ├── logistics-client/          # 物流 Feign 契约
+│   └── settlement-client/         # 结算 Feign 契约（暂无消费方）
 ├── waves-goods/                   # 商品服务（8081）
-├── waves-goods-client/            # 商品 Feign 契约
 ├── waves-inventory/               # 库存服务（8086）
-├── waves-inventory-client/        # 库存 Feign 契约
 ├── waves-purchase/                # 采购服务（8085）
 ├── waves-order/                   # 订单服务（8082）
 ├── waves-logistics/               # 物流服务（8088）
-├── waves-logistics-client/        # 物流 Feign 契约
 ├── waves-settlement/              # 结算服务（8083）
-├── waves-settlement-client/       # 结算 Feign 契约
 ├── waves-transfer/                # 调拨服务（8087）
 ├── waves-task/                    # 任务服务（8091）
 ├── waves-order-sync/              # 订单同步服务（8090）
@@ -348,7 +348,7 @@ waves-projects/
 └── mvnw / mvnw.cmd                # Maven Wrapper
 ```
 
-仓库根目录没有 `pom.xml`，上面每个 Maven 模块都有自己的 POM。
+仓库根目录没有 `pom.xml`，上面每个 Maven 模块都有自己的 POM；`clients/` 下有一个只做聚合的 `pom.xml`。
 
 ## 📚 设计文档
 

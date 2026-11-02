@@ -299,7 +299,7 @@ DRAFT → CONFIRMED → RECONCILED → PARTIALLY_PAID ⇄ PAID → CLOSED
 源模块通过 Feign 调用结算模块，遵循 xxx-client 模块模式：
 
 ```
-waves-settlement-client/
+clients/settlement-client/
 ├── pom.xml
 └── src/main/kotlin/cc/miaooo/waves/settlement/client/
     ├── SettlementFeignClient.kt       # @FeignClient(name="waves-settlement")
@@ -366,7 +366,7 @@ waves-settlement/
     └── resources/
         └── application.properties
 
-waves-settlement-client/
+clients/settlement-client/
 ├── pom.xml
 └── src/main/kotlin/cc/miaooo/waves/settlement/client/
     ├── SettlementFeignClient.kt

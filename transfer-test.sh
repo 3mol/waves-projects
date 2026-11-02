@@ -111,12 +111,10 @@ wait_for_port() {
 # 本仓库没有 parent pom，每个模块各自独立构建。
 # 按依赖顺序逐模块 install：底层先于上层。
 BUILD_ORDER=(
-  waves-common
   waves-bom
+  waves-common
   waves-eventing
-  waves-goods-client
-  waves-inventory-client
-  waves-logistics-client
+  clients
   waves-goods
   waves-inventory
   waves-logistics

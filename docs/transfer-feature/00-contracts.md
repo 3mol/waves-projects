@@ -93,7 +93,7 @@ fun confirmPartialOutboundOrder(
 ```
 
 ```kotlin
-// waves-inventory-client/.../dto/ConfirmPartialDto.kt
+// clients/inventory-client/.../dto/ConfirmPartialDto.kt
 data class ConfirmPartialRequest(val items: List<SkuQty>)
 
 data class SkuQty(val skuCode: String, val quantity: Int)
@@ -111,7 +111,7 @@ fun createMultiPackageShipment(
 ```
 
 ```kotlin
-// waves-logistics-client/.../dto/MultiPackageShipmentClientDto.kt
+// clients/logistics-client/.../dto/MultiPackageShipmentClientDto.kt
 data class CreateMultiPackageShipmentRequest(
     val shipmentCode: String,
     val boxes: List<MultiPackageShipmentBoxDto>,
