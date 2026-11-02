@@ -65,7 +65,7 @@ waves-gateway → all services (routing)
 后续测试默认在容器中跑。所有服务都有多阶段 Dockerfile,时区统一 Asia/Shanghai。
 
 **关键文件**:
-- `Dockerfile.base` — 共享构建镜像,把 7 个共享模块(waves-bom / waves-common / waves-eventing / 4 个 `*-client`)install 到 `/root/.m2`。按模块分层(每模块 COPY + RUN 独立成层),改单个 client 只重跑对应 2 层(~7s)
+- `Dockerfile.base` — 共享构建镜像,把 7 个共享模块(waves-bom / waves-common / waves-eventing / clients 下 4 个 client)install 到 `/root/.m2`。按模块分层(每模块 COPY + RUN 独立成层);Docker 层链会重跑被改模块及其后续模块,把变更频繁的 client 放后面可减少重建范围。
 - `waves-{service}/Dockerfile` — 各服务镜像,均 `FROM waves-base:local AS build`,build context 是 repo 根(`.`)
 - `waves-frontend/Dockerfile` + `waves-frontend/nginx.conf` — pnpm build + nginx 托管,`/api/` 反代到 gateway,build context 是 `waves-frontend/` 子目录
 - `docker-compose.yml` — 全系统编排(kafka + 10 后端 + 前端),跨服务 URL 通过 env 覆盖(如 `GOODS_SERVICE_URL=http://waves-goods:8081`)
@@ -83,7 +83,7 @@ waves-gateway → all services (routing)
 ./scripts/docker-build.sh --no-base waves-goods  # 跳过 base 构建(罕见,只为省 ~0.1s)
 ```
 
-脚本自动先 `docker build Dockerfile.base`(Docker 分层缓存命中 <1s),再 `docker compose build <选中服务>`。改单个共享模块(如 `waves-goods-client`)时,Docker 自动只重跑 base 中该模块的 COPY+RUN 2 层 + 受影响的服务,不需要手动判断。
+脚本自动先 `docker build Dockerfile.base`(Docker 分层缓存命中 <1s),再 `docker compose build <选中服务>`。改单个共享模块(如 `clients/goods-client`)时,Docker 自动重跑 base 中该模块及其后续层的 COPY+RUN,再重建受影响的服务,不需要手动判断。
 
 **启动系统**:
 ```bash

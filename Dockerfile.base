@@ -1,5 +1,5 @@
 # 共享构建 base image。
-# 这个镜像把 waves-bom / waves-common / waves-eventing / 各 *-client 全部 install 到本地 .m2，
+# 这个镜像把 waves-bom / waves-common / waves-eventing / clients 下 4 个 client 全部 install 到本地 .m2，
 # 后续每个业务服务 Dockerfile 用 `FROM waves-base:local AS build` 起步，
 # 省掉每个服务都重跑 install 共享模块的 ~5 分钟。
 #
@@ -8,8 +8,8 @@
 # 之后业务服务的 Dockerfile 直接 FROM waves-base:local AS build 即可。
 #
 # 缓存设计：每个模块 COPY + install 拆成独立两层。
-# 改单个模块（如 waves-goods-client）时，前面所有模块的层缓存命中，只重跑被改模块及其后续模块。
-# 顺序按依赖：bom → common → eventing → *-client（clients 依赖 common，彼此独立）。
+# 改单个模块（如 clients/goods-client）时，前面所有模块的层缓存命中，只重跑被改模块及其后续模块。
+# 顺序按依赖：bom → common → eventing → clients/*（client 依赖 common，彼此独立）。
 
 FROM maven:3.9-eclipse-temurin-21
 WORKDIR /src
@@ -26,14 +26,14 @@ RUN cd waves-common && mvn -B -q -DskipTests install
 COPY waves-eventing waves-eventing
 RUN cd waves-eventing && mvn -B -q -DskipTests install
 
-COPY waves-goods-client waves-goods-client
-RUN cd waves-goods-client && mvn -B -q -DskipTests install
+COPY clients/goods-client clients/goods-client
+RUN cd clients/goods-client && mvn -B -q -DskipTests install
 
-COPY waves-inventory-client waves-inventory-client
-RUN cd waves-inventory-client && mvn -B -q -DskipTests install
+COPY clients/inventory-client clients/inventory-client
+RUN cd clients/inventory-client && mvn -B -q -DskipTests install
 
-COPY waves-logistics-client waves-logistics-client
-RUN cd waves-logistics-client && mvn -B -q -DskipTests install
+COPY clients/logistics-client clients/logistics-client
+RUN cd clients/logistics-client && mvn -B -q -DskipTests install
 
-COPY waves-settlement-client waves-settlement-client
-RUN cd waves-settlement-client && mvn -B -q -DskipTests install
+COPY clients/settlement-client clients/settlement-client
+RUN cd clients/settlement-client && mvn -B -q -DskipTests install

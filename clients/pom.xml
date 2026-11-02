@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>cc.miaooo</groupId>
+    <artifactId>waves-clients</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>waves-clients</name>
+    <description>Aggregator for Waves Feign client modules. Each client remains an independent artifact and version.</description>
+
+    <!--
+      仅做 reactor 聚合，不作为各 client 的 parent，也不产出聚合 jar。
+      每个 client 保留自己的 artifactId、版本和 POM，可脱离本目录单独构建。
+    -->
+    <modules>
+        <module>goods-client</module>
+        <module>inventory-client</module>
+        <module>logistics-client</module>
+        <!-- 暂无消费方；先保留，后续再决定接入或删除。 -->
+        <module>settlement-client</module>
+    </modules>
+</project>
