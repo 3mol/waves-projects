@@ -74,7 +74,7 @@ Waves 是一个基于 **Spring Boot + Kotlin** 的电商后台系统：后端按
 - 库存四量：可用、锁定、在途、不可用。
 - 入库单（`PROCESSING` → `CONFIRMED`）、出库单（`PROCESSING` → `CONFIRMED` / `CANCELLED`）。
 - 不可变库存流水，记录变更前后余额。
-- 出库单创建即锁定，确认扣减，取消释放；支持质检冻结/解冻与库存调整。
+- 销售/调拨出库单创建即锁定，确认扣减，取消释放；支持质检冻结/解冻与库存调整。
 - 消费 `ShipmentCompleted`，确认多包裹发货对应的调拨入库单（`IB-MPS-*`）。
 
 ### 3. waves-purchase（采购，8085）
