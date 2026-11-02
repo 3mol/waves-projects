@@ -86,26 +86,7 @@
                 <artifactId>waves-purchase</artifactId>
                 <version>${project.version}</version>
             </dependency>
-            <dependency>
-                <groupId>cc.miaooo</groupId>
-                <artifactId>waves-goods-client</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>cc.miaooo</groupId>
-                <artifactId>waves-inventory-client</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>cc.miaooo</groupId>
-                <artifactId>waves-logistics-client</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>cc.miaooo</groupId>
-                <artifactId>waves-settlement-client</artifactId>
-                <version>${project.version}</version>
-            </dependency>
+            <!-- client 模块版本由消费方显式声明，便于单独升级，不在此统一管理。 -->
             <dependency>
                 <groupId>cc.miaooo</groupId>
                 <artifactId>waves-logistics</artifactId>

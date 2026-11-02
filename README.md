@@ -2,7 +2,7 @@
 
 基于 Spring Boot + Kotlin 的电商后台系统：后端按业务域拆分为 10 个可运行服务，前端是独立的 React 管理端。服务间同步调用使用 OpenFeign（`waves-*-client` 契约模块），跨域联动通过 Kafka 领域事件解耦。
 
-默认以 `in-memory` 配置运行，无需数据库即可启动；也可切换 `db` 配置使用 PostgreSQL 16（JPA + Flyway）。仓库没有聚合 POM，每个服务独立构建。
+默认以 `in-memory` 配置运行，无需数据库即可启动；也可切换 `db` 配置使用 PostgreSQL 16（JPA + Flyway）。仓库没有根聚合 POM；每个服务独立构建，client 由 `clients/pom.xml` 聚合构建。
 
 ## 功能域
 
@@ -26,7 +26,7 @@
 | `waves-bom` | BOM | 统一依赖版本（Spring Boot / Cloud / Kotlin 等） |
 | `waves-common` | 共享库 | 实体基类、枚举、DTO、错误码、领域事件、Repository 端口 |
 | `waves-eventing` | 共享库 | Kafka 事件发布/消费自动配置 |
-| `waves-*-client` | 共享库 | Feign 契约与 DTO（goods / inventory / logistics / settlement） |
+| `clients/` | 共享库 | Feign 契约与 DTO（`waves-*-client`，goods / inventory / logistics / settlement），每个 client 独立模块与版本 |
 | `waves-base` | 共享库 | 基础模块，没有启动类（端口 8084 仅作路由占位） |
 | `waves-test` | 测试模块 | 通过真实 HTTP 调用各服务的 E2E 测试 |
 | `waves-frontend` | 前端工程 | React 管理端，独立 pnpm 项目（非 Maven 模块） |
@@ -128,8 +128,7 @@ docker compose down -v               # 停止并清空数据库/Kafka/监控数�
 ```bash
 export JAVA_HOME=/path/to/jdk-21
 
-for m in waves-bom waves-common waves-eventing \
-         waves-goods-client waves-inventory-client waves-logistics-client waves-settlement-client; do
+for m in waves-bom waves-common waves-eventing clients; do
   ./mvnw -f "$m/pom.xml" install -DskipTests
 done
 ```
@@ -231,7 +230,7 @@ curl http://localhost:8080/actuator/gateway/routes
 ## 开发约定
 
 1. **启动顺序**：goods → inventory → logistics → purchase / order / transfer → settlement → gateway。违反顺序会导致 Feign 调用失败。
-2. **改 client 模块要重新 install**：`waves-*-client` 的 DTO/接口变更后，先 `./mvnw -f <client>/pom.xml install -DskipTests`，业务模块才能看到新版本。
+2. **改 client 模块要重新 install**：`clients/<service>-client` 的 DTO/接口变更后，先 `./mvnw -f clients/<service>-client/pom.xml install -DskipTests`（或 `./mvnw -f clients/pom.xml install -DskipTests` 全部安装），业务模块才能看到新版本。
 3. **统一响应与错误码**：所有接口返回 `ResponseDto<T>`（列表分页为 `PageResponse`），业务异常由 `BusinessException` 携带分区错误码（1xxx 商品、2xxx 订单、3xxx 结算、4xxx 采购、5xxx 库存、6xxx 物流）。
 4. **单据驱动库存**：库存只通过入库单/出库单变更；履约单创建锁定库存、交接扣减、取消释放。
 5. **内存模式无持久化**：集成测试用时间戳 + 随机后缀生成单据编码，避免重复运行撞码。
@@ -251,6 +250,7 @@ curl http://localhost:8080/actuator/gateway/routes
 | 调拨 | [`docs/transfer-feature-design.md`](docs/transfer-feature-design.md) |
 | 任务 | [`docs/task-module-design.md`](docs/task-module-design.md) |
 | 订单同步 | [`docs/order-sync-design.md`](docs/order-sync-design.md) |
+| Client 模块收敛 | [`docs/clients-module-consolidation-design.md`](docs/clients-module-consolidation-design.md) |
 | 持久化 | [`docs/persistence-design.md`](docs/persistence-design.md)、[`docs/postgresql-jpa-flyway-design.md`](docs/postgresql-jpa-flyway-design.md) |
 | Kafka 事件 | [`docs/kafka-domain-event-design.md`](docs/kafka-domain-event-design.md) |
 | 分页 | [`docs/pagination-design.md`](docs/pagination-design.md) |

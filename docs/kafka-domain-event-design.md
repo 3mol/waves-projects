@@ -91,7 +91,7 @@ interface EventPublisher {
 
 #### 3.1 `waves-eventing/pom.xml`
 
-参照 `waves-goods-client/pom.xml` 的 library 模块形态：无主类、无 `spring-boot-maven-plugin`；但保留 `kotlin-maven-plugin` + `spring` allopen 插件（`@AutoConfiguration` 类需要被 Spring 代理）。
+参照 `clients/goods-client/pom.xml` 的 library 模块形态：无主类、无 `spring-boot-maven-plugin`；但保留 `kotlin-maven-plugin` + `spring` allopen 插件（`@AutoConfiguration` 类需要被 Spring 代理）。
 
 关键依赖：
 - `cc.miaooo.waves:waves-common:0.0.1-SNAPSHOT`
