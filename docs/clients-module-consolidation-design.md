@@ -1,18 +1,20 @@
 # waves-*-client 收敛到 clients 模块方案
 
-> 状态：方案待确认（本文只做设计，不改代码）
+> 状态：已确认并实施（方案 A，2026-11-02）
 >
 > 关联提案：`waves-*-client` 模块太多，收敛到统一的 `clients` 模块下管理，同时保持松耦合、可单独升级。
 
 ## 结论摘要
 
-推荐 **方案 A：新增 `clients/` 聚合目录，把 4 个 client 移入 `clients/<service>-client/`；每个 client 仍然是独立 Maven 模块、独立 `artifactId`、独立版本号，`clients/pom.xml` 只做聚合，不产出聚合 jar，也不作为各 client 的 parent。**
+已采用 **方案 A：新增 `clients/` 聚合目录，把 4 个 client 移入 `clients/<service>-client/`；每个 client 仍然是独立 Maven 模块、独立 `artifactId`、独立版本号，`clients/pom.xml` 只做聚合，不产出聚合 jar，也不作为各 client 的 parent。**
 
 这样能减少根目录堆积、统一 client 入口和构建方式，同时保留模块级的单独构建和单独升级能力。**不建议**把所有 client 合成一个 `waves-clients` jar：单个 jar 会让所有消费方被迫引入全部契约，任何 client 变更都可能牵动全部消费方，直接违背“可单独升级、松耦合”的诉求。
 
+> 实施记录（2026-11-02）：目录迁移、聚合 POM、BOM 清理、Dockerfile 与文档更新已完成；`settlement-client` 暂保留；消费方继续显式声明 client 版本；Phase 5 尚未实施。
+
 ## 背景与目标
 
-当前仓库把每个服务的 Feign 契约放在根目录下的独立模块：
+迁移前，仓库把每个服务的 Feign 契约放在根目录下的独立模块：
 
 ```text
 waves-goods-client/
@@ -41,6 +43,8 @@ waves-settlement-client/
 - 不借机修改各服务的业务代码。
 
 ## 现状盘点
+
+> 以下是迁移前（2026-11-02）的现状快照，用于解释方案背景。
 
 ### client 模块与消费方
 
@@ -342,12 +346,12 @@ RUN cd clients/inventory-client && mvn -B -q -DskipTests install
 
 ## 迁移步骤
 
-### Phase 0：确认两个决策
+### Phase 0：决策记录（已确认）
 
-1. 是否采用方案 A（聚合目录 + 独立模块），而不是单个 `clients` jar；
-2. `waves-settlement-client` 保留、标记废弃，还是直接删除。
+1. 采用方案 A（聚合目录 + 独立模块），不采用单个 `clients` jar；
+2. `waves-settlement-client` 暂保留，未删除。
 
-以下步骤假设“保留但标记废弃”，即先不删文件。
+实际执行时 settlement-client 暂时保留在 `clients/settlement-client/`。
 
 ### Phase 1：移动目录并建立聚合
 
@@ -383,7 +387,7 @@ git mv waves-settlement-client clients/settlement-client
 - `README.md`：模块树、本地构建循环、开发约定第 2 条、设计文档表。
 - `QUICKSTART.md`：本地构建循环。
 - `PROJECT_SUMMARY.md`：模块树。
-- `CLAUDE.md`：模块结构、`Dockerfile.base` 说明。
+- `CLAUDE.md`：`Dockerfile.base` 说明与 client 路径示例（该文件其余模块概览为旧版，未在本次范围内重写）。
 - `transfer-test.sh`：共享模块安装列表。
 - `docs/` 下引用旧路径的设计文档（见“影响文件清单”）。
 
@@ -474,21 +478,21 @@ docker compose up -d
 | Docker 缓存失效一次 | 首次 base 构建变慢 | 预期内；之后按 client 分层恢复 |
 | 共享 base 只装一个 client 版本 | 服务无法各自 pin 不同版本 | Phase 1 接受统一版本；需要分叉时先做 Phase 5 |
 | 误改 Java 包名 | Feign 扫描不到、大量 import 编译失败 | 明确禁止改包名；用 `git grep` 校验 |
-| `settlement-client` 被外部使用 | 删除会破坏未知消费方 | 第一阶段只标记废弃，确认后再删 |
+| `settlement-client` 被外部使用 | 删除会破坏未知消费方 | 当前暂保留，确认后再删 |
 | BOM 条目删除影响外部使用 | 外部若依赖 BOM 默认版本会失败 | 仓库内无使用；如担心，改用属性法定版本 |
 | 文档路径遗漏 | 开发者按旧路径构建失败 | 用 `git grep` 清单逐项更新，CI 可选加链接检查 |
 | 聚合 POM 被误当成 parent/依赖 | 破坏独立构建 | 文档明确禁止；聚合 POM 不声明 dependencies |
 
-## 待确认决策
+## 已确认决策
 
-1. **结构选择**：是否确认方案 A（`clients/` 聚合目录 + 每个 client 独立模块/独立 jar）？还是确实想要单个 `clients` jar（方案 B，需接受不能单独升级）？
-2. **settlement-client**：保留并标记废弃、直接删除，还是继续等待接入？
-3. **版本策略**：第一阶段保持消费方显式版本（推荐），还是改成 BOM 统一提供默认版本？
-4. **服务间版本分叉**：是否需要不同服务同时运行不同 client 版本？若是，Nexus 发布 + 按 client CI 是前置条件，不只是后续增强。
+1. **结构选择**：采用方案 A（`clients/` 聚合目录 + 每个 client 独立模块/独立 jar），不采用单个 `clients` jar。
+2. **settlement-client**：暂保留（当前无消费方），后续再决定接入或删除。
+3. **版本策略**：第一阶段保持消费方显式版本；`waves-bom` 中 4 个失真的 client 条目已移除。
+4. **服务间版本分叉**：当前不需要；若后续需要不同服务在 Docker 中各自 pin 不同 client 版本，先实施 Phase 5 的 Nexus 发布 + 按 client CI。
 
 ## 影响文件清单
 
-实现阶段预计涉及：
+相关文件（目录路径引用已更新；仅引用 artifactId 的文档保持不变）：
 
 | 类别 | 文件 |
 |------|------|
@@ -497,7 +501,8 @@ docker compose up -d
 | 构建 | `Dockerfile.base` |
 | 版本 | `waves-bom/pom.xml` |
 | 根文档 | `README.md`、`QUICKSTART.md`、`PROJECT_SUMMARY.md`、`CLAUDE.md` |
-| 设计文档 | `docs/settlement-module-design.md`、`docs/order-sync-design.md`、`docs/kafka-domain-event-design.md`、`docs/persistence-design.md`、`docs/postgresql-jpa-flyway-design.md`、`docs/frontend-architecture-design.md`、`docs/transfer-feature/*.md`、`docs/roadmap.md` |
+| 设计文档（路径已更新） | `docs/settlement-module-design.md`、`docs/kafka-domain-event-design.md`、`docs/transfer-feature/00-contracts.md` |
+| 设计文档（仅引用 artifactId，保持不变） | `docs/order-sync-design.md`、`docs/persistence-design.md`、`docs/postgresql-jpa-flyway-design.md`、`docs/frontend-architecture-design.md`、`docs/transfer-feature/01-inventory.md`、`docs/transfer-feature/03-transfer.md`、`docs/roadmap.md` |
 | 脚本 | `transfer-test.sh` |
 | 消费方 POM | 无需改动（坐标和版本都不变） |
 | 业务代码 | 无需改动（包名不变） |

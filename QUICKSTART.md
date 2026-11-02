@@ -16,7 +16,7 @@
 
 ## 🏗️ 架构速览
 
-后端按业务域拆分为 10 个可运行服务；仓库没有聚合 POM，每个服务用自己的 POM 独立构建。服务间同步调用走 OpenFeign（调用方只依赖 `waves-*-client` 契约模块），跨域联动走 Kafka 领域事件。`waves-frontend` 是独立的 pnpm 工程，不是 Maven 模块。
+后端按业务域拆分为 10 个可运行服务；仓库没有根聚合 POM，每个服务用自己的 POM 独立构建，client 由 `clients/pom.xml` 聚合构建。服务间同步调用走 OpenFeign（调用方只依赖 `waves-*-client` 契约模块），跨域联动走 Kafka 领域事件。`waves-frontend` 是独立的 pnpm 工程，不是 Maven 模块。
 
 | 服务 | 端口 | 职责 |
 |------|------|------|
@@ -31,7 +31,7 @@
 | `waves-order-sync` | 8090 | 外部平台拉单（Mock 默认关闭） |
 | `waves-task` | 8091 | 异步任务、xlsx 导入/导出 |
 
-`waves-base` 是没有启动类的共享库（`/api/base` 路由指向 8084，仅作占位）；`waves-bom`、`waves-common`、`waves-eventing`、`waves-*-client` 也都是支撑模块。
+`waves-base` 是没有启动类的共享库（`/api/base` 路由指向 8084，仅作占位）；`waves-bom`、`waves-common`、`waves-eventing`、`clients/` 也都是支撑模块。
 
 ## 🚀 方式一：Docker Compose（推荐）
 
@@ -79,8 +79,7 @@ docker compose down -v               # 停止并清空数据库 / Kafka / 监控
 ```bash
 export JAVA_HOME=/path/to/jdk-21
 
-for m in waves-bom waves-common waves-eventing \
-         waves-goods-client waves-inventory-client waves-logistics-client waves-settlement-client; do
+for m in waves-bom waves-common waves-eventing clients; do
   ./mvnw -f "$m/pom.xml" install -DskipTests
 done
 ```
@@ -230,7 +229,7 @@ curl -s "$GW/api/goods?page=0&size=20"
 
 - 按启动顺序先启动被依赖的服务：goods → inventory → logistics → purchase / order / transfer → settlement → gateway。
 - 检查 Feign 目标地址配置：`goods.service.url`、`inventory.service.url`、`logistics.service.url`、`order.service.url`。
-- 修改了 `waves-*-client` 的 DTO 或接口后，先重新 `install` 对应 client 模块，业务模块才能看到新版本。
+- 修改了 `clients/<service>-client` 的 DTO 或接口后，先重新 `install` 对应 client 模块，业务模块才能看到新版本。
 
 ### 3. Kafka 连接失败
 
