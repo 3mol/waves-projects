@@ -62,6 +62,21 @@ jobs:
           # waves-test 是依赖运行中服务的 E2E 测试，本流程只验证测试代码可以编译。
           ./mvnw -B -ntp -f waves-test/pom.xml install -DskipTests
 
+      # 覆盖率报告由各模块 POM 中的 jacoco-maven-plugin 在 verify 阶段生成。
+      - name: Coverage summary
+        if: always()
+        run: python3 .github/scripts/jacoco-summary.py >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-coverage
+          path: |
+            waves-*/target/site/jacoco/**
+            waves-*/target/jacoco.exec
+          if-no-files-found: warn
+
   frontend:
     name: Frontend build & unit tests
     runs-on: ubuntu-latest
