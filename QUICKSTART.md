@@ -1,455 +1,271 @@
 # 快速开始指南
 
+本指南用于在本地启动、调用和验证 Waves。完整架构、模块清单和设计文档见 [README.md](./README.md)。
+
 ## 📋 前置要求
 
-- Java 21 或更高版本
-- Maven 3.6+ 或使用项目自带的 Maven Wrapper (`./mvnw`)
-- Docker（用于本地 Kafka，purchase / order / logistics → settlement 的异步事件流需要）
-- cURL 或 Postman（用于测试API）
+| 依赖 | 版本 | 用途 |
+|------|------|------|
+| JDK | 21 | 后端编译与运行 |
+| Maven | 3.6+，或使用仓库自带 `./mvnw`（wrapper 3.9.12） | 构建后端 |
+| Docker | 24+（含 Compose 插件） | 一键启动全系统 / Kafka / PostgreSQL |
+| Node.js | 20 | 前端 |
+| pnpm | 9 | 前端包管理 |
+| curl、jq | — | 调用接口与运行测试脚本 |
+| python3 | 3.x | 运行 `test-product-center.sh` 解析 JSON |
 
-## 🚀 快速启动
+## 🏗️ 架构速览
 
-### 1. 构建项目
+后端按业务域拆分为 10 个可运行服务；仓库没有聚合 POM，每个服务用自己的 POM 独立构建。服务间同步调用走 OpenFeign（调用方只依赖 `waves-*-client` 契约模块），跨域联动走 Kafka 领域事件。`waves-frontend` 是独立的 pnpm 工程，不是 Maven 模块。
 
-```bash
-# 进入项目目录
-cd /Users/huyujing/IdeaProjects/waves
+| 服务 | 端口 | 职责 |
+|------|------|------|
+| `waves-gateway` | 8080 | 统一入口与路由转发 |
+| `waves-goods` | 8081 | 商品中心：分类、属性、SPU、SKU、平台商品 |
+| `waves-order` | 8082 | 销售订单、履约单、包裹 |
+| `waves-settlement` | 8083 | 结算单、结算明细、收付款 |
+| `waves-purchase` | 8085 | 供应商、采购单、收货单、采购退货、成本分析 |
+| `waves-inventory` | 8086 | 仓库、库存、入库单、出库单、库存流水 |
+| `waves-transfer` | 8087 | 仓库间调拨单、箱、发货与签收 |
+| `waves-logistics` | 8088 | 物流渠道、运费、运单、多包裹发货 |
+| `waves-order-sync` | 8090 | 外部平台拉单（Mock 默认关闭） |
+| `waves-task` | 8091 | 异步任务、xlsx 导入/导出 |
 
-# 构建整个项目
-./mvnw clean install
+`waves-base` 是没有启动类的共享库（`/api/base` 路由指向 8084，仅作占位）；`waves-bom`、`waves-common`、`waves-eventing`、`waves-*-client` 也都是支撑模块。
 
-# 如果只想快速构建（跳过测试）
-./mvnw clean install -DskipTests
-```
+## 🚀 方式一：Docker Compose（推荐）
 
-### 2. 启动 Kafka（异步事件总线）
-
-收货/退货/运单/销售订单 → 结算 的事件流需要 Kafka：
-
-```bash
-docker compose up -d kafka
-# 验证
-docker exec waves-kafka kafka-topics --bootstrap-server localhost:9092 --list
-```
-
-仅调用 goods/inventory 等纯同步接口时可以跳过此步骤。
-
-### 3. 启动服务
-
-**方式一：在不同终端中分别启动**
+首次构建前确认 `docker/maven-settings.xml` 存在——`Dockerfile.base` 会复制它，该文件被 gitignore：
 
 ```bash
-# 终端 1 - 启动商品服务 (端口 8081)
-./mvnw -pl waves-goods spring-boot:run
-
-# 终端 2 - 启动订单服务 (端口 8082)
-./mvnw -pl waves-order spring-boot:run
-
-# 终端 3 - 启动结算服务 (端口 8083)
-./mvnw -pl waves-settlement spring-boot:run
-
-# 终端 4 - 启动API网关 (端口 8080) - 推荐
-./mvnw -pl waves-gateway spring-boot:run
+mkdir -p docker
+cp ~/.m2/settings.xml docker/maven-settings.xml
+# 没有自定义镜像源时也可以直接生成空配置：
+# echo '<settings/>' > docker/maven-settings.xml
 ```
 
-**方式二：使用后台进程启动**
+构建并启动全部服务（首次约 10–15 分钟）：
 
 ```bash
-# 启动商品服务
-./mvnw -pl waves-goods spring-boot:run > goods.log 2>&1 &
-
-# 启动订单服务
-./mvnw -pl waves-order spring-boot:run > order.log 2>&1 &
-
-# 启动结算服务
-./mvnw -pl waves-settlement spring-boot:run > settlement.log 2>&1 &
-
-# 启动API网关
-./mvnw -pl waves-gateway spring-boot:run > gateway.log 2>&1 &
-
-# 查看日志
-tail -f goods.log
-tail -f order.log
-tail -f settlement.log
-tail -f gateway.log
+./scripts/docker-build.sh --all   # 先构建 waves-base:local，再构建 11 个镜像
+docker compose up -d
+docker compose ps
 ```
 
-**💡 网关访问方式**：
-- 网关统一入口：`http://localhost:8080`
-- 商品服务：`http://localhost:8080/api/goods/**`
-- 订单服务：`http://localhost:8080/api/orders/**`
-- 结算服务：`http://localhost:8080/api/settlements/**`
-- 基础服务：`http://localhost:8080/api/base/**`
+入口：
 
-**查看网关路由信息**：
+| 地址 | 说明 |
+|------|------|
+| <http://localhost> | 前端（Nginx 托管，`/api/` 反代到网关） |
+| <http://localhost:8080> | API 网关 |
+| <http://localhost:3000> | Grafana（admin / admin） |
+| <http://localhost:9090> | Prometheus |
+| `localhost:5432` / `localhost:9092` | PostgreSQL / Kafka |
+
+compose 下 goods、inventory、purchase、order、logistics、settlement、transfer、task 使用 `db` profile 和各自独立的 database；`waves-order-sync` 默认启用 Mock 拉单；网关使用 `docker` profile 连接容器网络。常用命令：
+
+```bash
+docker compose logs -f waves-goods   # 查看某个服务日志
+docker compose down                  # 停止，保留数据卷
+docker compose down -v               # 停止并清空数据库 / Kafka / 监控数据
+```
+
+## 🚀 方式二：本地 Maven（in-memory）
+
+前置：JDK 21、Maven 3.6+（或 `./mvnw`）。默认 `in-memory` 配置，不需要数据库。
+
+仓库没有根 POM，先安装共享模块：
+
+```bash
+export JAVA_HOME=/path/to/jdk-21
+
+for m in waves-bom waves-common waves-eventing \
+         waves-goods-client waves-inventory-client waves-logistics-client waves-settlement-client; do
+  ./mvnw -f "$m/pom.xml" install -DskipTests
+done
+```
+
+按依赖顺序启动（每个服务一个终端）：
+
+```bash
+./mvnw -f waves-goods/pom.xml      spring-boot:run   # 8081
+./mvnw -f waves-inventory/pom.xml  spring-boot:run   # 8086
+./mvnw -f waves-logistics/pom.xml  spring-boot:run   # 8088
+./mvnw -f waves-purchase/pom.xml   spring-boot:run   # 8085
+./mvnw -f waves-order/pom.xml      spring-boot:run   # 8082
+./mvnw -f waves-transfer/pom.xml   spring-boot:run   # 8087
+./mvnw -f waves-settlement/pom.xml spring-boot:run   # 8083
+./mvnw -f waves-gateway/pom.xml    spring-boot:run   # 8080（可选，但建议启动）
+```
+
+`waves-task` 按需启动：
+
+```bash
+./mvnw -f waves-task/pom.xml       spring-boot:run   # 8091
+```
+
+订单同步、结算事件、调拨签收等异步链路需要 Kafka：
+
+```bash
+docker compose -f docker-compose.kafka.yml up -d
+./mvnw -f waves-order-sync/pom.xml spring-boot:run   # 8090
+```
+
+健康检查：`curl http://localhost:8081/actuator/health`，其余服务同理。
+
+本地使用 `db` profile 时需自行准备 PostgreSQL，并覆盖 `spring.datasource.*` 与 `spring.flyway.locations`（默认值面向容器内路径），首次上手建议直接用 Docker Compose。
+
+## 🚀 方式三：前端开发
+
+前置：Node 20 + pnpm 9。开发服务器监听 `127.0.0.1:5173`，`/api` 代理到网关 `:8080`：
+
+```bash
+cd waves-frontend
+corepack enable
+pnpm install
+pnpm dev
+```
+
+常用脚本：`pnpm build`、`pnpm typecheck`、`pnpm lint`、`pnpm format`、`pnpm test`。
+
+## 🌐 网关访问
+
+网关按路径前缀路由到后端服务：
+
+| 路径前缀 | 服务 |
+|----------|------|
+| `/api/goods`、`/api/category`、`/api/spu`、`/api/sku`、`/api/attr-def`、`/api/attr-group` | goods（8081） |
+| `/api/sales-order`、`/api/fulfillment-order`、`/api/package` | order（8082） |
+| `/api/supplier`、`/api/purchase-order`、`/api/receive-order`、`/api/purchase-return`、`/api/purchase-analysis` | purchase（8085） |
+| `/api/warehouse`、`/api/inventory`、`/api/inbound-order`、`/api/outbound-order` | inventory（8086） |
+| `/api/logistics-channel`、`/api/freight-template`、`/api/freight`、`/api/shipment`、`/api/multi-package-shipment` | logistics（8088） |
+| `/api/transfer-order`、`/api/box` | transfer（8087） |
+| `/api/settlement-order`、`/api/settlement-item`、`/api/payment` | settlement（8083） |
+| `/api/sync` | order-sync（8090） |
+| `/api/task` | task（8091） |
+| `/api/base` | base（8084，库形式，无运行实例） |
+
+查看已加载路由：
+
 ```bash
 curl http://localhost:8080/actuator/gateway/routes
 ```
 
-### 3. 运行测试脚本
+前端开发态由 Vite 代理 `/api`，生产态由 Nginx 反代，业务代码不直接写死各服务端口。
+
+## ✅ 验证
+
+启动对应服务后，可以先用脚本验证主流程：
 
 ```bash
-# 运行完整的API测试（通过网关）
-./test-api.sh
+# 采购 → 入库 → 销售订单 → 履约 → 出库（经网关，需 goods/inventory/logistics/purchase/order + gateway）
+./scripts/happy-path.sh
+
+# 商品中心 API（直连 8081）
+./test-product-center.sh
+
+# 调拨链路，会自行启动 Kafka 和所需服务
+./transfer-test.sh
 ```
 
-这个脚本会自动通过网关（端口 8080）执行：
-1. 创建商品
-2. 创建订单
-3. 完成订单
-4. 创建结算
-5. 完成结算
-6. 展示所有数据
+`happy-path.sh` 使用固定单据编码（如 `PO-001`、`SO-001`），重复运行前先重启相关业务服务清空 in-memory 数据。
 
-**💡 注意**：测试脚本默认使用网关访问所有服务。如果网关未启动，可以直接访问各服务端口。
-
-## 🧪 手动测试API
-
-**💡 两种访问方式**：
-1. **通过网关**（推荐）：`http://localhost:8080/api/{service}/**`
-2. **直接访问**：`http://localhost:8081/api/goods/**` 等
-
-### 1. 创建商品
+集成测试位于 `waves-test`，默认被排除；它们通过真实 HTTP 调用各服务：
 
 ```bash
-# 通过网关（推荐）
-curl -X POST http://localhost:8080/api/goods \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "MacBook Pro 16",
-    "description": "M3 Pro芯片，32GB内存，1TB存储",
-    "price": 19999,
-    "stock": 20
-  }'
-
-# 直接访问（不通过网关）
-curl -X POST http://localhost:8081/api/goods \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "MacBook Pro 16",
-    "description": "M3 Pro芯片，32GB内存，1TB存储",
-    "price": 19999,
-    "stock": 20
-  }'
+# 先启动 goods、inventory、purchase、order、logistics、settlement、transfer 和 Kafka
+./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration
 ```
 
-响应示例：
+服务地址可用系统属性覆盖：`-Dgoods.url=... -Dinventory.url=...`（详见 `waves-test/src/test/kotlin/.../ServiceUrls.kt`）。
+
+### 手动调用示例
+
+以下示例通过网关创建一个最小商品中心链路（需要 goods 和 gateway 服务）：
+
+```bash
+GW=http://localhost:8080
+
+# 分类、SPU → 单品 SKU
+curl -s -X POST "$GW/api/category" -H 'Content-Type: application/json' \
+  -d '{"code":"CAT-PHONE","name":"手机"}'
+curl -s -X POST "$GW/api/spu" -H 'Content-Type: application/json' \
+  -d '{"spuCode":"SPU-001","name":"测试手机","categoryCode":"CAT-PHONE","brand":"HUAWEI"}'
+curl -s -X POST "$GW/api/sku/single" -H 'Content-Type: application/json' \
+  -d '{"spuCode":"SPU-001","skuCode":"SKU-001","name":"P60 Pro 256G 黑色","price":99.99}'
+
+# 平台商品：创建（DRAFT）→ 关联产品 SKU → 上架
+GOODS_ID=$(curl -s -X POST "$GW/api/goods" -H 'Content-Type: application/json' \
+  -d '{"platformSku":"PSKU-001","salesId":"AMZ-12345","name":"P60 Pro 平台刊登","salesPlatform":"AMAZON"}' \
+  | jq -r '.data.id')
+curl -s -X PUT "$GW/api/goods/$GOODS_ID/link-sku" -H 'Content-Type: application/json' \
+  -d '{"relatedSkuCode":"SKU-001"}'
+curl -s -X PUT "$GW/api/goods/$GOODS_ID/status" -H 'Content-Type: application/json' \
+  -d '{"salesStatus":"ON_SALE"}'
+
+# 查询
+curl -s "$GW/api/spu"
+curl -s "$GW/api/goods?page=0&size=20"
+```
+
+所有接口返回统一的 `ResponseDto<T>`：
+
 ```json
 {
   "code": 200,
   "message": "success",
-  "data": {
-    "id": 1,
-    "name": "MacBook Pro 16",
-    "description": "M3 Pro芯片，32GB内存，1TB存储",
-    "price": 19999,
-    "stock": 20,
-    "status": 1
-  }
+  "data": {}
 }
 ```
 
-### 2. 查看商品
-
-```bash
-# 通过网关
-curl http://localhost:8080/api/goods/1
-
-# 直接访问
-curl http://localhost:8081/api/goods/1
-```
-
-### 3. 创建订单（下单）
-
-```bash
-# 通过网关（推荐）
-curl -X POST http://localhost:8080/api/orders \
-  -H "Content-Type: application/json" \
-  -d '{
-    "goodsId": 1,
-    "quantity": 2
-  }'
-
-# 直接访问
-curl -X POST http://localhost:8082/api/orders \
-  -H "Content-Type: application/json" \
-  -d '{
-    "goodsId": 1,
-    "quantity": 2
-  }'
-```
-
-响应示例：
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "id": 1,
-    "goodsId": 1,
-    "goodsName": "MacBook Pro 16",
-    "quantity": 2,
-    "unitPrice": 19999,
-    "totalPrice": 39998,
-    "status": "PENDING",
-    "userId": "default-user"
-  }
-}
-```
-
-### 4. 查询订单
-
-```bash
-# 通过网关
-curl http://localhost:8080/api/orders/1
-
-# 直接访问
-curl http://localhost:8082/api/orders/1
-```
-
-### 5. 查看订单详情
-
-```bash
-# 通过网关
-curl http://localhost:8080/api/orders/1/detail
-
-# 直接访问
-curl http://localhost:8082/api/orders/1/detail
-```
-
-### 6. 完成订单
-
-```bash
-# 通过网关（推荐）
-curl -X POST http://localhost:8080/api/orders/1/complete
-
-# 直接访问
-curl -X POST http://localhost:8082/api/orders/1/complete
-```
-
-响应示例：
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "id": 1,
-    "goodsId": 1,
-    "goodsName": "MacBook Pro 16",
-    "quantity": 2,
-    "unitPrice": 19999,
-    "totalPrice": 39998,
-    "status": "COMPLETED",
-    "userId": "default-user"
-  }
-}
-```
-
-### 7. 创建结算（待结算）
-
-```bash
-# 通过网关（推荐）
-curl -X POST http://localhost:8080/api/settlements \
-  -H "Content-Type: application/json" \
-  -d '{
-    "orderId": 1
-  }'
-
-# 直接访问
-curl -X POST http://localhost:8083/api/settlements \
-  -H "Content-Type: application/json" \
-  -d '{
-    "orderId": 1
-  }'
-```
-
-响应示例：
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "id": 1,
-    "orderId": 1,
-    "orderNo": "ORDER-1",
-    "amount": 39998,
-    "status": "PENDING",
-    "userId": "default-user"
-  }
-}
-```
-
-### 8. 完成结算
-
-```bash
-# 通过网关（推荐）
-curl -X POST http://localhost:8080/api/settlements/1/settle
-
-# 直接访问
-curl -X POST http://localhost:8083/api/settlements/1/settle
-```
-
-响应示例：
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "id": 1,
-    "orderId": 1,
-    "orderNo": "ORDER-1",
-    "amount": 39998,
-    "status": "SETTLED",
-    "userId": "default-user"
-  }
-}
-```
-
-## 📊 查看所有数据
-
-### 查看所有商品
-
-```bash
-# 通过网关
-curl http://localhost:8080/api/goods | python3 -m json.tool
-
-# 直接访问
-curl http://localhost:8081/api/goods | python3 -m json.tool
-```
-
-### 查看所有订单
-
-```bash
-# 通过网关
-curl http://localhost:8080/api/orders | python3 -m json.tool
-
-# 直接访问
-curl http://localhost:8082/api/orders | python3 -m json.tool
-```
-
-### 查看所有结算记录
-
-```bash
-# 通过网关
-curl http://localhost:8080/api/settlements | python3 -m json.tool
-
-# 直接访问
-curl http://localhost:8083/api/settlements | python3 -m json.tool
-```
+完整的采购、入库、履约和出库链路请直接运行 `./scripts/happy-path.sh`；结算链路和事件设计参考 `docs/settlement-module-design.md`、`docs/kafka-domain-event-design.md`。
 
 ## 🔍 故障排查
 
 ### 1. 端口被占用
 
-如果端口被占用，修改对应服务的 `application.properties`：
-
-```bash
-# waves-gateway/src/main/resources/application.properties
-server.port=8080
-
-# waves-goods/src/main/resources/application.properties
-server.port=8081
-
-# waves-order/src/main/resources/application.properties
-server.port=8082
-
-# waves-settlement/src/main/resources/application.properties
-server.port=8083
-
-# waves-base/src/main/resources/application.properties
-server.port=8084
-```
-
-**💡 注意**：如果修改了网关端口，需要同步更新网关的路由配置（`waves-gateway/src/main/resources/application.properties`）。
+各服务端口见上方架构表。修改对应模块的 `src/main/resources/application.properties` 中的 `server.port`；使用 compose 时还要同步修改 `docker-compose.yml` 的端口映射。
 
 ### 2. 服务间调用失败
 
-检查服务间调用的URL配置：
+- 按启动顺序先启动被依赖的服务：goods → inventory → logistics → purchase / order / transfer → settlement → gateway。
+- 检查 Feign 目标地址配置：`goods.service.url`、`inventory.service.url`、`logistics.service.url`、`order.service.url`。
+- 修改了 `waves-*-client` 的 DTO 或接口后，先重新 `install` 对应 client 模块，业务模块才能看到新版本。
+
+### 3. Kafka 连接失败
+
+同步接口不依赖 Kafka；结算事件、调拨签收、平台订单同步需要 Kafka：
 
 ```bash
-# waves-order/src/main/resources/application.properties
-goods.service.url=http://localhost:8081
-
-# waves-settlement/src/main/resources/application.properties
-order.service.url=http://localhost:8082
+docker compose -f docker-compose.kafka.yml up -d
+docker compose -f docker-compose.kafka.yml ps
 ```
 
-### 3. 查看日志
+本地服务默认连 `localhost:9092`；compose 内部通过 `SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092` 连接。
+
+### 4. 数据重复 / 编码已存在
+
+默认 `in-memory` 数据存在 JVM 堆内，重启服务即清空。`happy-path.sh`、`test-product-center.sh` 使用固定编码，重复运行前先重启对应服务。
+
+### 5. 网关 404 / 503
+
+- 确认请求路径使用了上表中的前缀。
+- 确认目标服务已启动，且网关路由配置与实际服务地址一致。
+- compose 中重建了被网关直连的后端容器后，执行 `docker compose restart waves-gateway` 刷新缓存的容器 IP。
+
+### 6. 查看日志
 
 ```bash
-# 查看商品服务日志
-tail -f waves-goods/target/spring.log
-
-# 查看订单服务日志
-tail -f waves-order/target/spring.log
-
-# 查看结算服务日志
-tail -f waves-settlement/target/spring.log
+docker compose logs -f waves-goods    # 容器日志
 ```
 
-### 4. 常见错误
-
-**错误：`Connection refused`**
-- 原因：依赖的服务未启动
-- 解决：确保先启动被依赖的服务（goods → order → settlement）
-
-**错误：`404 Not Found`**
-- 原因：URL路径错误或服务未启动
-- 解决：检查URL和端口，确认服务已启动
-
-**错误：`500 Internal Server Error`**
-- 原因：业务逻辑错误
-- 解决：查看服务日志获取详细错误信息
-
-## 🎯 完整业务流程示例
-
-```bash
-# 1. 创建商品
-GOODS_ID=$(curl -s -X POST http://localhost:8081/api/goods \
-  -H "Content-Type: application/json" \
-  -d '{"name":"测试商品","description":"这是一个测试商品","price":100,"stock":10}' \
-  | grep -o '"id":[0-9]*' | cut -d: -f2)
-
-echo "商品ID: $GOODS_ID"
-
-# 2. 创建订单
-ORDER_ID=$(curl -s -X POST http://localhost:8082/api/orders \
-  -H "Content-Type: application/json" \
-  -d "{\"goodsId\":$GOODS_ID,\"quantity\":2}" \
-  | grep -o '"id":[0-9]*' | cut -d: -f2)
-
-echo "订单ID: $ORDER_ID"
-
-# 3. 完成订单
-curl -s -X POST http://localhost:8082/api/orders/$ORDER_ID/complete
-
-# 4. 创建结算
-SETTLEMENT_ID=$(curl -s -X POST http://localhost:8083/api/settlements \
-  -H "Content-Type: application/json" \
-  -d "{\"orderId\":$ORDER_ID}" \
-  | grep -o '"id":[0-9]*' | cut -d: -f2)
-
-echo "结算ID: $SETTLEMENT_ID"
-
-# 5. 完成结算
-curl -s -X POST http://localhost:8083/api/settlements/$SETTLEMENT_ID/settle
-
-echo "流程完成！"
-```
+本地 Maven 方式下，日志直接输出在对应 `spring-boot:run` 的终端。
 
 ## 📝 下一步
 
-- 阅读 [README.md](./README.md) 了解项目架构
-- 查看 [waves-common](./waves-common) 模块了解公共代码
-- 查看各服务模块的源码学习实现细节
-- 根据需求扩展功能
-
-## 💡 提示
-
-1. **开发时**：可以使用 IDE（IntelliJ IDEA）导入项目，支持热部署
-2. **测试时**：使用 `./test-api.sh` 脚本快速验证（需要先启动网关）
-3. **部署时**：可以使用 Docker 容器化部署
-4. **生产环境**：建议集成数据库、缓存、消息队列等中间件
+- 阅读 [README.md](./README.md) 了解完整架构、网关路由和开发约定。
+- 阅读 [docs/](./docs) 下的模块设计、持久化和 Kafka 事件设计。
+- 前端结构见 [docs/frontend-architecture-design.md](./docs/frontend-architecture-design.md)。
 
 ---
 
