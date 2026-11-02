@@ -1,0 +1,94 @@
+name: CI
+
+# Gitflow CI：合入 develop / release / hotfix / main 前自动构建并跑单元测试，
+# 合并后再对目标分支验证一次。feature 分支通过 PR 触发即可，无需单独 push 构建。
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+      - "release/**"
+      - "hotfix/**"
+  push:
+    branches:
+      - main
+      - develop
+      - "release/**"
+      - "hotfix/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一 PR 的新提交取消旧构建；目标分支的 push 构建保留完整历史。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Backend build & unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Build modules and run unit tests
+        run: |
+          set -euo pipefail
+          # 仓库没有根 reactor（模块各自独立），必须按依赖顺序先 install 共享模块，
+          # 后面的业务模块才能从本地仓库解析兄弟模块。install 会执行各模块的单元测试。
+          # 打 @Tag("integration") 的用例需要数据库/运行中的服务，由集成测试流程覆盖，
+          # 这里只跑单元测试。
+          ./mvnw -B -ntp -f waves-bom/pom.xml install -DskipTests
+
+          for module in \
+            waves-common waves-eventing \
+            waves-goods-client waves-inventory-client waves-logistics-client waves-settlement-client \
+            waves-base waves-gateway waves-goods waves-logistics \
+            waves-order waves-order-sync waves-purchase waves-settlement \
+            waves-task waves-transfer waves-inventory
+          do
+            echo "::group::Build & test ${module}"
+            ./mvnw -B -ntp -f "${module}/pom.xml" install -DexcludedGroups=integration
+            echo "::endgroup::"
+          done
+
+          # waves-test 是依赖运行中服务的 E2E 测试，本流程只验证测试代码可以编译。
+          ./mvnw -B -ntp -f waves-test/pom.xml install -DskipTests
+
+  frontend:
+    name: Frontend build & unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: waves-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          # 与 waves-frontend/Dockerfile、pnpm-lock.yaml (lockfileVersion 9) 保持一致
+          version: 9.15.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: waves-frontend/pnpm-lock.yaml
+      - name: Install dependencies
+        # pnpm-workspace.yaml 只有 allowBuilds、没有 packages 字段，pnpm 9 会报错；
+        # 这里忽略 workspace 文件，与 Dockerfile 的行为保持一致。
+        run: pnpm install --frozen-lockfile --ignore-workspace
+      - name: Type check
+        run: pnpm --ignore-workspace run typecheck
+      - name: Unit tests
+        run: pnpm --ignore-workspace exec vitest run --passWithNoTests
+      - name: Build
+        run: pnpm --ignore-workspace run build
