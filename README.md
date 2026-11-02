@@ -251,6 +251,7 @@ curl http://localhost:8080/actuator/gateway/routes
 | 调拨 | [`docs/transfer-feature-design.md`](docs/transfer-feature-design.md) |
 | 任务 | [`docs/task-module-design.md`](docs/task-module-design.md) |
 | 订单同步 | [`docs/order-sync-design.md`](docs/order-sync-design.md) |
+| Client 模块收敛 | [`docs/clients-module-consolidation-design.md`](docs/clients-module-consolidation-design.md) |
 | 持久化 | [`docs/persistence-design.md`](docs/persistence-design.md)、[`docs/postgresql-jpa-flyway-design.md`](docs/postgresql-jpa-flyway-design.md) |
 | Kafka 事件 | [`docs/kafka-domain-event-design.md`](docs/kafka-domain-event-design.md) |
 | 分页 | [`docs/pagination-design.md`](docs/pagination-design.md) |
