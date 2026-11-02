@@ -1,470 +1,382 @@
-# Waves 微服务项目 - 项目总结
+# Waves 电商后台 - 项目总结
 
 ## 📋 项目概述
 
-这是一个基于 **Spring Boot + Kotlin** 的微服务项目，采用 **Maven 多模块架构**，包含 4 个核心服务模块和 1 个公共模块。
+Waves 是一个基于 **Spring Boot + Kotlin** 的电商后台系统：后端按业务域拆分为 **10 个可运行服务**，前端是独立的 **React 管理端**。服务间同步调用使用 OpenFeign（`waves-*-client` 契约模块），跨域联动通过 Kafka 领域事件解耦。
+
+仓库没有聚合 POM，每个服务用自己的 POM 独立构建。默认以 `in-memory` 配置运行，无需数据库即可启动；也可以切换 `db` profile 使用 PostgreSQL 16（Spring Data JPA + Flyway）。
 
 ## 🏗️ 项目架构
 
-### 模块结构
+### 可运行服务
 
-```
-waves (父POM)
-├── waves-common      # 公共模块 - 提供共享代码
-├── waves-base        # 基础服务 - 端口 8080
-├── waves-goods       # 商品服务 - 端口 8081
-├── waves-order       # 订单服务 - 端口 8082
-└── waves-settlement  # 结算服务 - 端口 8083
-```
+| 服务 | 端口 | 业务域 | 主要能力 |
+|------|------|--------|----------|
+| `waves-gateway` | 8080 | 网关 | Spring Cloud Gateway 统一入口，按 `/api/*` 前缀路由 |
+| `waves-goods` | 8081 | 商品 | 分类、属性定义/属性组、SPU、单品/组合 SKU、平台商品 Goods |
+| `waves-order` | 8082 | 订单 | 销售订单、履约单、包裹，及取消时的库存级联 |
+| `waves-settlement` | 8083 | 结算 | 结算单、结算明细、收付款，消费结算请求事件 |
+| `waves-purchase` | 8085 | 采购 | 供应商、采购单、收货单、采购退货、成本分析 |
+| `waves-inventory` | 8086 | 库存 | 仓库、可用/锁定/在途/不可用库存、出入库单、库存流水 |
+| `waves-transfer` | 8087 | 调拨 | 仓库间调拨单、箱、发货与签收 |
+| `waves-logistics` | 8088 | 物流 | 物流渠道、运费模板/计算、运单与轨迹、多包裹发货 |
+| `waves-order-sync` | 8090 | 订单同步 | 外部平台拉单（可插拔同步器）+ Mock |
+| `waves-task` | 8091 | 任务 | 异步任务、xlsx 导入/导出、后台任务与结果下载 |
+
+### 支撑模块
+
+| 模块 | 类型 | 说明 |
+|------|------|------|
+| `waves-bom` | BOM | 统一依赖版本（Spring Boot / Cloud / Kotlin 等） |
+| `waves-common` | 共享库 | 实体基类、枚举、DTO、错误码、领域事件、Repository 端口 |
+| `waves-eventing` | 共享库 | Kafka 事件发布/消费自动配置 |
+| `waves-goods-client` 等 | 共享库 | Feign 契约与 DTO（goods / inventory / logistics / settlement） |
+| `waves-base` | 共享库 | 基础模块，没有启动类（8084 仅作网关路由占位） |
+| `waves-test` | 测试模块 | 通过真实 HTTP 调用各服务的 E2E 测试 |
+| `waves-frontend` | 前端工程 | React 管理端，独立 pnpm 项目（非 Maven 模块） |
+
+### 依赖原则
+
+- **同步调用**：调用方只依赖目标服务的 `waves-*-client` 模块，通过 Feign 调用，不依赖服务实现。
+- **异步事件**：`waves-common` 定义 `DomainEvent` / `EventPublisher`，`waves-eventing` 提供 Kafka 适配；topic 名为事件类名。
+- **统一入口**：前端只访问网关；开发态由 Vite 代理 `/api`，生产态由 Nginx 反代。
 
 ### 技术栈
 
 | 技术 | 版本 | 用途 |
 |------|------|------|
 | Java | 21 | 运行环境 |
-| Kotlin | 2.0.21 | 开发语言 |
-| Spring Boot | 3.3.6 | 应用框架 |
-| Spring Cloud | 2024.0.0 | 微服务组件 |
-| Maven | 3.6+ | 构建工具 |
+| Kotlin | 2.1.20 | 后端开发语言 |
+| Spring Boot | 3.4.2 | 应用框架 |
+| Spring Cloud | 2024.0.0 | Gateway / OpenFeign |
+| Maven | 3.6+（或 `./mvnw`，wrapper 3.9.12） | 构建工具 |
+| PostgreSQL | 16 | `db` profile 的持久化存储 |
+| Kafka | KRaft 单节点（compose 提供） | 领域事件总线 |
+| React | 19 + TypeScript + Vite | 前端框架与构建 |
+| TanStack / Zustand / RHF / Zod | — | 路由、查询、表格、状态与表单校验 |
+| Tailwind v4 / shadcn/ui / Biome | — | 样式、组件与代码检查 |
+| Actuator + Micrometer / Prometheus / Grafana | — | 健康检查与监控 |
 
-## 📦 模块详细说明
+## 📦 模块说明
 
-### 1. waves-common (公共模块)
+### 1. waves-goods（商品中心，8081）
 
-**职责**：提供所有服务共享的代码
+负责商品基础数据与平台刊登：
 
-**包含内容**：
-- `BaseEntity.kt` - JPA实体基类（ID、创建时间、更新时间）
-- `OrderStatus.kt` - 订单状态枚举
-- `SettlementStatus.kt` - 结算状态枚举
-- `ResponseDto.kt` - 统一响应格式
-- `BusinessException.kt` - 业务异常类
+- 分类、属性定义、属性组（属性组中定义 required）。
+- SPU、单品 SKU、组合 SKU（组合品不能嵌套组合品）。
+- 平台商品 Goods：关联产品 SKU 后才能上架；状态包括 `DRAFT`、`ON_SALE`、`OFF_SALE`、`SUSPENDED`。
+- 双属性体系：商品属性与平台属性（ASIN/FNSKU 等）。
 
-**依赖**：
-- spring-boot-starter
-- spring-boot-starter-validation
+### 2. waves-inventory（库存中心，8086）
 
-### 2. waves-base (基础服务)
+- 仓库管理（自有仓/第三方仓/海外仓/退货仓）。
+- 库存四量：可用、锁定、在途、不可用。
+- 入库单（`PROCESSING` → `CONFIRMED`）、出库单（`PROCESSING` → `CONFIRMED` / `CANCELLED`）。
+- 不可变库存流水，记录变更前后余额。
+- 销售/调拨出库单创建即锁定，确认扣减，取消释放；支持质检冻结/解冻与库存调整。
+- 消费 `ShipmentCompleted`，确认多包裹发货对应的调拨入库单（`IB-MPS-*`）。
 
-**职责**：基础服务，提供监控和配置管理
+### 3. waves-purchase（采购，8085）
 
-**端口**：8080
+- 供应商管理。
+- 采购单：`DRAFT` → `SUBMITTED` → `CONFIRMED` → `SHIPPED` → `PARTIAL_RECEIVED` / `FULLY_RECEIVED` → `CLOSED`，可取消。
+- 收货单：支持多采购单、指定仓库，确认时自动创建并确认入库单。
+- 采购退货、按供应商/按 SKU/总览的成本分析。
+- 入库/退货确认后发布结算请求事件。
 
-**功能**：
-- Actuator 监控端点
-- 基础配置管理
+### 4. waves-order（订单，8082）
 
-**依赖**：
-- waves-common
-- spring-boot-starter-web
-- spring-boot-starter-actuator
-- spring-boot-starter-validation
+- 销售订单：`PENDING` → `CONFIRMED` → `FULFILLING` → `SHIPPED`；支持取消（`CANCELLED`）。
+- 履约单：按仓库拆分；创建时在库存服务创建出库单并锁定库存。
+- 包裹：履约单 1:N 包裹，支持打包、称重、交接。
+- 跨模块联动：取消履约单释放库存，包裹交接确认出库并创建运单；全部履约单发货、订单进入 `SHIPPED` 时发布应收事件。
 
-### 3. waves-goods (商品服务)
+### 5. waves-logistics（物流，8088）
 
-**职责**：商品管理
+- 物流渠道管理。
+- 运费模板与运费计算（按国家/区域/重量等）。
+- 运单创建、面单打印、揽收、轨迹事件、完成与异常。
+- 多包裹货件：按箱交运，全部箱签收后发布 `ShipmentCompleted`；运单完成发布运费结算请求。
 
-**端口**：8081
+### 6. waves-settlement（结算，8083）
 
-**API**：
-- `POST /api/goods` - 创建商品
-- `GET /api/goods/{id}` - 查看商品详情
-- `GET /api/goods` - 获取商品列表
-- `POST /api/goods/reduce-stock` - 扣减库存
-- `POST /api/goods/add-stock` - 增加库存
+- 结算单：`DRAFT` → `CONFIRMED` → `RECONCILED` → `PARTIALLY_PAID` ⇄ `PAID` → `CLOSED`；`DRAFT`/`CONFIRMED` 可作废。
+- 结算明细按来源归集，收付款登记后自动累计已收/已付金额。
+- 消费采购入库应付、采购退货负应付、销售应收、运费应付四类事件，幂等生成明细。
 
-**核心类**：
-- `Goods.kt` - 商品实体
-- `GoodsService.kt` - 商品服务（内存存储）
-- `GoodsController.kt` - 商品控制器
+### 7. waves-transfer（调拨，8087）
 
-**依赖**：
-- waves-common
-- spring-boot-starter-web
-- spring-boot-starter-validation
+- 仓库间调拨单：`DRAFT` → `CONFIRMED` → `DISPATCHING` → `IN_TRANSIT` → `COMPLETED`，可取消。
+- 调拨箱、分批交运与目标仓签收。
+- 出货通过库存出库单锁定/扣减，签收通过入库单增加目标仓可用库存；物流环节复用多包裹发货。
+- 签收由 `ShipmentCompleted` 事件驱动。
 
-### 4. waves-order (订单服务)
+### 8. waves-task（任务，8091）
 
-**职责**：订单管理
+- 异步任务与后台任务。
+- xlsx 导入/导出，任务结果下载、取消、删除。
+- 本机文件存储（`waves.task.storage.profile=local`），多实例部署时需要共享存储。
 
-**端口**：8082
+### 9. waves-order-sync（订单同步，8090）
 
-**API**：
-- `POST /api/orders` - 创建订单
-- `GET /api/orders/{id}` - 查询订单
-- `GET /api/orders/{id}/detail` - 查看订单详情
-- `GET /api/orders` - 获取订单列表
-- `POST /api/orders/{id}/complete` - 完成订单
+- `OrderSynchronizer` 端口按平台扩展，调度器自动收集所有实现。
+- 内置 Mock 同步器（`waves.sync.mock.enabled` 默认关闭）和 Amazon 占位实现；接入真实平台时替换 `pull()`。
+- 拉到的订单通过 `PlatformOrderReceived` 事件投递到订单服务，由订单服务幂等创建销售订单。
 
-**核心类**：
-- `Order.kt` - 订单实体
-- `OrderService.kt` - 订单服务（内存存储）
-- `OrderController.kt` - 订单控制器
+### 10. waves-gateway（网关，8080）
 
-**服务间调用**：
-- 调用 Goods Service 获取商品信息
-- 调用 Goods Service 扣减库存
+- Spring Cloud Gateway（WebFlux）统一入口。
+- 路由按业务前缀划分，`docker` profile 将 URI 从 `localhost` 切换到容器网络。
+- 提供 `/actuator/gateway/routes` 查看已加载路由。
 
-**依赖**：
-- waves-common
-- spring-boot-starter-web
-- spring-boot-starter-validation
+## 🔄 核心业务流程
 
-### 5. waves-settlement (结算服务)
-
-**职责**：结算管理
-
-**端口**：8083
-
-**API**：
-- `POST /api/settlements` - 创建结算
-- `GET /api/settlements/{id}` - 查询结算记录
-- `GET /api/settlements/{id}/detail` - 查看结算详情
-- `GET /api/settlements` - 获取结算列表
-- `POST /api/settlements/{id}/settle` - 完成结算
-
-**核心类**：
-- `Settlement.kt` - 结算实体
-- `SettlementService.kt` - 结算服务（内存存储）
-- `SettlementController.kt` - 结算控制器
-
-**服务间调用**：
-- 调用 Order Service 获取订单信息
-- 验证订单状态为 COMPLETED
-
-**依赖**：
-- waves-common
-- spring-boot-starter-web
-- spring-boot-starter-validation
-
-## 🔄 业务流程
-
-### 完整下单流程
+### 采购入库
 
 ```
-1. 创建商品 (Goods Service)
-   ↓
-2. 创建订单 (Order Service)
-   ├─→ 调用 Goods Service 获取商品信息
-   ├─→ 调用 Goods Service 扣减库存
-   └─→ 生成订单 (状态: PENDING)
-   ↓
-3. 完成订单 (Order Service)
-   └─→ 订单状态变更为 COMPLETED
-   ↓
-4. 创建结算 (Settlement Service)
-   ├─→ 调用 Order Service 获取订单信息
-   ├─→ 验证订单状态为 COMPLETED
-   └─→ 生成结算记录 (状态: PENDING)
-   ↓
-5. 完成结算 (Settlement Service)
-   └─→ 结算状态变更为 SETTLED
+采购单（建单/提交/确认/发货）
+  → 收货单
+  → 确认收货
+  → 自动创建并确认入库单
+  → 库存可用量增加
+  → 发布采购入库结算请求
 ```
 
-### 状态流转图
+### 销售履约
 
 ```
-商品状态:
-  上架(1) ──┐
-           │
-  下架(0) ─┘
-
-订单状态:
-  待支付(PENDING) ──→ 已支付(PAID) ──→ 已完成(COMPLETED)
-         │
-         └─────────────────────────────→ 已取消(CANCELLED)
-
-结算状态:
-  待结算(PENDING) ──→ 已结算(SETTLED)
-         │
-         └─────────────────────────────→ 结算失败(FAILED)
+销售订单（建单/确认）
+  → 履约单创建（按仓库拆单，出库单锁定库存）
+  → 拣货
+  → 包裹（打包/交接）
+  → 出库单确认，locked 扣减
+  → 物流创建运单
+  → 销售订单进入 SHIPPED（全部履约单已发货）
 ```
 
-## 🎯 核心特性
+取消履约单会释放对应库存；订单进入 `SHIPPED` 时发布应收请求。
 
-### 1. 统一响应格式
-
-所有API返回统一的 `ResponseDto<T>` 格式：
-
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {...}
-}
-```
-
-### 2. 统一异常处理
-
-使用 `BusinessException` 处理业务异常：
-
-| 错误码 | 说明 |
-|--------|------|
-| 1001 | 商品不存在 |
-| 1002 | 库存不足 |
-| 2001 | 订单不存在 |
-| 2002 | 订单状态异常 |
-| 3001 | 结算记录不存在 |
-
-### 3. 参数验证
-
-使用 `@Valid` 和 `jakarta.validation` 进行参数校验：
-
-```kotlin
-@PostMapping
-fun createGoods(@Valid @RequestBody request: CreateGoodsRequest): ResponseDto<GoodsResponse>
-```
-
-### 4. 并发安全
-
-使用 `ConcurrentHashMap` 和 `AtomicLong` 保证线程安全：
-
-```kotlin
-private val goodsMap = ConcurrentHashMap<Long, Goods>()
-private val idGenerator = AtomicLong(1)
-```
-
-### 5. 内存存储
-
-当前使用内存存储（`ConcurrentHashMap`），便于快速开发和测试。
-
-## 📊 服务调用关系
+### 结算
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                    服务调用关系图                         │
-└─────────────────────────────────────────────────────────┘
-
-    waves-order (8082) ──┐
-                         │
-                         ▼
-    waves-goods (8081)   │  1. 获取商品信息
-                         │  2. 扣减库存
-                         │
-    waves-settlement (8083) ──┐
-                              │
-                              ▼
-    waves-order (8082)        │  1. 获取订单信息
-                              │  2. 验证订单状态
+采购入库 / 采购退货 / 销售应收 / 运费应付
+  → Kafka 结算请求事件
+  → 结算服务幂等生成结算明细
+  → 归集为结算单
+  → 确认 → 对账 → 收付款 → 关闭
 ```
 
-## 🚀 快速开始
+### 调拨
 
-### 1. 构建项目
+```
+调拨单（建单/确认）
+  → 创建调拨箱
+  → 分批交运（出库单锁定/扣减源仓库存）
+  → 物流多包裹发货
+  → ShipmentCompleted 事件
+  → 目标仓签收（入库单确认）
+  → 调拨完成
+```
+
+### 平台订单同步
+
+```
+外部平台（Mock / Amazon 占位 / 自定义实现）
+  → waves-order-sync 拉单
+  → PlatformOrderReceived 事件
+  → 订单服务幂等创建销售订单
+```
+
+## 🔔 领域事件
+
+| 事件 | 生产 → 消费 | 用途 |
+|------|-------------|------|
+| `PlatformOrderReceived` | order-sync → order | 平台订单进入订单服务 |
+| `ShipmentCompleted` | logistics → inventory / transfer | 多包裹货件全部签收 → 调拨入库单确认 / 箱签收 |
+| `SalesOrderReceivableRequested` | order → settlement | 销售订单应收 |
+| `PurchaseInboundSettlementRequested` | purchase → settlement | 采购入库应付 |
+| `PurchaseReturnSettlementRequested` | purchase → settlement | 采购退货冲减应付（负应付） |
+| `ShipmentFreightSettlementRequested` | logistics → settlement | 运费应付 |
+
+事件类定义在 `waves-common` 的 `event/` 包，事件发布通过 `EventPublisher` 端口完成，业务服务不直接依赖 `KafkaTemplate`。
+
+## 💾 数据与配置
+
+### 运行配置
+
+| 配置 | 说明 |
+|------|------|
+| `in-memory`（默认） | 各业务服务 `application.properties` 设置 `spring.profiles.active=in-memory`，数据存在 JVM 堆内，重启即清空 |
+| `db` | 8 个持久化服务（goods/inventory/purchase/order/logistics/settlement/transfer/task）提供 `application-db.properties`，使用 PostgreSQL + JPA + Flyway |
+| `docker` | 仅网关使用，把路由 URI 切换到容器网络 |
+
+`db` 模式下每个持久化服务使用独立 database（`waves_goods`、`waves_inventory` 等）：
+
+- 初始化脚本在 `db/init/`，负责建库和建用户。
+- 迁移脚本在 `db/migration/<service>/V*.sql`，由各服务独立执行。
+- `spring.jpa.hibernate.ddl-auto=validate`，schema 只由 Flyway 管理。
+
+`waves-order-sync` 目前只有 `in-memory` 配置。服务地址（如 `goods.service.url`、`inventory.service.url`）、端口和 Kafka 地址都可以通过环境变量或 `-D` 参数覆盖。
+
+## ✅ 测试与验证
+
+### 单元测试
+
+各业务模块包含 Kotlin/JUnit 单元测试，例如：
 
 ```bash
-./mvnw clean install
+./mvnw -f waves-transfer/pom.xml test
+./mvnw -f waves-task/pom.xml test
 ```
 
-### 2. 启动服务（按顺序）
+### 集成测试
+
+`waves-test` 通过 HTTP 调用真实服务，覆盖库存、采购、订单、物流、结算、调拨链路（商品作为基础数据）。默认被排除，需要显式启用：
 
 ```bash
-# 1. 启动商品服务
-./mvnw -pl waves-goods spring-boot:run
-
-# 2. 启动订单服务
-./mvnw -pl waves-order spring-boot:run
-
-# 3. 启动结算服务
-./mvnw -pl waves-settlement spring-boot:run
+# 先启动 goods、inventory、purchase、order、logistics、settlement、transfer 和 Kafka
+./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration
 ```
 
-### 3. 运行测试
+服务地址可用 `-Dgoods.url=...` 等系统属性覆盖。
+
+### 脚本验证
 
 ```bash
-./test-api.sh
+./scripts/happy-path.sh          # 采购 → 入库 → 销售订单 → 履约 → 出库（经网关）
+./test-product-center.sh         # 商品中心 API（直连 8081）
+./transfer-test.sh               # 调拨链路，会自行启动 Kafka 和所需服务
 ```
+
+in-memory 模式下重复运行前需要重启业务服务清空数据；集成测试用时间戳 + 随机后缀生成单据编码，避免撞码。
+
+## 🚀 构建与部署
+
+### Docker Compose
+
+```bash
+# 首次构建前准备 docker/maven-settings.xml（被 gitignore）
+./scripts/docker-build.sh --all
+docker compose up -d
+docker compose ps
+```
+
+compose 会启动 Kafka、PostgreSQL、8 个持久化业务服务、order-sync、网关、前端、Prometheus 和 Grafana。前端由 Nginx 托管并把 `/api/` 反代到网关。
+
+### 本地 Maven
+
+```bash
+# 先安装共享模块
+./mvnw -f waves-bom/pom.xml install
+./mvnw -f waves-common/pom.xml install
+./mvnw -f waves-eventing/pom.xml install
+./mvnw -f waves-goods-client/pom.xml install
+# 其余 client 同理
+
+# 再按依赖顺序启动业务服务
+./mvnw -f waves-goods/pom.xml spring-boot:run
+```
+
+### 监控
+
+所有业务服务暴露 Actuator 端点（含 `health`、`prometheus`、`metrics`）：
+
+```bash
+curl http://localhost:8081/actuator/health
+```
+
+compose 入口：
+
+| 地址 | 说明 |
+|------|------|
+| <http://localhost:3000> | Grafana（admin / admin） |
+| <http://localhost:9090> | Prometheus |
+
+## 🎯 项目特点
+
+### 优点
+
+1. **按业务域拆分**：商品、库存、采购、订单、物流、结算、调拨、任务、订单同步职责清晰。
+2. **契约模块隔离**：调用方依赖 `waves-*-client`，不直接依赖服务实现。
+3. **事件解耦**：结算、库存联动、调拨签收等跨域流程通过 Kafka 领域事件完成。
+4. **持久化可切换**：默认 in-memory 便于开发测试，`db` profile 提供 PostgreSQL + JPA + Flyway 的落地方案。
+5. **统一响应与错误码**：所有接口返回 `ResponseDto<T>`（分页为 `PageResponse`），错误码按域分段：1xxx 商品、2xxx 订单、3xxx 结算、4xxx 采购、5xxx 库存/调拨、6xxx 物流。
+6. **可验证**：单元测试、HTTP 集成测试、端到端脚本和健康检查齐全。
+7. **前后端分离**：前端独立构建，只通过网关访问后端。
+
+### 当前限制
+
+1. **默认不持久化**：in-memory 数据重启即丢，生产使用需切换到 `db` 并准备 PostgreSQL。
+2. **无服务发现/配置中心**：服务地址依赖配置文件或环境变量，扩缩容和地址变更需要同步配置。
+3. **同步调用链**：Feign 调用是同步的，下游故障可能沿调用链放大；跨服务一致性依赖事件最终一致，没有分布式事务。
+4. **订单同步覆盖有限**：目前只有 Mock 同步器和 Amazon 占位实现，接入真实平台需要实现 `OrderSynchronizer`。
+5. **任务文件本地存储**：多实例部署时需要替换为共享存储。
+6. **无统一认证/授权**：接口目前没有接入认证体系。
+7. **运维能力有限**：有 Prometheus/Grafana 指标，但未集成日志聚合、链路追踪和告警。
 
 ## 📁 文件结构
 
 ```
-waves/
-├── pom.xml                          # 父POM配置
-├── README.md                        # 项目说明
-├── QUICKSTART.md                    # 快速开始指南
-├── PROJECT_SUMMARY.md              # 项目总结（本文件）
-├── test-api.sh                     # API测试脚本
-├── .gitignore                      # Git忽略文件
-│
-├── waves-common/                   # 公共模块
-│   ├── pom.xml
-│   └── src/main/kotlin/cc/miaooo/waves/common/
-│       ├── entity/BaseEntity.kt
-│       ├── enum/OrderStatus.kt
-│       ├── enum/SettlementStatus.kt
-│       ├── dto/ResponseDto.kt
-│       └── exception/BusinessException.kt
-│
-├── waves-base/                     # 基础服务
-│   ├── pom.xml
-│   └── src/main/kotlin/cc/miaooo/waves/base/
-│       └── WavesBaseApplication.kt
-│
-├── waves-goods/                    # 商品服务
-│   ├── pom.xml
-│   └── src/main/kotlin/cc/miaooo/waves/goods/
-│       ├── WavesGoodsApplication.kt
-│       ├── entity/Goods.kt
-│       ├── dto/GoodsDto.kt
-│       ├── dto/StockRequest.kt
-│       ├── service/GoodsService.kt
-│       └── controller/GoodsController.kt
-│
-├── waves-order/                    # 订单服务
-│   ├── pom.xml
-│   └── src/main/kotlin/cc/miaooo/waves/order/
-│       ├── WavesOrderApplication.kt
-│       ├── entity/Order.kt
-│       ├── dto/OrderDto.kt
-│       ├── service/OrderService.kt
-│       └── controller/OrderController.kt
-│
-└── waves-settlement/               # 结算服务
-    ├── pom.xml
-    └── src/main/kotlin/cc/miaooo/waves/settlement/
-        ├── WavesSettlementApplication.kt
-        ├── entity/Settlement.kt
-        ├── dto/SettlementDto.kt
-        ├── service/SettlementService.kt
-        └── controller/SettlementController.kt
+waves-projects/
+├── waves-bom/                     # 依赖版本 BOM
+├── waves-common/                  # 共享实体、枚举、DTO、错误码、事件、Repository 端口
+├── waves-eventing/                # Kafka 事件发布/消费自动配置
+├── waves-goods/                   # 商品服务（8081）
+├── waves-goods-client/            # 商品 Feign 契约
+├── waves-inventory/               # 库存服务（8086）
+├── waves-inventory-client/        # 库存 Feign 契约
+├── waves-purchase/                # 采购服务（8085）
+├── waves-order/                   # 订单服务（8082）
+├── waves-logistics/               # 物流服务（8088）
+├── waves-logistics-client/        # 物流 Feign 契约
+├── waves-settlement/              # 结算服务（8083）
+├── waves-settlement-client/       # 结算 Feign 契约
+├── waves-transfer/                # 调拨服务（8087）
+├── waves-task/                    # 任务服务（8091）
+├── waves-order-sync/              # 订单同步服务（8090）
+├── waves-gateway/                 # API 网关（8080）
+├── waves-base/                    # 基础共享库（无启动类）
+├── waves-test/                    # HTTP 集成测试
+├── waves-frontend/                # React 管理端（独立 pnpm 工程）
+├── db/                            # PostgreSQL 初始化与 Flyway 迁移
+├── docs/                          # 架构与模块设计文档
+├── scripts/                       # 构建与端到端脚本
+├── docker-compose.yml             # 全系统编排
+├── docker-compose.kafka.yml       # 仅 Kafka（混合调试）
+├── Dockerfile.base                # 共享构建镜像
+└── mvnw / mvnw.cmd                # Maven Wrapper
 ```
 
-## 🔧 配置说明
+仓库根目录没有 `pom.xml`，上面每个 Maven 模块都有自己的 POM。
 
-### 端口配置
+## 📚 设计文档
 
-| 服务 | 端口 | 应用名称 |
-|------|------|---------|
-| waves-base | 8080 | waves-base |
-| waves-goods | 8081 | waves-goods |
-| waves-order | 8082 | waves-order |
-| waves-settlement | 8083 | waves-settlement |
-
-### 服务间调用配置
-
-**Order Service** (`waves-order/src/main/resources/application.properties`):
-```properties
-goods.service.url=http://localhost:8081
-```
-
-**Settlement Service** (`waves-settlement/src/main/resources/application.properties`):
-```properties
-order.service.url=http://localhost:8082
-```
-
-## 📈 项目特点
-
-### ✅ 优点
-
-1. **清晰的模块划分**：每个服务职责明确，边界清晰
-2. **统一的代码规范**：统一的响应格式、异常处理、实体基类
-3. **服务间解耦**：通过 REST API 进行服务间通信
-4. **参数验证**：使用 `@Valid` 进行参数校验
-5. **并发安全**：使用线程安全的数据结构
-6. **易于测试**：提供完整的 API 测试脚本
-7. **文档完善**：提供 README、快速开始指南等文档
-
-### ⚠️ 待改进点
-
-1. **内存存储**：当前使用内存存储，生产环境需要集成数据库
-2. **服务间调用**：使用 `RestTemplate` 是同步调用，可考虑使用 `WebClient` 或 `FeignClient`
-3. **配置管理**：当前配置分散在各模块，可考虑使用 Spring Cloud Config
-4. **服务发现**：可集成 Eureka 或 Nacos 实现服务注册与发现
-5. **分布式事务**：当前没有分布式事务处理，可考虑使用 Seata
-6. **缓存**：可集成 Redis 缓存
-7. **消息队列**：可集成 RabbitMQ/Kafka 处理异步消息
-8. **监控**：可集成 Prometheus + Grafana
-9. **日志**：可集成 ELK/EFK 日志系统
-
-## 🔄 扩展建议
-
-### 1. 数据库集成
-
-```kotlin
-// 添加依赖
-implementation("org.springframework.boot:spring-boot-starter-data-jpa")
-runtimeOnly("com.mysql:mysql-connector-j")
-
-// 修改实体类
-@Entity
-@Table(name = "goods")
-class Goods : BaseEntity() {
-    // ...
-}
-```
-
-### 2. 服务注册与发现
-
-```yaml
-# application.yml
-spring:
-  cloud:
-    nacos:
-      discovery:
-        server-addr: localhost:8848
-```
-
-### 3. API 网关
-
-```kotlin
-// 集成 Spring Cloud Gateway
-implementation("org.springframework.cloud:spring-cloud-starter-gateway")
-```
-
-### 4. 分布式事务
-
-```kotlin
-// 集成 Seata
-implementation("io.seata:seata-spring-boot-starter")
-```
-
-### 5. 缓存
-
-```kotlin
-// 集成 Redis
-implementation("org.springframework.boot:spring-boot-starter-data-redis")
-```
-
-## 📝 开发建议
-
-### 1. 开发环境
-
-- 使用 IntelliJ IDEA 导入项目
-- 开启热部署（spring-boot-devtools）
-- 使用 Lombok 简化代码（可选）
-
-### 2. 测试策略
-
-- 单元测试：使用 JUnit 5 + Mockito
-- 集成测试：使用 TestContainers
-- API 测试：使用 `test-api.sh` 脚本
-
-### 3. 部署建议
-
-- 使用 Docker 容器化部署
-- 使用 Docker Compose 编排服务
-- 使用 Kubernetes 进行容器编排
-
-## 🎓 学习要点
-
-通过本项目可以学习：
-
-1. **Maven 多模块项目**：如何组织和管理多模块项目
-2. **Spring Boot 微服务**：如何构建微服务架构
-3. **Kotlin 开发**：Kotlin 在 Spring Boot 中的应用
-4. **服务间通信**：REST API 方式的服务间调用
-5. **统一响应格式**：如何设计统一的 API 响应格式
-6. **异常处理**：统一的异常处理机制
-7. **参数验证**：使用 `@Valid` 进行参数校验
-8. **内存存储**：使用 `ConcurrentHashMap` 实现内存存储
+| 主题 | 文档 |
+|------|------|
+| 路线图 | [`docs/roadmap.md`](docs/roadmap.md) |
+| 商品中心 | [`docs/product-center-design.md`](docs/product-center-design.md) |
+| 库存 | [`docs/inventory-module-design.md`](docs/inventory-module-design.md) |
+| 采购 | [`docs/purchase-module-design.md`](docs/purchase-module-design.md) |
+| 订单 | [`docs/order-module-design.md`](docs/order-module-design.md) |
+| 物流 | [`docs/logistics-module-design.md`](docs/logistics-module-design.md) |
+| 结算 | [`docs/settlement-module-design.md`](docs/settlement-module-design.md) |
+| 调拨 | [`docs/transfer-feature-design.md`](docs/transfer-feature-design.md)、[`docs/transfer-feature/`](docs/transfer-feature/) |
+| 任务 | [`docs/task-module-design.md`](docs/task-module-design.md) |
+| 订单同步 | [`docs/order-sync-design.md`](docs/order-sync-design.md) |
+| 持久化 | [`docs/persistence-design.md`](docs/persistence-design.md)、[`docs/postgresql-jpa-flyway-design.md`](docs/postgresql-jpa-flyway-design.md) |
+| Kafka 事件 | [`docs/kafka-domain-event-design.md`](docs/kafka-domain-event-design.md) |
+| 分页 | [`docs/pagination-design.md`](docs/pagination-design.md) |
+| 监控 | [`docs/Prometheus-Grafana.md`](docs/Prometheus-Grafana.md) |
+| 前端 | [`docs/frontend-architecture-design.md`](docs/frontend-architecture-design.md) |
 
 ## 📞 联系方式
 
-- 项目地址：https://github.com/your-username/waves
-- 问题反馈：https://github.com/your-username/waves/issues
+- 项目地址：<https://github.com/3mol/waves-projects>
+- 问题反馈：<https://github.com/3mol/waves-projects/issues>
 
 ---
 
-**项目创建时间**：2026-01-28
 **项目版本**：0.0.1-SNAPSHOT
+
 **项目状态**：开发中
