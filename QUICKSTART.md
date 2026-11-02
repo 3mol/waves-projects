@@ -234,7 +234,7 @@ curl -s "$GW/api/goods?page=0&size=20"
 
 ### 3. Kafka 连接失败
 
-同步接口不依赖 Kafka；结算事件、调拨签收、平台订单同步需要 Kafka：
+不是所有接口都需要 Kafka：商品、库存等纯同步接口可以独立运行；但采购入库/退货、订单发货、运费结算、调拨签收、平台订单同步等链路需要 Kafka：
 
 ```bash
 docker compose -f docker-compose.kafka.yml up -d
