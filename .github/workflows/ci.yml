@@ -109,7 +109,8 @@ jobs:
           done
 
           # 只构建和测试受影响的模块（含传递依赖它的模块）。
-          for module in ${AFFECTED}; do
+          # detect 输出以逗号分隔，这里展开成空格分隔供 for 循环使用。
+          for module in ${AFFECTED//,/ }; do
             echo "::group::Build & test ${module}"
             if [ "${module}" = "waves-test" ]; then
               # waves-test 是依赖运行中服务的 E2E 测试，本流程只验证测试代码可以编译。
