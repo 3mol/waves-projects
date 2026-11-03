@@ -2,6 +2,10 @@ name: CI
 
 # Gitflow CI：合入 develop / release / hotfix / main 前自动构建并跑单元测试，
 # 合并后再对目标分支验证一次。feature 分支通过 PR 触发即可，无需单独 push 构建。
+#
+# 差异测试：detect 作业先计算本次改动影响的模块集合（改动模块 + 依赖它的模块，
+# 见 .github/scripts/affected-modules.py），backend / frontend 作业只构建和测试
+# 受影响的部分。改动落在模块之外（CI 配置、mvnw、脚本等）时保守回退为全量。
 on:
   pull_request:
     branches:
@@ -26,10 +30,55 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  detect:
+    name: Detect affected modules
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      affected: ${{ steps.modules.outputs.affected }}
+      all_backend: ${{ steps.modules.outputs.all_backend }}
+      frontend: ${{ steps.modules.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Determine diff base
+        id: base
+        run: |
+          set -euo pipefail
+          base=""
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            branch="${{ github.event.pull_request.base.ref }}"
+            git fetch --no-tags origin "${branch}"
+            base="origin/${branch}"
+          elif [ "${{ github.event_name }}" = "push" ] \
+            && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ] \
+            && git cat-file -e "${{ github.event.before }}^{commit}"; then
+            base="${{ github.event.before }}"
+          fi
+          # workflow_dispatch / 无法解析的 base：留空，脚本回退为全量。
+          echo "base=${base}" >> "$GITHUB_OUTPUT"
+      - name: Compute affected modules
+        id: modules
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/affected-modules.py . \
+            "${{ steps.base.outputs.base }}" HEAD | tee /tmp/affected.env
+          while IFS='=' read -r key value; do
+            echo "${key}=${value}" >> "$GITHUB_OUTPUT"
+          done < /tmp/affected.env
+
   backend:
     name: Backend build & unit tests
+    needs: detect
+    # affected 为空且未触发全量时，本次改动不涉及任何后端模块，直接跳过。
+    if: >
+      needs.detect.outputs.affected != '' ||
+      needs.detect.outputs.all_backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      AFFECTED: ${{ needs.detect.outputs.affected }}
     steps:
       - uses: actions/checkout@v4
       - name: Set up JDK 21
@@ -41,26 +90,35 @@ jobs:
       - name: Build modules and run unit tests
         run: |
           set -euo pipefail
+          echo "Affected modules: ${AFFECTED:-<none>}"
+
           # 仓库没有根 reactor（模块各自独立），必须按依赖顺序先 install 共享模块，
-          # 后面的业务模块才能从本地仓库解析兄弟模块。install 会执行各模块的单元测试。
+          # 后面的业务模块才能从本地仓库解析兄弟模块。共享模块本循环跳过测试；
+          # 若共享模块本身受影响，会在下面的循环里再带测试跑一遍。
           # 打 @Tag("integration") 的用例需要数据库/运行中的服务，由集成测试流程覆盖，
           # 这里只跑单元测试。
           ./mvnw -B -ntp -f waves-bom/pom.xml install -DskipTests
 
           for module in \
             waves-common waves-eventing \
-            clients/goods-client clients/inventory-client clients/logistics-client clients/settlement-client \
-            waves-base waves-gateway waves-goods waves-logistics \
-            waves-order waves-order-sync waves-purchase waves-settlement \
-            waves-task waves-transfer waves-inventory
+            clients/goods-client clients/inventory-client clients/logistics-client clients/settlement-client
           do
-            echo "::group::Build & test ${module}"
-            ./mvnw -B -ntp -f "${module}/pom.xml" install -DexcludedGroups=integration
+            echo "::group::Install shared ${module}"
+            ./mvnw -B -ntp -f "${module}/pom.xml" install -DskipTests
             echo "::endgroup::"
           done
 
-          # waves-test 是依赖运行中服务的 E2E 测试，本流程只验证测试代码可以编译。
-          ./mvnw -B -ntp -f waves-test/pom.xml install -DskipTests
+          # 只构建和测试受影响的模块（含传递依赖它的模块）。
+          for module in ${AFFECTED}; do
+            echo "::group::Build & test ${module}"
+            if [ "${module}" = "waves-test" ]; then
+              # waves-test 是依赖运行中服务的 E2E 测试，本流程只验证测试代码可以编译。
+              ./mvnw -B -ntp -f "${module}/pom.xml" install -DskipTests
+            else
+              ./mvnw -B -ntp -f "${module}/pom.xml" install -DexcludedGroups=integration
+            fi
+            echo "::endgroup::"
+          done
 
       # 覆盖率报告由各模块 POM 中的 jacoco-maven-plugin 在 verify 阶段生成。
       - name: Coverage summary
@@ -79,6 +137,8 @@ jobs:
 
   frontend:
     name: Frontend build & unit tests
+    needs: detect
+    if: needs.detect.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
