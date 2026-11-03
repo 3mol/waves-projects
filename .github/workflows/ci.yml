@@ -49,7 +49,7 @@ jobs:
 
           for module in \
             waves-common waves-eventing \
-            waves-goods-client waves-inventory-client waves-logistics-client waves-settlement-client \
+            clients/goods-client clients/inventory-client clients/logistics-client clients/settlement-client \
             waves-base waves-gateway waves-goods waves-logistics \
             waves-order waves-order-sync waves-purchase waves-settlement \
             waves-task waves-transfer waves-inventory
