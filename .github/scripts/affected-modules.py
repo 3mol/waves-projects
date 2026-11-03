@@ -28,9 +28,11 @@ into the base branch after the PR started do not count as changes.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from collections import deque
 
 # Module path -> artifactId (see each module's pom.xml).
@@ -79,34 +81,8 @@ ORDER = [
     "waves-test",
 ]
 
-# Module path -> artifactIds it depends on (from its pom.xml).
-DEPENDS_ON = {
-    "waves-common": {"waves-bom"},
-    "waves-eventing": {"waves-bom", "waves-common"},
-    "clients/goods-client": {"waves-bom", "waves-common"},
-    "clients/inventory-client": {"waves-bom", "waves-common"},
-    "clients/logistics-client": {"waves-bom", "waves-common"},
-    "clients/settlement-client": {"waves-bom", "waves-common"},
-    "waves-base": {"waves-bom", "waves-common"},
-    "waves-gateway": {"waves-bom", "waves-common"},
-    "waves-goods": {"waves-bom", "waves-common"},
-    "waves-logistics": {"waves-bom", "waves-common", "waves-eventing"},
-    "waves-order": {"waves-bom", "waves-common", "waves-eventing",
-                     "waves-goods-client", "waves-inventory-client",
-                     "waves-logistics-client"},
-    "waves-order-sync": {"waves-bom", "waves-common", "waves-eventing",
-                          "waves-goods-client"},
-    "waves-purchase": {"waves-bom", "waves-common", "waves-eventing",
-                        "waves-goods-client", "waves-inventory-client"},
-    "waves-settlement": {"waves-bom", "waves-common", "waves-eventing"},
-    "waves-task": {"waves-bom", "waves-common", "waves-goods-client"},
-    "waves-transfer": {"waves-bom", "waves-common", "waves-eventing",
-                        "waves-inventory-client", "waves-logistics-client"},
-    "waves-inventory": {"waves-bom", "waves-common", "waves-eventing",
-                         "waves-goods-client"},
-    "waves-test": {"waves-bom", "waves-common"},
-    "waves-bom": set(),
-}
+# 仓库自身的 groupId；对它的依赖即兄弟模块。
+OWN_GROUP_ID = "cc.miaooo"
 
 # Paths that never affect any build.
 IGNORE_RE = re.compile(
@@ -117,16 +93,74 @@ IGNORE_RE = re.compile(
 FRONTEND_PREFIX = "waves-frontend/"
 
 
-def reverse_deps() -> dict[str, set[str]]:
+def parse_depends_on(repo: str) -> dict[str, set[str]]:
+    """解析每个模块的 pom.xml，得到 module path -> 依赖的兄弟模块 artifactId 集合。
+
+    覆盖 <dependencies>、<dependencyManagement> 中的 BOM import 以及 <parent>，
+    只认 groupId 为 OWN_GROUP_ID 的依赖。解析失败时抛异常，由调用方回退全量。
+    """
+    art_to_path = {art: path for path, art in MODULES.items()}
+    deps: dict[str, set[str]] = {}
+    for path, own_art in MODULES.items():
+        pom = os.path.join(repo, path, "pom.xml")
+        root = ET.parse(pom).getroot()
+        found: set[str] = set()
+
+        def local(tag: str) -> str:
+            return tag.rsplit("}", 1)[-1]
+
+        def child_text(elem: ET.Element, name: str) -> str | None:
+            for child in elem:
+                if local(child.tag) == name:
+                    return (child.text or "").strip()
+            return None
+
+        for top in root:
+            tag = local(top.tag)
+            if tag == "parent":
+                art = child_text(top, "artifactId")
+                if art in art_to_path:
+                    found.add(art)
+                continue
+            if tag == "dependencyManagement":
+                # 只有 scope=import 的 BOM import 算依赖；
+                # dependencyManagement 里普通管理的依赖不参与本模块解析。
+                for mgmt in top:
+                    if local(mgmt.tag) != "dependencies":
+                        continue
+                    for elem in mgmt:
+                        if local(elem.tag) != "dependency":
+                            continue
+                        if child_text(elem, "scope") == "import" \
+                                and child_text(elem, "groupId") == OWN_GROUP_ID:
+                            art = child_text(elem, "artifactId")
+                            if art in art_to_path:
+                                found.add(art)
+                continue
+            if tag != "dependencies":
+                continue
+            for elem in top:
+                if local(elem.tag) == "dependency" \
+                        and child_text(elem, "groupId") == OWN_GROUP_ID:
+                    art = child_text(elem, "artifactId")
+                    if art in art_to_path:
+                        found.add(art)
+        deps[path] = found - {own_art}
+    return deps
+
+
+def reverse_deps(depends_on: dict[str, set[str]]) -> dict[str, set[str]]:
     """artifactId -> set of module paths that depend on it (directly)."""
     rev = {art: set() for art in MODULES.values()}
-    for path, deps in DEPENDS_ON.items():
+    for path, deps in depends_on.items():
         for art in deps:
             rev[art].add(path)
     return rev
 
 
-def affected_from_changed(changed: set[str]) -> tuple[set[str], bool, bool]:
+def affected_from_changed(
+    changed: set[str], depends_on: dict[str, set[str]]
+) -> tuple[set[str], bool, bool]:
     """Return (affected module paths, force_full_backend, frontend_changed)."""
     directly: set[str] = set()
     force_full = False
@@ -154,7 +188,7 @@ def affected_from_changed(changed: set[str]) -> tuple[set[str], bool, bool]:
         # run the full matrix, frontend included, to stay safe.
         return set(MODULES), True, True
 
-    rev = reverse_deps()
+    rev = reverse_deps(depends_on)
     affected: set[str] = set(directly)
     queue = deque(directly)
     while queue:
@@ -188,11 +222,12 @@ def main() -> int:
     else:
         try:
             changed = diff_names(repo, base, head)
-        except subprocess.CalledProcessError:
-            # Unresolvable base (e.g. first push of a new branch): full build.
+            depends_on = parse_depends_on(repo)
+        except (subprocess.CalledProcessError, ET.ParseError, OSError):
+            # Unresolvable base / pom 解析失败（如首推新分支）：回退全量。
             affected, full, frontend = set(MODULES), True, True
         else:
-            affected, full, frontend = affected_from_changed(changed)
+            affected, full, frontend = affected_from_changed(changed, depends_on)
 
     ordered = [m for m in ORDER if m in affected]
     print(f"affected={','.join(ordered)}")
