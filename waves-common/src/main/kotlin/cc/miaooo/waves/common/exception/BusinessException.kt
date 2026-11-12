@@ -24,6 +24,7 @@ class BusinessException(
         const val CATEGORY_NOT_FOUND = 1016
         const val CATEGORY_CODE_DUPLICATE = 1017
         const val GOODS_ON_SALE_REQUIRES_SKU = 1018
+        const val GOODS_UNAVAILABLE = 1019
 
         const val SALES_ORDER_NOT_FOUND = 2001
         const val SALES_ORDER_CODE_DUPLICATE = 2002
@@ -96,5 +97,10 @@ class BusinessException(
         const val FREIGHT_TEMPLATE_NOT_FOUND = 6009
         const val FREIGHT_TEMPLATE_CODE_DUPLICATE = 6010
         const val FREIGHT_ZONE_DUPLICATE = 6011
+
+        // task 域
+        const val TASK_NOT_FOUND = 7001
+        const val TASK_STATUS_INVALID = 7002
+        const val TASK_HAS_NO_OUTPUT = 7003
     }
 }
