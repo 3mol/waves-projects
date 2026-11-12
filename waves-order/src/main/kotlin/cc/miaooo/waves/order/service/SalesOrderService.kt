@@ -200,8 +200,10 @@ class SalesOrderService(
             }
             onSale.filterKeys { it in platformSkus }
         } catch (e: FeignException) {
+            // 瞬时故障（连接拒绝/超时/下游 5xx）用独立错误码，与确定性失败（SKU 不存在等）
+            // 区分开：消费端可据此交给 DefaultErrorHandler 重试后进 DLT，而非混同为 GOODS_NOT_FOUND
             throw BusinessException(
-                BusinessException.GOODS_NOT_FOUND,
+                BusinessException.GOODS_UNAVAILABLE,
                 "调用 goods 服务校验平台SKU失败: ${e.message}"
             )
         }
