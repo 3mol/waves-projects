@@ -1,5 +1,6 @@
 package cc.miaooo.waves.task.service
 
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.task.dto.CreateBackgroundTaskRequest
 import cc.miaooo.waves.task.dto.CreateExportTaskRequest
 import cc.miaooo.waves.task.dto.CreateImportTaskRequest
@@ -8,15 +9,9 @@ import cc.miaooo.waves.task.entity.Task
 import cc.miaooo.waves.task.enum.TaskCategory
 import cc.miaooo.waves.task.enum.TaskStatus
 import cc.miaooo.waves.task.repository.TaskRepository
-import cc.miaooo.waves.task.service.executor.BackgroundExecutor
-import cc.miaooo.waves.task.service.executor.ExportExecutor
-import cc.miaooo.waves.task.service.executor.ImportExecutor
 import cc.miaooo.waves.task.storage.TaskStorage
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.multipart.MultipartFile
 import java.io.InputStream
 import java.time.LocalDate
@@ -28,41 +23,27 @@ import java.util.concurrent.atomic.AtomicLong
  * 任务生命周期 + 状态机编排。
  *
  * 创建：
- * - 生成 taskCode（`TASK-yyyyMMdd-NNNN`，进程内自增）
+ * - 生成 taskCode（`TASK-yyyyMMdd-NNNN`，进程内自增；入库前 existsByCode 查重，
+ *   重启计数器归零后自动跳过已有序号，不撞 DB 唯一索引）
  * - IMPORT：上传 xlsx 到 storage 拿到 URL
- * - 入库后立即异步派发到 [taskExecutor]
+ * - 入库后经 [TaskDispatcher]（独立 bean，Spring 代理）异步派发到 taskExecutor
+ *
+ * 注意：本类不开类级事务——save 各自提交后才派发，避免 @Async 线程读不到
+ * 未提交的任务；executor 侧（如 [cc.miaooo.waves.task.service.executor.ImportExecutor]）
+ * 按阶段/按行自管事务。
  *
  * 查询：直接走 repository。
  * 取消：仅 PENDING / RUNNING 可置 CANCELLED，executor 循环检查。
  */
 @Service
-@Transactional
 class TaskService(
     private val taskRepository: TaskRepository,
     private val storage: TaskStorage,
-    private val importExecutor: ImportExecutor,
-    private val exportExecutor: ExportExecutor,
-    private val backgroundExecutor: BackgroundExecutor,
-    @Qualifier("taskExecutor") private val taskExecutor: java.util.concurrent.Executor,
+    private val taskDispatcher: TaskDispatcher,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
     private val codeDateRef = ConcurrentHashMap<String, AtomicLong>()
-
-    @Async("taskExecutor")
-    fun dispatchImport(taskCode: String) {
-        importExecutor.run<Any>(taskCode)
-    }
-
-    @Async("taskExecutor")
-    fun dispatchExport(taskCode: String) {
-        exportExecutor.run(taskCode)
-    }
-
-    @Async("taskExecutor")
-    fun dispatchBackground(taskCode: String) {
-        backgroundExecutor.run(taskCode)
-    }
 
     /** 创建 IMPORT 任务。file 为上传的 xlsx，由调用方传入。 */
     fun createImport(request: CreateImportTaskRequest, file: MultipartFile): TaskResponse {
@@ -78,7 +59,7 @@ class TaskService(
             paramsJson = request.paramsJson
         }
         taskRepository.save(task)
-        dispatchImport(taskCode)
+        taskDispatcher.dispatchImport(taskCode)
         return TaskResponse.from(task)
     }
 
@@ -96,7 +77,7 @@ class TaskService(
             this.paramsJson = paramsJson
         }
         taskRepository.save(task)
-        dispatchImport(taskCode)
+        taskDispatcher.dispatchImport(taskCode)
         return TaskResponse.from(task)
     }
 
@@ -110,7 +91,7 @@ class TaskService(
             paramsJson = request.paramsJson
         }
         taskRepository.save(task)
-        dispatchExport(taskCode)
+        taskDispatcher.dispatchExport(taskCode)
         return TaskResponse.from(task)
     }
 
@@ -124,13 +105,13 @@ class TaskService(
             paramsJson = request.paramsJson
         }
         taskRepository.save(task)
-        dispatchBackground(taskCode)
+        taskDispatcher.dispatchBackground(taskCode)
         return TaskResponse.from(task)
     }
 
     fun getByCode(code: String): TaskResponse {
         val task = taskRepository.findByCode(code)
-            ?: error("task not found: $code")
+            ?: throw BusinessException(BusinessException.TASK_NOT_FOUND, "任务不存在: $code")
         return TaskResponse.from(task)
     }
 
@@ -139,9 +120,12 @@ class TaskService(
 
     fun cancel(code: String, cancelledBy: String? = null): TaskResponse {
         val task = taskRepository.findByCode(code)
-            ?: error("task not found: $code")
+            ?: throw BusinessException(BusinessException.TASK_NOT_FOUND, "任务不存在: $code")
         if (task.status != TaskStatus.PENDING && task.status != TaskStatus.RUNNING) {
-            error("only PENDING/RUNNING can be cancelled, current=${task.status}")
+            throw BusinessException(
+                BusinessException.TASK_STATUS_INVALID,
+                "仅PENDING/RUNNING可取消，当前状态: ${task.status}"
+            )
         }
         task.status = TaskStatus.CANCELLED
         task.cancelledBy = cancelledBy
@@ -152,8 +136,13 @@ class TaskService(
 
     fun delete(code: String) {
         val task = taskRepository.findByCode(code)
-            ?: error("task not found: $code")
-        if (!task.isTerminal) error("only terminal task can be deleted, current=${task.status}")
+            ?: throw BusinessException(BusinessException.TASK_NOT_FOUND, "任务不存在: $code")
+        if (!task.isTerminal) {
+            throw BusinessException(
+                BusinessException.TASK_STATUS_INVALID,
+                "仅终态任务可删除，当前状态: ${task.status}"
+            )
+        }
         task.inputFileUrl?.let { runCatching { storage.delete(it) } }
         task.outputFileUrl?.let { runCatching { storage.delete(it) } }
         task.id?.let { taskRepository.deleteById(it) }
@@ -162,8 +151,9 @@ class TaskService(
     /** 下载产物 / 失败报告。返回 fileName + InputStream，由 controller 写到响应。 */
     fun openOutput(code: String): Pair<String, InputStream> {
         val task = taskRepository.findByCode(code)
-            ?: error("task not found: $code")
-        val url = task.outputFileUrl ?: error("task has no output: $code")
+            ?: throw BusinessException(BusinessException.TASK_NOT_FOUND, "任务不存在: $code")
+        val url = task.outputFileUrl
+            ?: throw BusinessException(BusinessException.TASK_HAS_NO_OUTPUT, "任务无产物可下载: $code")
         val fileName = url.substringAfterLast('/').substringAfterLast('%')
         return fileName to storage.download(url)
     }
@@ -171,7 +161,11 @@ class TaskService(
     private fun nextCode(): String {
         val today = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"))
         // 当天 counter；跨天自动从 0 重新开始（旧 date key 留在 map 里无副作用）
-        val counter = codeDateRef.computeIfAbsent(today) { AtomicLong(0) }.incrementAndGet()
-        return "TASK-$today-%04d".format(counter)
+        val counter = codeDateRef.computeIfAbsent(today) { AtomicLong(0) }
+        // 重启后计数器归零而 DB 的唯一索引仍留着当天已有编码：撞上就自增重试
+        while (true) {
+            val code = "TASK-$today-%04d".format(counter.incrementAndGet())
+            if (!taskRepository.existsByCode(code)) return code
+        }
     }
 }
