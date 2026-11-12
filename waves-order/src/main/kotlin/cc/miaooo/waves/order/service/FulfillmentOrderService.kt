@@ -3,6 +3,7 @@ package cc.miaooo.waves.order.service
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.FulfillmentStatus
+import cc.miaooo.waves.common.enum.OutboundOrderStatus
 import cc.miaooo.waves.common.enum.SalesOrderStatus
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.client.InventoryFeignClient
@@ -15,6 +16,7 @@ import cc.miaooo.waves.order.entity.FulfillmentItem
 import cc.miaooo.waves.order.entity.FulfillmentOrder
 import cc.miaooo.waves.order.repository.FulfillmentOrderRepository
 import feign.FeignException
+import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -27,6 +29,13 @@ class FulfillmentOrderService(
     private val inventoryFeignClient: InventoryFeignClient,
     private val packageService: PackageService
 ) {
+
+    private val log = LoggerFactory.getLogger(FulfillmentOrderService::class.java)
+
+    private companion object {
+        /** 同码出库单不可复用（如前次补偿已取消）时，换 -R1/-R2… 后缀码重试的上限 */
+        const val MAX_OB_CREATE_RETRY = 3
+    }
 
     fun create(request: CreateFulfillmentOrderRequest): FulfillmentOrderResponse {
         if (fulfillmentOrderRepository.existsByCode(request.fulfillmentOrderCode)) {
@@ -85,11 +94,18 @@ class FulfillmentOrderService(
             items = request.items.map { FulfillmentItem(it.skuCode, it.quantity) }.toMutableList()
         }
 
-        // Lock stock in inventory module by creating an OUTBOUND order (sourceType=SALES_ORDER)
+        // Lock stock in inventory module by creating an OUTBOUND order (sourceType=SALES_ORDER).
+        // OB_CODE_DUPLICATE 幂等处理：前次尝试已锁库存但履约单未落库时，视为锁已存在并续走创建流程。
         val outboundCode = createOutboundOrder(fulfillment)
         fulfillment.outboundOrderCode = outboundCode
 
-        fulfillmentOrderRepository.save(fulfillment)
+        try {
+            fulfillmentOrderRepository.save(fulfillment)
+        } catch (e: Exception) {
+            // 本地落库失败：补偿取消远端出库单释放锁，避免孤儿锁（该履约单编码此后仍可重试创建）
+            releaseOutboundOnSaveFailure(outboundCode)
+            throw e
+        }
 
         // Advance sales-order status
         if (so.status == SalesOrderStatus.CONFIRMED) {
@@ -140,9 +156,12 @@ class FulfillmentOrderService(
 
         f.status = FulfillmentStatus.CANCELLED
 
-        // Cascade-cancel packages that aren't yet handed over
+        // Cascade-cancel packages not yet handed over (CREATED + PACKED)
         packageService.findByFulfillmentCode(code)
-            .filter { it.status == cc.miaooo.waves.common.enum.PackageStatus.CREATED }
+            .filter {
+                it.status == cc.miaooo.waves.common.enum.PackageStatus.CREATED ||
+                    it.status == cc.miaooo.waves.common.enum.PackageStatus.PACKED
+            }
             .forEach { packageService.cancelInternal(it.packageCode) }
 
         // If SO has no live fulfillments, revert it to CONFIRMED
@@ -187,9 +206,41 @@ class FulfillmentOrderService(
         }
     }
 
+    /**
+     * 创建出库单锁库存，编码默认 OB-{履约单编码}。
+     *
+     * 撞 OB_CODE_DUPLICATE 时的幂等策略：
+     * - 已有出库单处于 PROCESSING 且明细与本单一致 → 前次尝试「已锁库存、未落库」中断，
+     *   锁仍在，直接复用该编码续走创建流程；
+     * - 否则（如前次补偿已取消该出库单、锁已释放）→ 换 `-R1/-R2…` 后缀码重新锁定，
+     *   避免该履约单编码永远建不出来。
+     */
     private fun createOutboundOrder(f: FulfillmentOrder): String {
+        val baseCode = "OB-${f.fulfillmentOrderCode}"
+        var candidate = baseCode
+        var retry = 0
+        while (true) {
+            try {
+                createOutboundOrder(f, candidate)
+                return candidate
+            } catch (e: BusinessException) {
+                if (e.code != BusinessException.OB_CODE_DUPLICATE) throw e
+                if (holdsEquivalentLock(candidate, f)) return candidate
+                if (++retry > MAX_OB_CREATE_RETRY) {
+                    throw BusinessException(
+                        BusinessException.OB_CODE_DUPLICATE,
+                        "出库单编码冲突且已有单据不可复用，重试次数耗尽: $candidate"
+                    )
+                }
+                log.warn("出库单编码 {} 已存在且不可复用，换后缀码重新锁定", candidate)
+                candidate = "$baseCode-R$retry"
+            }
+        }
+    }
+
+    private fun createOutboundOrder(f: FulfillmentOrder, outboundOrderCode: String) {
         val request = CreateOutboundOrderRequest(
-            outboundOrderCode = "OB-${f.fulfillmentOrderCode}",
+            outboundOrderCode = outboundOrderCode,
             warehouseCode = f.warehouseCode,
             sourceType = "SALES_ORDER",
             sourceCode = f.fulfillmentOrderCode,
@@ -204,12 +255,41 @@ class FulfillmentOrderService(
                     "创建出库单失败: ${response.message}"
                 )
             }
-            return request.outboundOrderCode
         } catch (e: FeignException) {
             throw BusinessException(
                 BusinessException.FULFILLMENT_STATUS_INVALID,
                 "调用 inventory 服务创建出库单失败: ${e.message}"
             )
+        }
+    }
+
+    /** 已有出库单是否仍持有与本履约单等价的锁（PROCESSING 且明细一致）。 */
+    private fun holdsEquivalentLock(outboundOrderCode: String, f: FulfillmentOrder): Boolean {
+        return try {
+            val response = inventoryFeignClient.getOutboundOrderByCode(outboundOrderCode)
+            val ob = response.data
+            response.code == 200 && ob != null &&
+                ob.status == OutboundOrderStatus.PROCESSING.name &&
+                ob.items.sortedBy { it.skuCode } ==
+                f.items.map { OutboundOrderItemDto(it.skuCode, it.quantity) }.sortedBy { it.skuCode }
+        } catch (e: FeignException) {
+            // 无法确认已有出库单状态——按不可复用处理，让后续步骤给出明确错误
+            false
+        }
+    }
+
+    /** save 失败的补偿路径：尽力取消远端出库单释放锁；补偿失败仅告警（需人工介入），不掩盖原始异常。 */
+    private fun releaseOutboundOnSaveFailure(outboundOrderCode: String) {
+        try {
+            val response = inventoryFeignClient.cancelOutboundOrder(outboundOrderCode)
+            if (response.code != 200) {
+                log.warn(
+                    "补偿取消出库单未成功（可能已被取消）: OB={}, code={}, msg={}",
+                    outboundOrderCode, response.code, response.message
+                )
+            }
+        } catch (e: Exception) {
+            log.warn("补偿取消出库单失败，锁待人工释放: OB={}, {}", outboundOrderCode, e.message)
         }
     }
 

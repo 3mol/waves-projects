@@ -2,6 +2,7 @@ package cc.miaooo.waves.inventory.service
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
+import cc.miaooo.waves.common.enum.InventoryQtyType
 import cc.miaooo.waves.common.enum.InventoryTxType
 import cc.miaooo.waves.common.enum.OutboundOrderStatus
 import cc.miaooo.waves.common.enum.OutboundSourceType
@@ -13,6 +14,7 @@ import cc.miaooo.waves.inventory.dto.OutboundOrderResponse
 import cc.miaooo.waves.inventory.entity.OutboundOrder
 import cc.miaooo.waves.inventory.entity.OutboundOrderItem
 import cc.miaooo.waves.inventory.repository.OutboundOrderRepository
+import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -25,6 +27,8 @@ class OutboundOrderService(
     private val goodsFeignClient: GoodsFeignClient,
     private val outboundOrderRepository: OutboundOrderRepository
 ) {
+
+    private val log = LoggerFactory.getLogger(OutboundOrderService::class.java)
 
     fun create(request: CreateOutboundOrderRequest): OutboundOrderResponse {
         if (outboundOrderRepository.existsByCode(request.outboundOrderCode)) {
@@ -50,18 +54,47 @@ class OutboundOrderService(
             items = request.items.map { OutboundOrderItem(it.skuCode, it.quantity) }.toMutableList()
         }
 
-        // SALES_ORDER / TRANSFER 类型：创建即锁定库存
+        // SALES_ORDER / TRANSFER 类型：创建即锁定库存。
+        // 两段式：先按 SKU 聚合校验全部明细可用余额，再统一锁定；锁定中途失败时
+        // 显式逆操作已锁定明细，避免留下无单据挂靠的孤儿锁（单据未 save，无从 cancel）。
         if (request.sourceType == OutboundSourceType.SALES_ORDER ||
             request.sourceType == OutboundSourceType.TRANSFER
         ) {
-            order.items.forEach { item ->
-                inventoryService.lock(
-                    warehouseCode = order.warehouseCode,
-                    skuCode = item.skuCode,
-                    quantity = item.quantity,
-                    referenceCode = order.outboundOrderCode,
-                    referenceType = "OUTBOUND_ORDER"
-                )
+            requireSufficientBalance(
+                order.warehouseCode,
+                order.items.groupingBy { it.skuCode }.fold(0) { acc, i -> acc + i.quantity },
+                InventoryQtyType.AVAILABLE, BusinessException.INSUFFICIENT_AVAILABLE, "可用库存"
+            )
+            val locked = mutableListOf<OutboundOrderItem>()
+            try {
+                order.items.forEach { item ->
+                    inventoryService.lock(
+                        warehouseCode = order.warehouseCode,
+                        skuCode = item.skuCode,
+                        quantity = item.quantity,
+                        referenceCode = order.outboundOrderCode,
+                        referenceType = "OUTBOUND_ORDER"
+                    )
+                    locked.add(item)
+                }
+            } catch (e: Exception) {
+                locked.reversed().forEach { item ->
+                    runCatching {
+                        inventoryService.unlock(
+                            warehouseCode = order.warehouseCode,
+                            skuCode = item.skuCode,
+                            quantity = item.quantity,
+                            referenceCode = order.outboundOrderCode,
+                            referenceType = "OUTBOUND_ORDER"
+                        )
+                    }.onFailure {
+                        log.warn(
+                            "锁定回滚失败，需人工核对: WH={}, SKU={}, qty={}, {}",
+                            order.warehouseCode, item.skuCode, item.quantity, it.message
+                        )
+                    }
+                }
+                throw e
             }
         }
 
@@ -89,49 +122,68 @@ class OutboundOrderService(
             )
         }
 
+        // 两段式：先按 SKU 聚合校验全部明细余额，再统一扣减；扣减中途失败时把已扣减
+        // 明细按原量补回对应桶并重置已确认量——单据留在 PROCESSING 可安全重试，
+        // 重试不会对已补回的明细重复扣减。
         when (order.sourceType) {
             OutboundSourceType.SALES_ORDER, OutboundSourceType.TRANSFER -> {
+                requireSufficientBalance(
+                    order.warehouseCode,
+                    order.items.groupingBy { it.skuCode }.fold(0) { acc, i -> acc + i.quantity },
+                    InventoryQtyType.LOCKED, BusinessException.INSUFFICIENT_LOCKED, "待发库存"
+                )
                 val txType = if (order.sourceType == OutboundSourceType.SALES_ORDER) {
                     InventoryTxType.ORDER_OUTBOUND
                 } else {
                     InventoryTxType.TRANSFER_OUT
                 }
-                order.items.forEach { item ->
-                    inventoryService.outboundFromLocked(
-                        warehouseCode = order.warehouseCode,
-                        skuCode = item.skuCode,
-                        quantity = item.quantity,
-                        txType = txType,
-                        referenceCode = order.outboundOrderCode,
-                        referenceType = "OUTBOUND_ORDER"
-                    )
-                    item.confirmedQuantity = item.quantity
+                val confirmed = mutableListOf<OutboundOrderItem>()
+                try {
+                    order.items.forEach { item ->
+                        inventoryService.outboundFromLocked(
+                            warehouseCode = order.warehouseCode,
+                            skuCode = item.skuCode,
+                            quantity = item.quantity,
+                            txType = txType,
+                            referenceCode = order.outboundOrderCode,
+                            referenceType = "OUTBOUND_ORDER"
+                        )
+                        item.confirmedQuantity = item.quantity
+                        confirmed.add(item)
+                    }
+                } catch (e: Exception) {
+                    rollbackConfirmedItems(order, confirmed, InventoryQtyType.LOCKED)
+                    throw e
                 }
             }
-            OutboundSourceType.PURCHASE_RETURN -> {
-                order.items.forEach { item ->
-                    inventoryService.outboundFromAvailable(
-                        warehouseCode = order.warehouseCode,
-                        skuCode = item.skuCode,
-                        quantity = item.quantity,
-                        txType = InventoryTxType.TRANSFER_OUT,
-                        referenceCode = order.outboundOrderCode,
-                        referenceType = "OUTBOUND_ORDER"
-                    )
-                    item.confirmedQuantity = item.quantity
+            OutboundSourceType.PURCHASE_RETURN, OutboundSourceType.MANUAL -> {
+                requireSufficientBalance(
+                    order.warehouseCode,
+                    order.items.groupingBy { it.skuCode }.fold(0) { acc, i -> acc + i.quantity },
+                    InventoryQtyType.AVAILABLE, BusinessException.INSUFFICIENT_AVAILABLE, "可用库存"
+                )
+                val txType = if (order.sourceType == OutboundSourceType.PURCHASE_RETURN) {
+                    InventoryTxType.TRANSFER_OUT
+                } else {
+                    InventoryTxType.ADJUSTMENT
                 }
-            }
-            OutboundSourceType.MANUAL -> {
-                order.items.forEach { item ->
-                    inventoryService.outboundFromAvailable(
-                        warehouseCode = order.warehouseCode,
-                        skuCode = item.skuCode,
-                        quantity = item.quantity,
-                        txType = InventoryTxType.ADJUSTMENT,
-                        referenceCode = order.outboundOrderCode,
-                        referenceType = "OUTBOUND_ORDER"
-                    )
-                    item.confirmedQuantity = item.quantity
+                val confirmed = mutableListOf<OutboundOrderItem>()
+                try {
+                    order.items.forEach { item ->
+                        inventoryService.outboundFromAvailable(
+                            warehouseCode = order.warehouseCode,
+                            skuCode = item.skuCode,
+                            quantity = item.quantity,
+                            txType = txType,
+                            referenceCode = order.outboundOrderCode,
+                            referenceType = "OUTBOUND_ORDER"
+                        )
+                        item.confirmedQuantity = item.quantity
+                        confirmed.add(item)
+                    }
+                } catch (e: Exception) {
+                    rollbackConfirmedItems(order, confirmed, InventoryQtyType.AVAILABLE)
+                    throw e
                 }
             }
         }
@@ -207,21 +259,52 @@ class OutboundOrderService(
             )
         }
 
-        // SALES_ORDER / TRANSFER 类型：取消时释放已锁定的库存（仅释放尚未确认部分）
+        // SALES_ORDER / TRANSFER 类型：取消时释放已锁定的库存（仅释放尚未确认部分）。
+        // 两段式：先校验全部待释放余额，再统一释放；中途失败把已释放明细重新锁回，
+        // 保证库存与单据状态一致后可安全重试。
         if (order.sourceType == OutboundSourceType.SALES_ORDER ||
             order.sourceType == OutboundSourceType.TRANSFER
         ) {
-            order.items.forEach { item ->
-                val lockedRemaining = item.quantity - item.confirmedQuantity
-                if (lockedRemaining > 0) {
-                    inventoryService.unlock(
-                        warehouseCode = order.warehouseCode,
-                        skuCode = item.skuCode,
-                        quantity = lockedRemaining,
-                        referenceCode = order.outboundOrderCode,
-                        referenceType = "OUTBOUND_ORDER"
-                    )
+            val remainingBySku = order.items.groupingBy { it.skuCode }
+                .fold(0) { acc, i -> acc + (i.quantity - i.confirmedQuantity) }
+                .filterValues { it > 0 }
+            requireSufficientBalance(
+                order.warehouseCode, remainingBySku,
+                InventoryQtyType.LOCKED, BusinessException.INSUFFICIENT_LOCKED, "待发库存"
+            )
+            val released = mutableListOf<OutboundOrderItem>()
+            try {
+                order.items.forEach { item ->
+                    val lockedRemaining = item.quantity - item.confirmedQuantity
+                    if (lockedRemaining > 0) {
+                        inventoryService.unlock(
+                            warehouseCode = order.warehouseCode,
+                            skuCode = item.skuCode,
+                            quantity = lockedRemaining,
+                            referenceCode = order.outboundOrderCode,
+                            referenceType = "OUTBOUND_ORDER"
+                        )
+                        released.add(item)
+                    }
                 }
+            } catch (e: Exception) {
+                released.reversed().forEach { item ->
+                    runCatching {
+                        inventoryService.lock(
+                            warehouseCode = order.warehouseCode,
+                            skuCode = item.skuCode,
+                            quantity = item.quantity - item.confirmedQuantity,
+                            referenceCode = order.outboundOrderCode,
+                            referenceType = "OUTBOUND_ORDER"
+                        )
+                    }.onFailure {
+                        log.warn(
+                            "释放回滚失败，需人工核对: WH={}, SKU={}, {}",
+                            order.warehouseCode, item.skuCode, it.message
+                        )
+                    }
+                }
+                throw e
             }
         }
 
@@ -232,6 +315,55 @@ class OutboundOrderService(
 
     fun findByCode(code: String): OutboundOrder? {
         return outboundOrderRepository.findByCode(code)
+    }
+
+    /** 两段式第一步：按 SKU 聚合需求量后整体校验指定桶余额（同 SKU 多明细也正确）。 */
+    private fun requireSufficientBalance(
+        warehouseCode: String,
+        requiredBySku: Map<String, Int>,
+        qtyType: InventoryQtyType,
+        errorCode: Int,
+        balanceName: String
+    ) {
+        requiredBySku.forEach { (skuCode, required) ->
+            val inv = inventoryService.find(warehouseCode, skuCode)
+            val balance = when (qtyType) {
+                InventoryQtyType.AVAILABLE -> inv?.availableQty ?: 0
+                else -> inv?.lockedQty ?: 0
+            }
+            if (balance < required) {
+                throw BusinessException(
+                    errorCode,
+                    "${balanceName}不足: WH=$warehouseCode, SKU=$skuCode, 需要=$required, 当前=$balance"
+                )
+            }
+        }
+    }
+
+    /** 两段式失败补偿：已扣减明细按原量补回对应桶（locked 扣减补 LOCKED / available 扣减补 AVAILABLE），并重置已确认量。 */
+    private fun rollbackConfirmedItems(
+        order: OutboundOrder,
+        confirmed: List<OutboundOrderItem>,
+        qtyType: InventoryQtyType
+    ) {
+        confirmed.reversed().forEach { item ->
+            runCatching {
+                inventoryService.adjust(
+                    warehouseCode = order.warehouseCode,
+                    skuCode = item.skuCode,
+                    qtyType = qtyType,
+                    delta = item.quantity,
+                    referenceCode = order.outboundOrderCode,
+                    referenceType = "OUTBOUND_ORDER"
+                )
+            }.onFailure {
+                log.warn(
+                    "确认回滚失败，需人工核对: WH={}, SKU={}, qty={}, {}",
+                    order.warehouseCode, item.skuCode, item.quantity, it.message
+                )
+            }
+            item.confirmedQuantity = 0
+        }
     }
 
     private fun validateSkuCodes(skuCodes: Set<String>) {

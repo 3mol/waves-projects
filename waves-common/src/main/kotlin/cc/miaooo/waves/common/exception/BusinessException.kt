@@ -35,6 +35,7 @@ class BusinessException(
         const val PACKAGE_CODE_DUPLICATE = 2008
         const val FULFILLMENT_QTY_EXCEED = 2009
         const val PACKAGE_QTY_EXCEED = 2010
+        const val SALES_ORDER_HAS_SHIPPED_FULFILLMENT = 2011
 
         const val SETTLEMENT_NOT_FOUND = 3001
         const val SETTLEMENT_CODE_DUPLICATE = 3002
@@ -57,6 +58,10 @@ class BusinessException(
         const val RECEIVE_QTY_EXCEED = 4008
         const val RETURN_NOT_FOUND = 4009
         const val RETURN_CODE_DUPLICATE = 4010
+        const val RO_WAREHOUSE_NOT_FOUND = 4011
+        const val RO_INBOUND_FAILED = 4012
+        const val RETURN_OUTBOUND_FAILED = 4013
+        const val RETURN_WAREHOUSE_UNRESOLVED = 4014
 
         const val WAREHOUSE_NOT_FOUND = 5001
         const val WAREHOUSE_CODE_DUPLICATE = 5002

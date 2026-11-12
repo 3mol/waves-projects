@@ -115,8 +115,16 @@ class SalesOrderService(
                 "当前状态不可取消: ${order.status}"
             )
         }
+        val fulfillments = fulfillmentOrderService.findBySalesOrderCode(code)
+        // 含已发货（SHIPPED）履约单的订单禁止整单取消：已发货部分的应收不能随之丢弃，需走逆向流程
+        if (fulfillments.any { it.status == cc.miaooo.waves.common.enum.FulfillmentStatus.SHIPPED }) {
+            throw BusinessException(
+                BusinessException.SALES_ORDER_HAS_SHIPPED_FULFILLMENT,
+                "销售订单存在已发货（SHIPPED）履约单，禁止整单取消: $code"
+            )
+        }
         // Cascade-cancel any non-shipped fulfillments (releases locked stock)
-        fulfillmentOrderService.findBySalesOrderCode(code)
+        fulfillments
             .filter { it.status != cc.miaooo.waves.common.enum.FulfillmentStatus.SHIPPED &&
                 it.status != cc.miaooo.waves.common.enum.FulfillmentStatus.CANCELLED }
             .forEach { fulfillmentOrderService.cancel(it.fulfillmentOrderCode) }
@@ -133,7 +141,13 @@ class SalesOrderService(
         val fulfillments = fulfillmentOrderService.findBySalesOrderCode(code)
         if (fulfillments.isEmpty()) return
         val previousStatus = order.status
-        if (fulfillments.all { it.status == cc.miaooo.waves.common.enum.FulfillmentStatus.SHIPPED }) {
+        val hasShipped = fulfillments.any { it.status == cc.miaooo.waves.common.enum.FulfillmentStatus.SHIPPED }
+        val onlyShippedOrCancelled = fulfillments.all {
+            it.status == cc.miaooo.waves.common.enum.FulfillmentStatus.SHIPPED ||
+                it.status == cc.miaooo.waves.common.enum.FulfillmentStatus.CANCELLED
+        }
+        if (hasShipped && onlyShippedOrCancelled) {
+            // 全部发齐，或「已发货 + 其余全部取消」的多仓拆单场景 → 视为发齐（触发应收）
             order.status = SalesOrderStatus.SHIPPED
         } else if (fulfillments.any {
                 it.status == cc.miaooo.waves.common.enum.FulfillmentStatus.PENDING ||
