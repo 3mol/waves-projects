@@ -1,6 +1,8 @@
 package cc.miaooo.waves.eventing
 
 import cc.miaooo.waves.common.event.EventPublisher
+import io.micrometer.core.instrument.MeterRegistry
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.AutoConfigureAfter
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
@@ -18,6 +20,8 @@ class EventingAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(EventPublisher::class)
-    fun kafkaEventPublisher(kafkaTemplate: KafkaTemplate<String, Any>): EventPublisher =
-        KafkaEventPublisher(kafkaTemplate)
+    fun kafkaEventPublisher(
+        kafkaTemplate: KafkaTemplate<String, Any>,
+        meterRegistry: ObjectProvider<MeterRegistry>,
+    ): EventPublisher = KafkaEventPublisher(kafkaTemplate, meterRegistry.ifAvailable)
 }

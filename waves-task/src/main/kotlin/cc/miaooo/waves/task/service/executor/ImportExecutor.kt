@@ -1,16 +1,20 @@
 package cc.miaooo.waves.task.service.executor
 
-import cc.miaooo.waves.task.entity.Task
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.task.enum.TaskStatus
 import cc.miaooo.waves.task.excel.FailureReportWriter
 import cc.miaooo.waves.task.handler.HandlerRegistry
 import cc.miaooo.waves.task.handler.ImportRowResult
 import cc.miaooo.waves.task.repository.TaskRepository
+import cc.miaooo.waves.task.service.TaskCancellationRegistry
 import cc.miaooo.waves.task.storage.TaskStorage
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
-import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.support.TransactionTemplate
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.LocalDateTime
@@ -25,34 +29,71 @@ import java.time.LocalDateTime
  * 5. 逐行 execute
  * 6. 汇总状态 + 生成失败报告
  *
- * 任何阶段异常都吸收为 FAILED，写入 [Task.errorMessage]。
+ * 事务边界：**不持有类级长事务**（旧实现一个事务从下载跑到汇总——写回 RUNNING
+ * 即占住 task 行锁直到结束，另一线程的 cancel() UPDATE 阻塞在 Postgres 行锁上；
+ * 且持久化上下文缓存实体使逐行取消检查永远读不到已提交的 CANCELLED）。
+ * 现在每个阶段/每行的状态写回都是独立的 REQUIRES_NEW 短事务、写前重新加载，
+ * 不覆盖并发 cancel 写入的终态；无事务管理器（in-memory）时退化为直接执行。
+ *
+ * 取消：内存标记（[TaskCancellationRegistry]，cancel() 同步置位）优先，
+ * 新事务重读兜底。
+ *
+ * 任何阶段异常都吸收为 FAILED，写入 Task.errorMessage。
+ *
+ * 行级 Feign 副作用（如 GoodsSkuImporter 逐行建 SKU）按行记录执行结果
+ * （processedRows/failedRows + 失败报告 xlsx），失败行不中断整体导入、汇总可查；
+ * 逐行进度即时提交，进程崩溃后已执行行的记录不随长事务回滚丢失。
  */
 @Component
-@Transactional
 class ImportExecutor(
     private val taskRepository: TaskRepository,
     private val storage: TaskStorage,
     private val handlerRegistry: HandlerRegistry,
     private val objectMapper: ObjectMapper,
+    private val cancellationRegistry: TaskCancellationRegistry,
+    txManagerProvider: ObjectProvider<PlatformTransactionManager>,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
 
+    private val txTemplate: TransactionTemplate? = txManagerProvider.ifAvailable?.let {
+        TransactionTemplate(it).apply {
+            propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+        }
+    }
+
+    private fun <R> inTx(block: () -> R): R = txTemplate?.execute { block() } ?: block()
+
+    private fun load(taskCode: String) = taskRepository.findByCode(taskCode)
+
     @Suppress("UNCHECKED_CAST")
     fun <T> run(taskCode: String) {
-        val task = taskRepository.findByCode(taskCode)
-            ?: error("task not found: $taskCode")
+        try {
+            doRun<T>(taskCode)
+        } finally {
+            cancellationRegistry.clear(taskCode)
+        }
+    }
+
+    private fun <T> doRun(taskCode: String) {
+        val task = inTx { load(taskCode) }
+            ?: throw BusinessException(BusinessException.TASK_NOT_FOUND, "任务不存在: $taskCode")
 
         val importer = runCatching { handlerRegistry.importer<T>(task.type) }
             .getOrElse {
-                fail(task, "Importer 未注册: ${task.type}")
+                fail(taskCode, "Importer 未注册: ${task.type}")
                 return
             }
 
         try {
-            task.status = TaskStatus.RUNNING
-            task.startedAt = LocalDateTime.now()
-            taskRepository.save(task)
+            // step 1: RUNNING（独立短事务提交，从此不再持有 task 行锁）
+            inTx {
+                load(taskCode)?.let {
+                    it.status = TaskStatus.RUNNING
+                    it.startedAt = LocalDateTime.now()
+                    taskRepository.save(it)
+                }
+            }
 
             val rawRecords = ArrayList<FailureReportWriter.Record>()
 
@@ -64,25 +105,29 @@ class ImportExecutor(
             val rows: List<T> = ByteArrayInputStream(inputBytes).use {
                 runCatching { importer.parse(it) }
                     .getOrElse { e ->
-                        recordFatalParse(task, rawRecords, e)
-                        writeReport(task, rawRecords)
-                        fail(task, "parse 失败: ${e.message}")
+                        recordFatalParse(taskCode, rawRecords, e)
+                        writeReport(taskCode, rawRecords)
+                        fail(taskCode, "parse 失败: ${e.message}")
                         return
                     }
             }
 
-            task.totalRows = rows.size
-            taskRepository.save(task)
+            inTx {
+                load(taskCode)?.let {
+                    it.totalRows = rows.size
+                    taskRepository.save(it)
+                }
+            }
 
             if (rows.isEmpty()) {
-                succeed(task)
+                succeed(taskCode)
                 return
             }
 
             // step 4: validate
             val violations = runCatching { importer.validate(rows) }
                 .getOrElse { e ->
-                    fail(task, "validate 抛异常: ${e.message}")
+                    fail(taskCode, "validate 抛异常: ${e.message}")
                     return
                 }
 
@@ -99,8 +144,8 @@ class ImportExecutor(
                         ),
                     )
                 }
-                writeReport(task, rawRecords)
-                fail(task, "fatal 校验失败：" + fatalViolations.joinToString("; ") { it.reason })
+                writeReport(taskCode, rawRecords)
+                fail(taskCode, "fatal 校验失败：" + fatalViolations.joinToString("; ") { it.reason })
                 return
             }
 
@@ -122,8 +167,10 @@ class ImportExecutor(
             for ((listIndex, row) in rows.withIndex()) {
                 val xlsxRowNum = listIndex + 2  // 数据从 xlsx 第 2 行起
                 if (xlsxRowNum in invalidRowIndices) continue
-                if (taskRepository.findByCode(taskCode)!!.status == TaskStatus.CANCELLED) {
+                if (isCancelled(taskCode)) {
                     log.info("task {} cancelled mid-flight", taskCode)
+                    // 并发窗口内行进度写回可能覆盖 cancel 的终态：补写回 CANCELLED
+                    markCancelledIfNotTerminal(taskCode)
                     return
                 }
 
@@ -131,49 +178,54 @@ class ImportExecutor(
                     .getOrElse { e ->
                         ImportRowResult.Failure(e.message ?: e::class.simpleName ?: "unknown")
                     }
-                task.processedRows++
-                when (result) {
-                    is ImportRowResult.Success -> Unit
-                    is ImportRowResult.Failure -> {
-                        task.failedRows++
-                        rawRecords.add(
-                            FailureReportWriter.Record(
-                                rowIndex = xlsxRowNum,
-                                field = null,
-                                stage = FailureReportWriter.Stage.EXECUTE,
-                                raw = serialize(row),
-                                reason = result.reason,
-                            ),
-                        )
+                inTx {
+                    load(taskCode)?.let {
+                        it.processedRows++
+                        if (result is ImportRowResult.Failure) it.failedRows++
+                        taskRepository.save(it)
                     }
                 }
-                taskRepository.save(task)
+                if (result is ImportRowResult.Failure) {
+                    rawRecords.add(
+                        FailureReportWriter.Record(
+                            rowIndex = xlsxRowNum,
+                            field = null,
+                            stage = FailureReportWriter.Stage.EXECUTE,
+                            raw = serialize(row),
+                            reason = result.reason,
+                        ),
+                    )
+                }
             }
 
-            // step 6: summarize
-            if (rawRecords.isNotEmpty()) writeReport(task, rawRecords)
-            val status = when {
-                task.failedRows == 0 -> TaskStatus.SUCCESS
-                task.failedRows == task.totalRows -> TaskStatus.FAILED
-                else -> TaskStatus.PARTIAL_SUCCESS
+            // step 6: summarize（独立事务重读，不覆盖并发写入的 CANCELLED）
+            if (rawRecords.isNotEmpty()) writeReport(taskCode, rawRecords)
+            inTx {
+                val t = load(taskCode) ?: return@inTx
+                if (t.status == TaskStatus.CANCELLED || cancellationRegistry.isCancelled(taskCode)) return@inTx
+                val status = when {
+                    t.failedRows == 0 -> TaskStatus.SUCCESS
+                    t.failedRows == t.totalRows -> TaskStatus.FAILED
+                    else -> TaskStatus.PARTIAL_SUCCESS
+                }
+                t.status = status
+                t.finishedAt = LocalDateTime.now()
+                if (status == TaskStatus.FAILED) {
+                    t.errorMessage = "全部 ${t.totalRows} 行失败"
+                }
+                taskRepository.save(t)
+                log.info(
+                    "import task done: code={}, total={}, processed={}, failed={}, status={}",
+                    taskCode, t.totalRows, t.processedRows, t.failedRows, status,
+                )
             }
-            task.status = status
-            task.finishedAt = LocalDateTime.now()
-            if (status == TaskStatus.FAILED) {
-                task.errorMessage = "全部 ${task.totalRows} 行失败"
-            }
-            taskRepository.save(task)
-            log.info(
-                "import task done: code={}, total={}, processed={}, failed={}, status={}",
-                taskCode, task.totalRows, task.processedRows, task.failedRows, status,
-            )
         } catch (e: Exception) {
             log.warn("import task $taskCode crashed", e)
-            fail(task, e.message ?: e::class.simpleName ?: "unknown")
+            fail(taskCode, e.message ?: e::class.simpleName ?: "unknown")
         }
     }
 
-    private fun recordFatalParse(task: Task, records: ArrayList<FailureReportWriter.Record>, e: Throwable) {
+    private fun recordFatalParse(taskCode: String, records: ArrayList<FailureReportWriter.Record>, e: Throwable) {
         records.add(
             FailureReportWriter.Record(
                 rowIndex = -1,
@@ -183,16 +235,27 @@ class ImportExecutor(
                 reason = "parse 失败: ${e.message}",
             ),
         )
-        task.totalRows = 0
+        inTx {
+            load(taskCode)?.let {
+                it.totalRows = 0
+                taskRepository.save(it)
+            }
+        }
     }
 
-    private fun writeReport(task: Task, records: List<FailureReportWriter.Record>) {
+    private fun writeReport(taskCode: String, records: List<FailureReportWriter.Record>) {
         if (records.isEmpty()) return
         val out = ByteArrayOutputStream()
         FailureReportWriter.write(out, records)
-        val key = storage.generateKey(task.taskCode, "failure-report")
-        task.outputFileUrl = ByteArrayInputStream(out.toByteArray()).use {
+        val key = storage.generateKey(taskCode, "failure-report")
+        val url = ByteArrayInputStream(out.toByteArray()).use {
             storage.upload(it, key)
+        }
+        inTx {
+            load(taskCode)?.let {
+                it.outputFileUrl = url
+                taskRepository.save(it)
+            }
         }
     }
 
@@ -201,16 +264,41 @@ class ImportExecutor(
         return runCatching { objectMapper.writeValueAsString(row) }.getOrNull()
     }
 
-    private fun succeed(task: Task) {
-        task.status = TaskStatus.SUCCESS
-        task.finishedAt = LocalDateTime.now()
-        taskRepository.save(task)
+    private fun isCancelled(taskCode: String): Boolean =
+        cancellationRegistry.isCancelled(taskCode) ||
+            inTx { load(taskCode)?.status == TaskStatus.CANCELLED }
+
+    private fun markCancelledIfNotTerminal(taskCode: String) {
+        inTx {
+            load(taskCode)?.let {
+                if (!it.isTerminal) {
+                    it.status = TaskStatus.CANCELLED
+                    it.finishedAt = LocalDateTime.now()
+                    taskRepository.save(it)
+                }
+            }
+        }
     }
 
-    private fun fail(task: Task, message: String) {
-        task.status = TaskStatus.FAILED
-        task.finishedAt = LocalDateTime.now()
-        task.errorMessage = message
-        taskRepository.save(task)
+    private fun succeed(taskCode: String) {
+        inTx {
+            load(taskCode)?.let {
+                it.status = TaskStatus.SUCCESS
+                it.finishedAt = LocalDateTime.now()
+                taskRepository.save(it)
+            }
+        }
+    }
+
+    private fun fail(taskCode: String, message: String) {
+        inTx {
+            load(taskCode)?.let {
+                if (it.isTerminal) return@let  // 不覆盖已写入的终态（如并发 CANCELLED）
+                it.status = TaskStatus.FAILED
+                it.finishedAt = LocalDateTime.now()
+                it.errorMessage = message
+                taskRepository.save(it)
+            }
+        }
     }
 }
