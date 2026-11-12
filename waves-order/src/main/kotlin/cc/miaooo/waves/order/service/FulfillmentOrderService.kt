@@ -140,9 +140,12 @@ class FulfillmentOrderService(
 
         f.status = FulfillmentStatus.CANCELLED
 
-        // Cascade-cancel packages that aren't yet handed over
+        // Cascade-cancel packages not yet handed over (CREATED + PACKED)
         packageService.findByFulfillmentCode(code)
-            .filter { it.status == cc.miaooo.waves.common.enum.PackageStatus.CREATED }
+            .filter {
+                it.status == cc.miaooo.waves.common.enum.PackageStatus.CREATED ||
+                    it.status == cc.miaooo.waves.common.enum.PackageStatus.PACKED
+            }
             .forEach { packageService.cancelInternal(it.packageCode) }
 
         // If SO has no live fulfillments, revert it to CONFIRMED
