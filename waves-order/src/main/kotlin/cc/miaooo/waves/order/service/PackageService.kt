@@ -114,6 +114,7 @@ class PackageService(
                 "仅CREATED状态可打包，当前状态: ${p.status}"
             )
         }
+        ensureFulfillmentNotCancelled(p.fulfillmentOrderCode, action = "打包")
         p.status = PackageStatus.PACKED
         fulfillmentOrderService.markPackedIfAllPacked(p.fulfillmentOrderCode)
         return toResponse(p)
@@ -128,6 +129,8 @@ class PackageService(
                 "仅PACKED状态可交接物流，当前状态: ${p.status}"
             )
         }
+        // 前置校验全部通过后才调 logistics 创建运单，避免已取消履约单的包裹被交接出库
+        ensureFulfillmentNotCancelled(p.fulfillmentOrderCode, action = "交接物流")
 
         // Call logistics to create a shipment
         val shipmentCode = createShipment(p.packageCode, request, p.weight)
@@ -143,11 +146,21 @@ class PackageService(
     fun cancelInternal(code: String) {
         val p = findByCode(code) ?: return
         if (p.status == PackageStatus.CREATED || p.status == PackageStatus.PACKED) {
-            p.status = PackageStatus.CREATED // we don't have a CANCELLED enum value; leave as-is
+            p.status = PackageStatus.CANCELLED
         }
     }
 
     fun findByCode(code: String): Package? = packageRepository.findByCode(code)
+
+    private fun ensureFulfillmentNotCancelled(fulfillmentOrderCode: String, action: String) {
+        val f = fulfillmentOrderService.findByCode(fulfillmentOrderCode) ?: return
+        if (f.status == FulfillmentStatus.CANCELLED) {
+            throw BusinessException(
+                BusinessException.FULFILLMENT_STATUS_INVALID,
+                "履约单已取消，包裹不可$action: $fulfillmentOrderCode"
+            )
+        }
+    }
 
     private fun createShipment(
         packageCode: String,
