@@ -92,5 +92,10 @@ class BusinessException(
         const val FREIGHT_TEMPLATE_NOT_FOUND = 6009
         const val FREIGHT_TEMPLATE_CODE_DUPLICATE = 6010
         const val FREIGHT_ZONE_DUPLICATE = 6011
+
+        // task 域
+        const val TASK_NOT_FOUND = 7001
+        const val TASK_STATUS_INVALID = 7002
+        const val TASK_HAS_NO_OUTPUT = 7003
     }
 }
