@@ -14,20 +14,26 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.ObjectProvider
+import org.springframework.beans.factory.NoSuchBeanDefinitionException
+import org.springframework.transaction.PlatformTransactionManager
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 
 /**
  * ImportExecutor 状态机覆盖：SUCCESS / PARTIAL_SUCCESS / FAILED (fatal) /
- * FAILED (all rows fail execute) / parse 失败 / CANCELLED 中途。
+ * FAILED (all rows fail execute) / parse 失败 / CANCELLED 中途（含内存取消
+ * 标记与「取消不被汇总覆盖」）。
  *
- * 用假的 Importer + 内存 storage + 真 InMemoryTaskRepository，避免 Spring 上下文。
+ * 用假的 Importer + 内存 storage + 真 InMemoryTaskRepository，避免 Spring 上下文；
+ * 无事务管理器（in-memory 形态），事务包装退化为直接执行。
  */
 class ImportExecutorTest {
 
     private lateinit var repository: InMemoryTaskRepository
     private lateinit var storage: FakeStorage
     private lateinit var importer: FakeImporter
+    private lateinit var cancellationRegistry: TaskCancellationRegistry
     private lateinit var executor: ImportExecutor
     private lateinit var taskCode: String
 
@@ -36,8 +42,9 @@ class ImportExecutorTest {
         repository = InMemoryTaskRepository()
         storage = FakeStorage()
         importer = FakeImporter()
+        cancellationRegistry = TaskCancellationRegistry()
         val registry = HandlerRegistry(listOf(importer), emptyList(), emptyList())
-        executor = ImportExecutor(repository, storage, registry, ObjectMapper())
+        executor = ImportExecutor(repository, storage, registry, ObjectMapper(), cancellationRegistry, NoTxManagerProvider)
     }
 
     @Test
@@ -151,6 +158,39 @@ class ImportExecutorTest {
         assertThat(task.processedRows).isEqualTo(2)
     }
 
+    @Test
+    fun `cancel via in-memory registry stops execute and ends CANCELLED`() {
+        importer.rowsToParse = listOf("a", "b", "c")
+        importer.execResults += { ImportRowResult.Success("a") }
+        importer.execResults += {
+            cancellationRegistry.cancel(taskCode)
+            ImportRowResult.Success("b")
+        }
+        runImport()
+
+        val task = repository.findByCode(taskCode)!!
+        assertThat(task.status).isEqualTo(TaskStatus.CANCELLED)
+        assertThat(task.processedRows).isEqualTo(2)
+        // 任务终结后标记清除，不泄漏
+        assertThat(cancellationRegistry.isCancelled(taskCode)).isFalse()
+    }
+
+    @Test
+    fun `cancel landing on last row is not overwritten by summary`() {
+        // 旧行为：汇总无条件写回 SUCCESS/PARTIAL，会覆盖并发 cancel 的终态
+        importer.rowsToParse = listOf("a", "b")
+        importer.execResults += { ImportRowResult.Success("a") }
+        importer.execResults += {
+            val task = repository.findByCode(taskCode)!!
+            task.status = TaskStatus.CANCELLED
+            repository.save(task)
+            ImportRowResult.Success("b")
+        }
+        runImport()
+
+        assertThat(repository.findByCode(taskCode)!!.status).isEqualTo(TaskStatus.CANCELLED)
+    }
+
     private fun runImport() {
         val task = Task().apply {
             taskCode = "TASK-TEST-${System.nanoTime()}"
@@ -163,6 +203,12 @@ class ImportExecutorTest {
         taskCode = task.taskCode
         executor.run<String>(task.taskCode)
     }
+}
+
+/** 无事务管理器场景（in-memory 形态）：ifAvailable 返回 null，事务包装退化为直接执行。 */
+private object NoTxManagerProvider : ObjectProvider<PlatformTransactionManager> {
+    override fun getObject(): PlatformTransactionManager =
+        throw NoSuchBeanDefinitionException(PlatformTransactionManager::class.java)
 }
 
 /** 内存 storage：upload 把 byte 数组存起来，download 取出对应 key 的 stream。 */

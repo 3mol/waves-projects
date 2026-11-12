@@ -46,11 +46,13 @@ class TaskServiceAsyncDispatchTest {
             exportExecutor: ExportExecutor,
             backgroundExecutor: BackgroundExecutor,
         ) = TaskDispatcher(importExecutor, exportExecutor, backgroundExecutor)
+        @Bean fun cancellationRegistry() = TaskCancellationRegistry()
         @Bean fun taskService(
             taskRepository: TaskRepository,
             storage: TaskStorage,
             taskDispatcher: TaskDispatcher,
-        ) = TaskService(taskRepository, storage, taskDispatcher)
+            cancellationRegistry: TaskCancellationRegistry,
+        ) = TaskService(taskRepository, storage, taskDispatcher, cancellationRegistry)
     }
 
     @Test

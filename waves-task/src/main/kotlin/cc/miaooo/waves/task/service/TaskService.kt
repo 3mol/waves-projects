@@ -40,6 +40,7 @@ class TaskService(
     private val taskRepository: TaskRepository,
     private val storage: TaskStorage,
     private val taskDispatcher: TaskDispatcher,
+    private val cancellationRegistry: TaskCancellationRegistry,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -131,6 +132,9 @@ class TaskService(
         task.cancelledBy = cancelledBy
         task.finishedAt = java.time.LocalDateTime.now()
         taskRepository.save(task)
+        // 内存标记同步置位：executor 逐行检查的快速通道
+        //（db profile 下 executor 侧实体来自独立短事务，也能读到，这里保证秒级可见）
+        cancellationRegistry.cancel(code)
         return TaskResponse.from(task)
     }
 
@@ -146,6 +150,7 @@ class TaskService(
         task.inputFileUrl?.let { runCatching { storage.delete(it) } }
         task.outputFileUrl?.let { runCatching { storage.delete(it) } }
         task.id?.let { taskRepository.deleteById(it) }
+        cancellationRegistry.clear(code)
     }
 
     /** 下载产物 / 失败报告。返回 fileName + InputStream，由 controller 写到响应。 */

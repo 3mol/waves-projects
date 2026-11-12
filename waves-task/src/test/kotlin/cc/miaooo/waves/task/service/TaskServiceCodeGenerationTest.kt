@@ -38,7 +38,7 @@ class TaskServiceCodeGenerationTest {
             mock(ExportExecutor::class.java),
             mock(BackgroundExecutor::class.java),
         )
-        val service = TaskService(repository, FakeTaskStorage(), dispatcher)
+        val service = TaskService(repository, FakeTaskStorage(), dispatcher, TaskCancellationRegistry())
 
         val resp = service.createExport(CreateExportTaskRequest(type = "exporter.test"))
 
@@ -53,7 +53,7 @@ class TaskServiceCodeGenerationTest {
             mock(ExportExecutor::class.java),
             mock(BackgroundExecutor::class.java),
         )
-        val service = TaskService(repository, FakeTaskStorage(), dispatcher)
+        val service = TaskService(repository, FakeTaskStorage(), dispatcher, TaskCancellationRegistry())
         val today = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"))
 
         val first = service.createExport(CreateExportTaskRequest(type = "exporter.test"))
