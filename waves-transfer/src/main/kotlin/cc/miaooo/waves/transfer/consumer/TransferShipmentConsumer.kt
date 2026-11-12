@@ -17,16 +17,22 @@ class TransferShipmentConsumer(
 
     @KafkaListener(topics = ["ShipmentCompleted"], groupId = GROUP_ID)
     fun onShipmentCompleted(event: ShipmentCompleted) {
-        val transferCodes = mutableSetOf<String>()
+        val transferCodes = linkedSetOf<String>()
+        var failure: Exception? = null
         event.payload.boxes.forEach { boxPayload ->
+            // 先登记：无论本箱成败，所属调拨单都必须做一次状态评估
+            transferCodes += boxPayload.transferOrderCode
             try {
                 boxService.markDelivered(boxPayload.boxCode)
-                transferCodes += boxPayload.transferOrderCode
             } catch (e: Exception) {
-                log.warn("标记箱签收失败（继续处理其他箱）: boxCode=${boxPayload.boxCode}, ${e.message}")
+                log.warn("标记箱签收失败: boxCode=${boxPayload.boxCode}", e)
+                if (failure == null) failure = e
             }
         }
         transferCodes.forEach { transferOrderService.refreshStatus(it) }
+        // 有箱失败时上抛：整条事件交给 DefaultErrorHandler 重试（markDelivered 幂等，
+        // 已签收的箱重复标记无副作用）或最终进 DLT，避免与 inventory 消费组跨模块永久分歧
+        failure?.let { throw it }
     }
 
     private companion object {

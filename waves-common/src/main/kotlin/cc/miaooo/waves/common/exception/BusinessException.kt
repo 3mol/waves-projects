@@ -24,6 +24,7 @@ class BusinessException(
         const val CATEGORY_NOT_FOUND = 1016
         const val CATEGORY_CODE_DUPLICATE = 1017
         const val GOODS_ON_SALE_REQUIRES_SKU = 1018
+        const val GOODS_UNAVAILABLE = 1019
 
         const val SALES_ORDER_NOT_FOUND = 2001
         const val SALES_ORDER_CODE_DUPLICATE = 2002
