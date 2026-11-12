@@ -4,19 +4,26 @@ import cc.miaooo.waves.common.event.EventPublisher
 import cc.miaooo.waves.common.event.PurchaseReturnSettlementRequested
 import cc.miaooo.waves.common.event.SettlementItemPayload
 import cc.miaooo.waves.common.enum.CounterpartyType
+import cc.miaooo.waves.common.enum.OutboundOrderStatus
 import cc.miaooo.waves.common.enum.PurchaseReturnStatus
+import cc.miaooo.waves.common.enum.ReceiveOrderStatus
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.client.GoodsFeignClient
+import cc.miaooo.waves.inventory.client.InventoryFeignClient
+import cc.miaooo.waves.inventory.client.dto.CreateOutboundOrderRequest
+import cc.miaooo.waves.inventory.client.dto.OutboundOrderItemDto
 import cc.miaooo.waves.purchase.dto.CreatePurchaseReturnRequest
 import cc.miaooo.waves.purchase.dto.PurchaseReturnResponse
 import cc.miaooo.waves.purchase.dto.ReturnItemResponse
 import cc.miaooo.waves.purchase.entity.PurchaseReturn
 import cc.miaooo.waves.purchase.entity.ReturnItem
 import cc.miaooo.waves.purchase.repository.PurchaseReturnRepository
+import cc.miaooo.waves.purchase.repository.ReceiveOrderRepository
+import feign.FeignException
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
@@ -29,7 +36,9 @@ class PurchaseReturnService(
     private val purchaseReturnRepository: PurchaseReturnRepository,
     private val supplierService: SupplierService,
     private val purchaseOrderService: PurchaseOrderService,
+    private val receiveOrderRepository: ReceiveOrderRepository,
     private val goodsFeignClient: GoodsFeignClient,
+    private val inventoryFeignClient: InventoryFeignClient,
     private val eventPublisher: EventPublisher,
 ) {
 
@@ -61,18 +70,21 @@ class PurchaseReturnService(
                 )
         }
 
-        // 如果关联采购单，校验退货量 ≤ 已收量
+        // 如果关联采购单，按「已收 − 已退（RETURNED 退货单累计）」校验本次退货量，
+        // 防止多张退货单合计退超已收量
         if (linkedPo != null) {
+            val returnedBySku = returnedQtyBySku(linkedPo.purchaseOrderCode)
             request.items.forEach { item ->
                 val poItem = linkedPo.items.find { it.skuCode == item.skuCode }
                     ?: throw BusinessException(
                         BusinessException.PO_NOT_FOUND,
                         "采购单项不存在: PO=${linkedPo.purchaseOrderCode}, SKU=${item.skuCode}"
                     )
-                if (item.quantity > poItem.receivedQuantity) {
+                val alreadyReturned = returnedBySku[item.skuCode] ?: 0
+                if (item.quantity > poItem.receivedQuantity - alreadyReturned) {
                     throw BusinessException(
                         BusinessException.RECEIVE_QTY_EXCEED,
-                        "退货数量超过已收量: SKU=${item.skuCode}, 已收=${poItem.receivedQuantity}, 本次=${item.quantity}"
+                        "退货数量超过可退量(已收-已退): SKU=${item.skuCode}, 已收=${poItem.receivedQuantity}, 已退=$alreadyReturned, 本次=${item.quantity}"
                     )
                 }
             }
@@ -122,12 +134,169 @@ class PurchaseReturnService(
                 "仅SUBMITTED状态可确认，当前状态: ${pr.status}"
             )
         }
-        pr.status = PurchaseReturnStatus.RETURNED
 
-        // 触发结算：生成供应商应付明细（负数冲抵）
+        // 1. 确认前重跑累计可退校验（排除自身——自身尚未 RETURNED，不参与累计）。
+        //    两张退货单在对方确认前各自通过 create 校验时，由此拦截后确认者
+        pr.purchaseOrderCode?.let { poCode -> validateReturnableQty(pr, poCode) }
+
+        // 2. 调 inventory 创建并确认 PURCHASE_RETURN 出库单，把实物扣减纳入同一业务闭环。
+        //    失败则抛出、退货单保持 SUBMITTED，不留半提交状态
+        pr.purchaseOrderCode?.let { createAndConfirmReturnOutbound(pr) }
+
+        // 3. 状态推进 + 触发结算：生成供应商应付明细（负数冲抵，fire-and-forget 保持现状）
+        pr.status = PurchaseReturnStatus.RETURNED
         generateSettlementItem(pr)
 
         return toResponse(pr)
+    }
+
+    /** 校验本次退货量 ≤ 已收 − 已退（RETURNED 退货单累计；confirm 时排除自身）。 */
+    private fun validateReturnableQty(pr: PurchaseReturn, poCode: String) {
+        val po = purchaseOrderService.findByCode(poCode)
+            ?: throw BusinessException(BusinessException.PO_NOT_FOUND, "采购单不存在: $poCode")
+        val returnedBySku = returnedQtyBySku(poCode, excludeReturnCode = pr.returnCode)
+        pr.items.forEach { item ->
+            val poItem = po.items.find { it.skuCode == item.skuCode }
+                ?: throw BusinessException(
+                    BusinessException.PO_NOT_FOUND,
+                    "采购单项不存在: PO=$poCode, SKU=${item.skuCode}"
+                )
+            val alreadyReturned = returnedBySku[item.skuCode] ?: 0
+            if (item.quantity > poItem.receivedQuantity - alreadyReturned) {
+                throw BusinessException(
+                    BusinessException.RECEIVE_QTY_EXCEED,
+                    "退货数量超过可退量(已收-已退): PO=$poCode, SKU=${item.skuCode}, 已收=${poItem.receivedQuantity}, 已退=$alreadyReturned, 本次=${item.quantity}"
+                )
+            }
+        }
+    }
+
+    /** 关联采购单下 RETURNED 退货单的累计已退量，按 SKU 聚合（仓储查询实现，不改实体）。 */
+    private fun returnedQtyBySku(poCode: String, excludeReturnCode: String? = null): Map<String, Int> =
+        purchaseReturnRepository.findAll()
+            .filter {
+                it.purchaseOrderCode == poCode &&
+                    it.status == PurchaseReturnStatus.RETURNED &&
+                    it.returnCode != excludeReturnCode
+            }
+            .flatMap { it.items }
+            .groupingBy { it.skuCode }
+            .fold(0) { acc, item -> acc + item.quantity }
+
+    private data class ReturnAllocation(val warehouseCode: String, val items: List<OutboundOrderItemDto>)
+
+    /**
+     * 依据关联采购单的已确认收货记录定位退货仓库，并创建+确认 PURCHASE_RETURN 出库单。
+     * 多仓收货时按仓库编码序把退货量确定性分摊到各收货仓库，每仓一张出库单
+     * （单仓编码 OB-PR-{退货单码}，多仓 OB-PR-{退货单码}-{仓库码}）。
+     */
+    private fun createAndConfirmReturnOutbound(pr: PurchaseReturn) {
+        val allocations = allocateReturnWarehouses(pr)
+        allocations.forEach { allocation ->
+            val outboundCode = if (allocations.size == 1) {
+                "OB-PR-${pr.returnCode}"
+            } else {
+                "OB-PR-${pr.returnCode}-${allocation.warehouseCode}"
+            }
+            createReturnOutboundOrder(pr, outboundCode, allocation)
+            confirmReturnOutboundOrder(outboundCode)
+        }
+    }
+
+    private fun allocateReturnWarehouses(pr: PurchaseReturn): List<ReturnAllocation> {
+        val poCode = pr.purchaseOrderCode
+            ?: throw BusinessException(
+                BusinessException.RETURN_WAREHOUSE_UNRESOLVED,
+                "退货单未关联采购单，无法定位退货仓库: ${pr.returnCode}"
+            )
+        // 仓库 -> SKU -> 已确认收货量
+        val received = mutableMapOf<String, MutableMap<String, Int>>()
+        receiveOrderRepository.findAll()
+            .filter { it.status == ReceiveOrderStatus.CONFIRMED }
+            .forEach { ro ->
+                ro.items.filter { it.purchaseOrderCode == poCode }
+                    .forEach { item ->
+                        received.getOrPut(ro.warehouseCode) { mutableMapOf() }
+                            .merge(item.skuCode, item.quantity, Int::plus)
+                    }
+            }
+        val allocations = LinkedHashMap<String, MutableList<OutboundOrderItemDto>>()
+        pr.items.forEach { item ->
+            var toAllocate = item.quantity
+            for (wh in received.keys.sorted()) {
+                if (toAllocate == 0) break
+                val remainingInWh = received[wh]?.get(item.skuCode) ?: 0
+                if (remainingInWh <= 0) continue
+                val take = minOf(remainingInWh, toAllocate)
+                received[wh]!![item.skuCode] = remainingInWh - take
+                toAllocate -= take
+                allocations.getOrPut(wh) { mutableListOf() }
+                    .add(OutboundOrderItemDto(item.skuCode, take))
+            }
+            if (toAllocate > 0) {
+                throw BusinessException(
+                    BusinessException.RETURN_WAREHOUSE_UNRESOLVED,
+                    "退货量超过该采购单在各仓库的已收记录，无法定位出库仓库: PO=$poCode, SKU=${item.skuCode}, 缺口=$toAllocate"
+                )
+            }
+        }
+        return allocations.map { ReturnAllocation(it.key, it.value) }
+    }
+
+    private fun createReturnOutboundOrder(
+        pr: PurchaseReturn,
+        outboundOrderCode: String,
+        allocation: ReturnAllocation
+    ) {
+        val request = CreateOutboundOrderRequest(
+            outboundOrderCode = outboundOrderCode,
+            warehouseCode = allocation.warehouseCode,
+            sourceType = "PURCHASE_RETURN",
+            sourceCode = pr.returnCode,
+            items = allocation.items
+        )
+        try {
+            val response = inventoryFeignClient.createOutboundOrder(request)
+            // OB_CODE_DUPLICATE：前次确认尝试已创建过该出库单（PURCHASE_RETURN 创建不锁库存），幂等续走
+            if (response.code != 200 && response.code != BusinessException.OB_CODE_DUPLICATE) {
+                throw BusinessException(
+                    BusinessException.RETURN_OUTBOUND_FAILED,
+                    "创建退货出库单失败: ${response.message}"
+                )
+            }
+        } catch (e: FeignException) {
+            throw BusinessException(
+                BusinessException.RETURN_OUTBOUND_FAILED,
+                "调用 inventory 服务创建退货出库单失败: ${e.message}"
+            )
+        }
+    }
+
+    private fun confirmReturnOutboundOrder(outboundOrderCode: String) {
+        try {
+            val response = inventoryFeignClient.confirmOutboundOrder(outboundOrderCode)
+            if (response.code == 200) return
+            if (response.code == BusinessException.OB_STATUS_INVALID && outboundAlreadyConfirmed(outboundOrderCode)) {
+                // 前次尝试已确认过（CONFIRMED）→ 幂等视为成功；CANCELLED 等其他状态仍按失败处理
+                return
+            }
+            throw BusinessException(
+                BusinessException.RETURN_OUTBOUND_FAILED,
+                "确认退货出库单失败: ${response.message}"
+            )
+        } catch (e: FeignException) {
+            throw BusinessException(
+                BusinessException.RETURN_OUTBOUND_FAILED,
+                "调用 inventory 服务确认退货出库单失败: ${e.message}"
+            )
+        }
+    }
+
+    private fun outboundAlreadyConfirmed(outboundOrderCode: String): Boolean = try {
+        inventoryFeignClient.getOutboundOrderByCode(outboundOrderCode).data?.status ==
+            OutboundOrderStatus.CONFIRMED.name
+    } catch (e: FeignException) {
+        false
     }
 
     private fun generateSettlementItem(pr: PurchaseReturn) {

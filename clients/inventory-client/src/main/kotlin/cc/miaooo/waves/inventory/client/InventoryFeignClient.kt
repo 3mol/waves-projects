@@ -36,6 +36,9 @@ interface InventoryFeignClient {
     @PostMapping("/api/outbound-order")
     fun createOutboundOrder(@RequestBody request: CreateOutboundOrderRequest): ResponseDto<OutboundOrderClientResponse>
 
+    @GetMapping("/api/outbound-order/code/{code}")
+    fun getOutboundOrderByCode(@PathVariable("code") code: String): ResponseDto<OutboundOrderClientResponse>
+
     @PutMapping("/api/outbound-order/code/{code}/confirm")
     fun confirmOutboundOrder(@PathVariable("code") code: String): ResponseDto<OutboundOrderClientResponse>
 

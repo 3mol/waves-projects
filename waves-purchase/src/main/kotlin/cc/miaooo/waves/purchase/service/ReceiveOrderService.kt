@@ -56,7 +56,7 @@ class ReceiveOrderService(
 
         if (!warehouseExists(request.warehouseCode)) {
             throw BusinessException(
-                BusinessException.SUPPLIER_NOT_FOUND,
+                BusinessException.RO_WAREHOUSE_NOT_FOUND,
                 "仓库不存在: ${request.warehouseCode}"
             )
         }
@@ -96,7 +96,16 @@ class ReceiveOrderService(
             )
         }
 
-        // 1. 更新对应采购单项的已收货量，并推进采购单状态
+        // 1. 确认前重跑收货数量校验：多张收货单在 create 时各自通过校验、依次确认后会累计超收，
+        //    必须以 confirm 时点的剩余待收量为准；也让「失败后重试」在 receivedQuantity 未变的基础上
+        //    重新校验，不会重复累加
+        ro.items.forEach { validateReceiveItem(it.purchaseOrderCode, it.skuCode, it.quantity) }
+
+        // 2. 调用库存模块：创建并确认入库单。失败则直接抛出——下面的采购单变更尚未发生，
+        //    不会留下「PO 显示已收货、库存从未入库」的幻影收货
+        createAndConfirmInboundOrder(ro)
+
+        // 3. 入库成功后，更新对应采购单项的已收货量，并推进采购单状态
         val poStatusUpdates = mutableMapOf<String, PurchaseOrderStatus>()
         ro.items.forEach { item ->
             val po = purchaseOrderService.findByCode(item.purchaseOrderCode)
@@ -112,15 +121,10 @@ class ReceiveOrderService(
             poItem.receivedQuantity += item.quantity
             poStatusUpdates[item.purchaseOrderCode] = computePoStatus(po)
         }
-
-        // 2. 应用采购单状态变更
         poStatusUpdates.forEach { (poCode, status) ->
             val po = purchaseOrderService.findByCode(poCode)!!
             po.status = status
         }
-
-        // 3. 调用库存模块：创建并确认入库单
-        createAndConfirmInboundOrder(ro)
 
         // 4. 调用结算模块：生成应付明细
         generateSettlementItem(ro)
@@ -177,7 +181,7 @@ class ReceiveOrderService(
             response.code == 200
         } catch (e: FeignException) {
             throw BusinessException(
-                BusinessException.RO_NOT_FOUND,
+                BusinessException.RO_WAREHOUSE_NOT_FOUND,
                 "调用 inventory 服务校验仓库失败: ${e.message}"
             )
         }
@@ -202,20 +206,20 @@ class ReceiveOrderService(
             val createResp = inventoryFeignClient.createInboundOrder(request)
             if (createResp.code != 200) {
                 throw BusinessException(
-                    BusinessException.RO_NOT_FOUND,
+                    BusinessException.RO_INBOUND_FAILED,
                     "创建入库单失败: ${createResp.message}"
                 )
             }
             val confirmResp = inventoryFeignClient.confirmInboundOrder(request.inboundOrderCode)
             if (confirmResp.code != 200) {
                 throw BusinessException(
-                    BusinessException.RO_NOT_FOUND,
+                    BusinessException.RO_INBOUND_FAILED,
                     "确认入库单失败: ${confirmResp.message}"
                 )
             }
         } catch (e: FeignException) {
             throw BusinessException(
-                BusinessException.RO_NOT_FOUND,
+                BusinessException.RO_INBOUND_FAILED,
                 "调用 inventory 服务创建入库单失败: ${e.message}"
             )
         }
