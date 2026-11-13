@@ -1,0 +1,111 @@
+package cc.miaooo.waves.common.exception
+
+import cc.miaooo.waves.common.dto.ResponseDto
+import feign.FeignException
+import feign.Request
+import feign.Response
+import jakarta.validation.Valid
+import jakarta.validation.constraints.NotBlank
+import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.startsWith
+import org.junit.jupiter.api.Test
+import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RestController
+
+/**
+ * 统一异常处理器行为单测（MockMvc standalone，不起 Spring 容器）。
+ * 断言与下沉前 waves-order 版 GlobalExceptionHandler 的行为一致，并覆盖新增的兜底分支。
+ */
+class CommonGlobalExceptionHandlerTest {
+
+    private val mockMvc: MockMvc = MockMvcBuilders.standaloneSetup(ThrowingController())
+        .setControllerAdvice(CommonGlobalExceptionHandler(), FeignClientExceptionHandler())
+        .build()
+
+    @RestController
+    private class ThrowingController {
+
+        @PostMapping("/validate")
+        fun validate(@Valid @RequestBody body: DemoRequest): ResponseDto<String> = ResponseDto.success()
+
+        @GetMapping("/business")
+        fun business(): ResponseDto<String> = throw BusinessException(1001, "商品不存在: 1")
+
+        @GetMapping("/feign")
+        fun feign(): ResponseDto<String> = throw feignException()
+
+        @GetMapping("/boom")
+        fun boom(): ResponseDto<String> = throw IllegalStateException("boom-detail")
+    }
+
+    data class DemoRequest(
+        @field:NotBlank(message = "名称不能为空")
+        val name: String,
+    )
+
+    @Test
+    fun `BusinessException maps to ResponseDto with its business code`() {
+        mockMvc.perform(get("/business"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(1001))
+            .andExpect(jsonPath("$.message").value("商品不存在: 1"))
+    }
+
+    @Test
+    fun `MethodArgumentNotValidException maps to ResponseDto 400 with field errors`() {
+        mockMvc.perform(
+            post("/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"name": ""}""")
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(400))
+            .andExpect(jsonPath("$.message").value("name: 名称不能为空"))
+    }
+
+    @Test
+    fun `FeignException maps to ResponseDto 500 keeping order-version message format`() {
+        mockMvc.perform(get("/feign"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(500))
+            .andExpect(jsonPath("$.message").value(startsWith("调用外部服务失败: ")))
+    }
+
+    @Test
+    fun `unexpected Exception falls back to ResponseDto 500 with exception message`() {
+        mockMvc.perform(get("/boom"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(500))
+            .andExpect(jsonPath("$.message").value(containsString("服务器内部错误")))
+            .andExpect(jsonPath("$.message").value(containsString("boom-detail")))
+    }
+
+    private companion object {
+
+        fun feignException(): FeignException {
+            val request = Request.create(
+                Request.HttpMethod.GET,
+                "http://waves-goods/api/goods/1",
+                emptyMap<String, Collection<String>>(),
+                null,
+                null,
+                null,
+            )
+            val response = Response.builder()
+                .status(503)
+                .reason("Service Unavailable")
+                .request(request)
+                .build()
+            return FeignException.errorStatus("GoodsClient#getById", response)
+        }
+    }
+}
