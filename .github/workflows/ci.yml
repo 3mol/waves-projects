@@ -38,10 +38,15 @@ jobs:
       affected: ${{ steps.modules.outputs.affected }}
       all_backend: ${{ steps.modules.outputs.all_backend }}
       frontend: ${{ steps.modules.outputs.frontend }}
+      shared_modules: ${{ steps.modules.outputs.shared_modules }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Detector self-test
+        # 差分检测逻辑自身的场景断言（issue #25）：改 .github/scripts/ 的 PR
+        # 也走全量路径，检测算法的改动不再零验证合入。
+        run: python3 .github/scripts/tests/test_affected_modules.py .
       - name: Determine diff base
         id: base
         run: |
@@ -79,6 +84,7 @@ jobs:
     timeout-minutes: 40
     env:
       AFFECTED: ${{ needs.detect.outputs.affected }}
+      SHARED: ${{ needs.detect.outputs.shared_modules }}
     steps:
       - uses: actions/checkout@v4
       - name: Set up JDK 21
@@ -95,14 +101,11 @@ jobs:
           # 仓库没有根 reactor（模块各自独立），必须按依赖顺序先 install 共享模块，
           # 后面的业务模块才能从本地仓库解析兄弟模块。共享模块本循环跳过测试；
           # 若共享模块本身受影响，会在下面的循环里再带测试跑一遍。
+          # 共享模块清单来自 detect 作业的 shared_modules 输出（affected-modules.py
+          # 的 SHARED，单一事实源，依赖序保证 waves-bom 最先）。
           # 打 @Tag("integration") 的用例需要数据库/运行中的服务，由集成测试流程覆盖，
           # 这里只跑单元测试。
-          ./mvnw -B -ntp -f waves-bom/pom.xml install -DskipTests
-
-          for module in \
-            waves-common waves-eventing \
-            clients/goods-client clients/inventory-client clients/logistics-client clients/settlement-client
-          do
+          for module in ${SHARED//,/ }; do
             echo "::group::Install shared ${module}"
             ./mvnw -B -ntp -f "${module}/pom.xml" install -DskipTests
             echo "::endgroup::"
