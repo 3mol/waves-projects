@@ -1,8 +1,10 @@
 package cc.miaooo.waves.order.repository.jpa
 
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.order.entity.SalesOrder
 import cc.miaooo.waves.order.repository.SalesOrderRepository
 import org.springframework.context.annotation.Profile
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
@@ -48,4 +50,26 @@ class JpaSalesOrderRepositoryAdapter(
     override fun findByCode(code: String): SalesOrder? = inner.findBySalesOrderCode(code)
 
     override fun existsByCode(code: String): Boolean = inner.existsBySalesOrderCode(code)
+
+    /**
+     * 原子创建（#23）：先查已存在则返回之；否则插入。
+     * 并发窗口内两个事务同时插入同码记录时，只有一个成功，另一个在
+     * saveAndFlush 处撞 sales_order_code 唯一约束（idx_sales_order_code），
+     * 翻译为 BusinessException(SALES_ORDER_CODE_DUPLICATE) 而非裸
+     * DataIntegrityViolationException（后者会变成 500）。
+     * 注意：撞约束后当前事务已被数据库中止（PG），不得在本事务内继续查询，
+     * 直接上抛让 @Transactional 回滚、调用方按业务码处理。
+     */
+    override fun saveIfAbsent(entity: SalesOrder): SalesOrder {
+        inner.findBySalesOrderCode(entity.salesOrderCode)?.let { return it }
+        return try {
+            inner.saveAndFlush(entity)
+        } catch (e: DataIntegrityViolationException) {
+            throw BusinessException(
+                BusinessException.SALES_ORDER_CODE_DUPLICATE,
+                "销售订单编码已存在: ${entity.salesOrderCode}",
+                e
+            )
+        }
+    }
 }

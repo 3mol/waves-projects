@@ -20,6 +20,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.util.concurrent.ConcurrentHashMap
 
 @Service
 @Transactional
@@ -37,7 +38,23 @@ class FulfillmentOrderService(
         const val MAX_OB_CREATE_RETRY = 3
     }
 
-    fun create(request: CreateFulfillmentOrderRequest): FulfillmentOrderResponse {
+    /**
+     * #23：同一销售订单的「累计履约量校验 + 创建」互斥体（按 salesOrderCode 粒度，
+     * 参照 InventoryService 的服务级锁模式）。并发两单对同一 SO 各履约 8/10 时，
+     * 校验 listBySalesOrderCode 与落库若不在同一临界区，可双双通过校验造成超履约。
+     * 不同 SO 之间无锁竞争；锁对象常驻（in-memory 开发态语义，可接受）。
+     */
+    private val createLocks = ConcurrentHashMap<String, Any>()
+
+    private fun createLock(salesOrderCode: String): Any =
+        createLocks.computeIfAbsent(salesOrderCode) { Any() }
+
+    fun create(request: CreateFulfillmentOrderRequest): FulfillmentOrderResponse =
+        synchronized(createLock(request.salesOrderCode)) {
+            doCreate(request)
+        }
+
+    private fun doCreate(request: CreateFulfillmentOrderRequest): FulfillmentOrderResponse {
         if (fulfillmentOrderRepository.existsByCode(request.fulfillmentOrderCode)) {
             throw BusinessException(
                 BusinessException.FULFILLMENT_CODE_DUPLICATE,
@@ -65,7 +82,8 @@ class FulfillmentOrderService(
             )
         }
 
-        // Enforce cumulative fulfillment qty ≤ order qty per product SKU
+        // Enforce cumulative fulfillment qty ≤ order qty per product SKU.
+        // 与下方落库在同一互斥区内（#23），并发创建不会双双通过累计量校验。
         request.items.forEach { reqItem ->
             val orderedQty = so.items.find { it.productSku == reqItem.skuCode }?.quantity
                 ?: throw BusinessException(
@@ -100,7 +118,14 @@ class FulfillmentOrderService(
         fulfillment.outboundOrderCode = outboundCode
 
         try {
-            fulfillmentOrderRepository.save(fulfillment)
+            val saved = fulfillmentOrderRepository.saveIfAbsent(fulfillment)
+            if (saved !== fulfillment) {
+                // 并发同码（跨销售订单，未被 SO 级互斥区覆盖）抢先落库——判为编码冲突
+                throw BusinessException(
+                    BusinessException.FULFILLMENT_CODE_DUPLICATE,
+                    "履约单编码已存在: ${request.fulfillmentOrderCode}"
+                )
+            }
         } catch (e: Exception) {
             // 本地落库失败：补偿取消远端出库单释放锁，避免孤儿锁（该履约单编码此后仍可重试创建）
             releaseOutboundOnSaveFailure(outboundCode)

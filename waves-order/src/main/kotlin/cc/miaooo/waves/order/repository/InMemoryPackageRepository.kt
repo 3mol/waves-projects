@@ -17,4 +17,11 @@ class InMemoryPackageRepository : InMemoryRepository<Package>(), PackageReposito
 
     override fun listByFulfillmentCode(fulfillmentOrderCode: String): List<Package> =
         store.values.filter { it.fulfillmentOrderCode == fulfillmentOrderCode }.toList()
+
+    /**
+     * 「按编码查 + 插入」整体为一个临界区（#23），语义见 [PackageRepository.saveIfAbsent]。
+     */
+    override fun saveIfAbsent(entity: Package): Package = synchronized(store) {
+        store.values.find { it.packageCode == entity.packageCode } ?: save(entity)
+    }
 }
