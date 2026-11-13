@@ -223,7 +223,7 @@ Waves 是一个基于 **Spring Boot + Kotlin** 的电商后台系统：后端按
 
 ### 单元测试
 
-各业务模块包含 Kotlin/JUnit 单元测试，例如：
+部分模块包含 Kotlin/JUnit 单元测试（eventing / inventory / order / order-sync / purchase / settlement / task / transfer），common / goods / logistics / gateway 等模块暂无，核心覆盖仍有限——补齐计划见 [`docs/roadmap.md`](docs/roadmap.md) 阶段 2。有单测的模块例如：
 
 ```bash
 ./mvnw -f waves-transfer/pom.xml test
@@ -301,7 +301,7 @@ compose 入口：
 3. **事件解耦**：结算、库存联动、调拨签收等跨域流程通过 Kafka 领域事件完成。
 4. **持久化可切换**：默认 in-memory 便于开发测试，`db` profile 提供 PostgreSQL + JPA + Flyway 的落地方案。
 5. **统一响应与错误码**：所有接口返回 `ResponseDto<T>`（分页为 `PageResponse`），错误码按域分段：1xxx 商品、2xxx 订单、3xxx 结算、4xxx 采购、5xxx 库存/调拨、6xxx 物流。
-6. **可验证**：单元测试、HTTP 集成测试、端到端脚本和健康检查齐全。
+6. **可验证**：HTTP 集成测试、端到端脚本和健康检查可用；单元测试只有部分模块具备，goods / logistics 等核心模块暂无（见 [`docs/roadmap.md`](docs/roadmap.md) 阶段 2）。
 7. **前后端分离**：前端独立构建，只通过网关访问后端。
 
 ### 当前限制
