@@ -1,5 +1,7 @@
 # 持久化抽象设计文档（Repository 端口 + 内存/数据库可切换）
 
+> **状态（最后核对：2026-11-13）**：DB 模式**已实现**——`db` profile = PostgreSQL 16 + Spring Data JPA + Flyway，8 个持久化服务的迁移脚本在 `db/migration/<service>/`，实现细节以 [`postgresql-jpa-flyway-design.md`](postgresql-jpa-flyway-design.md) 为准。本文保留端口抽象（`Repository` 端口 + Profile 切换内存/数据库实现）的原始设计，其中「未来 DB 模式接缝」一节为历史记录，所描述的接缝已按该设计落地。
+
 ## Context
 
 当前 7 个业务模块（waves-goods / waves-inventory / waves-order / waves-settlement / waves-logistics / waves-transfer / waves-purchase）共 **24 个 Service** 直接在字段里使用 `ConcurrentHashMap` + `AtomicLong` 做内存存储。这种写法把"业务逻辑"和"存储方式"耦合在一起，导致：
@@ -257,12 +259,14 @@ interface InventoryTransactionRepository {
 
 ## 验证策略
 
+> 下表为设计当时的验收记录。表中 `./mvnw clean install`、`-pl` 等根 reactor 命令写法在当前仓库（无根 POM）已不可用，可执行命令形态以 `README.md` 为准（`./mvnw -f <module>/pom.xml ...`）。
+
 | 层次 | 命令 / 文件 | 期望 |
 |------|------------|------|
 | 编译 | `./mvnw clean install -DskipTests` | 全模块通过 |
 | 单元测试 | `./mvnw -pl waves-transfer,waves-settlement test` | 现有单元测试（`TransferOrderServiceTest`、`TransferShipmentConsumerTest`、`SettlementEventConsumerTest`）通过 |
 | 集成测试 | `./mvnw -pl waves-test test` | 6 个 E2E 测试全部通过 |
-| 端到端脚本 | `./test-api.sh`、`./test-product-center.sh`、`./transfer-test.sh` | 行为与改造前一致 |
+| 端到端脚本 | `./test-product-center.sh`、`./transfer-test.sh` | 行为与改造前一致 |
 | 网关路由 | `curl http://localhost:8080/actuator/gateway/routes` | 路由正常，可通过网关访问所有服务 |
 
 **回归核心断言**：
