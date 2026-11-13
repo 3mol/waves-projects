@@ -1,7 +1,11 @@
 import { Sidebar } from "@/components/layout/sidebar"
+import { paginationSearchSchema } from "@/lib/search"
 import { Outlet, createFileRoute } from "@tanstack/react-router"
 
 export const Route = createFileRoute("/_authed")({
+  // 列表页分页状态（?page=&size=）声明在布局路由上，所有子路由共享，
+  // usePagedQuery 从 URL 读写；详情页等不带参数时 URL 保持干净。
+  validateSearch: paginationSearchSchema,
   component: () => (
     <div className="flex h-screen">
       <Sidebar />

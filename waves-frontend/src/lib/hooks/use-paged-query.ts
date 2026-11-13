@@ -1,6 +1,10 @@
 import type { Page } from "@/lib/schemas/common"
-import { type UseQueryOptions, useQuery } from "@tanstack/react-query"
-import { useState } from "react"
+import type { PaginationSearch } from "@/lib/search"
+import { type UseQueryOptions, keepPreviousData, useQuery } from "@tanstack/react-query"
+import { useNavigate, useSearch } from "@tanstack/react-router"
+
+const DEFAULT_FIRST_PAGE = 0
+const DEFAULT_PAGE_SIZE = 20
 
 interface DataTablePagination {
   page: number
@@ -33,22 +37,47 @@ interface UsePagedQueryResult<TData> {
 export function usePagedQuery<TData>({
   queryKey,
   fetcher,
-  initialSize = 20,
+  initialSize = DEFAULT_PAGE_SIZE,
   enabled = true,
   queryOptions,
 }: UsePagedQueryOptions<TData>): UsePagedQueryResult<TData> {
-  const [page, setPage] = useState(0)
-  const [size, setSizeState] = useState(initialSize)
+  // 分页状态存 URL search params（由 _authed 布局路由的 validateSearch 声明）：
+  // 刷新 / 回退 / 分享链接不丢页码；URL 未携带时回退到默认值。
+  const search = useSearch({ strict: false }) as PaginationSearch
+  const navigate = useNavigate()
 
-  function setSize(next: number) {
-    setSizeState(next)
-    setPage(0)
+  const page = search.page ?? DEFAULT_FIRST_PAGE
+  const size = search.size ?? initialSize
+
+  function setSearch(changes: Partial<{ page: number; size: number }>) {
+    navigate({
+      to: ".",
+      search: (prev: PaginationSearch) => {
+        const next: PaginationSearch = { ...prev, ...changes }
+        // 默认首页不写入 URL，保持链接干净
+        if (next.page === DEFAULT_FIRST_PAGE) {
+          next.page = undefined
+        }
+        return next
+      },
+    })
+  }
+
+  function setPage(nextPage: number) {
+    setSearch({ page: nextPage })
+  }
+
+  function setSize(nextSize: number) {
+    // 改变每页条数后回到第 1 页
+    setSearch({ page: DEFAULT_FIRST_PAGE, size: nextSize })
   }
 
   const query = useQuery({
     queryKey: [queryKey, { page, size }],
     queryFn: () => fetcher(page, size),
     enabled,
+    // 翻页 / 改每页条数时保留上一页数据，表格不闪骨架屏
+    placeholderData: keepPreviousData,
     ...queryOptions,
   })
 
