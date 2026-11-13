@@ -1,10 +1,19 @@
 import { z } from "zod"
 
+/**
+ * 契约说明：各域主实体的 Response schema 均为 `.strict()`——后端新增字段会立刻
+ * 在前端报「响应结构不匹配契约」而非被静默丢弃；确需允许演进的 schema 应显式
+ * 加注释说明。ResponseDto / pageSchema 这类包装 schema 保持默认 strip（不 strict）。
+ *
+ * data 可为 null：后端 `ResponseDto.error(code, message)` 的 data 恒为 null，
+ * 允许 null 才能让业务错误码（如 1001）走 ApiError(code, message) 分支，
+ * 而不是被误报成「响应结构不匹配契约」。
+ */
 export const ResponseDto = <T extends z.ZodTypeAny>(schema: T) =>
   z.object({
     code: z.number(),
     message: z.string(),
-    data: schema,
+    data: schema.nullable(),
   })
 
 export function pageSchema<T extends z.ZodTypeAny>(itemSchema: T) {

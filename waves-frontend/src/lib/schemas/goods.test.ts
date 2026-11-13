@@ -1,0 +1,79 @@
+import {
+  GoodsPageSchema,
+  GoodsResponseSchema,
+  SkuResponseSchema,
+  SpuDetailResponseSchema,
+} from "@/lib/schemas/goods"
+import { describe, expect, it } from "vitest"
+
+const goodsPayload = {
+  id: 1,
+  platformSku: "P-001",
+  relatedSkuCode: null,
+  relatedSkuName: null,
+  salesId: "S-001",
+  name: "测试商品",
+  salesStatus: "ON_SALE",
+  salesPlatform: "AMAZON",
+  productAttributes: [],
+  platformAttributes: [],
+  createdAt: "2026-01-01T00:00:00",
+  updatedAt: "2026-01-01T00:00:00",
+}
+
+const skuPayload = {
+  id: 2,
+  spuCode: "SPU-001",
+  skuCode: "SKU-001",
+  name: "测试 SKU",
+  type: "SINGLE",
+  // BigDecimal 以字符串形式返回也应被接受
+  price: "12.50",
+  status: 1,
+  attributes: [],
+  components: null,
+}
+
+describe("goods 域响应契约", () => {
+  it("GoodsResponse 解析真实形状（含可空字段）", () => {
+    expect(GoodsResponseSchema.parse(goodsPayload)).toEqual(goodsPayload)
+  })
+
+  it("GoodsResponse.strict()：后端新增字段立刻暴露而非静默丢弃", () => {
+    const drifted = { ...goodsPayload, newBackendField: "surprise" }
+    const parsed = GoodsResponseSchema.safeParse(drifted)
+    expect(parsed.success).toBe(false)
+  })
+
+  it("GoodsPageSchema 解析分页包装", () => {
+    const pagePayload = { content: [goodsPayload], total: 1, page: 0, size: 20 }
+    expect(GoodsPageSchema.parse(pagePayload)).toEqual(pagePayload)
+  })
+
+  it("SkuResponse 的 BigDecimal 接受 number 与 string", () => {
+    expect(SkuResponseSchema.parse(skuPayload).price).toBe("12.50")
+    expect(SkuResponseSchema.parse({ ...skuPayload, price: 12.5 }).price).toBe(12.5)
+  })
+
+  it("SpuDetailResponse 继承 SpuResponse 的 strict 语义（extend 不放宽）", () => {
+    const base = {
+      id: 3,
+      spuCode: "SPU-001",
+      name: "测试 SPU",
+      description: "",
+      categoryCode: "CAT-001",
+      categoryName: "分类",
+      brand: "brand",
+      images: "",
+      status: 1,
+      attributeGroupCodes: [],
+      extraAttributeCodes: [],
+      resolvedAttributes: [],
+      createdAt: "2026-01-01T00:00:00",
+      updatedAt: "2026-01-01T00:00:00",
+      skus: [],
+    }
+    expect(SpuDetailResponseSchema.safeParse(base).success).toBe(true)
+    expect(SpuDetailResponseSchema.safeParse({ ...base, unknownField: 1 }).success).toBe(false)
+  })
+})
