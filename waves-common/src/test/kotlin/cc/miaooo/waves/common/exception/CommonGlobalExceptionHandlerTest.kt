@@ -10,6 +10,7 @@ import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.Test
 import org.springframework.http.MediaType
+import org.springframework.orm.ObjectOptimisticLockingFailureException
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -28,7 +29,11 @@ import org.springframework.web.bind.annotation.RestController
 class CommonGlobalExceptionHandlerTest {
 
     private val mockMvc: MockMvc = MockMvcBuilders.standaloneSetup(ThrowingController())
-        .setControllerAdvice(CommonGlobalExceptionHandler(), FeignClientExceptionHandler())
+        .setControllerAdvice(
+            CommonGlobalExceptionHandler(),
+            FeignClientExceptionHandler(),
+            OptimisticLockExceptionHandler(),
+        )
         .build()
 
     @RestController
@@ -42,6 +47,10 @@ class CommonGlobalExceptionHandlerTest {
 
         @GetMapping("/feign")
         fun feign(): ResponseDto<String> = throw feignException()
+
+        @GetMapping("/optimistic-lock")
+        fun optimisticLock(): ResponseDto<String> =
+            throw ObjectOptimisticLockingFailureException("cc.miaooo.waves.demo.DemoEntity", 1L)
 
         @GetMapping("/boom")
         fun boom(): ResponseDto<String> = throw IllegalStateException("boom-detail")
@@ -78,6 +87,14 @@ class CommonGlobalExceptionHandlerTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.code").value(500))
             .andExpect(jsonPath("$.message").value(startsWith("调用外部服务失败: ")))
+    }
+
+    @Test
+    fun `ObjectOptimisticLockingFailureException maps to retryable CONCURRENT_CONFLICT business code not raw 500`() {
+        mockMvc.perform(get("/optimistic-lock"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(BusinessException.CONCURRENT_CONFLICT))
+            .andExpect(jsonPath("$.message").value(startsWith("并发冲突，操作未生效，请重试: ")))
     }
 
     @Test

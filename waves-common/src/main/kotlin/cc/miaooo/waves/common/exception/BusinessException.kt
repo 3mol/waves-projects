@@ -102,5 +102,9 @@ class BusinessException(
         const val TASK_NOT_FOUND = 7001
         const val TASK_STATUS_INVALID = 7002
         const val TASK_HAS_NO_OUTPUT = 7003
+
+        // 通用/并发域（跨服务，#23）：db profile 下 @Version 乐观锁冲突等，
+        // 表示「操作因并发冲突未生效，可安全重试」，区别于确定性业务失败
+        const val CONCURRENT_CONFLICT = 9001
     }
 }
