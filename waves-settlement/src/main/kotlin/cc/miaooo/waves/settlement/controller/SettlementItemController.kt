@@ -4,6 +4,7 @@ import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.settlement.dto.CreateSettlementItemRequest
 import cc.miaooo.waves.settlement.dto.SettlementItemResponse
 import cc.miaooo.waves.settlement.service.SettlementItemService
@@ -37,9 +38,13 @@ class SettlementItemController(
     fun bySource(
         @PathVariable sourceType: SettlementSourceType,
         @PathVariable sourceCode: String
-    ): ResponseDto<SettlementItemResponse?> {
+    ): ResponseDto<SettlementItemResponse> {
+        // 全系统约定：查不到即抛 *_NOT_FOUND，不再返回 success(null) 产生「code=200 但 data=null」的双形态
         val item = settlementItemService.findBySource(sourceType, sourceCode)
-            ?: return ResponseDto.success(null)
+            ?: throw BusinessException(
+                BusinessException.SETTLEMENT_ITEM_NOT_FOUND,
+                "结算明细不存在: sourceType=$sourceType, sourceCode=$sourceCode"
+            )
         return ResponseDto.success(settlementItemService.toResponse(item))
     }
 }
