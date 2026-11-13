@@ -4,7 +4,6 @@ import cc.miaooo.waves.common.entity.BaseEntity
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.Pageable
-import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
@@ -16,8 +15,11 @@ abstract class InMemoryRepository<T : BaseEntity> : Repository<T, Long> {
     override fun save(entity: T): T {
         if (entity.id == null) {
             entity.id = idGenerator.getAndIncrement()
+            // 与 db profile 的 @PrePersist 同一时点、同一逻辑——不再各自维护时间戳（#23）
+            entity.prePersist()
         } else {
-            entity.updatedAt = LocalDateTime.now()
+            // 与 db profile 的 @PreUpdate 同一时点、同一逻辑
+            entity.preUpdate()
         }
         store[entity.id!!] = entity
         return entity

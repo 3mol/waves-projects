@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.orm.ObjectOptimisticLockingFailureException
 import org.springframework.web.bind.annotation.RestControllerAdvice
 
 /**
@@ -24,6 +25,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
  * - Feign 分支收在嵌套配置类中用类级 `@ConditionalOnClass(FeignException)` 守卫：
  *   无 openfeign 的服务（goods / settlement / logistics）类路径上没有 feign-core，
  *   嵌套类不会被解析，[FeignClientExceptionHandler] 也就不会被加载
+ * - 乐观锁分支同理用 `@ConditionalOnClass(ObjectOptimisticLockingFailureException)` 守卫
+ *   （spring-orm）：当前全部业务服务经 spring-boot-starter-data-jpa 传递引入，
+ *   守卫保证未来无 JPA 的使用方不会因缺类注册失败
  *
  * 覆盖方式（优先级从高到低）：
  * 1. 声明自己的 `@RestControllerAdvice` + 更小的 `@Order` 值 → 按异常粒度覆盖
@@ -45,5 +49,14 @@ class CommonExceptionHandlingAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean(FeignClientExceptionHandler::class)
         fun feignClientExceptionHandler(): FeignClientExceptionHandler = FeignClientExceptionHandler()
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(ObjectOptimisticLockingFailureException::class)
+    class OptimisticLockExceptionHandlingConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean(OptimisticLockExceptionHandler::class)
+        fun optimisticLockExceptionHandler(): OptimisticLockExceptionHandler = OptimisticLockExceptionHandler()
     }
 }
