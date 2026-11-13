@@ -278,7 +278,7 @@ curl http://localhost:8080/actuator/gateway/routes   # 查看已加载路由
 - 各服务 `src/main/resources/application.properties`：端口、`spring.profiles.active=in-memory`、下游服务地址（`goods.service.url`、`inventory.service.url`、`logistics.service.url` 等，均可被 env/-D 覆盖）
 - `application-db.properties` / `application-docker.properties`：db 与容器网络变体
 - `waves-gateway/src/main/resources/application.properties`：全部路由（本文件是路由权威出处）
-- CI：`.github/workflows/ci.yml`——先按序 `-f` install 共享模块，再构建受影响模块并跑单测（`-DexcludedGroups=integration`）；前端作业只跑 typecheck/test/build
+- CI：`.github/workflows/ci.yml`——后端先按序 `-f` install 共享模块，再构建受影响模块并跑单测（`-DexcludedGroups=integration`）；前端有独立作业，步骤以该文件为准
 
 ## Service Startup Order
 

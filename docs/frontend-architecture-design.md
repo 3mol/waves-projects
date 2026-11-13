@@ -1,13 +1,14 @@
 # 前端架构设计文档（waves-frontend）
 
+> **最后核对：2026-11-13**。本文初版写于 2026-06-26（前端立项前），其中已实现的内容已按当前代码核对更新；标注「规划中」的部分尚未实现，计划见 `docs/roadmap.md` 阶段 1/2。**技术栈与依赖清单以 `waves-frontend/package.json` 为准**，本文不维护具体依赖版本。
+
 ## Context
 
-当前仓库已落地 **9 个后端服务**（goods / order / settlement / purchase / inventory / transfer /
-logistics / base / gateway），共暴露 **27 条 gateway 路由**（详见
-`waves-gateway/src/main/resources/application.properties`），覆盖商品、库存、采购、订单、履约、物流、结算、调拨等业务域。
-**所有交互界面缺失**——目前只能通过 `test-api.sh`、`transfer-test.sh` 等脚本验证流程，运营、仓储、客服等角色没有可用的可视化工具。
+当前仓库后端为 **10 个可运行服务**（gateway / goods / order / settlement / purchase / inventory / transfer / logistics / order-sync / task），gateway 路由**以 `waves-gateway/src/main/resources/application.properties` 为准（2026-11-13 核对时共 31 条）**，覆盖商品、库存、采购、订单、履约、物流、结算、调拨等业务域。
 
-**目标**：在仓库内新增 `waves-frontend/` 模块（非 Maven 子模块），承载**后台管理系统**（admin
+`waves-frontend/` 已按本文落地：7 个业务域（goods / inventory / purchase / orders / logistics / settlements / transfers）的列表/详情页齐全，经网关访问后端；链路脚本（`scripts/happy-path.sh`、`test-product-center.sh`、`transfer-test.sh`）用于后端流程验证。
+
+**目标**：`waves-frontend/` 模块（非 Maven 子模块）承载**后台管理系统**（admin
 panel），覆盖商品、库存、采购、订单、物流、结算、调拨 7 大业务域的日常运营操作。本前端定位为**内部运营工具**
 ，不做 C 端商城、不做 SEO。
 
@@ -38,110 +39,55 @@ panel），覆盖商品、库存、采购、订单、物流、结算、调拨 7 
 | 样式     | Tailwind CSS v4                        | 配合 shadcn/ui 是现代默认                                 |
 | HTTP   | 原生 `fetch`                             | 无需 axios/ky                                        |
 | 代码质量   | Biome（替代 ESLint + Prettier）            | 比 ESLint+Prettier 快 10×，2026 事实标准                  |
-| 测试     | Vitest + Testing Library + Playwright  | 对齐后端"测试金字塔"理念                                      |
+| 测试     | Vitest + Testing Library + Playwright  | 对齐后端"测试金字塔"理念；当前**未实施**（规划中，见 roadmap 阶段 2）      |
+
+> 注：上表为 2026-06-26 立项时的决策记录；**实际技术栈与依赖清单以 `waves-frontend/package.json` 为准**，个别工具库可能已调整，本文不再维护具体依赖与版本。
 
 ---
 
-## 技术栈版本锚点
+## 技术栈版本
 
-| 包                             | 版本     | 备注                          |
-|-------------------------------|--------|-----------------------------|
-| `vite`                        | ^7     | Turbopack 替代品，开发服务器极快       |
-| `react` / `react-dom`         | ^19    | Actions、`useFormState` 等新特性 |
-| `@tanstack/react-router`      | ^1     | 文件路由 + 类型安全 search params   |
-| `@tanstack/react-query`       | ^5     | 服务端状态                       |
-| `@tanstack/react-table`       | ^8     | headless 表格                 |
-| `zustand`                     | ^5     | 客户端 UI 状态                   |
-| `react-hook-form`             | ^7     | 表单引擎                        |
-| `zod`                         | ^3     | 运行时校验 + 类型推导                |
-| `remeda`                      | ^2     | 函数式数据变换工具                   |
-| `tailwindcss`                 | ^4     | 原子化 CSS                     |
-| `@biomejs/biome`              | ^1     | lint + format 一体            |
-| `vitest` / `@playwright/test` | latest | 单测 + E2E                    |
-
-> 锁定在 `package.json` 中；`pnpm-lock.yaml` 保证可复现构建。
+**以 `waves-frontend/package.json` 为准**（`pnpm-lock.yaml` 锁定版本、保证可复现构建）。本文不复制依赖清单，避免与实际安装的包漂移；框架层面的选型理由见上方「关键决策」表。
 
 ---
 
 ## 目录结构
 
+以下为 2026-11-13 核对时的**实际结构**（`$` 前缀为动态参数路由；各业务域子目录下均有 `index.tsx` 列表页 + `$id.tsx` / `$code.tsx` 详情页）：
+
 ```
-waves-frontend/                      # 不进父 pom.xml，独立 pnpm 工程
-├── public/
-├── src/
-│   ├── main.tsx                     # 应用入口
-│   ├── router.tsx                   # TanStack Router 实例
-│   ├── routeTree.gen.ts             # @tanstack/router-cli 自动生成（勿手改）
-│   ├── routes/                      # 文件路由
-│   │   ├── __root.tsx               # 全局 layout： sider + header + outlet
-│   │   ├── login.tsx                # 登录页（公开）
-│   │   └── _authed/                 # 路由组：已认证（下划线前缀不进 URL）
-│   │       ├── index.tsx            # 仪表盘首页
-│   │       ├── goods/               # 对应 waves-goods
-│   │       │   ├── index.tsx        # 商品列表
-│   │       │   ├── $id.tsx          # 商品详情（$ 表示动态参数）
-│   │       │   └── new.tsx          # 新建商品
-│   │       ├── inventory/           # 对应 waves-inventory
-│   │       │   ├── warehouses/
-│   │       │   ├── index.tsx        # 库存查询
-│   │       │   ├── inbound-orders/
-│   │       │   └── outbound-orders/
-│   │       ├── purchase/            # 对应 waves-purchase
-│   │       │   ├── suppliers/
-│   │       │   ├── orders/
-│   │       │   ├── receive-orders/
-│   │       │   └── returns/
-│   │       ├── orders/              # 对应 waves-order
-│   │       │   ├── sales-orders/
-│   │       │   ├── fulfillment-orders/
-│   │       │   └── packages/
-│   │       ├── logistics/           # 对应 waves-logistics
-│   │       │   ├── shipments/
-│   │       │   ├── channels/
-│   │       │   └── freight-templates/
-│   │       ├── settlements/         # 对应 waves-settlement
-│   │       │   ├── orders/
-│   │       │   ├── items/
-│   │       │   └── payments/
-│   │       └── transfers/           # 对应 waves-transfer
-│   │           ├── orders/
-│   │           └── boxes/
-│   ├── lib/
-│   │   ├── api/                     # 按领域拆分的 typed API 客户端
-│   │   │   ├── client.ts            # fetch 封装：统一 ResponseDto<T> 解包、错误抛出
-│   │   │   ├── goods.ts
-│   │   │   ├── inventory.ts
-│   │   │   └── ...                  # 每个后端模块一个文件
-│   │   ├── queries/                 # TanStack Query hooks
-│   │   │   ├── use-goods.ts
-│   │   │   ├── use-inventory.ts
-│   │   │   └── ...
-│   │   ├── stores/                  # Zustand stores（UI 状态）
-│   │   │   ├── auth-store.ts
-│   │   │   └── ui-store.ts
-│   │   ├── schemas/                 # Zod schemas（与后端 DTO 一一对应）
-│   │   │   ├── goods.ts
-│   │   │   ├── inventory.ts
-│   │   │   └── ...
-│   │   ├── hooks/                   # 通用 hooks
-│   │   └── utils/                   # Remeda helpers、format、constants
-│   ├── components/
-│   │   ├── ui/                      # shadcn/ui 生成的组件（button/dialog/...）
-│   │   ├── data-table/              # TanStack Table 业务封装
-│   │   ├── form/                    # RHF + Zod 字段封装
-│   │   ├── layout/                  # sider、header、breadcrumb
-│   │   └── status-badge/            # 状态机通用徽章（订单/采购/物流状态）
-│   └── features/                    # 跨切面 feature 模块（如批量导入导出）
-├── tests/
-│   ├── unit/                        # Vitest 单元测试（utils、hooks、schemas）
-│   └── e2e/                         # Playwright 端到端（关键流程）
+waves-frontend/                      # 不进 Maven reactor，独立 pnpm 工程
 ├── index.html
-├── vite.config.ts                   # dev proxy 配置（见下文）
-├── tailwind.config.ts
-├── biome.json
-├── tsconfig.json
-├── pnpm-lock.yaml
-└── package.json
+├── vite.config.ts                   # dev proxy：/api → http://localhost:8080（gateway）
+├── biome.json                       # lint + format
+├── tsconfig.json / tsconfig.app.json / tsconfig.node.json
+├── package.json / pnpm-lock.yaml    # 依赖权威出处
+├── components.json                  # shadcn/ui 配置
+├── Dockerfile / nginx.conf          # 生产：pnpm build + nginx 托管，/api/ 反代到 gateway
+└── src/
+    ├── main.tsx                     # 应用入口
+    ├── routeTree.gen.ts             # TanStack Router 自动生成（勿手改）
+    ├── routes/
+    │   ├── __root.tsx               # 全局 layout：sider + header + outlet
+    │   ├── index.tsx                # 首页
+    │   ├── _authed.tsx              # 路由组 layout（下划线前缀不进 URL）
+    │   └── _authed/                 # 7 个业务域子目录
+    │       ├── goods/               # 平台商品（index + $id）+ categories/ attribute-defs/
+    │       │                        #   attribute-groups/ spus/ skus/（各 index + $code）
+    │       ├── inventory/           # 库存查询 + inbound-orders/ outbound-orders/ transactions/
+    │       ├── purchase/            # 概览 + purchase-orders/ receive-orders/ suppliers/
+    │       ├── orders/              # 概览 + sales-orders/ fulfillment-orders/ packages/
+    │       ├── logistics/           # 概览 + channels/ freight-templates/ shipments/
+    │       ├── settlements/         # 概览 + settlement-orders/ items/ payments/
+    │       └── transfers/           # 概览 + transfer-orders/
+    ├── lib/
+    │   ├── api/                     # 按领域拆分的 typed API 客户端（fetch 封装，统一解包 ResponseDto）
+    │   ├── queries/                 # 数据请求 hooks
+    │   ├── schemas/                 # Zod schemas（与后端 DTO 对齐）
+    │   ├── hooks/                   # 通用 hooks
+    │   └── utils.ts
+    ├── components/                  # 通用组件（ui / data-table / layout / status-badge 等）
+    └── features/                    # 跨切面 feature 模块
 ```
 
 ---
@@ -237,6 +183,8 @@ export async function apiGet<T>(
 
 ## 状态管理分层
 
+> 本节为立项时的选型方案；实际依赖以 `waves-frontend/package.json` 为准。
+
 | 类型                      | 工具                            | 示例               |
 |-------------------------|-------------------------------|------------------|
 | **服务端状态**（远端数据缓存、失效、重取） | TanStack Query                | 商品列表、订单详情、库存余量   |
@@ -248,7 +196,9 @@ export async function apiGet<T>(
 
 ---
 
-## FP 使用模式（Remeda 实战）
+## FP 使用模式（立项时示例）
+
+> 本节为立项时的编码示例；数据变换所用的具体工具库以 `waves-frontend/package.json` 为准。
 
 后台管理的 FP 甜点场景是**表格派生数据、API 响应变形、仪表盘聚合**：
 
@@ -295,26 +245,30 @@ schema 由 [zod-from-openapi](https://github.com/astahmer/zod-from-openapi) 生�
 
 ---
 
-## 认证与权限
+## 认证与权限（规划中，见 roadmap 阶段 1）
 
-当前后端 gateway 暂未实现鉴权（无 `SecurityWebFilterChain`），所以**前端 v1 只做 mock 登录**：
+**当前未实现任何鉴权**：后端 gateway 无鉴权（无 `SecurityWebFilterChain`），前端没有登录页（`routes/` 下不存在 `login.tsx`），也没有 `beforeLoad` 路由守卫——所有 API 实际开放。
 
-- `POST /api/base/login`（待 waves-base 实现）换取 JWT，存 `localStorage`
-- 所有 `/api/**` 请求经 `lib/api/client.ts` 自动注入 `Authorization: Bearer <token>`
-- TanStack Router 的 `beforeLoad` 钩子检查 token，未登录跳 `/login`
-- 路由级权限（admin/operator/viewer）通过 `beforeLoad` 校验，权限定义在前端常量
+以下为原设计、也是 roadmap 阶段 1 的计划内容，落地时按此实施：
+
+- 网关统一 JWT/OIDC 校验，Feign 调用透传令牌；前端登录/登出
+- 登录换取 JWT 后，`/api/**` 请求经 `lib/api/client.ts` 自动注入 `Authorization: Bearer <token>`
+- TanStack Router 的 `beforeLoad` 钩子检查登录态，未登录跳 `/login`
+- 路由级权限（admin / operator）通过 `beforeLoad` 校验，权限定义在前端常量
 
 > 后端鉴权落地后，前端无需改动业务代码——仅在 `client.ts` 补充 401 拦截与刷新 token 逻辑。
 
 ---
 
-## 测试策略（对齐后端测试金字塔）
+## 测试策略（规划中，见 roadmap 阶段 2）
+
+**当前前端尚无测试**（仓库内无 tests 目录）。下表为规划的目标分层，实施排期见 roadmap 阶段 2（前端 Vitest + Testing Library 基线）：
 
 | 层次     | 工具                        | 覆盖范围                                                 |
 |--------|---------------------------|------------------------------------------------------|
-| 单元测试   | Vitest + Testing Library  | utils（Remeda helpers、format）、hooks、Zod schemas、纯函数组件 |
+| 单元测试   | Vitest + Testing Library  | utils、hooks、Zod schemas、纯函数组件                       |
 | 组件测试   | Vitest + Testing Library  | 表格、表单、对话框等独立组件                                       |
-| E2E 测试 | Playwright                | 关键流程：登录、建商品、锁库存、确认出库、签收、结算                           |
+| E2E 测试 | Playwright                | 关键流程：登录、建商品、锁库存、确认出库、签收、结算（依赖鉴权落地，见 roadmap 阶段 1） |
 | 视觉回归   | （后续）Storybook + Chromatic | 视觉变更检测                                               |
 
 **E2E 优先级**：与后端 `waves-test` 的集成测试场景一一对应（采购入库、销售履约、订单取消、采购退货、库存质检、库存盘点），形成前后端双层验证网。
