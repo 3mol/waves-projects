@@ -7,11 +7,13 @@ import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.FilteredClassLoader
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner
+import org.springframework.orm.ObjectOptimisticLockingFailureException
 
 /**
  * CommonExceptionHandlingAutoConfiguration 注册条件单测：
- * - Servlet Web 应用注册两个处理器；
- * - 类路径没有 feign-core（goods/settlement/logistics）时只注册基础处理器；
+ * - Servlet Web 应用注册基础 + Feign + 乐观锁三个处理器；
+ * - 类路径没有 feign-core（goods/settlement/logistics）时不注册 Feign 处理器；
+ * - 类路径没有 spring-orm 时不注册乐观锁处理器（防 NoClassDefFoundError）；
  * - 非 Web 应用（waves-gateway 为 WebFlux、clients 为纯库）不注册任何处理器；
  * - 服务声明同类型 bean 时 auto-configuration 退让（@ConditionalOnMissingBean）。
  */
@@ -21,10 +23,11 @@ class CommonExceptionHandlingAutoConfigurationTest {
         .withConfiguration(AutoConfigurations.of(CommonExceptionHandlingAutoConfiguration::class.java))
 
     @Test
-    fun `registers both handlers in servlet web application`() {
+    fun `registers all three handlers in servlet web application`() {
         webRunner.run { context ->
             assertThat(context).hasSingleBean(CommonGlobalExceptionHandler::class.java)
             assertThat(context).hasSingleBean(FeignClientExceptionHandler::class.java)
+            assertThat(context).hasSingleBean(OptimisticLockExceptionHandler::class.java)
         }
     }
 
@@ -35,6 +38,18 @@ class CommonExceptionHandlingAutoConfigurationTest {
             .run { context ->
                 assertThat(context).hasSingleBean(CommonGlobalExceptionHandler::class.java)
                 assertThat(context).doesNotHaveBean(FeignClientExceptionHandler::class.java)
+                // feign-core 缺席不影响乐观锁处理器（spring-orm 仍在）
+                assertThat(context).hasSingleBean(OptimisticLockExceptionHandler::class.java)
+            }
+    }
+
+    @Test
+    fun `skips optimistic-lock handler when spring-orm is absent`() {
+        webRunner
+            .withClassLoader(FilteredClassLoader(ObjectOptimisticLockingFailureException::class.java))
+            .run { context ->
+                assertThat(context).hasSingleBean(CommonGlobalExceptionHandler::class.java)
+                assertThat(context).doesNotHaveBean(OptimisticLockExceptionHandler::class.java)
             }
     }
 
