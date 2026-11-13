@@ -10,6 +10,7 @@ import cc.miaooo.waves.common.event.TransferCompletedPayload
 import cc.miaooo.waves.common.event.TransferItemSnapshot
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
+import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.client.InventoryFeignClient
 import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
@@ -61,8 +62,9 @@ class TransferOrderService(
                 "源仓库与目标仓库不能相同: ${request.fromWarehouseCode}"
             )
         }
-        inventoryFeignClient.getWarehouseByCode(request.fromWarehouseCode)
-        inventoryFeignClient.getWarehouseByCode(request.toWarehouseCode)
+        // 仓库不存在时上游返回 code=5001，unwrapOrThrow 直接抛出（此前响应被整体丢弃、校验形同虚设）
+        inventoryFeignClient.getWarehouseByCode(request.fromWarehouseCode).unwrapOrThrow()
+        inventoryFeignClient.getWarehouseByCode(request.toWarehouseCode).unwrapOrThrow()
 
         val order = TransferOrder().apply {
             transferOrderCode = request.transferOrderCode
@@ -92,8 +94,13 @@ class TransferOrderService(
         }
         // 审批前校验源仓可用库存 ≥ 调拨量（库存模块在创建 OB 时不做此校验，必须由调用方保证）
         order.items.forEach { item ->
-            val inv = inventoryFeignClient.getInventory(order.fromWarehouseCode, item.skuCode).data
-            val available = inv?.availableQty ?: 0
+            // 库存记录不存在（INVENTORY_NOT_FOUND，尚未入库）视为可用 0；其余上游错误透传
+            val available = try {
+                inventoryFeignClient.getInventory(order.fromWarehouseCode, item.skuCode)
+                    .unwrapOrThrow().availableQty
+            } catch (e: BusinessException) {
+                if (e.code == BusinessException.INVENTORY_NOT_FOUND) 0 else throw e
+            }
             if (available < item.quantity) {
                 throw BusinessException(
                     BusinessException.INSUFFICIENT_AVAILABLE,
@@ -103,6 +110,7 @@ class TransferOrderService(
             }
         }
         val outboundOrderCode = "OB-TO-${order.transferOrderCode}"
+        // 创建失败（如源仓库存不足被 inventory 拒绝）时抛上游错误码，避免调拨单「已确认却未锁库存」
         inventoryFeignClient.createOutboundOrder(
             CreateOutboundOrderRequest(
                 outboundOrderCode = outboundOrderCode,
@@ -113,7 +121,7 @@ class TransferOrderService(
                     OutboundOrderItemDto(skuCode = it.skuCode, quantity = it.quantity)
                 }
             )
-        )
+        ).unwrapOrThrow()
         order.outboundOrderCode = outboundOrderCode
         order.status = TransferStatus.CONFIRMED
         order.confirmedAt = LocalDateTime.now()
@@ -237,7 +245,7 @@ class TransferOrderService(
             inventoryFeignClient.confirmPartialOutboundOrder(
                 code = obCode,
                 request = cc.miaooo.waves.inventory.client.dto.ConfirmPartialRequest(itemsForThisTransfer)
-            )
+            ).unwrapOrThrow()
         }
 
         // ② 物流创建多箱货件 → 获得 shipmentCode + trackingNo
@@ -260,8 +268,9 @@ class TransferOrderService(
                 logisticsAttributes = request.logisticsAttributes
             )
         )
-        val actualShipmentCode = logisticsResp.data?.shipmentCode ?: shipmentCode
-        val trackingNo = logisticsResp.data?.trackingNo ?: ""
+        val created = logisticsResp.unwrapOrThrow()
+        val actualShipmentCode = created.shipmentCode
+        val trackingNo = created.trackingNo
 
         // ②b 在目标仓创建 InboundOrder（编码 IB-MPS-{shipmentCode}）—— 记录在途
         inventoryFeignClient.createInboundOrder(
@@ -272,7 +281,7 @@ class TransferOrderService(
                 sourceCode = actualShipmentCode,
                 items = aggregatedItems.map { InboundOrderItemDto(it.skuCode, it.quantity) }
             )
-        )
+        ).unwrapOrThrow()
 
         // ④ 回填 Box
         boxes.forEach { boxService.markDispatched(it, actualShipmentCode) }
