@@ -162,12 +162,12 @@ jobs:
           cache: pnpm
           cache-dependency-path: waves-frontend/pnpm-lock.yaml
       - name: Install dependencies
-        # pnpm-workspace.yaml 只有 allowBuilds、没有 packages 字段，pnpm 9 会报错；
-        # 这里忽略 workspace 文件，与 Dockerfile 的行为保持一致。
-        run: pnpm install --frozen-lockfile --ignore-workspace
+        run: pnpm install --frozen-lockfile
       - name: Type check
-        run: pnpm --ignore-workspace run typecheck
+        run: pnpm run typecheck
+      - name: Lint
+        run: pnpm run lint
       - name: Unit tests
-        run: pnpm --ignore-workspace exec vitest run --passWithNoTests
+        run: pnpm exec vitest run
       - name: Build
-        run: pnpm --ignore-workspace run build
+        run: pnpm run build
