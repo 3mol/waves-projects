@@ -2,6 +2,7 @@ package cc.miaooo.waves.order.service
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
+import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.SalesOrderStatus
 import cc.miaooo.waves.common.enum.SettlementDirection
@@ -196,8 +197,10 @@ class SalesOrderService(
     private fun resolvePlatformSkus(platformSkus: Set<String>): Map<String, String> {
         if (platformSkus.isEmpty()) return emptyMap()
         return try {
-            val response = goodsFeignClient.listOnSaleGoods()
-            val onSale = response.data?.associate { it.platformSku to (it.relatedSkuCode ?: "") } ?: emptyMap()
+            // unwrapOrThrow 透传上游业务错误码（如 GOODS_UNAVAILABLE），
+            // 避免上游失败被空 map 兜底吞掉后误报本地 GOODS_NOT_FOUND
+            val onSale = goodsFeignClient.listOnSaleGoods().unwrapOrThrow()
+                .associate { it.platformSku to (it.relatedSkuCode ?: "") }
             val missing = platformSkus - onSale.keys
             if (missing.isNotEmpty()) {
                 throw BusinessException(
