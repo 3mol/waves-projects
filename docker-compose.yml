@@ -6,6 +6,12 @@
 #   docker compose logs -f waves-goods   # 跟踪某个服务日志
 #
 # 混合调试模式（只起 Kafka，服务跑宿主）请用 docker-compose.kafka.yml。
+#
+# 加固约定（issue #24）：
+#   - postgres / kafka / 各业务服务均定义 healthcheck；
+#   - depends_on 一律用映射形式 + condition: service_healthy（就绪而非仅启动）；
+#   - 业务服务 restart: unless-stopped；JVM 服务 mem_limit 512m（配合
+#     -XX:MaxRAMPercentage=75 → 堆上限 ~384m），前端 nginx 128m。
 
 services:
   # ---------- 基础设施 ----------
@@ -32,6 +38,14 @@ services:
       TZ: Asia/Shanghai
     volumes:
       - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      # 容器内引导地址用 KRaft 内部 PLAINTEXT 端口（advertised 为 kafka:29092，
+      # 容器内可自解析），不要用 EXTERNAL 9092（advertised 是宿主 localhost）。
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server kafka:29092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
 
   # ---------- 数据库 ----------
   waves-postgres:
@@ -98,8 +112,19 @@ services:
       SPRING_DATASOURCE_USERNAME: waves_goods_app
       SPRING_DATASOURCE_PASSWORD: waves_goods_pwd
     depends_on:
-      - kafka
-      - waves-postgres
+      kafka:
+        condition: service_healthy
+      waves-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      # 运行镜像 eclipse-temurin:21-jre 自带 wget；actuator health 在 UP 时返回 200。
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8081/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   waves-inventory:
     build:
@@ -118,9 +143,20 @@ services:
       GOODS_SERVICE_URL: http://waves-goods:8081
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     depends_on:
-      - kafka
-      - waves-goods
-      - waves-postgres
+      kafka:
+        condition: service_healthy
+      waves-goods:
+        condition: service_healthy
+      waves-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8086/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   waves-logistics:
     build:
@@ -139,8 +175,18 @@ services:
       SPRING_DATASOURCE_USERNAME: waves_logistics_app
       SPRING_DATASOURCE_PASSWORD: waves_logistics_pwd
     depends_on:
-      - kafka
-      - waves-postgres
+      kafka:
+        condition: service_healthy
+      waves-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8088/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   waves-transfer:
     build:
@@ -160,10 +206,22 @@ services:
       SPRING_DATASOURCE_USERNAME: waves_transfer_app
       SPRING_DATASOURCE_PASSWORD: waves_transfer_pwd
     depends_on:
-      - kafka
-      - waves-inventory
-      - waves-logistics
-      - waves-postgres
+      kafka:
+        condition: service_healthy
+      waves-inventory:
+        condition: service_healthy
+      waves-logistics:
+        condition: service_healthy
+      waves-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8087/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   waves-order:
     build:
@@ -184,11 +242,24 @@ services:
       SPRING_DATASOURCE_USERNAME: waves_order_app
       SPRING_DATASOURCE_PASSWORD: waves_order_pwd
     depends_on:
-      - kafka
-      - waves-goods
-      - waves-inventory
-      - waves-logistics
-      - waves-postgres
+      kafka:
+        condition: service_healthy
+      waves-goods:
+        condition: service_healthy
+      waves-inventory:
+        condition: service_healthy
+      waves-logistics:
+        condition: service_healthy
+      waves-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8082/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   waves-settlement:
     build:
@@ -206,8 +277,18 @@ services:
       SPRING_DATASOURCE_USERNAME: waves_settlement_app
       SPRING_DATASOURCE_PASSWORD: waves_settlement_pwd
     depends_on:
-      - kafka
-      - waves-postgres
+      kafka:
+        condition: service_healthy
+      waves-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8083/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   waves-purchase:
     build:
@@ -227,10 +308,22 @@ services:
       INVENTORY_SERVICE_URL: http://waves-inventory:8086
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     depends_on:
-      - kafka
-      - waves-goods
-      - waves-inventory
-      - waves-postgres
+      kafka:
+        condition: service_healthy
+      waves-goods:
+        condition: service_healthy
+      waves-inventory:
+        condition: service_healthy
+      waves-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8085/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   waves-order-sync:
     build:
@@ -249,8 +342,18 @@ services:
       WAVES_SYNC_MOCK_BATCH_SIZE: "1"
       WAVES_SYNC_MOCK_INTERVAL_MS: "5000"
     depends_on:
-      - kafka
-      - waves-goods
+      kafka:
+        condition: service_healthy
+      waves-goods:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8090/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   waves-task:
     build:
@@ -271,8 +374,18 @@ services:
       # 任务产物 xlsx 持久化到命名卷，避免容器重建后丢文件
       - waves-task-data:/app/data
     depends_on:
-      - waves-goods
-      - waves-postgres
+      waves-goods:
+        condition: service_healthy
+      waves-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8091/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   # ---------- 网关 ----------
   waves-gateway:
@@ -289,15 +402,32 @@ services:
       # 不用 env var 是因为 Spring Boot 3.x 对索引 list 的 env var 绑定在大数量路由时会 "left unbound" 失败
       SPRING_PROFILES_ACTIVE: docker
     depends_on:
-      - waves-goods
-      - waves-order
-      - waves-settlement
-      - waves-purchase
-      - waves-inventory
-      - waves-transfer
-      - waves-logistics
-      - waves-order-sync
-      - waves-task
+      waves-goods:
+        condition: service_healthy
+      waves-order:
+        condition: service_healthy
+      waves-settlement:
+        condition: service_healthy
+      waves-purchase:
+        condition: service_healthy
+      waves-inventory:
+        condition: service_healthy
+      waves-transfer:
+        condition: service_healthy
+      waves-logistics:
+        condition: service_healthy
+      waves-order-sync:
+        condition: service_healthy
+      waves-task:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   # ---------- 前端 ----------
   waves-frontend:
@@ -311,7 +441,17 @@ services:
     environment:
       TZ: Asia/Shanghai
     depends_on:
-      - waves-gateway
+      waves-gateway:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 128m
+    healthcheck:
+      # nginx:alpine 自带 busybox wget。
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 volumes:
   kafka-data:
