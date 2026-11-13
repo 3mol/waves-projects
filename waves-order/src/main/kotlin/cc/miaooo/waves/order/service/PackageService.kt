@@ -2,6 +2,7 @@ package cc.miaooo.waves.order.service
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
+import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.enum.FulfillmentStatus
 import cc.miaooo.waves.common.enum.PackageStatus
 import cc.miaooo.waves.common.exception.BusinessException
@@ -177,14 +178,7 @@ class PackageService(
             weight = weight
         )
         try {
-            val response = logisticsFeignClient.createShipment(createRequest)
-            if (response.code != 200) {
-                throw BusinessException(
-                    response.code,
-                    "创建运单失败: ${response.message}"
-                )
-            }
-            return response.data?.shipmentCode ?: ""
+            return logisticsFeignClient.createShipment(createRequest).unwrapOrThrow().shipmentCode
         } catch (e: FeignException) {
             throw BusinessException(
                 BusinessException.FULFILLMENT_STATUS_INVALID,
