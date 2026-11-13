@@ -3,7 +3,7 @@ package cc.miaooo.waves.inventory.controller
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.entity.Inventory
 import cc.miaooo.waves.inventory.service.InventoryService
-import cc.miaooo.waves.inventory.exception.GlobalExceptionHandler
+import cc.miaooo.waves.common.exception.CommonGlobalExceptionHandler
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -27,7 +27,7 @@ class InventoryControllerTest {
     @BeforeEach
     fun setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(InventoryController(inventoryService))
-            .setControllerAdvice(GlobalExceptionHandler())
+            .setControllerAdvice(CommonGlobalExceptionHandler())
             .build()
     }
 
