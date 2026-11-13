@@ -25,7 +25,7 @@ interface InventoryFeignClient {
     fun getInventory(
         @PathVariable("warehouseCode") warehouseCode: String,
         @PathVariable("skuCode") skuCode: String
-    ): ResponseDto<InventoryClientResponse?>
+    ): ResponseDto<InventoryClientResponse>
 
     @PostMapping("/api/inbound-order")
     fun createInboundOrder(@RequestBody request: CreateInboundOrderRequest): ResponseDto<InboundOrderClientResponse>

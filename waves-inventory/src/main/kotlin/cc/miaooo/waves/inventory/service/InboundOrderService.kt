@@ -2,6 +2,7 @@ package cc.miaooo.waves.inventory.service
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
+import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.enum.InboundOrderStatus
 import cc.miaooo.waves.common.enum.InboundSourceType
 import cc.miaooo.waves.common.enum.InventoryTxType
@@ -127,8 +128,9 @@ class InboundOrderService(
 
     private fun validateSkuCodes(skuCodes: Set<String>) {
         if (skuCodes.isEmpty()) return
-        val response = goodsFeignClient.listSkus()
-        val data = response.data ?: emptyList()
+        // unwrapOrThrow 透传上游业务错误码（如 goods 的 GOODS_UNAVAILABLE），
+        // 避免上游失败被空列表兜底吞掉后误报本地 GOODS_NOT_FOUND
+        val data = goodsFeignClient.listSkus().unwrapOrThrow()
         val existing = data.map { it.skuCode }.toSet()
         val missing = skuCodes - existing
         if (missing.isNotEmpty()) {
