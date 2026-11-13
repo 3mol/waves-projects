@@ -1,8 +1,10 @@
 package cc.miaooo.waves.order.repository.jpa
 
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.order.entity.Package
 import cc.miaooo.waves.order.repository.PackageRepository
 import org.springframework.context.annotation.Profile
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
@@ -40,4 +42,22 @@ class JpaPackageRepositoryAdapter(
 
     override fun listByFulfillmentCode(fulfillmentOrderCode: String): List<Package> =
         inner.findByFulfillmentOrderCode(fulfillmentOrderCode)
+
+    /**
+     * 原子创建（#23）：并发撞 package_code 唯一约束时翻译为
+     * BusinessException(PACKAGE_CODE_DUPLICATE)。撞约束后事务已被数据库
+     * 中止，直接上抛回滚，不得在本事务内继续查询。
+     */
+    override fun saveIfAbsent(entity: Package): Package {
+        inner.findByPackageCode(entity.packageCode)?.let { return it }
+        return try {
+            inner.saveAndFlush(entity)
+        } catch (e: DataIntegrityViolationException) {
+            throw BusinessException(
+                BusinessException.PACKAGE_CODE_DUPLICATE,
+                "包裹编码已存在: ${entity.packageCode}",
+                e
+            )
+        }
+    }
 }

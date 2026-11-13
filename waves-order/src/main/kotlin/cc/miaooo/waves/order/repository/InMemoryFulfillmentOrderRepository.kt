@@ -17,4 +17,11 @@ class InMemoryFulfillmentOrderRepository : InMemoryRepository<FulfillmentOrder>(
 
     override fun listBySalesOrderCode(salesOrderCode: String): List<FulfillmentOrder> =
         store.values.filter { it.salesOrderCode == salesOrderCode }.toList()
+
+    /**
+     * 「按编码查 + 插入」整体为一个临界区（#23），语义见 [FulfillmentOrderRepository.saveIfAbsent]。
+     */
+    override fun saveIfAbsent(entity: FulfillmentOrder): FulfillmentOrder = synchronized(store) {
+        store.values.find { it.fulfillmentOrderCode == entity.fulfillmentOrderCode } ?: save(entity)
+    }
 }

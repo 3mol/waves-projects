@@ -21,6 +21,7 @@ import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.util.concurrent.ConcurrentHashMap
 
 @Service
 @Transactional
@@ -30,7 +31,22 @@ class PackageService(
     private val logisticsFeignClient: LogisticsFeignClient
 ) {
 
-    fun create(request: CreatePackageRequest): PackageResponse {
+    /**
+     * #23：同一履约单的「累计打包量校验 + 创建」互斥体（按 fulfillmentOrderCode 粒度，
+     * 参照 InventoryService 的服务级锁模式）。校验与落库不在同一临界区时，
+     * 并发包裹可双双通过「已打包 + 本次 ≤ 履约量」校验造成超打包。
+     */
+    private val createLocks = ConcurrentHashMap<String, Any>()
+
+    private fun createLock(fulfillmentOrderCode: String): Any =
+        createLocks.computeIfAbsent(fulfillmentOrderCode) { Any() }
+
+    fun create(request: CreatePackageRequest): PackageResponse =
+        synchronized(createLock(request.fulfillmentOrderCode)) {
+            doCreate(request)
+        }
+
+    private fun doCreate(request: CreatePackageRequest): PackageResponse {
         if (packageRepository.existsByCode(request.packageCode)) {
             throw BusinessException(
                 BusinessException.PACKAGE_CODE_DUPLICATE,
@@ -51,7 +67,8 @@ class PackageService(
             )
         }
 
-        // Enforce cumulative package qty ≤ fulfillment qty per SKU
+        // Enforce cumulative package qty ≤ fulfillment qty per SKU.
+        // 与下方落库在同一互斥区内（#23），并发创建不会双双通过累计量校验。
         request.items.forEach { reqItem ->
             val fulfillmentQty = f.items.find { it.skuCode == reqItem.skuCode }?.quantity
                 ?: throw BusinessException(
@@ -77,8 +94,15 @@ class PackageService(
             status = PackageStatus.CREATED
             items = request.items.map { PackageItem(it.skuCode, it.quantity) }.toMutableList()
         }
-        packageRepository.save(pkg)
-        return toResponse(pkg)
+        val saved = packageRepository.saveIfAbsent(pkg)
+        if (saved !== pkg) {
+            // 并发同码（跨履约单，未被履约单级互斥区覆盖）抢先落库——判为编码冲突
+            throw BusinessException(
+                BusinessException.PACKAGE_CODE_DUPLICATE,
+                "包裹编码已存在: ${request.packageCode}"
+            )
+        }
+        return toResponse(saved)
     }
 
     fun getByCode(code: String): PackageResponse {
