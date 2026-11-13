@@ -4,6 +4,7 @@ import java.math.BigDecimal
 
 /** Service base URLs. Override via system property if running non-default ports. */
 object ServiceUrls {
+    val GATEWAY: String = System.getProperty("gateway.url", "http://localhost:8080")
     val GOODS: String = System.getProperty("goods.url", "http://localhost:8081")
     val INVENTORY: String = System.getProperty("inventory.url", "http://localhost:8086")
     val PURCHASE: String = System.getProperty("purchase.url", "http://localhost:8085")
