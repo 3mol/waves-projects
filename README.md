@@ -159,7 +159,7 @@ docker compose -f docker-compose.kafka.yml up -d
 
 ### 方式三：前端开发
 
-前置：Node 20 + pnpm 9。开发服务器监听 `127.0.0.1:5173`，`/api` 代理到网关 `:8080`：
+前置：Node 20 + pnpm 9.15（与 CI / Dockerfile 锁定的 9.15.0 一致）。开发服务器监听 `127.0.0.1:5173`，`/api` 代理到网关 `:8080`：
 
 ```bash
 cd waves-frontend

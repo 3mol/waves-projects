@@ -11,8 +11,7 @@ WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 
 # 先装依赖（命中缓存层）
-# 注意：不 COPY pnpm-workspace.yaml —— 该文件只在 pnpm 10+ 用于 allowBuilds，
-#       pnpm 9.x 见到 workspace 文件但缺 packages 字段会报错。
+# 构建脚本白名单（pnpm.onlyBuiltDependencies）在 package.json 中，随文件一起 COPY。
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 

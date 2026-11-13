@@ -24,6 +24,7 @@ function GoodsDetailPage() {
         </CardHeader>
         <CardContent>
           {Array.from({ length: 5 }).map((_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: 骨架屏静态占位行，无稳定 id，索引作 key 安全
             <Skeleton key={i} className="mb-3 h-5 w-full" />
           ))}
         </CardContent>
