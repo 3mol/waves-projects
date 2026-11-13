@@ -81,6 +81,22 @@ class OutboundOrderServiceTest {
     }
 
     @Test
+    fun `goods upstream business error propagates its real code instead of misreporting GOODS_NOT_FOUND`() {
+        // 上游 goods 返回 code=1019（GOODS_UNAVAILABLE）——修复前 data=null 被空列表兜底吞掉，
+        // 最终误报本地 GOODS_NOT_FOUND(1001)「SKU不存在」
+        Mockito.`when`(goodsFeignClient.listSkus()).thenReturn(
+            ResponseDto.error(1019, "goods 服务暂不可用")
+        )
+
+        val ex = assertThrows(BusinessException::class.java) {
+            service.create(request("OB-ERR", "SKU-1" to 5))
+        }
+
+        assertThat(ex.code).isEqualTo(1019)
+        assertThat(ex.message).isEqualTo("goods 服务暂不可用")
+    }
+
+    @Test
     fun `create with insufficient balance on the second item leaves no orphan lock`() {
         stubSkus("SKU-1", "SKU-2")
         givenAvailable("SKU-1", 10)

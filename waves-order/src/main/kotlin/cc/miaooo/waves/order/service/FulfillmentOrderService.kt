@@ -2,6 +2,7 @@ package cc.miaooo.waves.order.service
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
+import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.enum.FulfillmentStatus
 import cc.miaooo.waves.common.enum.OutboundOrderStatus
 import cc.miaooo.waves.common.enum.SalesOrderStatus
@@ -247,14 +248,8 @@ class FulfillmentOrderService(
             items = f.items.map { OutboundOrderItemDto(it.skuCode, it.quantity) }
         )
         try {
-            val response = inventoryFeignClient.createOutboundOrder(request)
-            if (response.code != 200) {
-                // Propagate upstream business code (e.g. 5004 insufficient stock) so callers can distinguish
-                throw BusinessException(
-                    response.code,
-                    "创建出库单失败: ${response.message}"
-                )
-            }
+            // unwrapOrThrow 抛出携带上游业务 code 的 BusinessException（如 5004 库存不足），调用方可据此区分
+            inventoryFeignClient.createOutboundOrder(request).unwrapOrThrow()
         } catch (e: FeignException) {
             throw BusinessException(
                 BusinessException.FULFILLMENT_STATUS_INVALID,
@@ -295,13 +290,7 @@ class FulfillmentOrderService(
 
     private fun cancelOutboundOrder(outboundOrderCode: String) {
         try {
-            val response = inventoryFeignClient.cancelOutboundOrder(outboundOrderCode)
-            if (response.code != 200) {
-                throw BusinessException(
-                    response.code,
-                    "取消出库单失败: ${response.message}"
-                )
-            }
+            inventoryFeignClient.cancelOutboundOrder(outboundOrderCode).unwrapOrThrow()
         } catch (e: FeignException) {
             throw BusinessException(
                 BusinessException.FULFILLMENT_STATUS_INVALID,
@@ -312,13 +301,7 @@ class FulfillmentOrderService(
 
     private fun confirmOutboundOrder(outboundOrderCode: String) {
         try {
-            val response = inventoryFeignClient.confirmOutboundOrder(outboundOrderCode)
-            if (response.code != 200) {
-                throw BusinessException(
-                    response.code,
-                    "确认出库单失败: ${response.message}"
-                )
-            }
+            inventoryFeignClient.confirmOutboundOrder(outboundOrderCode).unwrapOrThrow()
         } catch (e: FeignException) {
             throw BusinessException(
                 BusinessException.FULFILLMENT_STATUS_INVALID,

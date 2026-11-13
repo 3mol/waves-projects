@@ -4,6 +4,7 @@ import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.enum.FulfillmentStatus
 import cc.miaooo.waves.common.enum.PackageStatus
 import cc.miaooo.waves.common.enum.SalesOrderStatus
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.client.InventoryFeignClient
 import cc.miaooo.waves.inventory.client.dto.CreateOutboundOrderRequest
 import cc.miaooo.waves.inventory.client.dto.OutboundOrderClientResponse
@@ -77,7 +78,7 @@ class FulfillmentOrderServiceTest {
             )
         )
         `when`(inventoryFeignClient.cancelOutboundOrder("OB-F-1"))
-            .thenReturn(ResponseDto())
+            .thenReturn(ResponseDto.success(OutboundOrderClientResponse()))
 
         service.cancel("F-1")
 
@@ -184,6 +185,18 @@ class FulfillmentOrderServiceTest {
         assertThat(fulfillmentOrderRepository.findByCode("F-2")!!.outboundOrderCode)
             .isEqualTo("OB-F-2-R1")
         verify(inventoryFeignClient, times(2)).createOutboundOrder(anyOutboundRequest())
+    }
+
+    @Test
+    fun `inventory upstream business error on create outbound propagates its real code`() {
+        stubCreateBasics()
+        `when`(inventoryFeignClient.createOutboundOrder(anyOutboundRequest()))
+            .thenReturn(ResponseDto.error(5004, "可用库存不足"))
+
+        val ex = assertThrows(BusinessException::class.java) { service.create(createRequest("F-ERR")) }
+
+        assertThat(ex.code).isEqualTo(5004)
+        assertThat(ex.message).isEqualTo("可用库存不足")
     }
 
     private fun anyOutboundRequest(): CreateOutboundOrderRequest =

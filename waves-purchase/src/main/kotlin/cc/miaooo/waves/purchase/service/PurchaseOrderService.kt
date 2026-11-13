@@ -3,6 +3,7 @@ package cc.miaooo.waves.purchase.service
 import cc.miaooo.waves.common.enum.PurchaseOrderStatus
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
+import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import cc.miaooo.waves.purchase.dto.CreatePurchaseOrderRequest
@@ -158,8 +159,8 @@ class PurchaseOrderService(
 
     private fun validateSkuCodes(skuCodes: Set<String>) {
         if (skuCodes.isEmpty()) return
-        val response = goodsFeignClient.listSkus()
-        val data = response.data ?: emptyList()
+        // unwrapOrThrow 透传上游业务错误码，避免上游失败被空列表兜底吞掉后误报本地 GOODS_NOT_FOUND
+        val data = goodsFeignClient.listSkus().unwrapOrThrow()
         val existing = data.map { it.skuCode }.toSet()
         val missing = skuCodes - existing
         if (missing.isNotEmpty()) {
