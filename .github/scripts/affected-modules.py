@@ -17,12 +17,19 @@ Outputs (stdout, one ``key=value`` per line, consumed by the GitHub workflow):
   any module that could affect every module (CI config, mvnw, Dockerfiles...),
   forcing the full backend set.
 - ``frontend=<true|false>`` — whether waves-frontend (or global config) changed.
+- ``shared_modules=<comma-separated module paths>`` — the shared modules CI
+  must pre-install, in dependency order (waves-bom first). Single source of
+  truth for the workflow's install loop (and kept in sync with Dockerfile.base
+  by hand — see its comment).
 
 Usage:
     affected-modules.py <git-repo-root> [base-sha] [head-sha]
 
-With no base/sha arguments, or on error, the script falls back to the full set
-(conservative). The diff is ``base...head`` (merge-base), so commits merged
+With no base/sha arguments, or on git/pom errors, the script falls back to the
+full set (conservative). The startup catalog validation, however, always fails
+hard: MODULES/ORDER/SHARED inconsistency or drift from the module directories
+on disk is a CI error, never silently trimmed (see validate_catalog).
+The diff is ``base...head`` (merge-base), so commits merged
 into the base branch after the PR started do not count as changes.
 """
 
@@ -81,16 +88,102 @@ ORDER = [
     "waves-test",
 ]
 
+# CI 需要预 install 的共享模块（按依赖序，waves-bom 最先）。
+# 这是 ci.yml install 循环的单一事实源；与 Dockerfile.base install 的模块集合
+# 必须保持一致（Dockerfile.base 无法被本脚本校验，改动时手动同步，见 PR 约定）。
+SHARED = [
+    "waves-bom",
+    "waves-common",
+    "waves-eventing",
+    "clients/goods-client",
+    "clients/inventory-client",
+    "clients/logistics-client",
+    "clients/settlement-client",
+]
+
 # 仓库自身的 groupId；对它的依赖即兄弟模块。
 OWN_GROUP_ID = "cc.miaooo"
 
 # Paths that never affect any build.
+# 注意：.github/ 下只有 workflows/ 属于全局配置；.github/scripts/ 是差分检测
+# 逻辑自身（本脚本、jacoco-summary.py），改动必须触发全量验证，不能被忽略。
 IGNORE_RE = re.compile(
-    r"^(\.github/(?!workflows/)|docs/|grafana/|prometheus/)"
+    r"^(docs/|grafana/|prometheus/)"
     r"|\.md$|^\.(git|docker)ignore$|CLAUDE\.md$|LICENSE"
 )
 
 FRONTEND_PREFIX = "waves-frontend/"
+
+
+def discover_modules(repo: str) -> set[str]:
+    """扫描仓库磁盘，得到 Maven 模块目录候选集合。
+
+    规则：顶层（及一层子目录，如 clients/*）含 pom.xml 的目录都是候选；
+    自身有 pom.xml 且子目录也有的聚合目录（clients/）不算模块，取其子目录。
+    waves-frontend 无 pom.xml，天然不在 Maven 模块清单内。
+    """
+    top = os.path.abspath(repo)
+    found: set[str] = set()
+    for entry in sorted(os.listdir(top)):
+        if entry.startswith("."):
+            continue
+        path = os.path.join(top, entry)
+        if not os.path.isdir(path):
+            continue
+        children = [
+            sub for sub in sorted(os.listdir(path))
+            if not sub.startswith(".")
+            and os.path.isfile(os.path.join(path, sub, "pom.xml"))
+        ]
+        if children:
+            found.update(f"{entry}/{sub}" for sub in children)
+        elif os.path.isfile(os.path.join(path, "pom.xml")):
+            found.add(entry)
+    return found
+
+
+def validate_catalog(repo: str) -> None:
+    """启动自检：模块清单三处（MODULES / ORDER / SHARED）一致，且与磁盘一致。
+
+    任何不一致都立即报错退出（CI 红灯），绝不静默剔除或修正——
+    否则新模块会被 ORDER 过滤悄悄丢掉，不构建不测试无告警。
+    """
+    problems: list[str] = []
+
+    only_in_modules = sorted(set(MODULES) - set(ORDER))
+    only_in_order = sorted(set(ORDER) - set(MODULES))
+    if only_in_modules:
+        problems.append(
+            f"模块在 MODULES 但不在 ORDER（输出时会被静默剔除）: {only_in_modules}"
+        )
+    if only_in_order:
+        problems.append(f"模块在 ORDER 但不在 MODULES: {only_in_order}")
+    duplicated = sorted({m for m in ORDER if ORDER.count(m) > 1})
+    if duplicated:
+        problems.append(f"ORDER 存在重复项: {duplicated}")
+    unknown_shared = [m for m in SHARED if m not in MODULES]
+    if unknown_shared:
+        problems.append(f"SHARED 引用了未知模块: {unknown_shared}")
+
+    discovered = discover_modules(repo)
+    missing = sorted(set(MODULES) - discovered)
+    extra = sorted(discovered - set(MODULES))
+    if missing:
+        problems.append(
+            f"MODULES 中的模块在磁盘上已不存在（请同步删除清单项）: {missing}"
+        )
+    if extra:
+        problems.append(
+            f"磁盘上发现新模块目录（请加入 MODULES 与 ORDER）: {extra}"
+        )
+
+    if problems:
+        for p in problems:
+            print(f"ERROR: {p}", file=sys.stderr)
+        raise SystemExit(
+            "模块清单校验失败：MODULES/ORDER/SHARED 与磁盘模块不一致，"
+            "请同步修正（见上方每条错误）。"
+        )
 
 
 def parse_depends_on(repo: str) -> dict[str, set[str]]:
@@ -217,6 +310,10 @@ def main() -> int:
     base = sys.argv[2] if len(sys.argv) > 2 else None
     head = sys.argv[3] if len(sys.argv) > 3 else "HEAD"
 
+    # 启动自检优先于一切路径（含回退全量路径）：清单漂移必须让 CI 失败，
+    # 而不是带着一份残缺清单"保守"地跑。
+    validate_catalog(repo)
+
     if not base:
         affected, full, frontend = set(MODULES), True, True
     else:
@@ -233,6 +330,7 @@ def main() -> int:
     print(f"affected={','.join(ordered)}")
     print(f"all_backend={'true' if full else 'false'}")
     print(f"frontend={'true' if frontend else 'false'}")
+    print(f"shared_modules={','.join(SHARED)}")
     return 0
 
 
