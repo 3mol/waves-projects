@@ -11,6 +11,7 @@ import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
+import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import cc.miaooo.waves.inventory.client.InventoryFeignClient
@@ -293,8 +294,11 @@ class PurchaseReturnService(
     }
 
     private fun outboundAlreadyConfirmed(outboundOrderCode: String): Boolean = try {
-        inventoryFeignClient.getOutboundOrderByCode(outboundOrderCode).data?.status ==
+        inventoryFeignClient.getOutboundOrderByCode(outboundOrderCode).unwrapOrThrow().status ==
             OutboundOrderStatus.CONFIRMED.name
+    } catch (e: BusinessException) {
+        // 查不到（OB_NOT_FOUND）等业务失败按「未确认」处理，由调用方给出明确错误
+        false
     } catch (e: FeignException) {
         false
     }
@@ -328,8 +332,8 @@ class PurchaseReturnService(
 
     private fun validateSkuCodes(skuCodes: Set<String>) {
         if (skuCodes.isEmpty()) return
-        val response = goodsFeignClient.listSkus()
-        val data = response.data ?: emptyList()
+        // unwrapOrThrow 透传上游业务错误码，避免上游失败被空列表兜底吞掉后误报本地 GOODS_NOT_FOUND
+        val data = goodsFeignClient.listSkus().unwrapOrThrow()
         val existing = data.map { it.skuCode }.toSet()
         val missing = skuCodes - existing
         if (missing.isNotEmpty()) {

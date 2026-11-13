@@ -4,6 +4,7 @@ import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.InventoryQtyType
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.dto.AdjustmentRequest
 import cc.miaooo.waves.inventory.dto.InventoryResponse
 import cc.miaooo.waves.inventory.dto.InventoryTransactionResponse
@@ -30,8 +31,13 @@ class InventoryController(private val inventoryService: InventoryService) {
         @PathVariable warehouseCode: String,
         @PathVariable skuCode: String
     ): ResponseDto<InventoryResponse> {
+        // 全系统约定：查不到即抛 *_NOT_FOUND（HTTP 200 + code=5003），
+        // 不再返回 success(null) 让调用方同时处理「code!=200」和「code=200 但 data=null」两种形态
         val inv = inventoryService.find(warehouseCode, skuCode)
-            ?: return ResponseDto.success(null)
+            ?: throw BusinessException(
+                BusinessException.INVENTORY_NOT_FOUND,
+                "库存记录不存在: WH=$warehouseCode, SKU=$skuCode"
+            )
         return ResponseDto.success(inv.toResponse())
     }
 

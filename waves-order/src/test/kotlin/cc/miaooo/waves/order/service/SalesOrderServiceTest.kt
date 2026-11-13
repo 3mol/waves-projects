@@ -126,6 +126,32 @@ class SalesOrderServiceTest {
         verify(fulfillmentOrderService, times(0)).cancel("F7")
     }
 
+    @Test
+    fun `goods upstream business error on create propagates its real code instead of misreporting GOODS_NOT_FOUND`() {
+        // 上游 goods 返回 code=1019（GOODS_UNAVAILABLE）——修复前 data=null 被空 map 兜底吞掉，
+        // 所有平台 SKU 被判定「不存在或未在售」而误报 GOODS_NOT_FOUND(1001)
+        `when`(goodsFeignClient.listOnSaleGoods()).thenReturn(
+            cc.miaooo.waves.common.dto.ResponseDto.error(1019, "goods 服务暂不可用")
+        )
+
+        val ex = assertThrows(BusinessException::class.java) {
+            service.create(
+                cc.miaooo.waves.order.dto.CreateSalesOrderRequest(
+                    salesOrderCode = "SO-ERR",
+                    items = listOf(
+                        cc.miaooo.waves.order.dto.SalesOrderItemRequest(
+                            platformSku = "PSKU-1", quantity = 1, unitPrice = BigDecimal.TEN
+                        )
+                    )
+                )
+            )
+        }
+
+        assertThat(ex.code).isEqualTo(1019)
+        assertThat(ex.message).isEqualTo("goods 服务暂不可用")
+        assertThat(salesOrderRepository.findByCode("SO-ERR")).isNull()
+    }
+
     private fun anyEvent(): DomainEvent<*, *> =
         org.mockito.ArgumentMatchers.any(SalesOrderReceivableRequested::class.java)
             ?: dummyReceivableEvent()

@@ -1,5 +1,6 @@
 package cc.miaooo.waves.ordersync.impl.mock
 
+import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -46,8 +47,10 @@ class PlatformSkuPoolLoader(
 
     private fun refresh(): List<String>? {
         return runCatching {
-            val resp = goodsFeignClient.listOnSaleGoods()
-            val list = resp.data.orEmpty().map { it.platformSku }.filter { it.isNotBlank() }
+            // unwrapOrThrow：上游业务失败（code!=200）时抛错走 warn + 保留旧缓存，
+            // 避免失败响应的空 data 被当成「在售 SKU 为空」刷进缓存
+            val list = goodsFeignClient.listOnSaleGoods().unwrapOrThrow()
+                .map { it.platformSku }.filter { it.isNotBlank() }
             log.info("platform sku pool refreshed from goods: size=${list.size}")
             list
         }.onFailure {
