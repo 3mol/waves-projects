@@ -2,7 +2,7 @@ package cc.miaooo.waves.settlement.controller
 
 import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.exception.BusinessException
-import cc.miaooo.waves.settlement.exception.GlobalExceptionHandler
+import cc.miaooo.waves.common.exception.CommonGlobalExceptionHandler
 import cc.miaooo.waves.settlement.service.SettlementItemService
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -27,7 +27,7 @@ class SettlementItemControllerTest {
     @BeforeEach
     fun setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(SettlementItemController(settlementItemService))
-            .setControllerAdvice(GlobalExceptionHandler())
+            .setControllerAdvice(CommonGlobalExceptionHandler())
             .build()
     }
 
