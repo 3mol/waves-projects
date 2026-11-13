@@ -53,8 +53,10 @@ export function DataTable<TData, TValue>({
       <Table>
         <TableBody>
           {Array.from({ length: loadingRows }).map((_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: 骨架屏静态占位行，无稳定 id，索引作 key 安全
             <TableRow key={i}>
               {Array.from({ length: skeletonCols }).map((__, j) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: 骨架屏静态占位行，无稳定 id，索引作 key 安全
                 <TableCell key={j}>
                   <Skeleton className="h-5 w-full" />
                 </TableCell>

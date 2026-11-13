@@ -1,5 +1,11 @@
 import { z } from "zod"
-import { AttributeValueTypeSchema, SalesStatusSchema, SkuTypeSchema, pageSchema } from "./common"
+import {
+  type AttributeValueType,
+  AttributeValueTypeSchema,
+  SalesStatusSchema,
+  SkuTypeSchema,
+  pageSchema,
+} from "./common"
 
 export const AttributeTripleSchema = z.object({
   code: z.string(),
@@ -37,11 +43,6 @@ export const CategoryResponseSchema = z.object({
 })
 export type CategoryResponse = z.infer<typeof CategoryResponseSchema>
 export const CategoryPageSchema = pageSchema(CategoryResponseSchema)
-
-export const UpdateCategoryRequestSchema = z.object({
-  name: z.string().min(1, "分类名称不能为空"),
-})
-export type UpdateCategoryRequest = z.infer<typeof UpdateCategoryRequestSchema>
 
 // SPU
 const BigDecimal = z.union([z.number(), z.string()])
@@ -90,16 +91,16 @@ export const SpuDetailResponseSchema = SpuResponseSchema.extend({
 })
 export type SpuDetailResponse = z.infer<typeof SpuDetailResponseSchema>
 
-export const UpdateSpuRequestSchema = z.object({
-  name: z.string().min(1, "产品名称不能为空"),
-  description: z.string(),
-  categoryCode: z.string().min(1, "分类编码不能为空"),
-  brand: z.string().min(1, "品牌不能为空"),
-  images: z.string(),
-  attributeGroupCodes: z.array(z.string()),
-  extraAttributeCodes: z.array(z.string()),
-})
-export type UpdateSpuRequest = z.infer<typeof UpdateSpuRequestSchema>
+// 请求体类型：表单为手写 + 原生校验（RHF/zodResolver 已随死依赖移除），仅保留类型约束
+export type UpdateSpuRequest = {
+  name: string
+  description: string
+  categoryCode: string
+  brand: string
+  images: string
+  attributeGroupCodes: string[]
+  extraAttributeCodes: string[]
+}
 
 // SKU
 export const BundleComponentResponseSchema = z.object({
@@ -124,18 +125,16 @@ export const SkuResponseSchema = z.object({
 export type SkuResponse = z.infer<typeof SkuResponseSchema>
 export const SkuPageSchema = pageSchema(SkuResponseSchema)
 
-export const AttributeRequestSchema = z.object({
-  code: z.string().min(1, "属性编码不能为空"),
-  value: z.string(),
-})
-export type AttributeRequest = z.infer<typeof AttributeRequestSchema>
+export type AttributeRequest = {
+  code: string
+  value: string
+}
 
-export const UpdateSkuRequestSchema = z.object({
-  name: z.string().min(1, "SKU名称不能为空"),
-  price: z.number().min(0, "价格不能为负数"),
-  attributes: z.array(AttributeRequestSchema),
-})
-export type UpdateSkuRequest = z.infer<typeof UpdateSkuRequestSchema>
+export type UpdateSkuRequest = {
+  name: string
+  price: number
+  attributes: AttributeRequest[]
+}
 
 // AttributeDef
 export const AttributeDefResponseSchema = z.object({
@@ -151,13 +150,12 @@ export const AttributeDefResponseSchema = z.object({
 export type AttributeDefResponse = z.infer<typeof AttributeDefResponseSchema>
 export const AttributeDefPageSchema = pageSchema(AttributeDefResponseSchema)
 
-export const UpdateAttributeDefRequestSchema = z.object({
-  name: z.string().min(1, "属性名称不能为空"),
-  valueType: AttributeValueTypeSchema,
-  unit: z.string(),
-  options: z.array(z.string()),
-})
-export type UpdateAttributeDefRequest = z.infer<typeof UpdateAttributeDefRequestSchema>
+export type UpdateAttributeDefRequest = {
+  name: string
+  valueType: AttributeValueType
+  unit: string
+  options: string[]
+}
 
 // AttributeGroup
 export const AttributeGroupItemResponseSchema = z.object({
@@ -181,14 +179,7 @@ export const AttributeGroupResponseSchema = z.object({
 export type AttributeGroupResponse = z.infer<typeof AttributeGroupResponseSchema>
 export const AttributeGroupPageSchema = pageSchema(AttributeGroupResponseSchema)
 
-export const AttributeGroupItemRequestSchema = z.object({
-  attributeCode: z.string().min(1, "属性编码不能为空"),
-  required: z.boolean(),
-})
-export type AttributeGroupItemRequest = z.infer<typeof AttributeGroupItemRequestSchema>
-
-export const UpdateAttributeGroupRequestSchema = z.object({
-  name: z.string().min(1, "属性组名称不能为空"),
-  items: z.array(AttributeGroupItemRequestSchema),
-})
-export type UpdateAttributeGroupRequest = z.infer<typeof UpdateAttributeGroupRequestSchema>
+export type UpdateAttributeGroupRequest = {
+  name: string
+  items: { attributeCode: string; required: boolean }[]
+}

@@ -16,12 +16,6 @@ export function pageSchema<T extends z.ZodTypeAny>(itemSchema: T) {
   })
 }
 
-export const paginationParamsSchema = z.object({
-  page: z.number().int().min(0).default(0),
-  size: z.number().int().min(1).max(200).default(20),
-})
-export type PaginationParams = z.infer<typeof paginationParamsSchema>
-
 export type Page<T> = {
   content: T[]
   total: number

@@ -148,6 +148,7 @@ function AttributeDefListPage() {
     if (f.name === "valueType") {
       return (
         <div className="space-y-1.5">
+          {/* biome-ignore lint/a11y/noLabelWithoutControl: Combobox 是按钮+弹层而非表单控件，无法用 htmlFor 关联 */}
           <label className="text-sm font-medium">{f.label}</label>
           <Combobox
             options={valueTypeOptions}

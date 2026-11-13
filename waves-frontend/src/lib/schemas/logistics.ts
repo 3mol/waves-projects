@@ -29,7 +29,6 @@ export const ShipmentResponseSchema = z.object({
 })
 export type ShipmentResponse = z.infer<typeof ShipmentResponseSchema>
 
-export const ShipmentListSchema = z.array(ShipmentResponseSchema)
 export const ShipmentPageSchema = pageSchema(ShipmentResponseSchema)
 
 // 物流渠道
@@ -43,7 +42,6 @@ export const LogisticsChannelResponseSchema = z.object({
   enabled: z.boolean(),
 })
 export type LogisticsChannelResponse = z.infer<typeof LogisticsChannelResponseSchema>
-export const LogisticsChannelListSchema = z.array(LogisticsChannelResponseSchema)
 export const LogisticsChannelPageSchema = pageSchema(LogisticsChannelResponseSchema)
 
 // 运费模板
@@ -58,5 +56,4 @@ export const FreightTemplateResponseSchema = z.object({
   additionalWeightPrice: BigDecimal,
 })
 export type FreightTemplateResponse = z.infer<typeof FreightTemplateResponseSchema>
-export const FreightTemplateListSchema = z.array(FreightTemplateResponseSchema)
 export const FreightTemplatePageSchema = pageSchema(FreightTemplateResponseSchema)

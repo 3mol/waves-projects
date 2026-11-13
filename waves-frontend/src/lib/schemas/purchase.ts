@@ -21,7 +21,6 @@ export const PurchaseOrderResponseSchema = z.object({
 })
 export type PurchaseOrderResponse = z.infer<typeof PurchaseOrderResponseSchema>
 
-export const PurchaseOrderListSchema = z.array(PurchaseOrderResponseSchema)
 export const PurchaseOrderPageSchema = pageSchema(PurchaseOrderResponseSchema)
 
 // 收货单
@@ -39,7 +38,6 @@ export const ReceiveOrderResponseSchema = z.object({
   items: z.array(ReceiveOrderItemSchema),
 })
 export type ReceiveOrderResponse = z.infer<typeof ReceiveOrderResponseSchema>
-export const ReceiveOrderListSchema = z.array(ReceiveOrderResponseSchema)
 export const ReceiveOrderPageSchema = pageSchema(ReceiveOrderResponseSchema)
 
 // 供应商
@@ -53,5 +51,4 @@ export const SupplierResponseSchema = z.object({
   status: z.number(),
 })
 export type SupplierResponse = z.infer<typeof SupplierResponseSchema>
-export const SupplierListSchema = z.array(SupplierResponseSchema)
 export const SupplierPageSchema = pageSchema(SupplierResponseSchema)
