@@ -1,0 +1,81 @@
+package cc.miaooo.waves.transfer.controller
+
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.transfer.dto.CreateTransferPlanRequest
+import cc.miaooo.waves.transfer.dto.ImportQuotaBatchItem
+import cc.miaooo.waves.transfer.dto.ImportQuotaBatchRequest
+import cc.miaooo.waves.transfer.dto.ImportQuotaBatchResult
+import cc.miaooo.waves.transfer.dto.QuotaRemainingResponse
+import cc.miaooo.waves.transfer.dto.TransferPlanResponse
+import cc.miaooo.waves.transfer.service.TransferPlanService
+import jakarta.validation.Valid
+import org.springframework.data.domain.PageRequest
+import org.springframework.web.bind.annotation.DeleteMapping
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
+
+/** 调拨计划 API（docs/transfer-ddd/01-plan-aggregate.md §11） */
+@RestController
+@RequestMapping("/api/transfer-plan")
+class TransferPlanController(
+    private val transferPlanService: TransferPlanService,
+) {
+
+    @PostMapping
+    fun create(@Valid @RequestBody request: CreateTransferPlanRequest): ResponseDto<TransferPlanResponse> =
+        ResponseDto.success(transferPlanService.create(request))
+
+    @GetMapping
+    fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<TransferPlanResponse>> =
+        ResponseDto.success(transferPlanService.list(PageRequest.of(page, size)))
+
+    @GetMapping("/code/{code}")
+    fun getByCode(@PathVariable code: String): ResponseDto<TransferPlanResponse> =
+        ResponseDto.success(transferPlanService.getByCode(code))
+
+    @GetMapping("/code/{code}/remaining")
+    fun remaining(@PathVariable code: String): ResponseDto<List<QuotaRemainingResponse>> =
+        ResponseDto.success(transferPlanService.remaining(code))
+
+    @PutMapping("/code/{code}/submit")
+    fun submit(@PathVariable code: String): ResponseDto<TransferPlanResponse> =
+        ResponseDto.success(transferPlanService.submit(code))
+
+    @PutMapping("/code/{code}/finish")
+    fun finish(@PathVariable code: String): ResponseDto<TransferPlanResponse> =
+        ResponseDto.success(transferPlanService.finish(code))
+
+    @PutMapping("/code/{code}/cancel")
+    fun cancel(@PathVariable code: String): ResponseDto<TransferPlanResponse> =
+        ResponseDto.success(transferPlanService.cancel(code))
+
+    @PostMapping("/code/{code}/quota-batches")
+    fun importBatch(
+        @PathVariable code: String,
+        @Valid @RequestBody request: ImportQuotaBatchRequest,
+    ): ResponseDto<TransferPlanResponse> =
+        ResponseDto.success(transferPlanService.importBatch(code, request))
+
+    @PostMapping("/import-batches")
+    fun importBatches(
+        @Valid @RequestBody items: List<ImportQuotaBatchItem>,
+    ): ResponseDto<List<ImportQuotaBatchResult>> =
+        ResponseDto.success(transferPlanService.importBatches(items))
+
+    @DeleteMapping("/code/{code}/quota-batches/{batchCode}")
+    fun removeBatch(
+        @PathVariable code: String,
+        @PathVariable batchCode: String,
+    ): ResponseDto<TransferPlanResponse> =
+        ResponseDto.success(transferPlanService.removeBatch(code, batchCode))
+}

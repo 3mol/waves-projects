@@ -86,6 +86,24 @@ class BusinessException(
         const val DISPATCH_DESTINATION_MISMATCH = 5020
         const val INSUFFICIENT_IN_TRANSIT = 5021
 
+        // 调拨域 DDD 改造新增（docs/transfer-ddd/transfer-domain-design.md §10）
+        const val TRANSFER_PLAN_NOT_FOUND = 5022
+        const val TRANSFER_PLAN_CODE_DUPLICATE = 5023
+        const val TRANSFER_PLAN_STATUS_INVALID = 5024
+        const val TRANSFER_PLAN_QUOTA_INSUFFICIENT = 5025
+        const val QUOTA_BATCH_IMPORT_DUPLICATE = 5026
+        const val QUOTA_BATCH_NOT_FOUND = 5027
+        const val TRANSFER_PLAN_HAS_ACTIVE_OCCUPATION = 5028
+        const val TRANSFER_FULFILLMENT_NOT_FOUND = 5029
+        const val TRANSFER_FULFILLMENT_CODE_DUPLICATE = 5030
+        const val TRANSFER_FULFILLMENT_STATUS_INVALID = 5031
+        const val FULFILLMENT_MERGE_POLICY_VIOLATION = 5032
+        const val ORDER_ALREADY_IN_FULFILLMENT = 5033
+        const val BOX_QTY_EXCEED = 5034
+        const val BOX_SKU_NOT_IN_MEMBER_ORDERS = 5035
+        const val TRANSFER_CANCEL_QTY_EXCEED = 5036
+        const val BOX_ORDER_NOT_IN_FULFILLMENT = 5037
+
         const val CHANNEL_NOT_FOUND = 6001
         const val CHANNEL_CODE_DUPLICATE = 6002
         const val CHANNEL_DISABLED = 6003
