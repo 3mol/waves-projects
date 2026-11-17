@@ -30,6 +30,10 @@ class TransferOrder : BaseEntity() {
     @Column(name = "to_warehouse_code", nullable = false)
     var toWarehouseCode: String = ""
 
+    /** 关联调拨计划编码（第 1 步 #42 仅预留；confirm 额度校验第 2 步 #43 接入） */
+    @Column(name = "transfer_plan_code")
+    var transferPlanCode: String? = null
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     var status: TransferStatus = TransferStatus.DRAFT
