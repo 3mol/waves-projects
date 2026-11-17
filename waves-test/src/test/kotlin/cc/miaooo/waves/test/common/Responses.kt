@@ -225,6 +225,7 @@ data class TransferItemResponse(
     val skuCode: String = "",
     val quantity: Int = 0,
     val dispatchedQuantity: Int = 0,
+    val cancelledQuantity: Int = 0,
     val deliveredQuantity: Int = 0
 )
 
