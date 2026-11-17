@@ -6,17 +6,19 @@ import cc.miaooo.waves.transfer.entity.WarehouseSkuKey
 import org.springframework.stereotype.Component
 
 /**
- * 活跃额度占用投影端口（跨聚合读白名单，主文档 §8 / C1-3 ①）。
- * 占用的拥有方是调拨单聚合（QuotaFlow 流水），第 1 步（#42）尚无占用写点，恒为空；
- * 第 2 步（#43）调拨单聚合落地后替换为 sumActiveOccupationByPlan 投影实现。
+ * 活跃额度占用投影端口（跨聚合读白名单，主文档 §8 / C1-3 ①）：
+ * 占用的拥有方是调拨单聚合（QuotaFlow 流水），经 TransferOrderRepository.sumActiveOccupationByPlan 投影。
  */
 fun interface ActiveQuotaOccupation {
     fun sumByPlan(planCode: String): Map<WarehouseSkuKey, Int>
 }
 
 @Component
-class NoopActiveQuotaOccupation : ActiveQuotaOccupation {
-    override fun sumByPlan(planCode: String): Map<WarehouseSkuKey, Int> = emptyMap()
+class QuotaFlowActiveOccupation(
+    private val transferOrderRepository: cc.miaooo.waves.transfer.repository.TransferOrderRepository,
+) : ActiveQuotaOccupation {
+    override fun sumByPlan(planCode: String): Map<WarehouseSkuKey, Int> =
+        transferOrderRepository.sumActiveOccupationByPlan(planCode)
 }
 
 /**
