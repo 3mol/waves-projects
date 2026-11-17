@@ -167,7 +167,7 @@
 | 订单 | [`docs/order-module-design.md`](order-module-design.md) |
 | 物流 | [`docs/logistics-module-design.md`](logistics-module-design.md) |
 | 结算 | [`docs/settlement-module-design.md`](settlement-module-design.md) |
-| 调拨 | [`docs/transfer-feature-design.md`](transfer-feature-design.md)、[`docs/transfer-feature/`](transfer-feature/) |
+| 调拨 | [`docs/transfer-feature-design.md`](transfer-feature-design.md)、[`docs/transfer-feature/`](transfer-feature/)、[`docs/transfer-ddd/transfer-domain-design.md`](transfer-ddd/transfer-domain-design.md)（DDD 设计，评审中） |
 | 任务 | [`docs/task-module-design.md`](task-module-design.md) |
 | 订单同步 | [`docs/order-sync-design.md`](order-sync-design.md) |
 | 持久化 | [`docs/persistence-design.md`](persistence-design.md)、[`docs/postgresql-jpa-flyway-design.md`](postgresql-jpa-flyway-design.md) |
