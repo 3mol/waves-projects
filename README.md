@@ -247,7 +247,7 @@ curl http://localhost:8080/actuator/gateway/routes
 | 订单 | [`docs/order-module-design.md`](docs/order-module-design.md) |
 | 物流 | [`docs/logistics-module-design.md`](docs/logistics-module-design.md) |
 | 结算 | [`docs/settlement-module-design.md`](docs/settlement-module-design.md) |
-| 调拨 | [`docs/transfer-feature-design.md`](docs/transfer-feature-design.md) |
+| 调拨 | [`docs/transfer-feature-design.md`](docs/transfer-feature-design.md)、[`docs/transfer-ddd/transfer-domain-design.md`](docs/transfer-ddd/transfer-domain-design.md)（DDD 设计，评审中） |
 | 任务 | [`docs/task-module-design.md`](docs/task-module-design.md) |
 | 订单同步 | [`docs/order-sync-design.md`](docs/order-sync-design.md) |
 | Client 模块收敛 | [`docs/clients-module-consolidation-design.md`](docs/clients-module-consolidation-design.md) |
