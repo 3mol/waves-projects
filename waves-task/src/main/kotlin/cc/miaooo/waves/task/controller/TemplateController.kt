@@ -1,0 +1,140 @@
+package cc.miaooo.waves.task.controller
+
+import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.task.sheet.ColumnDef
+import cc.miaooo.waves.task.sheet.RestSaveInvoker
+import cc.miaooo.waves.task.sheet.SheetModelRegistry
+import cc.miaooo.waves.task.sheet.TemplateDescriptor
+import cc.miaooo.waves.task.sheet.TemplateXlsxWriter
+import cc.miaooo.waves.task.service.TaskService
+import jakarta.validation.constraints.NotBlank
+import org.springframework.core.io.InputStreamResource
+import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+
+/**
+ * 模板与页面表格导入入口（`docs/import-export-framework-design.md` §4/§5）。
+ *
+ * - GET  /api/task/template               模板列表
+ * - GET  /api/task/template/{type}        描述符 JSON（页面表格渲染契约）
+ * - GET  /api/task/template/{type}/file   xlsx 模板下载（第二行示例行 + enum 下拉）
+ * - POST /api/task/import-rows            页面表格导入（JSON 行，复用文件导入任务管线）
+ * - GET  /api/task/datasource             数据源搜索代理（path 白名单 + 响应归一化）
+ */
+@RestController
+@RequestMapping("/api/task")
+class TemplateController(
+    private val modelRegistry: SheetModelRegistry,
+    private val saveInvoker: RestSaveInvoker,
+    private val taskService: TaskService,
+) {
+
+    @GetMapping("/template")
+    fun list(): ResponseDto<List<TemplateSummary>> =
+        ResponseDto.success(
+            modelRegistry.all().map { TemplateSummary(it.type, it.name, it.columns.size) }
+        )
+
+    @GetMapping("/template/{type}")
+    fun descriptor(@PathVariable type: String): ResponseDto<TemplateDescriptorDto> {
+        val d = modelRegistry.get(type) ?: throw templateNotFound(type)
+        return ResponseDto.success(TemplateDescriptorDto(d.type, d.name, d.columns.map { TemplateDescriptorDto.ColumnDto.from(it) }))
+    }
+
+    @GetMapping("/template/{type}/file")
+    fun download(@PathVariable type: String): ResponseEntity<InputStreamResource> {
+        val d = modelRegistry.get(type) ?: throw templateNotFound(type)
+        val out = ByteArrayOutputStream()
+        TemplateXlsxWriter.write(out, d)
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"template-${d.type}.xlsx\"")
+            .body(InputStreamResource(ByteArrayInputStream(out.toByteArray())))
+    }
+
+    /** 页面表格导入：行数据按表头名或属性名给值，服务端转成 xlsx 后走既有任务管线。 */
+    @PostMapping("/import-rows")
+    fun importRows(@RequestBody request: ImportRowsRequest): ResponseDto<cc.miaooo.waves.task.dto.TaskResponse> {
+        val d = modelRegistry.get(request.type) ?: throw templateNotFound(request.type)
+        val headers = d.importColumns.map { it.header }
+        val out = ByteArrayOutputStream()
+        cc.miaooo.waves.task.excel.XlsxWriter.write(out, sheetName = "import", headers = headers) { appender ->
+            request.rows.forEach { row ->
+                appender.addRow(headers.map { h -> row[h] ?: row[d.column(headerToProperty(d, h))?.property] })
+            }
+        }
+        val response = taskService.createImport(
+            type = request.type,
+            paramsJson = "",
+            fileName = "import-rows.xlsx",
+            stream = ByteArrayInputStream(out.toByteArray()),
+        )
+        return ResponseDto.success(response)
+    }
+
+    /** 数据源搜索代理：path 必须是某个模板声明过的 dataSource（白名单）。 */
+    @GetMapping("/datasource")
+    fun datasource(
+        @RequestParam path: String,
+        @RequestParam(required = false, defaultValue = "") keyword: String,
+    ): ResponseDto<List<RestSaveInvoker.Option>> {
+        if (path !in modelRegistry.dataSourcePaths()) {
+            throw BusinessException(
+                BusinessException.TASK_DATASOURCE_NOT_ALLOWED,
+                "数据源 path 未在任何模板中声明: $path"
+            )
+        }
+        return ResponseDto.success(saveInvoker.search(path, keyword))
+    }
+
+    private fun headerToProperty(d: TemplateDescriptor, header: String): String =
+        d.columns.firstOrNull { it.header == header }?.property ?: header
+
+    private fun templateNotFound(type: String) = BusinessException(
+        BusinessException.TASK_TEMPLATE_NOT_FOUND, "模板不存在: $type"
+    )
+
+    data class TemplateSummary(val type: String, val name: String, val columns: Int)
+
+    data class TemplateDescriptorDto(val type: String, val name: String, val columns: List<ColumnDto>) {
+        data class ColumnDto(
+            val order: Int,
+            val header: String,
+            val required: Boolean,
+            val dataType: String,
+            val example: String,
+            val dataSource: String?,
+            val enumValues: List<OptionDto>?,
+        ) {
+            data class OptionDto(val code: String, val name: String)
+
+            companion object {
+                fun from(c: ColumnDef) = ColumnDto(
+                    order = c.order,
+                    header = c.header,
+                    required = c.required,
+                    dataType = c.dataType.name,
+                    example = c.example,
+                    dataSource = c.dataSource,
+                    enumValues = c.enumValues?.map { OptionDto(it.first, it.second) },
+                )
+            }
+        }
+    }
+
+    data class ImportRowsRequest(
+        @field:NotBlank val type: String,
+        val rows: List<Map<String, String?>>,
+    )
+}

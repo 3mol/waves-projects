@@ -31,4 +31,13 @@ interface Importer<T> {
 
     /** 3. 执行：仅对校验通过的行调用，做实际服务调用。 */
     fun execute(item: T): ImportRowResult
+
+    /**
+     * 可选：结果文件支持——返回表头（含追加的"失败原因"列）时，executor 改用
+     * "原表 + 失败原因列" 的结果文件格式；null = 沿用旧版 5 列失败报告。
+     */
+    fun headerNames(): List<String>? = null
+
+    /** 可选：某行的原表单元格（与 [headerNames] 去掉失败原因列后的列序一致）。 */
+    fun rowCells(row: T): List<Any?>? = null
 }
