@@ -34,7 +34,7 @@ class GoodsSheetConfig {
     @Bean
     fun skuImportBinding(): ImportBinding = ImportBinding(
         type = "importer.goods.sku",
-        endpoint = ImportBinding.Endpoint(method = "POST", path = "/api/sku"),
+        endpoint = ImportBinding.Endpoint(method = "POST", path = "/api/sku/single"),
     )
 
     @Bean
