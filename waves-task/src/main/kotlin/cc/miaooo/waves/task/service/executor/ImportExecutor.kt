@@ -5,8 +5,11 @@ import cc.miaooo.waves.task.enum.TaskStatus
 import cc.miaooo.waves.task.excel.FailureReportWriter
 import cc.miaooo.waves.task.handler.HandlerRegistry
 import cc.miaooo.waves.task.handler.ImportRowResult
+import cc.miaooo.waves.task.handler.Importer
 import cc.miaooo.waves.task.repository.TaskRepository
 import cc.miaooo.waves.task.service.TaskCancellationRegistry
+import cc.miaooo.waves.task.sheet.ResultWorkbookWriter
+import cc.miaooo.waves.task.sheet.SheetFramework
 import cc.miaooo.waves.task.storage.TaskStorage
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
@@ -40,7 +43,7 @@ import java.time.LocalDateTime
  *
  * 任何阶段异常都吸收为 FAILED，写入 Task.errorMessage。
  *
- * 行级 Feign 副作用（如 GoodsSkuImporter 逐行建 SKU）按行记录执行结果
+ * 行级 save 副作用（如 GenericRestImporter 逐行调 save 接口）按行记录执行结果
  * （processedRows/failedRows + 失败报告 xlsx），失败行不中断整体导入、汇总可查；
  * 逐行进度即时提交，进程崩溃后已执行行的记录不随长事务回滚丢失。
  */
@@ -49,6 +52,7 @@ class ImportExecutor(
     private val taskRepository: TaskRepository,
     private val storage: TaskStorage,
     private val handlerRegistry: HandlerRegistry,
+    private val sheetFramework: SheetFramework,
     private val objectMapper: ObjectMapper,
     private val cancellationRegistry: TaskCancellationRegistry,
     txManagerProvider: ObjectProvider<PlatformTransactionManager>,
@@ -79,7 +83,10 @@ class ImportExecutor(
         val task = inTx { load(taskCode) }
             ?: throw BusinessException(BusinessException.TASK_NOT_FOUND, "任务不存在: $taskCode")
 
-        val importer = runCatching { handlerRegistry.importer<T>(task.type) }
+        val importer = runCatching {
+            @Suppress("UNCHECKED_CAST")
+            handlerRegistry.importerOrNull<T>(task.type) ?: sheetFramework.importer(task.type) as Importer<T>
+        }
             .getOrElse {
                 fail(taskCode, "Importer 未注册: ${task.type}")
                 return
@@ -124,6 +131,11 @@ class ImportExecutor(
                 return
             }
 
+            // 声明式模板（GenericRestImporter）时，结果文件为"原表 + 失败原因列"
+            val resultHeaders = importer.headerNames()
+            val resultRows: MutableList<ResultWorkbookWriter.OutcomeRow>? =
+                if (resultHeaders != null) rows.mapNotNullTo(ArrayList()) { importer.rowCells(it)?.let { c -> ResultWorkbookWriter.OutcomeRow(c, ArrayList()) } } else null
+
             // step 4: validate
             val violations = runCatching { importer.validate(rows) }
                 .getOrElse { e ->
@@ -160,6 +172,7 @@ class ImportExecutor(
                         reason = v.reason,
                     ),
                 )
+                appendReason(resultRows, v.rowIndex, FailureReportWriter.Stage.VALIDATE, v.field, v.reason)
             }
 
             // step 5: execute（仅校验通过的行）
@@ -195,11 +208,15 @@ class ImportExecutor(
                             reason = result.reason,
                         ),
                     )
+                    appendReason(resultRows, xlsxRowNum, FailureReportWriter.Stage.EXECUTE, null, result.reason)
                 }
             }
 
             // step 6: summarize（独立事务重读，不覆盖并发写入的 CANCELLED）
-            if (rawRecords.isNotEmpty()) writeReport(taskCode, rawRecords)
+            if (rawRecords.isNotEmpty()) {
+                if (resultHeaders != null && resultRows != null) writeResultWorkbook(taskCode, resultHeaders, resultRows)
+                else writeReport(taskCode, rawRecords)
+            }
             inTx {
                 val t = load(taskCode) ?: return@inTx
                 if (t.status == TaskStatus.CANCELLED || cancellationRegistry.isCancelled(taskCode)) return@inTx
@@ -222,6 +239,42 @@ class ImportExecutor(
         } catch (e: Exception) {
             log.warn("import task $taskCode crashed", e)
             fail(taskCode, e.message ?: e::class.simpleName ?: "unknown")
+        }
+    }
+
+    /** 失败原因列回写：xlsxRowNum 对应 rows/listIndex 同序（resultRows 与 rows 同序构建）。 */
+    private fun appendReason(
+        resultRows: MutableList<ResultWorkbookWriter.OutcomeRow>?,
+        xlsxRowNum: Int,
+        stage: FailureReportWriter.Stage,
+        field: String?,
+        reason: String,
+    ) {
+        val idx = xlsxRowNum - 2
+        val row = resultRows?.getOrNull(idx) ?: return
+        (row.reasons as MutableList<String>).add(
+            buildString {
+                append('[').append(stage.name).append("] ")
+                if (!field.isNullOrBlank()) append("$field: ")
+                append(reason)
+            }
+        )
+    }
+
+    private fun writeResultWorkbook(
+        taskCode: String,
+        headers: List<String>,
+        rows: List<ResultWorkbookWriter.OutcomeRow>,
+    ) {
+        val out = ByteArrayOutputStream()
+        ResultWorkbookWriter.write(out, headers, rows)
+        val key = storage.generateKey(taskCode, "result")
+        val url = ByteArrayInputStream(out.toByteArray()).use { storage.upload(it, key) }
+        inTx {
+            load(taskCode)?.let {
+                it.outputFileUrl = url
+                taskRepository.save(it)
+            }
         }
     }
 
