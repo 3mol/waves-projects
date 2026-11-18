@@ -3,7 +3,6 @@ package cc.miaooo.waves.transfer.entity
 import cc.miaooo.waves.common.dto.SkuQty
 import cc.miaooo.waves.common.entity.AggregateRoot
 import cc.miaooo.waves.common.entity.BaseEntity
-import cc.miaooo.waves.common.enum.BoxStatus
 import cc.miaooo.waves.common.enum.ProcessLabel
 import cc.miaooo.waves.common.enum.TransferStatus
 import cc.miaooo.waves.common.event.TransferCompleted
@@ -79,11 +78,6 @@ class TransferOrder private constructor() : AggregateRoot() {
     @JoinColumn(name = "transfer_order_id", nullable = false)
     var items: MutableList<TransferItem> = mutableListOf()
         private set
-
-    /** 既有 Box（#44 迁入履约聚合；#43 期间旧装箱/交运路径仍持有） */
-    @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
-    @JoinColumn(name = "transfer_order_id", nullable = false)
-    var boxes: MutableList<Box> = mutableListOf()
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
@@ -513,44 +507,3 @@ class TransferItem(
     val plannedQty: Int
         get() = QuantityBalance.of(flows).qtyOf(QuantityFlowKind.PLANNED)
 }
-
-@Entity
-@Table(
-    name = "box",
-    uniqueConstraints = [UniqueConstraint(columnNames = ["box_code"])],
-)
-class Box : BaseEntity() {
-
-    @Column(name = "box_code", nullable = false)
-    var boxCode: String = ""
-
-    @Column(name = "transfer_order_code", nullable = false)
-    var transferOrderCode: String = ""
-
-    @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
-    @JoinColumn(name = "box_id", nullable = false)
-    var items: MutableList<BoxItem> = mutableListOf()
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    var status: BoxStatus = BoxStatus.CREATED
-
-    @Column(name = "shipment_code")
-    var shipmentCode: String? = null
-
-    @Column(name = "dispatched_at")
-    var dispatchedAt: LocalDateTime? = null
-
-    @Column(name = "delivered_at")
-    var deliveredAt: LocalDateTime? = null
-}
-
-@Entity
-@Table(name = "box_item")
-class BoxItem(
-    @Column(name = "sku_code", nullable = false)
-    var skuCode: String = "",
-
-    @Column(nullable = false)
-    var quantity: Int = 0,
-) : BaseEntity()

@@ -1,7 +1,6 @@
 package cc.miaooo.waves.transfer.dto
 
 import cc.miaooo.waves.common.dto.SkuQty
-import cc.miaooo.waves.common.enum.BoxStatus
 import cc.miaooo.waves.common.enum.TransferStatus
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
@@ -61,30 +60,7 @@ data class TransferItemRequest(
     val quantity: Int
 )
 
-data class AddBoxRequest(
-    @field:NotBlank(message = "箱号不能为空")
-    val boxCode: String,
 
-    @field:NotEmpty(message = "箱内明细不能为空")
-    @field:Valid
-    val items: List<SkuQty>
-)
-
-data class DispatchRequest(
-    @field:NotEmpty(message = "交运箱号不能为空")
-    val boxCodes: List<String>,
-
-    @field:NotBlank(message = "渠道编码不能为空")
-    val channelCode: String,
-
-    val destinationCountry: String = "",
-
-    val destinationZone: String = "",
-
-    val weight: BigDecimal? = null,
-
-    val logisticsAttributes: List<String> = emptyList()
-)
 
 data class TransferOrderResponse(
     val id: Long?,
@@ -122,23 +98,5 @@ data class TransferFlowResponse(
     val createdAt: LocalDateTime,
 )
 
-data class BoxResponse(
-    val id: Long?,
-    val boxCode: String,
-    val transferOrderCode: String,
-    val status: BoxStatus,
-    val shipmentCode: String?,
-    val items: List<BoxItemResponse>,
-    val dispatchedAt: LocalDateTime?,
-    val deliveredAt: LocalDateTime?
-)
 
-data class BoxItemResponse(
-    val skuCode: String,
-    val quantity: Int
-)
 
-data class DispatchResponse(
-    val shipmentCode: String,
-    val trackingNo: String
-)
