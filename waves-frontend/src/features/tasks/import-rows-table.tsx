@@ -26,6 +26,61 @@ export type EditableRow = { key: number; values: Record<string, string> }
 
 const PAGE_SIZE = 20
 
+/** 兼容 EditableRow（.values）与 ParsedRow（自身即 map）两种行形状取值。 */
+function valueOfRow(row: { values?: Record<string, string> } & Record<string, unknown>, header: string): string {
+  const v = row.values ? row.values[header] : row[header]
+  return (v as string | undefined) ?? ""
+}
+
+/**
+ * 数据源列批量存在性（在线表格/文件预览共用）：
+ * 行数据变化后防抖 800ms，整列非空去重值一次存在性查询，
+ * 返回 header → 不存在的值集合（调用方据此红框标出）。
+ * 批量校验失败不打扰录入（失焦单格 exact 与预检查兜底）。
+ */
+function useDatasourceExistence(
+  columns: TemplateColumn[],
+  rows: Array<Record<string, unknown> & { values?: Record<string, string> }>,
+): Record<string, Set<string>> {
+  const [invalidByColumn, setInvalidByColumn] = useState<Record<string, Set<string>>>({})
+  const datasourceColumns = useMemo(
+    () => columns.filter((c) => c.dataType === "DICT" && c.enumValues == null && c.dataSource),
+    [columns],
+  )
+  // 校验输入指纹：各数据源列的非空去重值（值不变则不重查，避免编辑过程的重复请求）
+  const fingerprintKey = datasourceColumns
+    .map((c) => {
+      const values = [...new Set(rows.map((r) => valueOfRow(r, c.header).trim()).filter((v) => v !== ""))].sort()
+      return `${c.header}:${values.join(",")}`
+    })
+    .join("|")
+
+  useEffect(() => {
+    if (datasourceColumns.length === 0) return
+    const columnsToCheck = datasourceColumns
+    const timer = setTimeout(async () => {
+      const next: Record<string, Set<string>> = {}
+      for (const c of columnsToCheck) {
+        const values = [...new Set(rows.map((r) => valueOfRow(r, c.header).trim()).filter((v) => v !== ""))]
+        if (values.length === 0) continue
+        try {
+          const hits = await checkDatasourceExistence(c.dataSource as string, values)
+          const missing = new Set(hits.filter((h) => !h.exists).map((h) => h.value))
+          if (missing.size > 0) next[c.header] = missing
+        } catch {
+          // 批量校验失败静默跳过，不打扰录入
+        }
+      }
+      setInvalidByColumn(next)
+    }, 800)
+    return () => clearTimeout(timer)
+    // rows 引用每次编辑都变，靠 fingerprintKey 判等去抖
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fingerprintKey])
+
+  return invalidByColumn
+}
+
 /** 分页导航（第 X / Y 页 + 前后翻页），共用小组件。 */
 function Pagination({ page, totalPages, onPage }: { page: number; totalPages: number; onPage: (p: number) => void }) {
   if (totalPages <= 1) return null
@@ -62,45 +117,7 @@ export function EditableRowsTable({
   const [page, setPage] = useState(0)
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const effectivePage = clampPage(page, totalPages)
-  /** 数据源列的批量存在性结果：header → 不存在的值集合（整列一次查询）。 */
-  const [invalidByColumn, setInvalidByColumn] = useState<Record<string, Set<string>>>({})
-  const datasourceColumns = useMemo(
-    () => columns.filter((c) => c.dataType === "DICT" && c.enumValues == null && c.dataSource),
-    [columns],
-  )
-  // 批量校验的输入指纹：数据源列的非空去重值（值不变则不重查）
-  const fingerprints = datasourceColumns.map((c) => {
-    const values = [
-      ...new Set(rows.map((r) => (r.values[c.header] ?? "").trim()).filter((v) => v !== "")),
-    ].sort()
-    return `${c.header}:${values.join(",")}`
-  })
-  const fingerprintKey = fingerprints.join("|")
-
-  // 行数据变化后防抖批量校验：整列值一次存在性查询，不存在的格子红框
-  useEffect(() => {
-    if (datasourceColumns.length === 0) return
-    const timer = setTimeout(async () => {
-      const next: Record<string, Set<string>> = {}
-      for (const c of datasourceColumns) {
-        const values = [
-          ...new Set(rows.map((r) => (r.values[c.header] ?? "").trim()).filter((v) => v !== "")),
-        ]
-        if (values.length === 0) continue
-        try {
-          const hits = await checkDatasourceExistence(c.dataSource as string, values)
-          const missing = new Set(hits.filter((h) => !h.exists).map((h) => h.value))
-          if (missing.size > 0) next[c.header] = missing
-        } catch {
-          // 批量校验失败不打扰录入（失焦单格校验与预检查兜底）
-        }
-      }
-      setInvalidByColumn(next)
-    }, 800)
-    return () => clearTimeout(timer)
-    // fingerprintKey 变化才重查（rows 引用每次编辑都变，靠指纹去抖）
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fingerprintKey])
+  const invalidByColumn = useDatasourceExistence(columns, rows)
 
   useEffect(() => {
     setPage((p) => clampPage(p, Math.max(1, Math.ceil(rows.length / PAGE_SIZE))))
@@ -220,6 +237,8 @@ export function ReadOnlyRowsTable({
   maxRowsVisible?: number
 }) {
   const [page, setPage] = useState(0)
+  // 文件预览同样做数据源列批量存在性校验——不存在的值红字标出（尽早暴露，不等预检查）
+  const invalidByColumn = useDatasourceExistence(columns, rows.slice(0, maxRowsVisible))
   const visible = rows.slice(0, maxRowsVisible)
   const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
   const effectivePage = clampPage(page, totalPages)
@@ -247,11 +266,19 @@ export function ReadOnlyRowsTable({
           <TableBody>
             {pageRows.map((row, i) => (
               <TableRow key={effectivePage * PAGE_SIZE + i}>
-                {columns.map((c) => (
-                  <TableCell key={c.header} className="whitespace-nowrap">
-                    {row[c.header] ?? ""}
-                  </TableCell>
-                ))}
+                {columns.map((c) => {
+                  const value = row[c.header] ?? ""
+                  const invalid = invalidByColumn[c.header]?.has(value.trim()) ?? false
+                  return (
+                    <TableCell
+                      key={c.header}
+                      className={`whitespace-nowrap ${invalid ? "text-destructive font-medium" : ""}`}
+                      title={invalid ? `不存在: ${value}` : undefined}
+                    >
+                      {value}
+                    </TableCell>
+                  )
+                })}
               </TableRow>
             ))}
           </TableBody>
