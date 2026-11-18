@@ -192,12 +192,11 @@ class GenericRestImporter(
 xlsx 模板生成规则（`TemplateXlsxWriter`，SXSSF 流式）：
 
 - 第 1 行表头（按 `order`），加粗 + 冻结首行；
-- `example` 写到**表头单元格的批注（cell comment）**——比备注行更贴列、不占数据区，
-  用户悬停即见（简单方案：批注；如嫌 POI 批注样式繁琐，降级为第二行灰色示例行，
-  见 §8 开放问题）；
+- `example` 写到**第二行示例行**（按 §8.2 决策：不用批注，示例值直接放表头下一行；
+  导出模板同样第二行为示例行）；
 - DICT/enum 列写 Excel 数据校验（data validation）下拉：enum 直接列全部值；`dataSource`
   列不预拉全量（可能很大），仅写提示性批注"此列支持下拉搜索，建议使用页面导入"；
-- 第 2 行起留空（或一行示例）。
+- 第 3 行起留空（第 2 行为示例行，parse 时跳过）。
 
 ## 5. 页面表格导入（方式2）
 
@@ -264,15 +263,15 @@ data class ExportBinding(
 导出模板 = 同一个 `TemplateDescriptor`（direction 过滤）。"多模板"= 同一 type 允许注册
 列子集（`ExportBinding.columnSubset: List<String>?`，null = 全列），首期只做默认全列模板。
 
-## 8. 开放问题（需要拍板）
+## 8. 已定决策（2026-11-18 评审确认）
 
-1. **表头顺序不一致是 fatal 还是按列名兼容读取？** 倾向：按列名读取 + 顺序不一致仅警告
-   （用户手动调整列顺序很常见），但缺列/多列必须 fatal。
-2. **示例值放批注还是第二行示例行？** 倾向批注（不污染数据区）；POI 批注实现略繁，若超预算降级示例行。
-3. **页面表格组件选型**（Univer vs Luckysheet vs 自研）——前端单独评审，接口契约已定。
-4. **批量 save 模式**（`SaveMode.BATCH`，一次提交全量行）首期是否实现——倾向首期只做逐行，
-   批量待具体 save 接口出现批量契约后再加。
-5. **映射外部化（Phase B）落库表结构与管理页**——待 Phase A 试用后定。
+1. **表头顺序不一致**：按列名读取 + 顺序不一致仅警告（用户手动调整列顺序很常见），
+   缺列/多列必须 fatal。
+2. **示例值**：模板（含导出模板）第二行放示例值（示例行），不用批注。
+3. **页面表格组件选型**（Univer vs Luckysheet vs 自研）：前端单独评审，接口契约以描述符为准。
+4. **批量 save 模式**（`SaveMode.BATCH`）：首期只做逐行，批量待具体 save 接口出现批量契约后再加。
+5. **映射外部化（Phase B）**：不在本方案范围内实施，单独立 Issue 跟踪，Phase A 试用后再安排
+   （表结构与管理页设计届时定）。
 
 ## 9. 实施阶段
 
@@ -280,13 +279,14 @@ data class ExportBinding(
 |------|------|------|
 | P1 注解 + 描述符 | `@SheetModel`/`@SheetField`、`SheetModelRegistry`、`TemplateDescriptor` | goods.sku bean 声明化，描述符单测 |
 | P2 通用导入 | `GenericRestImporter`（descriptor 驱动 parse/validate + `RestSaveInvoker`）、`ImportBinding`（代码内） | goods.sku 导入不再手写 Importer；现有 ImportExecutorTest 场景全绿 |
-| P3 模板 API | `GET /template`、`/template/{type}`、`/template/{type}/file`（批注/下拉） | curl 下载模板、改 bean 后模板随之变化 |
+| P3 模板 API | `GET /template`、`/template/{type}`、`/template/{type}/file`（第二行示例值 + 下拉） | curl 下载模板、改 bean 后模板随之变化 |
 | P4 失败原因列 | 结果文件改为原表+失败原因列 | 混合成败文件导入，核对回写 |
 | P5 页面导入 | `POST /import-rows`、`GET /datasource` 搜索代理 | 页面表格录入 → 任务 → 结果，全链路 |
 | P6 导出 | `ExportBinding` + 分页拉取 + 流式写 | goods.sku 按 list 接口导出 xlsx |
-| P7 外部化配置 | binding 落库 + 管理页（按 §8.5 结论） | 改配置不改代码完成重对接 |
+| ~~P7 外部化配置~~ | 移出本方案，单独立 Issue 跟踪（Phase A 试用后再安排） | — |
 
-P1–P4 为核心闭环（文件导入全流程声明化），P5–P6 补页面导入与导出，P7 视使用反馈。
+P1–P4 为核心闭环（文件导入全流程声明化），P5–P6 补页面导入与导出；映射外部化（原 P7）
+按 §8.5 决策移至独立 Issue。
 
 ## 10. 与现有实现的关系
 
