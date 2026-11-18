@@ -81,6 +81,11 @@ class SpuService(
         return spuRepository.findBySpuCode(spuCode)
     }
 
+    /** 批量存在性查询（SKU 导入预检查用）：返回 codes 中已存在的子集。 */
+    fun findExistingSpuCodes(spuCodes: List<String>): Set<String> {
+        return spuRepository.findBySpuCodeIn(spuCodes).map { it.spuCode }.toSet()
+    }
+
     fun updateStatus(id: Long, status: Int): SpuResponse {
         val spu = spuRepository.findById(id)
             ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: $id")

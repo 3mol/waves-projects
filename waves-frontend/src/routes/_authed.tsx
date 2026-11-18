@@ -1,4 +1,5 @@
 import { Sidebar } from "@/components/layout/sidebar"
+import { ImportProgressDock } from "@/features/tasks/import-progress-dock"
 import { paginationSearchSchema } from "@/lib/search"
 import { Outlet, createFileRoute } from "@tanstack/react-router"
 
@@ -17,6 +18,8 @@ export const Route = createFileRoute("/_authed")({
           <Outlet />
         </div>
       </main>
+      {/* 全局导入进度 Dock：有进行中的导入任务时右下角出现 */}
+      <ImportProgressDock />
     </div>
   ),
 })

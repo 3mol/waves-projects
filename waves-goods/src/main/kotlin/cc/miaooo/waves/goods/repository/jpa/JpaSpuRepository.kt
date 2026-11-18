@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository
 interface JpaSpuRepositoryInner : JpaRepository<Spu, Long> {
     fun findBySpuCode(spuCode: String): Spu?
     fun existsBySpuCode(spuCode: String): Boolean
+    fun findBySpuCodeIn(spuCodes: Collection<String>): List<Spu>
 }
 
 @Repository
@@ -36,4 +37,6 @@ class JpaSpuRepositoryAdapter(
     override fun findBySpuCode(spuCode: String): Spu? = inner.findBySpuCode(spuCode)
 
     override fun existsBySpuCode(spuCode: String): Boolean = inner.existsBySpuCode(spuCode)
+
+    override fun findBySpuCodeIn(spuCodes: List<String>): List<Spu> = inner.findBySpuCodeIn(spuCodes)
 }

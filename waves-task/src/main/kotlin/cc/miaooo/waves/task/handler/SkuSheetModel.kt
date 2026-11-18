@@ -35,6 +35,8 @@ class GoodsSheetConfig {
     fun skuImportBinding(): ImportBinding = ImportBinding(
         type = "importer.goods.sku",
         endpoint = ImportBinding.Endpoint(method = "POST", path = "/api/sku/single"),
+        // 预检查走 goods 的批量校验接口（与保存共用同一套校验实现，规则不漂移）
+        validateEndpoint = ImportBinding.Endpoint(method = "POST", path = "/api/sku/validate-batch"),
     )
 
     @Bean

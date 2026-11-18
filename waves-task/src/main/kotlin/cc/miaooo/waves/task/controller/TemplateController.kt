@@ -9,6 +9,7 @@ import cc.miaooo.waves.task.sheet.TemplateDescriptor
 import cc.miaooo.waves.task.sheet.TemplateXlsxWriter
 import cc.miaooo.waves.task.service.TaskService
 import jakarta.validation.constraints.NotBlank
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.core.io.InputStreamResource
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
@@ -38,6 +39,7 @@ class TemplateController(
     private val modelRegistry: SheetModelRegistry,
     private val saveInvoker: RestSaveInvoker,
     private val taskService: TaskService,
+    @Value("\${waves.task.import.max-rows:1000}") private val maxRows: Int,
 ) {
 
     @GetMapping("/template")
@@ -66,6 +68,13 @@ class TemplateController(
     /** 页面表格导入：行数据按表头名或属性名给值，服务端转成 xlsx 后走既有任务管线。 */
     @PostMapping("/import-rows")
     fun importRows(@RequestBody request: ImportRowsRequest): ResponseDto<cc.miaooo.waves.task.dto.TaskResponse> {
+        // 行数闸门：行级明细与预检查的成本上界
+        if (request.rows.size > maxRows) {
+            throw BusinessException(
+                BusinessException.TASK_IMPORT_ROWS_LIMIT_EXCEEDED,
+                "导入行数超上限: ${request.rows.size} > $maxRows",
+            )
+        }
         val d = modelRegistry.get(request.type) ?: throw templateNotFound(request.type)
         val headers = d.importColumns.map { it.header }
         val out = ByteArrayOutputStream()

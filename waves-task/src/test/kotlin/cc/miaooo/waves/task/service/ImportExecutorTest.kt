@@ -1,6 +1,7 @@
 package cc.miaooo.waves.task.service
 
 import cc.miaooo.waves.task.entity.Task
+import cc.miaooo.waves.task.enum.RowStatus
 import cc.miaooo.waves.task.enum.TaskCategory
 import cc.miaooo.waves.task.enum.TaskStatus
 import cc.miaooo.waves.task.handler.HandlerRegistry
@@ -8,6 +9,7 @@ import cc.miaooo.waves.task.handler.ImportRowResult
 import cc.miaooo.waves.task.handler.Importer
 import cc.miaooo.waves.task.handler.Violation
 import cc.miaooo.waves.task.repository.InMemoryTaskRepository
+import cc.miaooo.waves.task.repository.InMemoryTaskRowResultRepository
 import cc.miaooo.waves.task.service.executor.ImportExecutor
 import cc.miaooo.waves.task.storage.TaskStorage
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -31,6 +33,7 @@ import java.io.InputStream
 class ImportExecutorTest {
 
     private lateinit var repository: InMemoryTaskRepository
+    private lateinit var rowRepository: InMemoryTaskRowResultRepository
     private lateinit var storage: FakeStorage
     private lateinit var importer: FakeImporter
     private lateinit var cancellationRegistry: TaskCancellationRegistry
@@ -40,6 +43,7 @@ class ImportExecutorTest {
     @BeforeEach
     fun setUp() {
         repository = InMemoryTaskRepository()
+        rowRepository = InMemoryTaskRowResultRepository()
         storage = FakeStorage()
         importer = FakeImporter()
         cancellationRegistry = TaskCancellationRegistry()
@@ -52,7 +56,7 @@ class ImportExecutorTest {
             ObjectMapper(),
             "http://unused",
         )
-        executor = ImportExecutor(repository, storage, registry, sheetFramework, ObjectMapper(), cancellationRegistry, NoTxManagerProvider)
+        executor = ImportExecutor(repository, rowRepository, storage, registry, sheetFramework, ObjectMapper(), cancellationRegistry, NoTxManagerProvider)
     }
 
     @Test
@@ -124,19 +128,57 @@ class ImportExecutorTest {
     }
 
     @Test
-    fun `non-fatal violation rows are skipped, others execute`() {
+    fun `any non-fatal violation blocks the whole import (precheck gate)`() {
+        // 整单闸门：任意预检查违规 → 一行都不执行（需求语义「任意一个有问题都会禁止导入」）
         importer.rowsToParse = listOf("a", "b", "c")
         importer.violations = listOf(
             Violation(rowIndex = 3, field = "skuCode", reason = "为空", fatal = false),
         )
-        importer.execResults += { ImportRowResult.Success("ok") }
-        importer.execResults += { ImportRowResult.Success("ok") }
         runImport()
 
         val task = repository.findByCode(taskCode)!!
-        assertThat(task.status).isEqualTo(TaskStatus.SUCCESS)
-        assertThat(task.processedRows).isEqualTo(2)
-        assertThat(task.failedRows).isEqualTo(0)
+        assertThat(task.status).isEqualTo(TaskStatus.FAILED)
+        assertThat(task.errorMessage).contains("预检查未过")
+        assertThat(task.processedRows).isEqualTo(0)
+        assertThat(task.failedRows).isEqualTo(1)
+        assertThat(task.outputFileUrl).isNotNull()
+    }
+
+    @Test
+    fun `row results lifecycle is recorded for sheet importers`() {
+        // 声明式 importer（headerNames 非空）才有行级明细：PENDING → SKIPPED/CHECKED → SUCCESS/FAILED
+        importer.rowsToParse = listOf("a", "b", "c")
+        importer.sheetMode = true
+        importer.violations = listOf(
+            Violation(rowIndex = 3, field = "skuCode", reason = "为空", fatal = false, kind = Violation.KIND_LOCAL),
+        )
+        runImport()
+
+        val task = repository.findByCode(taskCode)!!
+        assertThat(task.status).isEqualTo(TaskStatus.FAILED)  // 整单闸门
+        val rows = rowRepository.findByTaskIdOrderByRowIndex(task.id!!)
+        assertThat(rows).hasSize(3)
+        // 违规行（rowIndex=3，即第二行）SKIPPED + 原因；其余行 CHECKED（已检查·未导入）
+        assertThat(rows[0].status).isEqualTo(RowStatus.CHECKED)
+        assertThat(rows[1].status).isEqualTo(RowStatus.SKIPPED)
+        assertThat(rows[2].status).isEqualTo(RowStatus.CHECKED)
+        assertThat(rows[1].errorMessage).contains("为空")
+        assertThat(rows[0].rowKey).isEqualTo("a")
+    }
+
+    @Test
+    fun `row results reflect execute outcomes when precheck passes`() {
+        importer.rowsToParse = listOf("a", "b")
+        importer.sheetMode = true
+        importer.execResults += { ImportRowResult.Success("ok") }
+        importer.execResults += { ImportRowResult.Failure("save err") }
+        runImport()
+
+        val task = repository.findByCode(taskCode)!!
+        assertThat(task.status).isEqualTo(TaskStatus.PARTIAL_SUCCESS)
+        val rows = rowRepository.findByTaskIdOrderByRowIndex(task.id!!)
+        assertThat(rows.map { it.status }).containsExactly(RowStatus.SUCCESS, RowStatus.FAILED)
+        assertThat(rows[1].errorMessage).isEqualTo("save err")
     }
 
     @Test
@@ -247,6 +289,9 @@ private class FakeImporter : Importer<String> {
     var parseException: Throwable? = null
     val execResults: ArrayDeque<() -> ImportRowResult> = ArrayDeque()
 
+    /** 模拟声明式 importer（headerNames 非空 → executor 会记录行级明细）。 */
+    var sheetMode: Boolean = false
+
     override fun parse(stream: InputStream): List<String> {
         parseException?.let { throw it }
         return rowsToParse
@@ -256,4 +301,12 @@ private class FakeImporter : Importer<String> {
 
     override fun execute(item: String): ImportRowResult =
         execResults.removeFirstOrNull()?.invoke() ?: ImportRowResult.Success(item)
+
+    override fun headerNames(): List<String>? =
+        if (sheetMode) listOf("值", "失败原因") else null
+
+    override fun rowCells(row: String): List<Any?>? =
+        if (sheetMode) listOf<Any?>(row) else null
+
+    override fun rowKey(item: String): String? = item
 }

@@ -75,9 +75,9 @@ const TASKS = [
     inputFileUrl: "fake:///input",
     outputFileUrl: "fake:///output",
     paramsJson: "",
-    totalRows: 10,
-    processedRows: 10,
-    failedRows: 3,
+    totalRows: 4,
+    processedRows: 4,
+    failedRows: 1,
     startedAt: "2026-11-18T10:00:00",
     finishedAt: "2026-11-18T10:00:12",
     errorMessage: null,
@@ -97,7 +97,94 @@ const TASKS = [
     finishedAt: null,
     errorMessage: null,
   },
+  {
+    taskCode: "TASK-20261118-0003",
+    type: "importer.goods.sku",
+    category: "IMPORT",
+    status: "RUNNING",
+    inputFileUrl: "fake:///input",
+    outputFileUrl: null,
+    paramsJson: "",
+    totalRows: 4,
+    processedRows: 2,
+    failedRows: 0,
+    startedAt: "2026-11-18T10:02:00",
+    finishedAt: null,
+    errorMessage: null,
+  },
 ]
+
+/** 行级明细 mock：混合各状态（SUCCESS/FAILED/SKIPPED/PENDING），payload 为 header→value JSON。 */
+const ROWS: Record<string, unknown[]> = {
+  "TASK-20261118-0001": [
+    {
+      rowIndex: 2,
+      rowKey: "SKU-001",
+      status: "SUCCESS",
+      stage: "EXECUTE",
+      errorMessage: null,
+      payload: JSON.stringify({ skuCode: "SKU-001", name: "红色卫衣", spuCode: "SPU-001", price: "199", status: "ON_SALE" }),
+    },
+    {
+      rowIndex: 3,
+      rowKey: "SKU-002",
+      status: "SUCCESS",
+      stage: "EXECUTE",
+      errorMessage: null,
+      payload: JSON.stringify({ skuCode: "SKU-002", name: "蓝色牛仔裤", spuCode: "SPU-002", price: "299", status: "ON_SALE" }),
+    },
+    {
+      rowIndex: 4,
+      rowKey: "SKU-DUP",
+      status: "FAILED",
+      stage: "EXECUTE",
+      errorMessage: "save 接口返回失败: /api/sku/single code=1006 message=SKU编码已存在: SKU-DUP",
+      payload: JSON.stringify({ skuCode: "SKU-DUP", name: "白色T恤", spuCode: "SPU-003", price: "99", status: "ON_SALE" }),
+    },
+    {
+      rowIndex: 5,
+      rowKey: "",
+      status: "SKIPPED",
+      stage: "VALIDATE",
+      errorMessage: "必填字段为空：skuCode",
+      payload: JSON.stringify({ skuCode: "", name: "漏填编码", spuCode: "SPU-001", price: "59", status: "ON_SALE" }),
+    },
+  ],
+  "TASK-20261118-0003": [
+    {
+      rowIndex: 2,
+      rowKey: "SKU-001",
+      status: "SUCCESS",
+      stage: "EXECUTE",
+      errorMessage: null,
+      payload: JSON.stringify({ skuCode: "SKU-001", name: "红色卫衣", spuCode: "SPU-001", price: "199", status: "ON_SALE" }),
+    },
+    {
+      rowIndex: 3,
+      rowKey: "SKU-002",
+      status: "CHECKED",
+      stage: null,
+      errorMessage: null,
+      payload: JSON.stringify({ skuCode: "SKU-002", name: "蓝色牛仔裤", spuCode: "SPU-002", price: "299", status: "ON_SALE" }),
+    },
+    {
+      rowIndex: 4,
+      rowKey: "SKU-003",
+      status: "PENDING",
+      stage: null,
+      errorMessage: null,
+      payload: JSON.stringify({ skuCode: "SKU-003", name: "黑色袜子", spuCode: "SPU-001", price: "19", status: "ON_SALE" }),
+    },
+    {
+      rowIndex: 5,
+      rowKey: "SKU-004",
+      status: "PENDING",
+      stage: null,
+      errorMessage: null,
+      payload: JSON.stringify({ skuCode: "SKU-004", name: "灰色帽子", spuCode: "SPU-002", price: "39", status: "ON_SALE" }),
+    },
+  ],
+}
 
 function json(dto: unknown, status = 200): Response {
   return new Response(JSON.stringify(dto), {
@@ -142,10 +229,20 @@ function mockFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
     path === "/api/task/import-rows" ||
     path === "/api/task/export"
   ) {
-    return Promise.resolve(ok(TASKS[0]))
+    return Promise.resolve(ok(TASKS[2]))
   }
   if (path === "/api/task" && method === "GET") {
     return Promise.resolve(ok(TASKS))
+  }
+  // 行级明细轮询：按 taskCode 返回 mock（未配置的任务返回空）
+  const rowsMatch = path.match(/^\/api\/task\/([^/]+)\/rows$/)
+  if (rowsMatch) {
+    return Promise.resolve(ok(ROWS[decodeURIComponent(rowsMatch[1])] ?? []))
+  }
+  const taskMatch = path.match(/^\/api\/task\/([^/]+)$/)
+  if (taskMatch && method === "GET") {
+    const code = decodeURIComponent(taskMatch[1])
+    return Promise.resolve(ok(TASKS.find((t) => t.taskCode === code) ?? TASKS[0]))
   }
   return Promise.resolve(ok(null))
 }

@@ -1,16 +1,20 @@
 package cc.miaooo.waves.task.service.executor
 
 import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.task.enum.RowStatus
 import cc.miaooo.waves.task.enum.TaskStatus
 import cc.miaooo.waves.task.excel.FailureReportWriter
 import cc.miaooo.waves.task.handler.HandlerRegistry
 import cc.miaooo.waves.task.handler.ImportRowResult
 import cc.miaooo.waves.task.handler.Importer
+import cc.miaooo.waves.task.handler.Violation
 import cc.miaooo.waves.task.repository.TaskRepository
+import cc.miaooo.waves.task.repository.TaskRowResultRepository
 import cc.miaooo.waves.task.service.TaskCancellationRegistry
 import cc.miaooo.waves.task.sheet.ResultWorkbookWriter
 import cc.miaooo.waves.task.sheet.SheetFramework
 import cc.miaooo.waves.task.storage.TaskStorage
+import cc.miaooo.waves.task.entity.TaskRowResult
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
@@ -23,13 +27,15 @@ import java.io.ByteArrayOutputStream
 import java.time.LocalDateTime
 
 /**
- * 导入任务执行器：六步编排。
+ * 导入任务执行器：八步编排。
  *
  * 1. PENDING → RUNNING
  * 2. 下载 input 文件
- * 3. parse
- * 4. validate（分流 fatal / non-fatal）
- * 5. 逐行 execute
+ * 3. parse（成功后初始化行级明细 PENDING）
+ * 4. validate（本地表格式规则：必填/类型/表内联合唯一）
+ * 4.5 precheck（远端业务校验：数据源的保存前校验接口，与保存共用同一规则实现）
+ *    —— validate+precheck 任意违规 → 整单闸门：一行不执行，终态 FAILED
+ * 5. 逐行 execute（行级明细同步更新 SUCCESS/FAILED）
  * 6. 汇总状态 + 生成失败报告
  *
  * 事务边界：**不持有类级长事务**（旧实现一个事务从下载跑到汇总——写回 RUNNING
@@ -44,12 +50,13 @@ import java.time.LocalDateTime
  * 任何阶段异常都吸收为 FAILED，写入 Task.errorMessage。
  *
  * 行级 save 副作用（如 GenericRestImporter 逐行调 save 接口）按行记录执行结果
- * （processedRows/failedRows + 失败报告 xlsx），失败行不中断整体导入、汇总可查；
- * 逐行进度即时提交，进程崩溃后已执行行的记录不随长事务回滚丢失。
+ * （processedRows/failedRows + 行级明细 + 失败报告 xlsx），失败行不中断整体导入、
+ * 汇总可查；逐行进度即时提交，进程崩溃后已执行行的记录不随长事务回滚丢失。
  */
 @Component
 class ImportExecutor(
     private val taskRepository: TaskRepository,
+    private val taskRowResultRepository: TaskRowResultRepository,
     private val storage: TaskStorage,
     private val handlerRegistry: HandlerRegistry,
     private val sheetFramework: SheetFramework,
@@ -136,7 +143,10 @@ class ImportExecutor(
             val resultRows: MutableList<ResultWorkbookWriter.OutcomeRow>? =
                 if (resultHeaders != null) rows.mapNotNullTo(ArrayList()) { importer.rowCells(it)?.let { c -> ResultWorkbookWriter.OutcomeRow(c, ArrayList()) } } else null
 
-            // step 4: validate
+            // 行级明细：parse 后初始化 PENDING（前端轮询展示行数据与「预检查状态」列）
+            writePendingRows(task.id, rows, resultHeaders, importer)
+
+            // step 4: validate（本地表格式规则：必填 / 类型 / 表内联合唯一）
             val violations = runCatching { importer.validate(rows) }
                 .getOrElse { e ->
                     fail(taskCode, "validate 抛异常: ${e.message}")
@@ -161,7 +171,19 @@ class ImportExecutor(
                 return
             }
 
-            val invalidByRow = violations.filter { !it.fatal }.groupBy { it.rowIndex }
+            // step 4.5: precheck（远端业务校验：调数据源的保存前校验接口，与保存共用同一规则）
+            val precheckViolations = runCatching { importer.precheck(rows) }
+                .getOrElse { e ->
+                    fail(taskCode, "precheck 抛异常: ${e.message}")
+                    return
+                }
+
+            val allViolations = violations.filter { !it.fatal } + precheckViolations
+            val invalidByRow = allViolations.groupBy { it.rowIndex }
+
+            // 行级明细：预检查结论——违规行 SKIPPED（带原因），其余行 CHECKED（已检查·待导入）
+            markRowsAfterPrecheck(task.id, allViolations)
+
             invalidByRow.values.flatten().forEach { v ->
                 rawRecords.add(
                     FailureReportWriter.Record(
@@ -175,11 +197,20 @@ class ImportExecutor(
                 appendReason(resultRows, v.rowIndex, FailureReportWriter.Stage.VALIDATE, v.field, v.reason)
             }
 
-            // step 5: execute（仅校验通过的行）
-            val invalidRowIndices = invalidByRow.keys
+            // 整单闸门（需求语义「任意一个有问题都会禁止导入」）：
+            // 预检查有任意违规 → 一行都不执行，直接终态 FAILED，用户修正后重新发起
+            if (allViolations.isNotEmpty()) {
+                writePrecheckBlockedResult(taskCode, resultHeaders, resultRows, rawRecords, invalidByRow.keys.size)
+                log.info(
+                    "import task blocked by precheck: code={}, total={}, violationRows={}",
+                    taskCode, rows.size, invalidByRow.keys.size,
+                )
+                return
+            }
+
+            // step 5: execute（预检查全过，逐行保存）
             for ((listIndex, row) in rows.withIndex()) {
                 val xlsxRowNum = listIndex + 2  // 数据从 xlsx 第 2 行起
-                if (xlsxRowNum in invalidRowIndices) continue
                 if (isCancelled(taskCode)) {
                     log.info("task {} cancelled mid-flight", taskCode)
                     // 并发窗口内行进度写回可能覆盖 cancel 的终态：补写回 CANCELLED
@@ -197,6 +228,7 @@ class ImportExecutor(
                         if (result is ImportRowResult.Failure) it.failedRows++
                         taskRepository.save(it)
                     }
+                    markRowExecuted(task.id, xlsxRowNum, result)
                 }
                 if (result is ImportRowResult.Failure) {
                     rawRecords.add(
@@ -242,9 +274,87 @@ class ImportExecutor(
         }
     }
 
-    /** 失败原因列回写：xlsxRowNum 对应 rows/listIndex 同序（resultRows 与 rows 同序构建）。 */
-    private fun appendReason(
+    /**
+     * 行级明细初始化：parse 后逐行写 PENDING。仅在声明式 importer（headerNames 非空，
+     * 行与 xlsx 行号对齐）时写入；行数据 payload 以 header 为 key（前端编辑表格同构）。
+     */
+    private fun <T> writePendingRows(taskId: Long?, rows: List<T>, resultHeaders: List<String>?, importer: Importer<T>) {
+        if (taskId == null || resultHeaders == null) return
+        val headers = resultHeaders.dropLast(1)  // 去掉追加的「失败原因」列
+        val records = rows.mapIndexed { i, row ->
+            TaskRowResult().apply {
+                this.taskId = taskId
+                rowIndex = i + 2
+                rowKey = importer.rowKey(row)
+                status = RowStatus.PENDING
+                payload = runCatching {
+                    objectMapper.writeValueAsString(headers.zip(importer.rowCells(row) ?: emptyList<Any?>()).toMap())
+                }.getOrNull()
+            }
+        }
+        inTx {
+            // delete-then-insert 幂等：防止残留（TaskStartupRecovery 不会重调度，此处为防御）
+            taskRowResultRepository.deleteByTaskId(taskId)
+            taskRowResultRepository.saveAll(records)
+        }
+    }
+
+    /** 行级明细：预检查结论——违规行 SKIPPED（本地 VALIDATE / 远端 PRECHECK + 原因），其余行 CHECKED。 */
+    private fun markRowsAfterPrecheck(taskId: Long?, allViolations: List<Violation>) {
+        if (taskId == null) return
+        val byRow = allViolations.groupBy { it.rowIndex }
+        inTx {
+            taskRowResultRepository.findByTaskIdOrderByRowIndex(taskId).forEach { r ->
+                val vs = byRow[r.rowIndex]
+                if (vs != null) {
+                    r.status = RowStatus.SKIPPED
+                    r.stage = if (vs.any { it.kind == Violation.KIND_REMOTE }) "PRECHECK" else "VALIDATE"
+                    r.errorMessage = vs.joinToString("；") { it.reason }.take(1024)
+                } else {
+                    r.status = RowStatus.CHECKED
+                }
+                taskRowResultRepository.save(r)
+            }
+        }
+    }
+
+    /** 行级明细：单行执行结果落库（在 execute 循环的每行短事务内调用）。 */
+    private fun markRowExecuted(taskId: Long?, xlsxRowNum: Int, result: ImportRowResult) {
+        if (taskId == null) return
+        taskRowResultRepository.findByTaskIdAndRowIndex(taskId, xlsxRowNum)?.let {
+            it.status = if (result is ImportRowResult.Failure) RowStatus.FAILED else RowStatus.SUCCESS
+            it.stage = "EXECUTE"
+            if (result is ImportRowResult.Failure) it.errorMessage = result.reason.take(1024)
+            taskRowResultRepository.save(it)
+        }
+    }
+
+    /** 整单闸门终态：不执行任何行，写结果文件 + FAILED（errorMessage 说明违规规模）。 */
+    private fun writePrecheckBlockedResult(
+        taskCode: String,
+        resultHeaders: List<String>?,
         resultRows: MutableList<ResultWorkbookWriter.OutcomeRow>?,
+        rawRecords: List<FailureReportWriter.Record>,
+        violationRowCount: Int,
+    ) {
+        if (rawRecords.isNotEmpty()) {
+            if (resultHeaders != null && resultRows != null) writeResultWorkbook(taskCode, resultHeaders, resultRows)
+            else writeReport(taskCode, rawRecords)
+        }
+        inTx {
+            val t = load(taskCode) ?: return@inTx
+            if (t.isTerminal) return@inTx
+            t.status = TaskStatus.FAILED
+            t.processedRows = 0
+            t.failedRows = violationRowCount
+            t.errorMessage = "预检查未过：$violationRowCount 行违规，已阻止导入"
+            t.finishedAt = LocalDateTime.now()
+            taskRepository.save(t)
+        }
+    }
+
+    /** 失败原因列回写：xlsxRowNum 对应 rows/listIndex 同序（resultRows 与 rows 同序构建）。 */
+    private fun appendReason(        resultRows: MutableList<ResultWorkbookWriter.OutcomeRow>?,
         xlsxRowNum: Int,
         stage: FailureReportWriter.Stage,
         field: String?,

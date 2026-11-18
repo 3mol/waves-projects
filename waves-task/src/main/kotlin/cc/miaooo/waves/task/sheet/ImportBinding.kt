@@ -14,6 +14,8 @@ data class ImportBinding(
     val type: String,
     /** save 接口：方法 + path（经网关的业务路径，如 "/api/sku"）。 */
     val endpoint: Endpoint,
+    /** 保存前校验接口（导入预检查用）：POST {"items":[save请求体数组]} → data:[{ok,message?}] 与 items 等长同序。 */
+    val validateEndpoint: Endpoint? = null,
 ) {
     data class Endpoint(
         val method: String,   // POST / PUT（首期只用 POST）

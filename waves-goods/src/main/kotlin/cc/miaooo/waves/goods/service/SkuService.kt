@@ -21,14 +21,19 @@ class SkuService(
 ) {
 
     fun createSingleSku(request: CreateSingleSkuRequest, spuService: SpuService): SkuResponse {
-        if (skuRepository.existsBySkuCode(request.skuCode)) {
-            throw BusinessException(BusinessException.SKU_CODE_DUPLICATE, "SKU编码已存在: ${request.skuCode}")
-        }
         val spu = spuService.findBySpuCode(request.spuCode)
-            ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: ${request.spuCode}")
+        // 保存前校验：与导入预检查（validateBatch）共用同一规则实现，
+        // 保证「预检查通过 → 保存不被同规则拒绝」，规则只此一处（DRY）
+        createSkuViolation(
+            skuCode = request.skuCode,
+            spuCode = request.spuCode,
+            existingSkuCodes = if (skuRepository.existsBySkuCode(request.skuCode)) setOf(request.skuCode) else emptySet(),
+            existingSpuCodes = if (spu != null) setOf(request.spuCode) else emptySet(),
+        )?.let { throw BusinessException(it.code, it.message) }
+        val existingSpu = requireNotNull(spu) // 上一步已校验 spuCode 存在，此处仅兜底
 
         val resolvedItems = attributeGroupService.resolveAttributeCodes(
-            spu.attributeGroupCodes, spu.extraAttributeCodes
+            existingSpu.attributeGroupCodes, existingSpu.extraAttributeCodes
         )
         val attributes = resolveAndFillAttributes(resolvedItems, request.attributes)
 
@@ -133,6 +138,38 @@ class SkuService(
     fun findBySkuCode(skuCode: String): Sku? {
         return skuRepository.findBySkuCode(skuCode)
     }
+
+    /**
+     * 批量校验（导入预检查用）：不落库，逐行返回首个违规；与保存前校验共用 [createSkuViolation]。
+     * 存在性按 distinct 编码一次 IN 预载，避免逐行点查的 N+1。
+     */
+    fun validateBatch(requests: List<CreateSingleSkuRequest>, spuService: SpuService): List<SkuValidationResponse> {
+        if (requests.isEmpty()) return emptyList()
+        val existingSkuCodes = skuRepository
+            .findBySkuCodeIn(requests.map { it.skuCode }.filter { it.isNotBlank() }.distinct())
+            .map { it.skuCode }.toSet()
+        val existingSpuCodes = spuService.findExistingSpuCodes(requests.map { it.spuCode }.filter { it.isNotBlank() }.distinct())
+        return requests.map { req ->
+            val violation = createSkuViolation(req.skuCode, req.spuCode, existingSkuCodes, existingSpuCodes)
+            SkuValidationResponse(ok = violation == null, message = violation?.message)
+        }
+    }
+
+    /** 创建 SKU 的业务校验规则单点实现：返回首个违规（错误码+文案），null=通过。 */
+    private fun createSkuViolation(
+        skuCode: String,
+        spuCode: String,
+        existingSkuCodes: Set<String>,
+        existingSpuCodes: Set<String>,
+    ): SkuValidationViolation? = when {
+        skuCode in existingSkuCodes ->
+            SkuValidationViolation(BusinessException.SKU_CODE_DUPLICATE, "SKU编码已存在: $skuCode")
+        spuCode !in existingSpuCodes ->
+            SkuValidationViolation(BusinessException.SPU_NOT_FOUND, "SPU不存在: $spuCode")
+        else -> null
+    }
+
+    private data class SkuValidationViolation(val code: Int, val message: String)
 
     private fun resolveAndFillAttributes(
         resolvedItems: List<cc.miaooo.waves.goods.entity.AttributeGroupItem>,

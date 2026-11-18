@@ -140,3 +140,37 @@ function StatusDemo() {
 
 export const StatusBadgeStory = () => <StatusDemo />
 StatusBadgeStory.storyName = "任务状态徽标"
+
+// ---- 预检查与进度（新链路：mock 数据见 preview.tsx 的 TASKS/ROWS） ----
+
+import { ImportProgressDock } from "@/features/tasks/import-progress-dock"
+import { ProgressRowsTable } from "@/features/tasks/import-rows-table"
+import { useTaskRows, useTemplate } from "@/lib/queries/use-task"
+
+/** Dock story：preview mock 的任务列表里有 1 个 RUNNING IMPORT 任务驱动折叠条。 */
+export const DockDemo = () => (
+  <div className="bg-muted/40 h-screen">
+    <ImportProgressDock />
+  </div>
+)
+DockDemo.storyName = "进度 Dock"
+
+/** 行级明细表 story：mock TASK-0001（部分成功：2 成功 / 1 失败 / 1 预检查跳过）。 */
+export const RowsDemo = () => {
+  const template = useTemplate("importer.goods.sku")
+  const rows = useTaskRows("TASK-20261118-0001", true)
+  return (
+    <div className="p-4">
+      {template.data ? (
+        <ProgressRowsTable
+          columns={template.data.columns}
+          rows={rows.data ?? []}
+          blockedByPrecheck={false}
+        />
+      ) : (
+        <p>加载中…</p>
+      )}
+    </div>
+  )
+}
+RowsDemo.storyName = "行级进度明细"

@@ -17,4 +17,9 @@ class InMemorySkuRepository : InMemoryRepository<Sku>(), SkuRepository {
 
     override fun listBySpuCode(spuCode: String): List<Sku> =
         store.values.filter { it.spuCode == spuCode }.toList()
+
+    override fun findBySkuCodeIn(skuCodes: List<String>): List<Sku> {
+        val codes = skuCodes.toSet()
+        return store.values.filter { it.skuCode in codes }.toList()
+    }
 }
