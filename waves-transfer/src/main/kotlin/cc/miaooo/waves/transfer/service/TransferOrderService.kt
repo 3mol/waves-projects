@@ -4,30 +4,18 @@ import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.SkuQty
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.dto.unwrapOrThrow
-import cc.miaooo.waves.common.enum.BoxStatus
 import cc.miaooo.waves.common.enum.OutboundSourceType
-import cc.miaooo.waves.common.event.EventPublisher
 import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.common.event.EventPublisher
 import cc.miaooo.waves.inventory.client.InventoryFeignClient
-import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
 import cc.miaooo.waves.inventory.client.dto.CreateOutboundOrderRequest
-import cc.miaooo.waves.inventory.client.dto.InboundOrderItemDto
 import cc.miaooo.waves.inventory.client.dto.OutboundOrderItemDto
-import cc.miaooo.waves.logistics.client.LogisticsFeignClient
-import cc.miaooo.waves.logistics.client.dto.CreateMultiPackageShipmentRequest
-import cc.miaooo.waves.logistics.client.dto.MultiPackageShipmentBoxDto
-import cc.miaooo.waves.transfer.dto.AddBoxRequest
-import cc.miaooo.waves.transfer.dto.BoxResponse
 import cc.miaooo.waves.transfer.dto.CancelItemsRequest
 import cc.miaooo.waves.transfer.dto.CancelTransferRequest
 import cc.miaooo.waves.transfer.dto.CreateTransferOrderRequest
-import cc.miaooo.waves.transfer.dto.DispatchRequest
-import cc.miaooo.waves.transfer.dto.DispatchResponse
 import cc.miaooo.waves.transfer.dto.ReplaceItemsRequest
 import cc.miaooo.waves.transfer.dto.TransferFlowResponse
 import cc.miaooo.waves.transfer.dto.TransferOrderResponse
-import cc.miaooo.waves.transfer.entity.Box
-import cc.miaooo.waves.transfer.entity.BoxItem
 import cc.miaooo.waves.transfer.entity.Operator
 import cc.miaooo.waves.transfer.entity.QuantityFlowKind
 import cc.miaooo.waves.transfer.entity.TransferCancelType
@@ -41,19 +29,18 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * 调拨单应用服务（#43 目标态）：加载聚合 → 调命令 → ACL 编排 → 保存 → 事务提交后发布事件。
- * refreshStatus 已删除：状态推导全部收口聚合命令（02 文档 §5）。
+ * 调拨单应用服务（#44 目标态）：装箱/交运已迁履约聚合（TransferFulfillmentService），
+ * 本服务只承载调拨单聚合生命周期：创建/替换明细/确认/取消两形态/查询。
+ * 状态与数量回写全部经履约事件消费器（TransferDomainEventConsumer）驱动。
  */
 @Service
 @Transactional
 class TransferOrderService(
     private val transferOrderRepository: TransferOrderRepository,
     private val transferPlanRepository: TransferPlanRepository,
-    private val boxService: BoxService,
     private val planQuotaGuard: PlanQuotaGuard,
     private val aggregateLockRegistry: AggregateLockRegistry,
     private val inventoryFeignClient: InventoryFeignClient,
-    private val logisticsFeignClient: LogisticsFeignClient,
     private val eventPublisher: EventPublisher,
 ) {
 
@@ -90,7 +77,7 @@ class TransferOrderService(
     /**
      * 确认：planCode 粒度锁内做额度校验（INV-G1，D4 锁内重读），
      * 通过后先建出库单（失败透传上游码，本地不落 CONFIRMED），再执行聚合命令。
-     * 旧「逐 item 预查可用库存」已删除：锁库与不足校验是出库单创建的职责（5004 透传）。
+     * 锁库与不足校验是出库单创建的职责（5004 透传）。
      */
     fun confirm(code: String): TransferOrderResponse {
         val draft = getByCodeEntity(code)
@@ -184,179 +171,6 @@ class TransferOrderService(
             }
         }
 
-    /** 旧装箱路径（#44 迁入履约聚合）：额度上限 = planned − cancelled（流水投影） */
-    fun addBox(code: String, request: AddBoxRequest): TransferOrderResponse =
-        runOrderCommand(code) { order ->
-            if (order.status != cc.miaooo.waves.common.enum.TransferStatus.CONFIRMED) {
-                throw BusinessException(
-                    BusinessException.TRANSFER_STATUS_INVALID,
-                    "仅CONFIRMED状态可装箱，当前状态: ${order.status}"
-                )
-            }
-            if (boxService.findByCode(request.boxCode) != null) {
-                throw BusinessException(BusinessException.BOX_CODE_DUPLICATE, "箱号已存在: ${request.boxCode}")
-            }
-            val packedBySku = mutableMapOf<String, Int>()
-            order.boxes.flatMap { it.items }.forEach { bi ->
-                packedBySku[bi.skuCode] = (packedBySku[bi.skuCode] ?: 0) + bi.quantity
-            }
-            request.items.forEach { sq ->
-                val balance = order.balanceOf(sq.skuCode)
-                val allowed = balance.qtyOf(QuantityFlowKind.PLANNED) - balance.qtyOf(QuantityFlowKind.CANCELLED)
-                val newTotal = (packedBySku[sq.skuCode] ?: 0) + sq.quantity
-                if (newTotal > allowed) {
-                    throw BusinessException(
-                        BusinessException.BOX_QTY_EXCEED,
-                        "装箱超过可装量: SKU=${sq.skuCode}, 已装=${packedBySku[sq.skuCode] ?: 0}, 本箱=${sq.quantity}, 可装=$allowed"
-                    )
-                }
-                packedBySku[sq.skuCode] = newTotal
-            }
-            val box = Box().apply {
-                boxCode = request.boxCode
-                transferOrderCode = order.transferOrderCode
-                items = request.items.map { BoxItem(it.skuCode, it.quantity) }.toMutableList()
-            }
-            boxService.save(box)
-            order.boxes.add(box)
-        }
-
-    /** 旧交运路径（#44 迁入履约聚合）：数量回写改走聚合命令 applyDispatched */
-    fun dispatch(request: DispatchRequest): DispatchResponse {
-        if (request.boxCodes.toSet().size != request.boxCodes.size) {
-            throw BusinessException(BusinessException.BOX_CODE_DUPLICATE, "交运箱号重复")
-        }
-        val boxes = request.boxCodes.map { boxCode ->
-            val box = boxService.getByCode(boxCode)
-            if (box.status != BoxStatus.CREATED) {
-                throw BusinessException(
-                    BusinessException.TRANSFER_STATUS_INVALID,
-                    "仅CREATED箱可交运，箱号=${box.boxCode}，当前=${box.status}"
-                )
-            }
-            box
-        }
-        val transfersByCode = linkedMapOf<String, TransferOrder>()
-        boxes.forEach { box ->
-            val order = transferOrderRepository.findByCode(box.transferOrderCode)
-                ?: throw BusinessException(
-                    BusinessException.TRANSFER_NOT_FOUND,
-                    "箱号所属调拨不存在: ${box.transferOrderCode}"
-                )
-            transfersByCode[order.transferOrderCode] = order
-        }
-        val destinationWarehouseCode = transfersByCode.values.map { it.toWarehouseCode }.distinct()
-        if (destinationWarehouseCode.size != 1) {
-            throw BusinessException(
-                BusinessException.DISPATCH_DESTINATION_MISMATCH,
-                "交运箱目标仓不一致: ${destinationWarehouseCode.joinToString(", ")}"
-            )
-        }
-        val toWarehouse = destinationWarehouseCode.single()
-
-        val aggregated = mutableMapOf<String, Int>()
-        boxes.flatMap { it.items }.forEach { bi ->
-            aggregated[bi.skuCode] = (aggregated[bi.skuCode] ?: 0) + bi.quantity
-        }
-        val aggregatedItems = aggregated.map { (sku, qty) -> SkuQty(sku, qty) }
-
-        // ① 部分确认每个调拨的源 OB
-        transfersByCode.values.forEach { order ->
-            val obCode = order.outboundOrderCode
-                ?: throw BusinessException(
-                    BusinessException.TRANSFER_STATUS_INVALID,
-                    "调拨单未创建出库单: ${order.transferOrderCode}"
-                )
-            val itemsForThisTransfer = boxes
-                .filter { it.transferOrderCode == order.transferOrderCode }
-                .flatMap { it.items }
-                .fold(mutableMapOf<String, Int>()) { acc, bi ->
-                    acc[bi.skuCode] = (acc[bi.skuCode] ?: 0) + bi.quantity
-                    acc
-                }
-                .map { (sku, qty) -> SkuQty(sku, qty) }
-            inventoryFeignClient.confirmPartialOutboundOrder(
-                code = obCode,
-                request = cc.miaooo.waves.inventory.client.dto.ConfirmPartialRequest(itemsForThisTransfer),
-            ).unwrapOrThrow()
-        }
-
-        // ② 物流创建多箱货件
-        val shipmentCode = "MPS-${System.currentTimeMillis()}"
-        val created = logisticsFeignClient.createMultiPackageShipment(
-            CreateMultiPackageShipmentRequest(
-                shipmentCode = shipmentCode,
-                boxes = boxes.map { box ->
-                    MultiPackageShipmentBoxDto(
-                        boxCode = box.boxCode,
-                        transferOrderCode = box.transferOrderCode,
-                        items = box.items.map { SkuQty(it.skuCode, it.quantity) },
-                    )
-                },
-                destinationWarehouseCode = toWarehouse,
-                channelCode = request.channelCode,
-                destinationCountry = request.destinationCountry,
-                destinationZone = request.destinationZone,
-                weight = request.weight,
-                logisticsAttributes = request.logisticsAttributes,
-            )
-        ).unwrapOrThrow()
-
-        // ②b 目标仓入库单（IB-MPS- 同号契约）
-        inventoryFeignClient.createInboundOrder(
-            CreateInboundOrderRequest(
-                inboundOrderCode = "IB-MPS-${created.shipmentCode}",
-                warehouseCode = toWarehouse,
-                sourceType = "TRANSFER",
-                sourceCode = created.shipmentCode,
-                items = aggregatedItems.map { InboundOrderItemDto(it.skuCode, it.quantity) },
-            )
-        ).unwrapOrThrow()
-
-        // ④ 回填 Box + ⑤ 聚合命令回写数量与状态
-        boxes.forEach { boxService.markDispatched(it, created.shipmentCode) }
-        transfersByCode.values.forEach { order ->
-            val lines = boxes
-                .filter { it.transferOrderCode == order.transferOrderCode }
-                .flatMap { it.items }
-                .fold(mutableMapOf<String, Int>()) { acc, bi ->
-                    acc[bi.skuCode] = (acc[bi.skuCode] ?: 0) + bi.quantity
-                    acc
-                }
-                .map { (sku, qty) -> SkuQty(sku, qty) }
-            val allDispatched = order.boxes.isNotEmpty() && order.boxes.all { it.status != BoxStatus.CREATED }
-            order.applyDispatched(created.shipmentCode, lines, allDispatched)
-            val saved = transferOrderRepository.save(order)
-            DomainEventPublisherSupport.publishDomainEvents(saved, eventPublisher)
-        }
-
-        return DispatchResponse(shipmentCode = created.shipmentCode, trackingNo = created.trackingNo)
-    }
-
-    /**
-     * ShipmentCompleted 消费链（#44 迁入履约）：箱签收 → 聚合命令 applyDelivered。
-     * 全部箱签收 → COMPLETED 并发布 TransferCompleted（经 registerEvent 事务后统一发出）。
-     */
-    fun applyShipmentDelivered(shipmentCode: String, boxesByOrder: Map<String, List<Box>>) {
-        boxesByOrder.forEach { (orderCode, deliveredBoxes) ->
-            aggregateLockRegistry.withCodeLock(orderCode) {
-                val order = getByCodeEntity(orderCode)
-                val lines = deliveredBoxes
-                    .flatMap { it.items }
-                    .fold(mutableMapOf<String, Int>()) { acc, bi ->
-                        acc[bi.skuCode] = (acc[bi.skuCode] ?: 0) + bi.quantity
-                        acc
-                    }
-                    .map { (sku, qty) -> SkuQty(sku, qty) }
-                val allDelivered = order.boxes.isNotEmpty() && order.boxes.all { it.status == BoxStatus.DELIVERED }
-                if (order.applyDelivered(shipmentCode, lines, allDelivered)) {
-                    val saved = transferOrderRepository.save(order)
-                    DomainEventPublisherSupport.publishDomainEvents(saved, eventPublisher)
-                }
-            }
-        }
-    }
-
     fun getByCode(code: String): TransferOrderResponse = toResponse(getByCodeEntity(code))
 
     fun getFlows(code: String): List<TransferFlowResponse> {
@@ -407,20 +221,9 @@ class TransferOrderService(
                 cancelledQuantity = balance.qtyOf(QuantityFlowKind.CANCELLED),
             )
         },
-        boxes = order.boxes.map { toBoxResponse(it) },
+        boxes = emptyList(), // 箱已迁履约聚合：GET /code/{code}/boxes 经 fulfillmentService 反查
         confirmedAt = order.confirmedAt,
         completedAt = order.completedAt,
         cancelledAt = order.cancelledAt,
-    )
-
-    fun toBoxResponse(b: Box): BoxResponse = BoxResponse(
-        id = b.id,
-        boxCode = b.boxCode,
-        transferOrderCode = b.transferOrderCode,
-        status = b.status,
-        shipmentCode = b.shipmentCode,
-        items = b.items.map { cc.miaooo.waves.transfer.dto.BoxItemResponse(it.skuCode, it.quantity) },
-        dispatchedAt = b.dispatchedAt,
-        deliveredAt = b.deliveredAt,
     )
 }

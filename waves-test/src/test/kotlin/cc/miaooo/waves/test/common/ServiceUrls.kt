@@ -262,38 +262,60 @@ class TestFixture(
     /**
      * Add a box to a transfer order. Returns the box code.
      */
-    fun addBox(transferOrderCode: String, prefix: String, items: List<Pair<String, Int>>): String {
-        val boxCode = "BOX-${code(prefix)}"
+    /**
+     * Create a transfer fulfillment from confirmed orders (same destination warehouse). Returns the fulfillment code.
+     */
+    fun createFulfillment(prefix: String, memberOrderCodes: List<String>): String {
+        val tfCode = "TF-${code(prefix)}"
         transfer.post<Map<String, Any>>(
-            "/api/transfer-order/code/$transferOrderCode/boxes",
+            "/api/transfer-fulfillment",
             mapOf(
-                "boxCode" to boxCode,
-                "items" to items.map { (sku, qty) ->
-                    mapOf("skuCode" to sku, "quantity" to qty)
-                }
+                "fulfillmentCode" to tfCode,
+                "memberOrderCodes" to memberOrderCodes
             )
         )
-        return boxCode
+        return tfCode
+    }
+
+    /** 履约链：下发 → 装箱 → 装箱完成。返回箱号列表。 */
+    fun packFulfillment(
+        fulfillmentCode: String,
+        boxes: List<Triple<String, List<Pair<String, Int>>, String?>>
+    ): List<String> {
+        transfer.put<Map<String, Any>>("/api/transfer-fulfillment/code/$fulfillmentCode/dispatch-to-warehouse")
+        val boxCodes = boxes.map { (prefix, items, packFor) ->
+            val boxCode = "BOX-${code(prefix)}"
+            transfer.post<Map<String, Any>>(
+                "/api/transfer-fulfillment/code/$fulfillmentCode/boxes",
+                mapOf(
+                    "boxCode" to boxCode,
+                    "items" to items.map { (sku, qty) -> mapOf("skuCode" to sku, "quantity" to qty) },
+                    "packForOrderCode" to packFor
+                )
+            )
+            boxCode
+        }
+        transfer.put<Map<String, Any>>("/api/transfer-fulfillment/code/$fulfillmentCode/complete-packing")
+        return boxCodes
     }
 
     /**
      * Dispatch boxes. Returns the shipment code.
      */
     fun dispatch(
+        fulfillmentCode: String,
         boxCodes: List<String>,
         channelCode: String,
         destinationCountry: String = "US",
-        destinationZone: String = "北美",
-        weight: java.math.BigDecimal = java.math.BigDecimal("1.0")
+        destinationZone: String = "北美"
     ): String {
         val resp = transfer.post<Map<String, Any>>(
-            "/api/transfer-order/dispatch",
+            "/api/transfer-fulfillment/code/$fulfillmentCode/dispatch",
             mapOf(
                 "boxCodes" to boxCodes,
                 "channelCode" to channelCode,
                 "destinationCountry" to destinationCountry,
                 "destinationZone" to destinationZone,
-                "weight" to weight,
                 "logisticsAttributes" to emptyList<String>()
             )
         )
