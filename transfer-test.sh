@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 一键启动 Kafka + 4 个微服务（goods/inventory/logistics/transfer），跑调拨 E2E 测试，结束清理。
+# 链路（DDD 改造后，#44）：计划 → 调拨单确认 → 履约创建/下发/装箱/交运 → 签收 → COMPLETED。
 #
 # 使用：
 #   ./transfer-test.sh             # 默认行为：起服务、跑测试、清理
