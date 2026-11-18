@@ -231,10 +231,24 @@ class TestFixture(
         items: List<Pair<String, Int>>
     ): String {
         val toCode = "TO-${code(prefix)}"
+        // confirm 必须命中计划：为每张调拨单配套创建已提交计划（额度=明细量，目的仓=toWarehouseCode）
+        val planCode = "TP-${code(prefix)}"
+        transfer.post<Map<String, Any>>("/api/transfer-plan", mapOf("transferPlanCode" to planCode))
+        transfer.post<Map<String, Any>>(
+            "/api/transfer-plan/code/$planCode/quota-batches",
+            mapOf(
+                "importTaskCode" to "IMP-${code(prefix)}",
+                "lines" to items.map { (sku, qty) ->
+                    mapOf("toWarehouseCode" to toWarehouseCode, "skuCode" to sku, "quantity" to qty)
+                }
+            )
+        )
+        transfer.put<Map<String, Any>>("/api/transfer-plan/code/$planCode/submit")
         transfer.post<Map<String, Any>>(
             "/api/transfer-order",
             mapOf(
                 "transferOrderCode" to toCode,
+                "transferPlanCode" to planCode,
                 "fromWarehouseCode" to fromWarehouseCode,
                 "toWarehouseCode" to toWarehouseCode,
                 "items" to items.map { (sku, qty) ->
