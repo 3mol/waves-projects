@@ -1,6 +1,7 @@
 package cc.miaooo.waves.transfer.consumer
 
 import cc.miaooo.waves.common.event.ShipmentCompleted
+import cc.miaooo.waves.transfer.entity.Box
 import cc.miaooo.waves.transfer.service.BoxService
 import cc.miaooo.waves.transfer.service.TransferOrderService
 import org.slf4j.LoggerFactory
@@ -17,21 +18,24 @@ class TransferShipmentConsumer(
 
     @KafkaListener(topics = ["ShipmentCompleted"], groupId = GROUP_ID)
     fun onShipmentCompleted(event: ShipmentCompleted) {
-        val transferCodes = linkedSetOf<String>()
+        val deliveredByOrder = linkedMapOf<String, MutableList<Box>>()
         var failure: Exception? = null
         event.payload.boxes.forEach { boxPayload ->
-            // 先登记：无论本箱成败，所属调拨单都必须做一次状态评估
-            transferCodes += boxPayload.transferOrderCode
             try {
-                boxService.markDelivered(boxPayload.boxCode)
+                val box = boxService.markDelivered(boxPayload.boxCode)
+                deliveredByOrder.getOrPut(box.transferOrderCode) { mutableListOf() } += box
             } catch (e: Exception) {
                 log.warn("标记箱签收失败: boxCode=${boxPayload.boxCode}", e)
                 if (failure == null) failure = e
             }
         }
-        transferCodes.forEach { transferOrderService.refreshStatus(it) }
-        // 有箱失败时上抛：整条事件交给 DefaultErrorHandler 重试（markDelivered 幂等，
-        // 已签收的箱重复标记无副作用）或最终进 DLT，避免与 inventory 消费组跨模块永久分歧
+        // 箱签收后经聚合命令 applyDelivered 推进数量与状态（全部箱签收 → COMPLETED + TransferCompleted）
+        deliveredByOrder.forEach { (orderCode, boxes) ->
+            val shipmentCode = boxes.firstNotNullOfOrNull { it.shipmentCode } ?: return@forEach
+            runCatching { transferOrderService.applyShipmentDelivered(shipmentCode, mapOf(orderCode to boxes)) }
+                .onFailure { log.warn("调拨单签收回写失败: transferOrderCode={}", orderCode, it) }
+        }
+        // 有箱失败时上抛：整条事件交给 DefaultErrorHandler 重试（markDelivered 幂等）或最终进 DLT
         failure?.let { throw it }
     }
 

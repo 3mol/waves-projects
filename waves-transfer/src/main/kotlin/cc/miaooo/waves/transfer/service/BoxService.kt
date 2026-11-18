@@ -26,11 +26,11 @@ class BoxService(private val boxRepository: BoxRepository) {
         save(box)
     }
 
-    fun markDelivered(boxCode: String) {
+    fun markDelivered(boxCode: String): Box {
         val box = getByCode(boxCode)
         box.status = BoxStatus.DELIVERED
         box.deliveredAt = LocalDateTime.now()
-        save(box)
+        return save(box)
     }
 
     fun listAll(): List<Box> = boxRepository.findAll()

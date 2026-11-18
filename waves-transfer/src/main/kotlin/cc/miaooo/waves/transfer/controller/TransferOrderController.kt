@@ -47,8 +47,29 @@ class TransferOrderController(
         ResponseDto.success(transferOrderService.confirm(code))
 
     @PutMapping("/code/{code}/cancel")
-    fun cancel(@PathVariable code: String): ResponseDto<TransferOrderResponse> =
-        ResponseDto.success(transferOrderService.cancel(code))
+    fun cancel(
+        @PathVariable code: String,
+        @org.springframework.web.bind.annotation.RequestBody(required = false) request: cc.miaooo.waves.transfer.dto.CancelTransferRequest?,
+    ): ResponseDto<TransferOrderResponse> =
+        ResponseDto.success(transferOrderService.cancel(code, request))
+
+    @PutMapping("/code/{code}/items")
+    fun replaceItems(
+        @PathVariable code: String,
+        @Valid @RequestBody request: cc.miaooo.waves.transfer.dto.ReplaceItemsRequest,
+    ): ResponseDto<TransferOrderResponse> =
+        ResponseDto.success(transferOrderService.replaceItems(code, request))
+
+    @PutMapping("/code/{code}/cancel-items")
+    fun cancelItems(
+        @PathVariable code: String,
+        @Valid @RequestBody request: cc.miaooo.waves.transfer.dto.CancelItemsRequest,
+    ): ResponseDto<TransferOrderResponse> =
+        ResponseDto.success(transferOrderService.cancelItems(code, request))
+
+    @GetMapping("/code/{code}/flows")
+    fun getFlows(@PathVariable code: String): ResponseDto<List<cc.miaooo.waves.transfer.dto.TransferFlowResponse>> =
+        ResponseDto.success(transferOrderService.getFlows(code))
 
     @PostMapping("/code/{code}/boxes")
     fun addBox(
