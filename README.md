@@ -14,7 +14,7 @@
 | 订单 | `waves-order`（8082） | 销售订单、履约单、包裹，及取消时的库存级联 |
 | 物流 | `waves-logistics`（8088） | 物流渠道、运费模板/计算、运单与轨迹、多包裹发货 |
 | 结算 | `waves-settlement`（8083） | 结算单、结算明细、收付款 |
-| 调拨 | `waves-transfer`（8087） | 仓库间调拨单、箱、发货与签收 |
+| 调拨 | `waves-transfer`（8087） | 调拨计划、调拨单、履约单（含箱），发货与签收 |
 | 任务 | `waves-task`（8091） | 异步任务、xlsx 导入/导出、后台任务 |
 | 订单同步 | `waves-order-sync`（8090） | 外部平台拉单（可插拔同步器）+ Mock |
 | 网关 | `waves-gateway`（8080） | 统一入口与路由转发 |
@@ -181,7 +181,7 @@ pnpm dev
 | `/api/supplier`、`/api/purchase-order`、`/api/receive-order`、`/api/purchase-return`、`/api/purchase-analysis` | purchase（8085） |
 | `/api/warehouse`、`/api/inventory`、`/api/inbound-order`、`/api/outbound-order` | inventory（8086） |
 | `/api/logistics-channel`、`/api/freight-template`、`/api/freight`、`/api/shipment`、`/api/multi-package-shipment` | logistics（8088） |
-| `/api/transfer-order`、`/api/box` | transfer（8087） |
+| `/api/transfer-order`、`/api/transfer-plan`、`/api/transfer-fulfillment`、`/api/box` | transfer（8087） |
 | `/api/settlement-order`、`/api/settlement-item`、`/api/payment` | settlement（8083） |
 | `/api/sync` | order-sync（8090） |
 | `/api/task` | task（8091） |
@@ -247,7 +247,7 @@ curl http://localhost:8080/actuator/gateway/routes
 | 订单 | [`docs/order-module-design.md`](docs/order-module-design.md) |
 | 物流 | [`docs/logistics-module-design.md`](docs/logistics-module-design.md) |
 | 结算 | [`docs/settlement-module-design.md`](docs/settlement-module-design.md) |
-| 调拨 | [`docs/transfer-feature-design.md`](docs/transfer-feature-design.md)、[`docs/transfer-ddd/transfer-domain-design.md`](docs/transfer-ddd/transfer-domain-design.md)（DDD 设计，评审中） |
+| 调拨 | [`docs/transfer-feature-design.md`](docs/transfer-feature-design.md)、[`docs/transfer-ddd/`](docs/transfer-ddd/)（DDD 领域模型：[主文档](docs/transfer-ddd/transfer-domain-design.md) + 计划/调拨单/履约三聚合，已落地） |
 | 任务 | [`docs/task-module-design.md`](docs/task-module-design.md) |
 | 订单同步 | [`docs/order-sync-design.md`](docs/order-sync-design.md) |
 | Client 模块收敛 | [`docs/clients-module-consolidation-design.md`](docs/clients-module-consolidation-design.md) |

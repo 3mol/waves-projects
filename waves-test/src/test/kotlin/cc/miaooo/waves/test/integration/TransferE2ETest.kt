@@ -12,6 +12,9 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.time.Duration
 
+/**
+ * 调拨链路 E2E（#44 履约路径）：计划 → 调拨单确认 → 履约创建/下发/装箱/交运 → 分箱签收 → 调拨单 COMPLETED。
+ */
 @Tag("integration")
 class TransferE2ETest {
 
@@ -21,7 +24,7 @@ class TransferE2ETest {
     private val fixture = TestFixture()
 
     @Test
-    fun `happy path - full cycle drives stock from source to target`() {
+    fun `happy path - full cycle drives stock from source to target via fulfillment`() {
         val prefix = "TrHappy"
         val sku = fixture.createSku(prefix)
         val whFrom = fixture.createWarehouse("${prefix}A", "源仓")
@@ -31,27 +34,24 @@ class TransferE2ETest {
         val to = fixture.createTransfer(prefix, whFrom, whTo, items = listOf(sku to 10))
 
         transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to/confirm")
-        val box = fixture.addBox(to, prefix, items = listOf(sku to 10))
-        val shipmentCode = fixture.dispatch(listOf(box), channel)
+        val tf = fixture.createFulfillment(prefix, listOf(to))
+        val boxes = fixture.packFulfillment(tf, listOf(Triple(prefix, listOf(sku to 10), to)))
+        val shipmentCode = fixture.dispatch(tf, boxes, channel)
 
-        // 推进 MPS（logistics 侧）
-        moveMpsToCompleted(shipmentCode, listOf(box))
-
-        // 等待 transfer 异步推进到 COMPLETED
+        moveMpsToCompleted(shipmentCode, boxes)
         awaitTransferStatus(to, "COMPLETED")
 
-        // 源仓：available=0、locked=0
+        // 源仓：available=0、locked=0；目标仓：available=10、inTransit=0
         val srcInv = inventory.get<InventoryResponse>("/api/inventory/$whFrom/$sku")
         assertThat(srcInv.availableQty).isEqualTo(0)
         assertThat(srcInv.lockedQty).isEqualTo(0)
-        // 目标仓：available=10、inTransit=0
         val dstInv = inventory.get<InventoryResponse>("/api/inventory/$whTo/$sku")
         assertThat(dstInv.availableQty).isEqualTo(10)
         assertThat(dstInv.inTransitQty).isEqualTo(0)
     }
 
     @Test
-    fun `multi-box partial dispatch - first box DISPATCHING, second box IN_TRANSIT`() {
+    fun `multi-box partial dispatch - first batch keeps DISPATCHING then IN_TRANSIT`() {
         val prefix = "TrMulti"
         val sku = fixture.createSku(prefix)
         val whFrom = fixture.createWarehouse("${prefix}A")
@@ -61,24 +61,28 @@ class TransferE2ETest {
         val to = fixture.createTransfer(prefix, whFrom, whTo, items = listOf(sku to 10))
 
         transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to/confirm")
-        val box1 = fixture.addBox(to, "${prefix}1", items = listOf(sku to 4))
-        val box2 = fixture.addBox(to, "${prefix}2", items = listOf(sku to 6))
+        val tf = fixture.createFulfillment(prefix, listOf(to))
+        val boxes = fixture.packFulfillment(
+            tf,
+            listOf(
+                Triple("${prefix}1", listOf(sku to 4), to),
+                Triple("${prefix}2", listOf(sku to 6), to),
+            ),
+        )
 
-        // 第一次交运 1 箱
-        fixture.dispatch(listOf(box1), channel)
-        val after1 = transfer.get<TransferOrderResponse>("/api/transfer-order/code/$to")
-        assertThat(after1.status).isEqualTo("DISPATCHING")
-        assertThat(after1.items[0].dispatchedQuantity).isEqualTo(4)
+        // 第一批交运 1 箱 → DISPATCHING（事件驱动异步推进，等待生效）
+        fixture.dispatch(tf, listOf(boxes[0]), channel)
+        awaitTransferStatus(to, "DISPATCHING")
 
-        // 第二次交运剩余
-        fixture.dispatch(listOf(box2), channel)
-        val after2 = transfer.get<TransferOrderResponse>("/api/transfer-order/code/$to")
-        assertThat(after2.status).isEqualTo("IN_TRANSIT")
-        assertThat(after2.items[0].dispatchedQuantity).isEqualTo(10)
+        // 第二批交运剩余 → IN_TRANSIT、dispatched=10
+        fixture.dispatch(tf, listOf(boxes[1]), channel)
+        awaitTransferStatus(to, "IN_TRANSIT")
+        val after = transfer.get<TransferOrderResponse>("/api/transfer-order/code/$to")
+        assertThat(after.items[0].dispatchedQuantity).isEqualTo(10)
     }
 
     @Test
-    fun `cross-transfer merge dispatch - two transfers one shipment`() {
+    fun `cross-transfer merge fulfillment - two transfers one fulfillment`() {
         val prefix = "TrMerge"
         val sku1 = fixture.createSku("${prefix}1")
         val sku2 = fixture.createSku("${prefix}2")
@@ -92,43 +96,112 @@ class TransferE2ETest {
 
         transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to1/confirm")
         transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to2/confirm")
-        val box1 = fixture.addBox(to1, "${prefix}1", items = listOf(sku1 to 5))
-        val box2 = fixture.addBox(to2, "${prefix}2", items = listOf(sku2 to 5))
-
-        // 一次交运 2 箱（属于不同调拨）
-        val shipmentCode = fixture.dispatch(listOf(box1, box2), channel)
+        // 两张调拨单合并进同一履约（同目的仓）
+        val tf = fixture.createFulfillment(prefix, listOf(to1, to2))
+        // 混箱：一箱同时装两个单的货（packForOrderCode 提示 TO-1，溢出部分 FIFO 归 TO-2 的 SKU）
+        val boxes = fixture.packFulfillment(
+            tf,
+            listOf(
+                Triple("${prefix}1", listOf(sku1 to 5), to1),
+                Triple("${prefix}2", listOf(sku2 to 5), to2),
+            ),
+        )
+        val shipmentCode = fixture.dispatch(tf, boxes, channel)
         val mps = logistics.get<Map<String, Any>>("/api/multi-package-shipment/code/$shipmentCode")
         @Suppress("UNCHECKED_CAST")
-        val boxes = mps["boxes"] as List<Map<String, Any>>
-        assertThat(boxes.map { it["boxCode"] as String }).containsExactlyInAnyOrder(box1, box2)
+        val mpsBoxes = mps["boxes"] as List<Map<String, Any>>
+        assertThat(mpsBoxes.map { it["boxCode"] as String }).containsExactlyInAnyOrder(*boxes.toTypedArray())
+
+        moveMpsToCompleted(shipmentCode, boxes)
+        awaitTransferStatus(to1, "COMPLETED")
+        awaitTransferStatus(to2, "COMPLETED")
     }
 
     @Test
-    fun `dispatch with mismatched destination warehouses fails with 5020`() {
-        val prefix = "TrMismatch"
+    fun `plan quota constraint - confirm over quota rejected with 5025`() {
+        val prefix = "TrQuota"
         val sku = fixture.createSku(prefix)
         val whFrom = fixture.createWarehouse("${prefix}A")
-        val whTo1 = fixture.createWarehouse("${prefix}B1")
-        val whTo2 = fixture.createWarehouse("${prefix}B2")
-        val channel = fixture.createChannel(prefix, carrier = "DHL")
-        fixture.seedStock(whFrom, sku, 20, prefix)
-        val to1 = fixture.createTransfer("${prefix}1", whFrom, whTo1, items = listOf(sku to 10))
-        val to2 = fixture.createTransfer("${prefix}2", whFrom, whTo2, items = listOf(sku to 10))
-
-        transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to1/confirm")
-        transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to2/confirm")
-        val box1 = fixture.addBox(to1, "${prefix}1", items = listOf(sku to 10))
-        val box2 = fixture.addBox(to2, "${prefix}2", items = listOf(sku to 10))
+        val whTo = fixture.createWarehouse("${prefix}B")
+        fixture.seedStock(whFrom, sku, 100, prefix)
+        // 计划额度只给 5，调拨单要 10
+        val planCode = "TP-${prefix}Q"
+        transfer.post<Map<String, Any>>("/api/transfer-plan", mapOf("transferPlanCode" to planCode))
+        transfer.post<Map<String, Any>>(
+            "/api/transfer-plan/code/$planCode/quota-batches",
+            mapOf(
+                "importTaskCode" to "IMP-${prefix}Q",
+                "lines" to listOf(
+                    mapOf("toWarehouseCode" to whTo, "skuCode" to sku, "quantity" to 5)
+                )
+            )
+        )
+        transfer.put<Map<String, Any>>("/api/transfer-plan/code/$planCode/submit")
+        val to = "TO-${prefix}Q"
+        transfer.post<Map<String, Any>>(
+            "/api/transfer-order",
+            mapOf(
+                "transferOrderCode" to to,
+                "transferPlanCode" to planCode,
+                "fromWarehouseCode" to whFrom,
+                "toWarehouseCode" to whTo,
+                "items" to listOf(mapOf("skuCode" to sku, "quantity" to 10))
+            )
+        )
 
         assertThatThrownBy {
-            fixture.dispatch(listOf(box1, box2), channel)
+            transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to/confirm")
         }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("5020")
+            .hasMessageContaining("5025")
+        // 未确认：状态仍 DRAFT、未建出库单
+        val after = transfer.get<TransferOrderResponse>("/api/transfer-order/code/$to")
+        assertThat(after.status).isEqualTo("DRAFT")
+        assertThat(after.outboundOrderCode).isNull()
     }
 
     @Test
-    fun `partial delivery - two boxes delivered one at a time, completes when all delivered`() {
-        val prefix = "TrPartial"
+    fun `plan batch import - per-item results with half success`() {
+        val prefix = "TrImport"
+        val whTo = fixture.createWarehouse("${prefix}B")
+        val planOk = "TP-${prefix}1"
+        transfer.post<Map<String, Any>>("/api/transfer-plan", mapOf("transferPlanCode" to planOk))
+        val resp = transfer.post<Map<String, Any>>(
+            "/api/transfer-plan/import-batches",
+            listOf(
+                mapOf(
+                    "transferPlanCode" to planOk,
+                    "importTaskCode" to "IMP-${prefix}1",
+                    "lines" to listOf(mapOf("toWarehouseCode" to whTo, "skuCode" to "SKU-A", "quantity" to 5))
+                ),
+                mapOf(
+                    "transferPlanCode" to "TP-${prefix}MISSING", // 不存在 → 该条失败
+                    "importTaskCode" to "IMP-${prefix}2",
+                    "lines" to listOf(mapOf("toWarehouseCode" to whTo, "skuCode" to "SKU-B", "quantity" to 5))
+                )
+            )
+        )
+        @Suppress("UNCHECKED_CAST")
+        val results = resp["data"] as List<Map<String, Any>>
+        assertThat(results).hasSize(2)
+        assertThat(results[0]["succeeded"]).isEqualTo(true)
+        assertThat(results[1]["succeeded"]).isEqualTo(false)
+        assertThat(results[1]["code"].toString()).isEqualTo("5022")
+        // 重复 importTaskCode 整批拒绝（幂等）
+        assertThatThrownBy {
+            transfer.post<Map<String, Any>>(
+                "/api/transfer-plan/code/$planOk/quota-batches",
+                mapOf(
+                    "importTaskCode" to "IMP-${prefix}1",
+                    "lines" to listOf(mapOf("toWarehouseCode" to whTo, "skuCode" to "SKU-C", "quantity" to 1))
+                )
+            )
+        }.isInstanceOf(AssertionError::class.java)
+            .hasMessageContaining("5026")
+    }
+
+    @Test
+    fun `fulfillment cancel - member orders roll back to CONFIRMED and can re-fulfill`() {
+        val prefix = "TrFfCancel"
         val sku = fixture.createSku(prefix)
         val whFrom = fixture.createWarehouse("${prefix}A")
         val whTo = fixture.createWarehouse("${prefix}B")
@@ -137,15 +210,25 @@ class TransferE2ETest {
         val to = fixture.createTransfer(prefix, whFrom, whTo, items = listOf(sku to 10))
 
         transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to/confirm")
-        val box1 = fixture.addBox(to, "${prefix}1", items = listOf(sku to 4))
-        val box2 = fixture.addBox(to, "${prefix}2", items = listOf(sku to 6))
-        val shipmentCode = fixture.dispatch(listOf(box1, box2), channel)
+        val tf1 = fixture.createFulfillment(prefix, listOf(to))
+        fixture.packFulfillment(tf1, listOf(Triple(prefix, listOf(sku to 10), to)))
+        // 交运前人工取消履约
+        transfer.put<Map<String, Any>>("/api/transfer-fulfillment/code/$tf1/cancel")
 
-        moveMpsToCompleted(shipmentCode, listOf(box1, box2))
+        // 成员单回退 CONFIRMED、解挂（事件异步，等待生效）
+        awaitUntil {
+            val order = transfer.get<TransferOrderResponse>("/api/transfer-order/code/$to")
+            order.status == "CONFIRMED" && order.fulfillmentCode == null
+        }
+
+        // 可重新组履约走完整链路
+        val tf2 = fixture.createFulfillment("${prefix}R", listOf(to))
+        val boxes = fixture.packFulfillment(tf2, listOf(Triple("${prefix}R", listOf(sku to 10), to)))
+        val shipmentCode = fixture.dispatch(tf2, boxes, channel)
+        moveMpsToCompleted(shipmentCode, boxes)
         awaitTransferStatus(to, "COMPLETED")
-
-        val after = transfer.get<TransferOrderResponse>("/api/transfer-order/code/$to")
-        assertThat(after.items[0].deliveredQuantity).isEqualTo(10)
+        val dstInv = inventory.get<InventoryResponse>("/api/inventory/$whTo/$sku")
+        assertThat(dstInv.availableQty).isEqualTo(10)
     }
 
     @Test
@@ -158,37 +241,34 @@ class TransferE2ETest {
         val to = fixture.createTransfer(prefix, whFrom, whTo, items = listOf(sku to 10))
 
         transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to/confirm")
-        // confirm 后源仓 available=0, locked=10
         val locked = inventory.get<InventoryResponse>("/api/inventory/$whFrom/$sku")
         assertThat(locked.availableQty).isEqualTo(0)
         assertThat(locked.lockedQty).isEqualTo(10)
 
         transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to/cancel")
-        // 取消后源仓 available=10, locked=0
         val unlocked = inventory.get<InventoryResponse>("/api/inventory/$whFrom/$sku")
         assertThat(unlocked.availableQty).isEqualTo(10)
         assertThat(unlocked.lockedQty).isEqualTo(0)
     }
 
     @Test
-    fun `cancel from DISPATCHING fails with 5016`() {
-        val prefix = "TrCancelFail"
+    fun `dispatch with mismatched destination warehouses rejected at fulfillment create 5032`() {
+        val prefix = "TrMismatch"
         val sku = fixture.createSku(prefix)
         val whFrom = fixture.createWarehouse("${prefix}A")
-        val whTo = fixture.createWarehouse("${prefix}B")
-        val channel = fixture.createChannel(prefix, carrier = "DHL")
-        fixture.seedStock(whFrom, sku, 10, prefix)
-        val to = fixture.createTransfer(prefix, whFrom, whTo, items = listOf(sku to 10))
+        val whTo1 = fixture.createWarehouse("${prefix}B1")
+        val whTo2 = fixture.createWarehouse("${prefix}B2")
+        fixture.seedStock(whFrom, sku, 20, prefix)
+        val to1 = fixture.createTransfer("${prefix}1", whFrom, whTo1, items = listOf(sku to 10))
+        val to2 = fixture.createTransfer("${prefix}2", whFrom, whTo2, items = listOf(sku to 10))
 
-        transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to/confirm")
-        val box1 = fixture.addBox(to, "${prefix}1", items = listOf(sku to 4))
-        val box2 = fixture.addBox(to, "${prefix}2", items = listOf(sku to 6))
-        fixture.dispatch(listOf(box1), channel)
-
+        transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to1/confirm")
+        transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to2/confirm")
+        // 目的仓不同的调拨单不可合并进同一履约
         assertThatThrownBy {
-            transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to/cancel")
+            fixture.createFulfillment(prefix, listOf(to1, to2))
         }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("5016")
+            .hasMessageContaining("5032")
     }
 
     @Test
@@ -218,12 +298,15 @@ class TransferE2ETest {
     }
 
     private fun awaitTransferStatus(code: String, expected: String) {
+        awaitUntil("调拨单状态 $expected") {
+            transfer.get<TransferOrderResponse>("/api/transfer-order/code/$code").status == expected
+        }
+    }
+
+    private fun awaitUntil(description: String = "", condition: () -> Boolean) {
         await()
             .atMost(Duration.ofSeconds(15))
             .pollInterval(Duration.ofMillis(500))
-            .untilAsserted {
-                val order = transfer.get<TransferOrderResponse>("/api/transfer-order/code/$code")
-                assertThat(order.status).isEqualTo(expected)
-            }
+            .untilAsserted { assertThat(condition()).`as`(description).isTrue() }
     }
 }

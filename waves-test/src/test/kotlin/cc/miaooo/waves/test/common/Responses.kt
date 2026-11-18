@@ -215,6 +215,8 @@ data class TransferOrderResponse(
     val fromWarehouseCode: String = "",
     val toWarehouseCode: String = "",
     val status: String = "DRAFT",
+    val transferPlanCode: String? = null,
+    val fulfillmentCode: String? = null,
     val outboundOrderCode: String? = null,
     val remark: String? = null,
     val items: List<TransferItemResponse> = emptyList(),
