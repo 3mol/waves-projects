@@ -92,11 +92,15 @@ class TemplateController(
         return ResponseDto.success(response)
     }
 
-    /** 数据源搜索代理：path 必须是某个模板声明过的 dataSource（白名单）。 */
+    /**
+     * 数据源搜索代理：path 必须是某个模板声明过的 dataSource（白名单）；
+     * mode 透传下游（fuzzy/exact，见 RestSaveInvoker.search 注释）。
+     */
     @GetMapping("/datasource")
     fun datasource(
         @RequestParam path: String,
         @RequestParam(required = false, defaultValue = "") keyword: String,
+        @RequestParam(defaultValue = "fuzzy") mode: String,
     ): ResponseDto<List<RestSaveInvoker.Option>> {
         if (path !in modelRegistry.dataSourcePaths()) {
             throw BusinessException(
@@ -104,8 +108,25 @@ class TemplateController(
                 "数据源 path 未在任何模板中声明: $path"
             )
         }
-        return ResponseDto.success(saveInvoker.search(path, keyword))
+        return ResponseDto.success(saveInvoker.search(path, keyword, mode))
     }
+
+    /** 批量存在性代理（在线表格整列校验用）：同样受 path 白名单约束。 */
+    @PostMapping("/datasource-existence")
+    fun datasourceExistence(@RequestBody request: DatasourceExistenceRequest): ResponseDto<List<RestSaveInvoker.ExistenceHit>> {
+        if (request.path !in modelRegistry.dataSourcePaths()) {
+            throw BusinessException(
+                BusinessException.TASK_DATASOURCE_NOT_ALLOWED,
+                "数据源 path 未在任何模板中声明: ${request.path}"
+            )
+        }
+        return ResponseDto.success(saveInvoker.existenceBatch(request.path, request.values))
+    }
+
+    data class DatasourceExistenceRequest(
+        val path: String,
+        val values: List<String>,
+    )
 
     private fun headerToProperty(d: TemplateDescriptor, header: String): String =
         d.columns.firstOrNull { it.header == header }?.property ?: header

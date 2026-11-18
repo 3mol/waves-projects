@@ -81,4 +81,30 @@ class SpuSearchOptionsTest {
 
         assertEquals(3, options.size)
     }
+
+    @Test
+    @DisplayName("精确选项：code 全等命中，不受模糊 limit 截断影响")
+    fun shouldExactMatchByCode() {
+        val (spuService, repository, _) = service()
+        // SPU-1 存在，同时存在多个前缀相近的编码（模糊检索被 limit 截断的场景）
+        repository.save(Spu().apply { spuCode = "SPU-1"; name = "目标" })
+        (10..19).forEach { i ->
+            repository.save(Spu().apply { spuCode = "SPU-1$i"; name = "填充$i" })
+        }
+
+        // 精确模式直接按全等查库，与截断无关
+        assertEquals("SPU-1", spuService.exactOption("SPU-1")?.spuCode)
+        assertEquals("目标", spuService.exactOption("SPU-1")?.name)
+        // 全等语义：前缀相近不算命中
+        assertEquals(null, spuService.exactOption("SPU-1X"))
+    }
+
+    @Test
+    @DisplayName("精确选项：不存在返回 null，空串返回 null")
+    fun shouldReturnNullWhenExactMiss() {
+        val (spuService, _, _) = service()
+
+        assertEquals(null, spuService.exactOption("NOPE"))
+        assertEquals(null, spuService.exactOption(""))
+    }
 }
