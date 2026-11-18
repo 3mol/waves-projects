@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Boxes,
   ChevronRight,
+  ListTodo,
   type LucideIcon,
   Package,
   ShoppingCart,
@@ -95,6 +96,12 @@ const navGroups: NavGroup[] = [
     icon: ArrowLeftRight,
     prefix: "/transfers",
     children: [{ label: "调拨单", to: "/transfers/transfer-orders" }],
+  },
+  {
+    label: "任务",
+    icon: ListTodo,
+    prefix: "/tasks",
+    children: [{ label: "任务中心", to: "/tasks" }],
   },
 ]
 

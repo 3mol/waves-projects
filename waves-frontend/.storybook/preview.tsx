@@ -1,0 +1,183 @@
+import { Toaster } from "@/components/ui/sonner"
+import type { Decorator } from "@storybook/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import "../src/index.css"
+
+/**
+ * 集成组件调试用的 fetch mock：拦截 /api/task/**，返回与后端契约一致的假数据，
+ * 不依赖任何服务即可在 Storybook 里调模板描述符、下拉搜索、任务创建/轮询全链路。
+ * 想连真实后端：STORYBOOK_REAL_API=1 pnpm storybook（走 Vite proxy 不生效时
+ * 需在 main.ts 的 viteFinal 里自行配置 server.proxy）。
+ */
+const realApi = process.env.STORYBOOK_REAL_API === "1"
+
+const TEMPLATE = {
+  type: "importer.goods.sku",
+  name: "SKU 导入",
+  columns: [
+    {
+      order: 1,
+      header: "skuCode",
+      required: true,
+      dataType: "TEXT",
+      example: "SKU-RED-XL",
+      dataSource: null,
+      enumValues: null,
+    },
+    {
+      order: 2,
+      header: "name",
+      required: true,
+      dataType: "TEXT",
+      example: "红色加厚 XL",
+      dataSource: null,
+      enumValues: null,
+    },
+    {
+      order: 3,
+      header: "spuCode",
+      required: true,
+      dataType: "DICT",
+      example: "SPU-001",
+      dataSource: "/api/spu",
+      enumValues: null,
+    },
+    {
+      order: 4,
+      header: "price",
+      required: true,
+      dataType: "NUMBER",
+      example: "199.00",
+      dataSource: null,
+      enumValues: null,
+    },
+    {
+      order: 5,
+      header: "status",
+      required: true,
+      dataType: "DICT",
+      example: "ON_SALE",
+      dataSource: "",
+      enumValues: [
+        { code: "ON_SALE", name: "ON_SALE" },
+        { code: "OFF_SALE", name: "OFF_SALE" },
+      ],
+    },
+  ],
+}
+
+const TASKS = [
+  {
+    taskCode: "TASK-20261118-0001",
+    type: "importer.goods.sku",
+    category: "IMPORT",
+    status: "PARTIAL_SUCCESS",
+    inputFileUrl: "fake:///input",
+    outputFileUrl: "fake:///output",
+    paramsJson: "",
+    totalRows: 10,
+    processedRows: 10,
+    failedRows: 3,
+    startedAt: "2026-11-18T10:00:00",
+    finishedAt: "2026-11-18T10:00:12",
+    errorMessage: null,
+  },
+  {
+    taskCode: "TASK-20261118-0002",
+    type: "importer.goods.sku",
+    category: "EXPORT",
+    status: "RUNNING",
+    inputFileUrl: null,
+    outputFileUrl: null,
+    paramsJson: "",
+    totalRows: 1000,
+    processedRows: 623,
+    failedRows: 0,
+    startedAt: "2026-11-18T10:01:00",
+    finishedAt: null,
+    errorMessage: null,
+  },
+]
+
+function json(dto: unknown, status = 200): Response {
+  return new Response(JSON.stringify(dto), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  })
+}
+
+function ok(data: unknown): Response {
+  return json({ code: 200, message: "success", data })
+}
+
+function mockFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = typeof input === "string" ? input : input.toString()
+  const path = url.replace(/^https?:\/\/[^/]+/, "")
+  const method = (init?.method ?? "GET").toUpperCase()
+
+  if (path === "/api/task/template" && method === "GET") {
+    return Promise.resolve(
+      ok([{ type: TEMPLATE.type, name: TEMPLATE.name, columns: TEMPLATE.columns.length }]),
+    )
+  }
+  if (path.startsWith("/api/task/template/") && path.endsWith("/file")) {
+    return Promise.resolve(new Response(new ArrayBuffer(8), { status: 200 }))
+  }
+  if (path.startsWith("/api/task/template/")) {
+    return Promise.resolve(ok(TEMPLATE))
+  }
+  if (path.startsWith("/api/task/datasource")) {
+    const kw = decodeURIComponent(path.split("keyword=")[1] ?? "")
+    const spus = [
+      { code: "SPU-001", name: "红色卫衣" },
+      { code: "SPU-002", name: "蓝色牛仔裤" },
+      { code: "SPU-003", name: "白色T恤" },
+    ]
+    return Promise.resolve(
+      ok(kw ? spus.filter((s) => s.name.includes(kw) || s.code.includes(kw.toUpperCase())) : spus),
+    )
+  }
+  if (
+    path === "/api/task/import" ||
+    path === "/api/task/import-rows" ||
+    path === "/api/task/export"
+  ) {
+    return Promise.resolve(ok(TASKS[0]))
+  }
+  if (path === "/api/task" && method === "GET") {
+    return Promise.resolve(ok(TASKS))
+  }
+  return Promise.resolve(ok(null))
+}
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false, refetchInterval: false } },
+})
+
+export const decorators: Decorator[] = [
+  (Story) => {
+    if (!realApi && typeof window !== "undefined") {
+      window.fetch = mockFetch as typeof fetch
+    }
+    return (
+      <QueryClientProvider client={queryClient}>
+        <Story />
+        <Toaster />
+      </QueryClientProvider>
+    )
+  },
+]
+
+const preview = {
+  parameters: {
+    controls: {
+      matchers: {
+        color: /(background|color)$/i,
+        date: /Date$/i,
+      },
+    },
+  },
+  decorators,
+}
+
+export default preview
