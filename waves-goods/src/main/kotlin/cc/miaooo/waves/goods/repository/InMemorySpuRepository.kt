@@ -19,4 +19,16 @@ class InMemorySpuRepository : InMemoryRepository<Spu>(), SpuRepository {
         val codes = spuCodes.toSet()
         return store.values.filter { it.spuCode in codes }.toList()
     }
+
+    override fun searchByKeyword(keyword: String, limit: Int): List<Spu> {
+        val kw = keyword.trim()
+        return store.values.asSequence()
+            .filter { spu ->
+                kw.isEmpty() ||
+                    spu.spuCode.contains(kw, ignoreCase = true) ||
+                    spu.name.contains(kw, ignoreCase = true)
+            }
+            .take(limit)
+            .toList()
+    }
 }

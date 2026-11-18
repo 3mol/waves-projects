@@ -56,7 +56,7 @@ class ImportExecutorTest {
             ObjectMapper(),
             "http://unused",
         )
-        executor = ImportExecutor(repository, rowRepository, storage, registry, sheetFramework, ObjectMapper(), cancellationRegistry, NoTxManagerProvider)
+        executor = ImportExecutor(repository, rowRepository, storage, registry, sheetFramework, ObjectMapper(), cancellationRegistry, 1000, NoTxManagerProvider)
     }
 
     @Test

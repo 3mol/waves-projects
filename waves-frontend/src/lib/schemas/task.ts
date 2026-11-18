@@ -52,6 +52,7 @@ export const TaskResponseSchema = z.object({
   category: TaskCategorySchema,
   status: TaskStatusSchema,
   inputFileUrl: z.string().nullable().optional(),
+  inputFileName: z.string().nullable().optional(),
   outputFileUrl: z.string().nullable().optional(),
   paramsJson: z.string().optional(),
   totalRows: z.number(),

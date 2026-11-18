@@ -10,18 +10,44 @@ import {
 } from "@/components/ui/table"
 import type { RowStatus, TaskRow, TemplateColumn } from "@/lib/schemas/task"
 import { RowImportLabels, RowPrecheckLabels } from "@/lib/schemas/task"
-import { PlusIcon, Trash2Icon } from "lucide-react"
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
 import { DatasourceCombobox } from "./datasource-combobox"
 
 /**
- * 导入表格双形态（导入对话框 / Dock 共用）：
- * - editable：数据准备（上传解析或手工填写），单元格可编辑，加/删行
- * - 只读进度：数据列来自行级明细 payload + 预检查状态 / 导入状态 / 失败原因三列
+ * 导入表格组件族（导入对话框 / 任务列表预览共用）：
+ * - EditableRowsTable：可编辑（分页 + Excel 粘贴回填 + 加/删行），单元格控件复用 DatasourceCombobox
+ * - ReadOnlyRowsTable：纯展示 + 分页（第二步文件预览 / 任务列表预览）
+ * - ProgressRowsTable：行级明细 + 状态列（只读进度形态）
  */
 
 export type EditableRow = { key: number; values: Record<string, string> }
 
-// ---- editable 形态 ----
+const PAGE_SIZE = 20
+
+/** 分页导航（第 X / Y 页 + 前后翻页），共用小组件。 */
+function Pagination({ page, totalPages, onPage }: { page: number; totalPages: number; onPage: (p: number) => void }) {
+  if (totalPages <= 1) return null
+  return (
+    <div className="text-muted-foreground flex items-center gap-2 text-sm">
+      <Button variant="outline" size="icon" className="size-7" disabled={page === 0} onClick={() => onPage(page - 1)}>
+        <ChevronLeftIcon className="size-4" />
+      </Button>
+      <span>
+        第 {page + 1} / {totalPages} 页
+      </span>
+      <Button variant="outline" size="icon" className="size-7" disabled={page >= totalPages - 1} onClick={() => onPage(page + 1)}>
+        <ChevronRightIcon className="size-4" />
+      </Button>
+    </div>
+  )
+}
+
+function clampPage(page: number, totalPages: number): number {
+  return Math.min(Math.max(0, page), Math.max(0, totalPages - 1))
+}
+
+// ---- 可编辑形态 ----
 
 export function EditableRowsTable({
   columns,
@@ -32,8 +58,50 @@ export function EditableRowsTable({
   rows: EditableRow[]
   onChange: (rows: EditableRow[]) => void
 }) {
+  const [page, setPage] = useState(0)
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const effectivePage = clampPage(page, totalPages)
+
+  useEffect(() => {
+    setPage((p) => clampPage(p, Math.max(1, Math.ceil(rows.length / PAGE_SIZE))))
+  }, [rows.length])
+
+  const pageRows = rows.slice(effectivePage * PAGE_SIZE, (effectivePage + 1) * PAGE_SIZE)
+
   function update(key: number, header: string, v: string) {
     onChange(rows.map((r) => (r.key === key ? { ...r, values: { ...r.values, [header]: v } } : r)))
+  }
+
+  /** Excel 粘贴回填：TSV 拆行拆列，以聚焦单元格为锚点向右向下覆盖；超出行数自动追加。 */
+  function handlePaste(e: React.ClipboardEvent, anchorKey: number, anchorHeader: string) {
+    const text = e.clipboardData.getData("text/plain")
+    if (!text.includes("\t") && !text.includes("\n")) return // 普通单值粘贴走默认行为
+    e.preventDefault()
+    const headers = columns.map((c) => c.header)
+    const anchorCol = headers.indexOf(anchorHeader)
+    if (anchorCol < 0) return
+
+    const matrix = text
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .filter((line, idx, arr) => !(line === "" && idx === arr.length - 1)) // 去尾空行
+      .map((line) => line.split("\t"))
+
+    const anchorRowIdx = rows.findIndex((r) => r.key === anchorKey)
+    if (anchorRowIdx < 0) return
+    const next = rows.map((r) => ({ ...r, values: { ...r.values } }))
+    for (let dr = 0; dr < matrix.length; dr++) {
+      const targetIdx = anchorRowIdx + dr
+      if (targetIdx >= next.length) {
+        next.push({ key: Date.now() + dr, values: {} })
+      }
+      for (let dc = 0; dc < matrix[dr].length; dc++) {
+        const col = anchorCol + dc
+        if (col >= headers.length) break
+        next[targetIdx].values[headers[col]] = matrix[dr][dc]
+      }
+    }
+    onChange(next)
   }
 
   return (
@@ -52,16 +120,18 @@ export function EditableRowsTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((row) => (
+            {pageRows.map((row) => (
               <TableRow key={row.key}>
                 {columns.map((c) => (
                   <TableCell key={c.header} className="min-w-40 p-1.5">
-                    <DatasourceCombobox
-                      column={c}
-                      value={row.values[c.header] ?? ""}
-                      onChange={(v) => update(row.key, c.header, v)}
-                      placeholder={c.example || undefined}
-                    />
+                    <div onPaste={(e) => handlePaste(e, row.key, c.header)}>
+                      <DatasourceCombobox
+                        column={c}
+                        value={row.values[c.header] ?? ""}
+                        onChange={(v) => update(row.key, c.header, v)}
+                        placeholder={c.example || undefined}
+                      />
+                    </div>
                   </TableCell>
                 ))}
                 <TableCell className="p-1.5">
@@ -79,27 +149,92 @@ export function EditableRowsTable({
           </TableBody>
         </Table>
       </div>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => onChange([...rows, { key: Date.now(), values: {} }])}
-      >
-        <PlusIcon className="size-4" /> 加一行
-      </Button>
+      <div className="flex items-center justify-between">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            onChange([...rows, { key: Date.now(), values: {} }])
+            setPage(totalPages - 1) // 加行落在末页
+          }}
+        >
+          <PlusIcon className="size-4" /> 加一行（共 {rows.length} 行）
+        </Button>
+        <Pagination page={effectivePage} totalPages={totalPages} onPage={setPage} />
+      </div>
     </div>
   )
 }
 
-// ---- 只读进度形态 ----
+// ---- 只读预览形态（第二步文件预览 / 任务列表预览） ----
 
-const precheckBadgeVariant: Record<RowStatus, "secondary" | "default" | "destructive" | "outline"> =
-  {
-    PENDING: "outline",
-    CHECKED: "secondary",
-    SKIPPED: "destructive",
-    SUCCESS: "secondary",
-    FAILED: "secondary",
+export function ReadOnlyRowsTable({
+  columns,
+  rows,
+  maxRowsVisible = 300,
+}: {
+  columns: TemplateColumn[]
+  rows: Record<string, string>[]
+  /** 预览行数上限（防超大文件卡死；提示截断）。 */
+  maxRowsVisible?: number
+}) {
+  const [page, setPage] = useState(0)
+  const visible = rows.slice(0, maxRowsVisible)
+  const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
+  const effectivePage = clampPage(page, totalPages)
+  const pageRows = visible.slice(effectivePage * PAGE_SIZE, (effectivePage + 1) * PAGE_SIZE)
+
+  if (rows.length === 0) {
+    return (
+      <p className="text-muted-foreground rounded-md border border-dashed py-6 text-center text-sm">
+        没有数据行（模板示例行与空行不计入）
+      </p>
+    )
   }
+
+  return (
+    <div className="space-y-2">
+      <div className="max-h-72 overflow-auto rounded-md border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {columns.map((c) => (
+                <TableHead key={c.header}>{c.header}</TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {pageRows.map((row, i) => (
+              <TableRow key={effectivePage * PAGE_SIZE + i}>
+                {columns.map((c) => (
+                  <TableCell key={c.header} className="whitespace-nowrap">
+                    {row[c.header] ?? ""}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <div className="flex items-center justify-between">
+        <span className="text-muted-foreground text-sm">
+          共 {rows.length} 行{rows.length > maxRowsVisible ? `（仅展示前 ${maxRowsVisible} 行）` : ""}
+        </span>
+        <Pagination page={effectivePage} totalPages={totalPages} onPage={setPage} />
+      </div>
+    </div>
+  )
+}
+
+// ---- 行级明细形态（只读进度） ----
+
+const precheckBadgeVariant: Record<RowStatus, "secondary" | "default" | "destructive" | "outline"> = {
+  PENDING: "outline",
+  CHECKED: "secondary",
+  SKIPPED: "destructive",
+  SUCCESS: "secondary",
+  FAILED: "secondary",
+}
 
 const importBadgeVariant: Record<RowStatus, "secondary" | "default" | "destructive" | "outline"> = {
   PENDING: "outline",
@@ -129,56 +264,69 @@ export function ProgressRowsTable({
   rows: TaskRow[]
   blockedByPrecheck: boolean
 }) {
+  const [page, setPage] = useState(0)
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const effectivePage = clampPage(page, totalPages)
+  const pageRows = useMemo(
+    () => rows.slice(effectivePage * PAGE_SIZE, (effectivePage + 1) * PAGE_SIZE),
+    [rows, effectivePage],
+  )
+
   return (
-    <div className="max-h-80 overflow-auto rounded-md border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            {columns.map((c) => (
-              <TableHead key={c.header}>{c.header}</TableHead>
-            ))}
-            <TableHead>预检查状态</TableHead>
-            <TableHead>导入状态</TableHead>
-            <TableHead className="min-w-48">失败原因</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => {
-            const values = rowValues(row)
-            return (
-              <TableRow key={row.rowIndex} className={row.status === "SKIPPED" ? "bg-destructive/5" : undefined}>
-                {columns.map((c) => (
-                  <TableCell key={c.header} className="whitespace-nowrap">
-                    {values[c.header] ?? ""}
+    <div className="space-y-2">
+      <div className="max-h-80 overflow-auto rounded-md border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {columns.map((c) => (
+                <TableHead key={c.header}>{c.header}</TableHead>
+              ))}
+              <TableHead>预检查状态</TableHead>
+              <TableHead>导入状态</TableHead>
+              <TableHead className="min-w-48">失败原因</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {pageRows.map((row) => {
+              const values = rowValues(row)
+              return (
+                <TableRow key={row.rowIndex} className={row.status === "SKIPPED" ? "bg-destructive/5" : undefined}>
+                  {columns.map((c) => (
+                    <TableCell key={c.header} className="whitespace-nowrap">
+                      {values[c.header] ?? ""}
+                    </TableCell>
+                  ))}
+                  <TableCell>
+                    <Badge variant={precheckBadgeVariant[row.status]}>
+                      {RowPrecheckLabels[row.status]}
+                    </Badge>
                   </TableCell>
-                ))}
-                <TableCell>
-                  <Badge variant={precheckBadgeVariant[row.status]}>
-                    {RowPrecheckLabels[row.status]}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  <Badge variant={importBadgeVariant[row.status]}>
-                    {blockedByPrecheck && row.status === "CHECKED"
-                      ? "未导入"
-                      : RowImportLabels[row.status]}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-destructive text-xs">
-                  {row.errorMessage ?? "-"}
+                  <TableCell>
+                    <Badge variant={importBadgeVariant[row.status]}>
+                      {blockedByPrecheck && row.status === "CHECKED"
+                        ? "未导入"
+                        : RowImportLabels[row.status]}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-destructive text-xs">
+                    {row.errorMessage ?? "-"}
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+            {rows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={columns.length + 3} className="text-muted-foreground py-6 text-center text-sm">
+                  任务排队中，行数据解析后展示
                 </TableCell>
               </TableRow>
-            )
-          })}
-          {rows.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={columns.length + 3} className="text-muted-foreground py-6 text-center text-sm">
-                任务排队中，行数据解析后展示
-              </TableCell>
-            </TableRow>
-          ) : null}
-        </TableBody>
-      </Table>
+            ) : null}
+          </TableBody>
+        </Table>
+      </div>
+      <div className="flex items-center justify-end">
+        <Pagination page={effectivePage} totalPages={totalPages} onPage={setPage} />
+      </div>
     </div>
   )
 }

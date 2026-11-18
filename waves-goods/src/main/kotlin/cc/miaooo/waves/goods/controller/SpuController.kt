@@ -6,6 +6,7 @@ import cc.miaooo.waves.goods.dto.CreateSpuRequest
 import cc.miaooo.waves.goods.dto.UpdateSpuRequest
 import cc.miaooo.waves.goods.dto.SpuResponse
 import cc.miaooo.waves.goods.dto.SpuDetailResponse
+import cc.miaooo.waves.goods.dto.SpuOptionResponse
 import cc.miaooo.waves.goods.service.SpuService
 import jakarta.validation.Valid
 import org.springframework.data.domain.PageRequest
@@ -18,6 +19,15 @@ class SpuController(private val spuService: SpuService) {
     @PostMapping
     fun create(@Valid @RequestBody request: CreateSpuRequest): ResponseDto<SpuResponse> {
         return ResponseDto.success(spuService.createSpu(request))
+    }
+
+    /** 数据源检索（导入下拉/失焦校验用）：spuCode/name 模糊，limit 截断。 */
+    @GetMapping("/options")
+    fun options(
+        @RequestParam(defaultValue = "") keyword: String,
+        @RequestParam(defaultValue = "10") size: Int,
+    ): ResponseDto<List<SpuOptionResponse>> {
+        return ResponseDto.success(spuService.searchOptions(keyword, size))
     }
 
     @GetMapping("/{id}")
