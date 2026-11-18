@@ -4,12 +4,14 @@ import type {
   DatasourceOption,
   TaskCategory,
   TaskResponse,
+  TaskRow,
   TemplateDescriptor,
   TemplateSummary,
 } from "@/lib/schemas/task"
 import {
   DatasourceOptionSchema,
   TaskResponseSchema,
+  TaskRowSchema,
   TemplateDescriptorSchema,
   TemplateSummarySchema,
 } from "@/lib/schemas/task"
@@ -83,6 +85,12 @@ export function createExportTask(
 export function getTask(taskCode: string): Promise<TaskResponse> {
   return fetch(`/api/task/${encodeURIComponent(taskCode)}`).then((r) =>
     parseDto(r, TaskResponseSchema),
+  )
+}
+
+export function getTaskRows(taskCode: string): Promise<TaskRow[]> {
+  return fetch(`/api/task/${encodeURIComponent(taskCode)}/rows`).then((r) =>
+    parseDto(r, TaskRowSchema.array()),
   )
 }
 

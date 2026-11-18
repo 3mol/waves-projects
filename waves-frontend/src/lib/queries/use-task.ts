@@ -1,4 +1,4 @@
-import { getTask, getTemplate, listTasks, listTemplates, searchDatasource } from "@/lib/api/task"
+import { getTask, getTaskRows, getTemplate, listTasks, listTemplates, searchDatasource } from "@/lib/api/task"
 import type { TaskCategory, TemplateColumn } from "@/lib/schemas/task"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMutation } from "@tanstack/react-query"
@@ -39,6 +39,19 @@ export function useTask(taskCode: string | undefined) {
       query.state.data?.status === "PENDING" || query.state.data?.status === "RUNNING"
         ? 1500
         : false,
+  })
+}
+
+/**
+ * 行级明细轮询（导入对话框只读进度 / Dock 单任务展开）：
+ * 仅视图活跃（active）时启用；任务终态后由调用方置 active=false 停止轮询。
+ */
+export function useTaskRows(taskCode: string | undefined, active: boolean) {
+  return useQuery({
+    queryKey: ["task", "rows", taskCode],
+    queryFn: () => getTaskRows(taskCode as string),
+    enabled: !!taskCode && active,
+    refetchInterval: (query) => (query.state.data ? 1500 : false),
   })
 }
 

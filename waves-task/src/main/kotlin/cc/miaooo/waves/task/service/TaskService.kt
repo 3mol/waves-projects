@@ -5,10 +5,12 @@ import cc.miaooo.waves.task.dto.CreateBackgroundTaskRequest
 import cc.miaooo.waves.task.dto.CreateExportTaskRequest
 import cc.miaooo.waves.task.dto.CreateImportTaskRequest
 import cc.miaooo.waves.task.dto.TaskResponse
+import cc.miaooo.waves.task.dto.TaskRowResponse
 import cc.miaooo.waves.task.entity.Task
 import cc.miaooo.waves.task.enum.TaskCategory
 import cc.miaooo.waves.task.enum.TaskStatus
 import cc.miaooo.waves.task.repository.TaskRepository
+import cc.miaooo.waves.task.repository.TaskRowResultRepository
 import cc.miaooo.waves.task.storage.TaskStorage
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -38,6 +40,7 @@ import java.util.concurrent.atomic.AtomicLong
 @Service
 class TaskService(
     private val taskRepository: TaskRepository,
+    private val taskRowResultRepository: TaskRowResultRepository,
     private val storage: TaskStorage,
     private val taskDispatcher: TaskDispatcher,
     private val cancellationRegistry: TaskCancellationRegistry,
@@ -116,6 +119,14 @@ class TaskService(
         return TaskResponse.from(task)
     }
 
+    /** 行级明细（前端轮询）：预检查与执行阶段的逐行实时状态。 */
+    fun getRows(code: String): List<TaskRowResponse> {
+        val task = taskRepository.findByCode(code)
+            ?: throw BusinessException(BusinessException.TASK_NOT_FOUND, "任务不存在: $code")
+        val taskId = task.id ?: return emptyList()
+        return taskRowResultRepository.findByTaskIdOrderByRowIndex(taskId).map(TaskRowResponse::from)
+    }
+
     fun list(category: TaskCategory?, status: TaskStatus?): List<TaskResponse> =
         taskRepository.list(category, status).map(TaskResponse::from)
 
@@ -149,6 +160,8 @@ class TaskService(
         }
         task.inputFileUrl?.let { runCatching { storage.delete(it) } }
         task.outputFileUrl?.let { runCatching { storage.delete(it) } }
+        // 行级明细无外键约束（V1 风格），删除任务时显式级联清理
+        task.id?.let { taskRowResultRepository.deleteByTaskId(it) }
         task.id?.let { taskRepository.deleteById(it) }
         cancellationRegistry.clear(code)
     }

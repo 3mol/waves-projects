@@ -25,6 +25,18 @@ data class CreateSingleSkuRequest(
     val attributes: List<AttributeRequest> = emptyList()
 )
 
+/** SKU 批量校验请求（导入预检查）：items 与 [CreateSingleSkuRequest] 同构。 */
+data class SkuValidateBatchRequest(
+    @field:NotEmpty(message = "校验行不能为空")
+    val items: List<CreateSingleSkuRequest>
+)
+
+/** SKU 批量校验结果：与请求 items 等长同序，按 index 对位导入行。 */
+data class SkuValidationResponse(
+    val ok: Boolean,
+    val message: String? = null
+)
+
 data class CreateBundleSkuRequest(
     @field:NotBlank(message = "SPU编码不能为空")
     val spuCode: String,

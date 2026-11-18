@@ -1,5 +1,6 @@
 package cc.miaooo.waves.task.sheet
 
+import cc.miaooo.waves.common.exception.BusinessException
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
@@ -62,6 +63,49 @@ open class RestSaveInvoker(
     }
 
     data class Option(val code: String, val name: String)
+
+    /** 批量校验的单行结果：ok=false 时 message 携带数据源侧的违规原因。 */
+    data class RowCheck(val ok: Boolean, val message: String?)
+
+    /**
+     * 批量保存前校验（导入预检查）：POST {"items":[...]}，data 为与 items 等长同序的
+     * [{ok, message?}]。与 [search] 的吞错语义刻意不同——校验失败必须抛
+     * [BusinessException]（7006）：静默失败会让调用方把「查不了」当「没问题」，
+     * 预检查形同虚设；调用方决定降级策略。
+     */
+    open fun validateBatch(endpoint: ImportBinding.Endpoint, bodies: List<Map<String, Any?>>): List<RowCheck> {
+        require(endpoint.method.equals("POST", ignoreCase = true)) { "仅支持 POST 校验接口：${endpoint.method}" }
+        val raw = try {
+            client.post()
+                .uri(baseUrl + endpoint.path)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(mapOf("items" to bodies))
+                .retrieve()
+                .body(String::class.java)
+                ?: throw BusinessException(BusinessException.TASK_PRECHECK_REMOTE_FAILED, "校验接口返回空 body: ${endpoint.path}")
+        } catch (e: BusinessException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("validate-batch invoke failed: path={}", endpoint.path, e)
+            throw BusinessException(BusinessException.TASK_PRECHECK_REMOTE_FAILED, "校验接口调用失败: ${endpoint.path} (${e.message})")
+        }
+        val node = objectMapper.readTree(raw)
+        val code = node.path("code").asInt(-1)
+        if (code != 200) {
+            throw BusinessException(BusinessException.TASK_PRECHECK_REMOTE_FAILED, "校验接口返回失败: ${endpoint.path} code=$code message=${node.path("message").asText()}")
+        }
+        val data = node.path("data")
+        if (!data.isArray || data.size() != bodies.size) {
+            // 等长同序是对位行的契约基础，长度不符无法归位只能整体失败
+            throw BusinessException(
+                BusinessException.TASK_PRECHECK_REMOTE_FAILED,
+                "校验接口返回行数不符: path=${endpoint.path} 期望=${bodies.size} 实际=${if (data.isArray) data.size() else -1}",
+            )
+        }
+        return data.map { item ->
+            RowCheck(ok = item.path("ok").asBoolean(false), message = item.path("message").asText(null))
+        }
+    }
 
     private fun toOption(item: JsonNode): Option? {
         val fields = item.fieldNames().asSequence().toList()

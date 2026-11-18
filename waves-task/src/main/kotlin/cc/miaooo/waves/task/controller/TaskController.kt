@@ -5,6 +5,7 @@ import cc.miaooo.waves.task.dto.CreateBackgroundTaskRequest
 import cc.miaooo.waves.task.dto.CreateExportTaskRequest
 import cc.miaooo.waves.task.dto.CreateImportTaskRequest
 import cc.miaooo.waves.task.dto.TaskResponse
+import cc.miaooo.waves.task.dto.TaskRowResponse
 import cc.miaooo.waves.task.enum.TaskCategory
 import cc.miaooo.waves.task.enum.TaskStatus
 import cc.miaooo.waves.task.service.TaskService
@@ -54,6 +55,11 @@ class TaskController(private val taskService: TaskService) {
     @GetMapping("/{taskCode}")
     fun get(@PathVariable taskCode: String): ResponseDto<TaskResponse> =
         ResponseDto.success(taskService.getByCode(taskCode))
+
+    /** 行级明细轮询端点：导入任务每行的预检查/执行实时状态（含原始行数据）。 */
+    @GetMapping("/{taskCode}/rows")
+    fun rows(@PathVariable taskCode: String): ResponseDto<List<TaskRowResponse>> =
+        ResponseDto.success(taskService.getRows(taskCode))
 
     @GetMapping
     fun list(

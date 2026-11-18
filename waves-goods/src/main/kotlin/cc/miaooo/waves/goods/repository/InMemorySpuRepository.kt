@@ -14,4 +14,9 @@ class InMemorySpuRepository : InMemoryRepository<Spu>(), SpuRepository {
 
     override fun existsBySpuCode(spuCode: String): Boolean =
         store.values.any { it.spuCode == spuCode }
+
+    override fun findBySpuCodeIn(spuCodes: List<String>): List<Spu> {
+        val codes = spuCodes.toSet()
+        return store.values.filter { it.spuCode in codes }.toList()
+    }
 }
