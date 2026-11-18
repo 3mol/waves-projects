@@ -22,10 +22,6 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import org.springframework.transaction.PlatformTransactionManager
-import org.springframework.transaction.TransactionDefinition
-import org.springframework.transaction.support.AbstractPlatformTransactionManager
-import org.springframework.transaction.support.DefaultTransactionStatus
 import java.net.InetSocketAddress
 import java.util.concurrent.TimeUnit
 
@@ -56,17 +52,9 @@ class ImportFlowWebTest {
 
     @TestConfiguration
     class NoDatabaseConfig {
-        /** 无 DataSource 时的空事务管理器：@Transactional 只做 begin/commit 空操作（同 goods 既有测试模式）。 */
-        @Bean
-        fun testTransactionManager(): PlatformTransactionManager =
-            object : AbstractPlatformTransactionManager() {
-                override fun doGetTransaction(): Any = Any()
-                override fun doBegin(transaction: Any, definition: TransactionDefinition) {}
-                override fun doCommit(status: DefaultTransactionStatus) {}
-                override fun doRollback(status: DefaultTransactionStatus) {}
-            }
-
-        /** 用 HttpServer 桩顶替真实 goods：RestSaveInvoker 的出网基址指向桩。 */
+        /** 用 HttpServer 桩顶替真实 goods：RestSaveInvoker 的出网基址指向桩。
+         *  （in-memory 的 DataSource/JPA 排除与事务管理器由主配置提供：
+         *    application-in-memory.properties + config/InMemoryTransactionConfig） */
         @Bean
         @Primary
         fun stubSaveInvoker(): cc.miaooo.waves.task.sheet.RestSaveInvoker {
