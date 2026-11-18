@@ -21,8 +21,10 @@ class HandlerRegistry(
 
     @Suppress("UNCHECKED_CAST")
     fun <T> importer(type: String): Importer<T> =
-        (importerByType[type] as? Importer<T>)
-            ?: error("Importer not registered: $type")
+        importerOrNull<T>(type) ?: error("Importer not registered: $type")
+
+    @Suppress("UNCHECKED_CAST")
+    fun <T> importerOrNull(type: String): Importer<T>? = importerByType[type] as? Importer<T>
 
     fun exporter(type: String): Exporter =
         exporterByType[type] ?: error("Exporter not registered: $type")
