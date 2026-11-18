@@ -57,6 +57,10 @@ class Task : BaseEntity() {
     @Column(name = "input_file_url", length = 512)
     var inputFileUrl: String? = null
 
+    /** 导入的原始文件名（审计溯源：multipart 上传取 originalFilename，import-rows 为生成名）。 */
+    @Column(name = "input_file_name", length = 255)
+    var inputFileName: String? = null
+
     @Column(name = "output_file_url", length = 512)
     var outputFileUrl: String? = null
 

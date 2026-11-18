@@ -47,15 +47,24 @@ open class RestSaveInvoker(
         }
     }
 
-    /** 数据源搜索：GET {path}?keyword=&page=&size=，归一化为 [{code, name}]。 */
-    open fun search(path: String, keyword: String, size: Int = 20): List<Option> {
+    /**
+     * 数据源搜索：GET {path}?keyword=&page=&size=，归一化为 [{code, name}]。
+     * 响应三形态兼容（与 ExportBinding 的兼容先例一致）：data.items / data 数组 / data.content。
+     */
+    open fun search(path: String, keyword: String, size: Int = 10): List<Option> {
         return try {
             val raw = client.get()
                 .uri("$baseUrl${path}?keyword={kw}&page=0&size={size}", keyword, size)
                 .retrieve()
                 .body(String::class.java) ?: return emptyList()
-            val items = objectMapper.readTree(raw).path("data").path("items")
-            if (!items.isArray) emptyList() else items.mapNotNull(::toOption)
+            val data = objectMapper.readTree(raw).path("data")
+            val items = when {
+                data.path("items").isArray -> data.path("items")
+                data.isArray -> data
+                data.path("content").isArray -> data.path("content")
+                else -> return emptyList()
+            }
+            items.mapNotNull(::toOption)
         } catch (e: Exception) {
             log.warn("datasource search failed: path={}", path, e)
             emptyList()

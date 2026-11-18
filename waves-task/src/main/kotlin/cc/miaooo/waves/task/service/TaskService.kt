@@ -51,20 +51,13 @@ class TaskService(
 
     /** 创建 IMPORT 任务。file 为上传的 xlsx，由调用方传入。 */
     fun createImport(request: CreateImportTaskRequest, file: MultipartFile): TaskResponse {
-        val taskCode = nextCode()
-        val key = storage.generateKey(taskCode, "input")
-        val inputUrl = file.inputStream.use { storage.upload(it, key) }
-        val task = Task().apply {
-            this.taskCode = taskCode
-            type = request.type
-            category = TaskCategory.IMPORT
-            status = TaskStatus.PENDING
-            inputFileUrl = inputUrl
-            paramsJson = request.paramsJson
-        }
-        taskRepository.save(task)
-        taskDispatcher.dispatchImport(taskCode)
-        return TaskResponse.from(task)
+        return createImport(
+            type = request.type,
+            paramsJson = request.paramsJson,
+            // 审计溯源：记录用户上传的原始文件名
+            fileName = file.originalFilename?.ifBlank { null } ?: "import.xlsx",
+            stream = file.inputStream,
+        )
     }
 
     /** 测试用：用 InputStream 直接上传（绕开 MultipartFile）。 */
@@ -78,6 +71,7 @@ class TaskService(
             category = TaskCategory.IMPORT
             status = TaskStatus.PENDING
             inputFileUrl = inputUrl
+            inputFileName = fileName
             this.paramsJson = paramsJson
         }
         taskRepository.save(task)
@@ -173,6 +167,16 @@ class TaskService(
         val url = task.outputFileUrl
             ?: throw BusinessException(BusinessException.TASK_HAS_NO_OUTPUT, "任务无产物可下载: $code")
         val fileName = url.substringAfterLast('/').substringAfterLast('%')
+        return fileName to storage.download(url)
+    }
+
+    /** 下载导入的原始文件：文件名优先用记录的原始名（审计展示），回退 URL 尾段。 */
+    fun openInput(code: String): Pair<String, InputStream> {
+        val task = taskRepository.findByCode(code)
+            ?: throw BusinessException(BusinessException.TASK_NOT_FOUND, "任务不存在: $code")
+        val url = task.inputFileUrl
+            ?: throw BusinessException(BusinessException.TASK_HAS_NO_OUTPUT, "任务无导入文件: $code")
+        val fileName = task.inputFileName?.ifBlank { null } ?: url.substringAfterLast('/')
         return fileName to storage.download(url)
     }
 

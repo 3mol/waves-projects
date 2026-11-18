@@ -86,6 +86,12 @@ class SpuService(
         return spuRepository.findBySpuCodeIn(spuCodes).map { it.spuCode }.toSet()
     }
 
+    /** 模糊检索选项（导入数据源下拉用）：spuCode/name 忽略大小写 contains，limit 截断。 */
+    fun searchOptions(keyword: String, limit: Int): List<SpuOptionResponse> {
+        return spuRepository.searchByKeyword(keyword, limit)
+            .map { SpuOptionResponse(spuCode = it.spuCode, name = it.name) }
+    }
+
     fun updateStatus(id: Long, status: Int): SpuResponse {
         val spu = spuRepository.findById(id)
             ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: $id")

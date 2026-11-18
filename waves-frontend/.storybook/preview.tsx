@@ -39,7 +39,7 @@ const TEMPLATE = {
       required: true,
       dataType: "DICT",
       example: "SPU-001",
-      dataSource: "/api/spu",
+      dataSource: "/api/spu/options",
       enumValues: null,
     },
     {

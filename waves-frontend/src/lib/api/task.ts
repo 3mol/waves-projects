@@ -115,6 +115,19 @@ export function taskResultUrl(taskCode: string): string {
   return `/api/task/${encodeURIComponent(taskCode)}/result`
 }
 
+export function taskInputUrl(taskCode: string): string {
+  return `/api/task/${encodeURIComponent(taskCode)}/input`
+}
+
+/** 拉取导入原始文件并解析为行数据（任务列表预览用）。 */
+export async function fetchTaskInput(taskCode: string): Promise<ArrayBuffer> {
+  const res = await fetch(taskInputUrl(taskCode))
+  if (!res.ok) {
+    throw new Error(`下载导入文件失败（HTTP ${res.status}）`)
+  }
+  return res.arrayBuffer()
+}
+
 export function searchDatasource(path: string, keyword: string): Promise<DatasourceOption[]> {
   return fetch(
     `/api/task/datasource?path=${encodeURIComponent(path)}&keyword=${encodeURIComponent(keyword)}`,

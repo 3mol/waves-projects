@@ -82,6 +82,21 @@ class TaskController(private val taskService: TaskService) {
             .body(InputStreamResource(stream))
     }
 
+    /** 下载导入的原始文件（审计溯源：multipart 路径即用户上传的原文件）。 */
+    @GetMapping("/{taskCode}/input")
+    fun downloadInput(@PathVariable taskCode: String): ResponseEntity<InputStreamResource> {
+        val (fileName, stream) = taskService.openInput(taskCode)
+        val contentType = if (fileName.endsWith(".xlsx")) {
+            MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        } else {
+            MediaType.APPLICATION_OCTET_STREAM
+        }
+        return ResponseEntity.ok()
+            .contentType(contentType)
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"$fileName\"")
+            .body(InputStreamResource(stream))
+    }
+
     @PostMapping("/{taskCode}/cancel")
     fun cancel(@PathVariable taskCode: String): ResponseDto<TaskResponse> =
         ResponseDto.success(taskService.cancel(taskCode))

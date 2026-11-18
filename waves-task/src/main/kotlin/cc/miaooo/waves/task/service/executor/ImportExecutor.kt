@@ -18,6 +18,7 @@ import cc.miaooo.waves.task.entity.TaskRowResult
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
@@ -62,6 +63,7 @@ class ImportExecutor(
     private val sheetFramework: SheetFramework,
     private val objectMapper: ObjectMapper,
     private val cancellationRegistry: TaskCancellationRegistry,
+    @Value("\${waves.task.import.max-rows:1000}") private val maxRows: Int,
     txManagerProvider: ObjectProvider<PlatformTransactionManager>,
 ) {
 
@@ -131,6 +133,13 @@ class ImportExecutor(
                     it.totalRows = rows.size
                     taskRepository.save(it)
                 }
+            }
+
+            // 行数闸门：multipart 文件路径的兜底（import-rows 在 controller 层已拦），
+            // 防止超大文件拖垮行级明细写入
+            if (rows.size > maxRows) {
+                fail(taskCode, "行数超上限: ${rows.size} > $maxRows")
+                return
             }
 
             if (rows.isEmpty()) {
