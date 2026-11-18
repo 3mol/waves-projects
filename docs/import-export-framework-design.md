@@ -44,7 +44,7 @@ annotation class SheetField(
     val order: Int,                     // 列顺序（模板与校验都按它排）
     val header: String,                 // 表头名（默认取属性名）
     val required: Boolean = true,       // 导入必填
-    val example: String = "",           // 示例值，模板下载时写入批注/备注
+    val example: String = "",           // 示例值，模板下载时写入第二行示例行
     val dataType: SheetDataType = SheetDataType.TEXT,   // TEXT / NUMBER / DATE / DICT
     /** 字典/数据源：给页面下拉与模板数据校验用。DICT 类型必填。 */
     val dataSource: String = "",        // 数据源 path，如 "/api/spu"
@@ -110,7 +110,7 @@ data class ColumnDef(
 通用 parse 阶段做的事（fatal，进入整任务 FAILED）：
 
 - 上传文件表头集合与 `columns` 的 `header` 集合比对：缺列 → fatal；多列 → fatal（提示"疑似旧模板"）；
-- **顺序校验按 `order` 比对表头出现顺序**，顺序不一致 → non-fatal 警告或直接按列名读取（见 §8 开放问题）；
+- **顺序校验不 fatal**：按 `header → property` 列名读取（§8.1 已定决策），顺序不一致仅警告；
 - 表头通过后，逐行按 `header → property` 读值，`dataType` 决定转换器（`TEXT/NUMBER/DATE/DICT`），
   转换失败记 non-fatal Violation。
 
