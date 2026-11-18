@@ -12,7 +12,7 @@ import java.math.BigDecimal
 
 class GenericRestImporterTest {
 
-    private val binding = ImportBinding("goods.sku", ImportBinding.Endpoint("POST", "/api/sku"))
+    private val binding = ImportBinding("goods.sku", ImportBinding.Endpoint("POST", "/api/sku/single"))
 
     private fun importer(invoker: RestSaveInvoker) =
         GenericRestImporter(SheetModelRegistryNoop.register(SkuModel::class), binding, invoker)
@@ -95,7 +95,7 @@ class GenericRestImporterTest {
         assertThat(invoker.lastBody).isEqualTo(
             mapOf("skuCode" to "SKU-A", "name" to "Apple", "spuCode" to "SPU-1", "price" to BigDecimal("12.5"))
         )
-        assertThat(invoker.lastPath).isEqualTo("/api/sku")
+        assertThat(invoker.lastPath).isEqualTo("/api/sku/single")
     }
 
     @Test
