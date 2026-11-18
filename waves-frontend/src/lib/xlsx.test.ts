@@ -3,10 +3,42 @@ import { describe, expect, it } from "vitest"
 import { buildImportXlsx, parseImportBuffer } from "./xlsx"
 
 const columns: TemplateColumn[] = [
-  { order: 1, header: "skuCode", required: true, dataType: "TEXT", example: "SKU-RED-XL", dataSource: null, enumValues: null },
-  { order: 2, header: "name", required: true, dataType: "TEXT", example: "红色加厚 XL", dataSource: null, enumValues: null },
-  { order: 3, header: "spuCode", required: true, dataType: "DICT", example: "SPU-001", dataSource: "/api/spu/options", enumValues: null },
-  { order: 4, header: "price", required: true, dataType: "NUMBER", example: "199.00", dataSource: null, enumValues: null },
+  {
+    order: 1,
+    header: "skuCode",
+    required: true,
+    dataType: "TEXT",
+    example: "SKU-RED-XL",
+    dataSource: null,
+    enumValues: null,
+  },
+  {
+    order: 2,
+    header: "name",
+    required: true,
+    dataType: "TEXT",
+    example: "红色加厚 XL",
+    dataSource: null,
+    enumValues: null,
+  },
+  {
+    order: 3,
+    header: "spuCode",
+    required: true,
+    dataType: "DICT",
+    example: "SPU-001",
+    dataSource: "/api/spu/options",
+    enumValues: null,
+  },
+  {
+    order: 4,
+    header: "price",
+    required: true,
+    dataType: "NUMBER",
+    example: "199.00",
+    dataSource: null,
+    enumValues: null,
+  },
 ]
 
 describe("parseImportBuffer", () => {
@@ -29,7 +61,11 @@ describe("parseImportBuffer", () => {
       spuCode: "SPU-001",
       price: "199.00",
     }
-    const file = buildImportXlsx([example, { skuCode: "SKU-A", name: "甲", spuCode: "SPU-1", price: "1" }], columns, "t.xlsx")
+    const file = buildImportXlsx(
+      [example, { skuCode: "SKU-A", name: "甲", spuCode: "SPU-1", price: "1" }],
+      columns,
+      "t.xlsx",
+    )
 
     const parsed = await parseImportBuffer(file, columns)
 
@@ -39,8 +75,14 @@ describe("parseImportBuffer", () => {
 
   it("表头缺列时抛出对齐后端文案的错误", async () => {
     const partialColumns = columns.slice(0, 3)
-    const file = buildImportXlsx([{ skuCode: "A", name: "a", spuCode: "S", price: "1" }], columns, "t.xlsx")
+    const file = buildImportXlsx(
+      [{ skuCode: "A", name: "a", spuCode: "S", price: "1" }],
+      columns,
+      "t.xlsx",
+    )
 
-    await expect(parseImportBuffer(file, partialColumns)).rejects.toThrow("表头与模板不符：多余列：price")
+    await expect(parseImportBuffer(file, partialColumns)).rejects.toThrow(
+      "表头与模板不符：多余列：price",
+    )
   })
 })

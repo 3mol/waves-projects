@@ -153,8 +153,10 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
-          # 与 waves-frontend/Dockerfile、pnpm-lock.yaml (lockfileVersion 9) 保持一致
-          version: 9.15.0
+          # 与 waves-frontend/pnpm-workspace.yaml 的 pnpm 11 配置（allowBuilds）保持一致；
+          # pnpm 9 遇到无 packages 字段的 pnpm-workspace.yaml 会报
+          # "packages field missing or empty" 直接失败
+          version: 11
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:

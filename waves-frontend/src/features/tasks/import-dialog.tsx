@@ -1,4 +1,3 @@
-import { TaskStatusBadge } from "@/features/tasks/task-status-badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -8,10 +7,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Progress } from "@/components/ui/progress"
+import { TaskStatusBadge } from "@/features/tasks/task-status-badge"
 import { createImportTask, taskResultUrl, templateFileUrl } from "@/lib/api/task"
 import { useTask, useTaskRows, useTemplate, useTemplateList } from "@/lib/queries/use-task"
 import type { TaskResponse, TaskRow, TemplateColumn } from "@/lib/schemas/task"
-import { buildImportXlsx, parseImportBuffer, type ParsedRow } from "@/lib/xlsx"
+import { type ParsedRow, buildImportXlsx, parseImportBuffer } from "@/lib/xlsx"
 import { useQueryClient } from "@tanstack/react-query"
 import {
   ArrowLeftIcon,
@@ -25,10 +25,10 @@ import {
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 import {
+  type EditableRow,
   EditableRowsTable,
   ProgressRowsTable,
   ReadOnlyRowsTable,
-  type EditableRow,
 } from "./import-rows-table"
 
 /**
@@ -150,7 +150,12 @@ export function ImportDialog({
         ) : null}
 
         {stage.kind === "retry" ? (
-          <RetryStage taskCode={stage.taskCode} type={type} columns={columns} onStarted={onStarted} />
+          <RetryStage
+            taskCode={stage.taskCode}
+            type={type}
+            columns={columns}
+            onStarted={onStarted}
+          />
         ) : null}
       </DialogContent>
     </Dialog>
@@ -404,7 +409,11 @@ function EditStage({
     }
     setSubmitting(true)
     try {
-      const file = buildImportXlsx(filled.map((r) => r.values), columns, timestampName("在线录入"))
+      const file = buildImportXlsx(
+        filled.map((r) => r.values),
+        columns,
+        timestampName("在线录入"),
+      )
       const task = await createImportTask(type, file)
       toast.success(`导入任务已创建：${task.taskCode}，正在预检查…`)
       onStarted(task)
@@ -422,7 +431,9 @@ function EditStage({
   return (
     <div className="space-y-3">
       <p className="text-muted-foreground text-sm">
-        {origin === "fromFile" ? "已带入文件数据，可直接编辑" : "手动录入（首行为示例数据，可修改）"}
+        {origin === "fromFile"
+          ? "已带入文件数据，可直接编辑"
+          : "手动录入（首行为示例数据，可修改）"}
         ，支持从 Excel 复制后直接粘贴一片数据
       </p>
       <EditableRowsTable columns={columns} rows={rows} onChange={setRows} />
@@ -432,7 +443,14 @@ function EditStage({
         </Button>
         <Button size="sm" onClick={start} disabled={submitting}>
           {submitting ? <Loader2Icon className="mr-2 size-4 animate-spin" /> : null}
-          预检查并导入（{filterExampleRows(rows.filter((r) => Object.values(r.values).some((v) => v.trim())), columns).length} 行）
+          预检查并导入（
+          {
+            filterExampleRows(
+              rows.filter((r) => Object.values(r.values).some((v) => v.trim())),
+              columns,
+            ).length
+          }{" "}
+          行）
         </Button>
       </div>
     </div>
@@ -498,7 +516,8 @@ function ProgressStage({
             共 {total} 行：成功 <strong className="text-green-600">{successCount}</strong>
             {failedCount > 0 ? (
               <>
-                {" "}· 失败 <strong className="text-destructive">{failedCount}</strong>
+                {" "}
+                · 失败 <strong className="text-destructive">{failedCount}</strong>
               </>
             ) : null}
             {blockedByPrecheck && pendingCount > 0 ? ` · 未导入 ${pendingCount}` : null}
@@ -578,7 +597,11 @@ function RetryStage({
     setSubmitting(true)
     try {
       // 重导生成新文件上传（统一 multipart 通道，任务列表可回看重导内容）
-      const file = buildImportXlsx(retryRows.map((r) => r.values), columns, `重导-${taskCode}.xlsx`)
+      const file = buildImportXlsx(
+        retryRows.map((r) => r.values),
+        columns,
+        `重导-${taskCode}.xlsx`,
+      )
       const task = await createImportTask(type, file)
       toast.success(`重新导入任务已创建：${task.taskCode}，正在预检查…`)
       onStarted(task)

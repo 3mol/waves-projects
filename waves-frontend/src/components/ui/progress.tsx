@@ -11,6 +11,8 @@ type ProgressProps = React.ComponentProps<"div"> & {
 function Progress({ className, value, ...props }: ProgressProps) {
   const clamped = Math.min(100, Math.max(0, value ?? 0))
   return (
+    // 进度条是纯展示元素（无交互、无需键盘导航），故不设 tabIndex
+    // biome-ignore lint/a11y/useFocusableInteractive: progressbar 仅作展示，无可交互行为
     <div
       role="progressbar"
       aria-valuemin={0}

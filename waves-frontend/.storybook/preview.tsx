@@ -123,7 +123,13 @@ const ROWS: Record<string, unknown[]> = {
       status: "SUCCESS",
       stage: "EXECUTE",
       errorMessage: null,
-      payload: JSON.stringify({ skuCode: "SKU-001", name: "红色卫衣", spuCode: "SPU-001", price: "199", status: "ON_SALE" }),
+      payload: JSON.stringify({
+        skuCode: "SKU-001",
+        name: "红色卫衣",
+        spuCode: "SPU-001",
+        price: "199",
+        status: "ON_SALE",
+      }),
     },
     {
       rowIndex: 3,
@@ -131,7 +137,13 @@ const ROWS: Record<string, unknown[]> = {
       status: "SUCCESS",
       stage: "EXECUTE",
       errorMessage: null,
-      payload: JSON.stringify({ skuCode: "SKU-002", name: "蓝色牛仔裤", spuCode: "SPU-002", price: "299", status: "ON_SALE" }),
+      payload: JSON.stringify({
+        skuCode: "SKU-002",
+        name: "蓝色牛仔裤",
+        spuCode: "SPU-002",
+        price: "299",
+        status: "ON_SALE",
+      }),
     },
     {
       rowIndex: 4,
@@ -139,7 +151,13 @@ const ROWS: Record<string, unknown[]> = {
       status: "FAILED",
       stage: "EXECUTE",
       errorMessage: "save 接口返回失败: /api/sku/single code=1006 message=SKU编码已存在: SKU-DUP",
-      payload: JSON.stringify({ skuCode: "SKU-DUP", name: "白色T恤", spuCode: "SPU-003", price: "99", status: "ON_SALE" }),
+      payload: JSON.stringify({
+        skuCode: "SKU-DUP",
+        name: "白色T恤",
+        spuCode: "SPU-003",
+        price: "99",
+        status: "ON_SALE",
+      }),
     },
     {
       rowIndex: 5,
@@ -147,7 +165,13 @@ const ROWS: Record<string, unknown[]> = {
       status: "SKIPPED",
       stage: "VALIDATE",
       errorMessage: "必填字段为空：skuCode",
-      payload: JSON.stringify({ skuCode: "", name: "漏填编码", spuCode: "SPU-001", price: "59", status: "ON_SALE" }),
+      payload: JSON.stringify({
+        skuCode: "",
+        name: "漏填编码",
+        spuCode: "SPU-001",
+        price: "59",
+        status: "ON_SALE",
+      }),
     },
   ],
   "TASK-20261118-0003": [
@@ -157,7 +181,13 @@ const ROWS: Record<string, unknown[]> = {
       status: "SUCCESS",
       stage: "EXECUTE",
       errorMessage: null,
-      payload: JSON.stringify({ skuCode: "SKU-001", name: "红色卫衣", spuCode: "SPU-001", price: "199", status: "ON_SALE" }),
+      payload: JSON.stringify({
+        skuCode: "SKU-001",
+        name: "红色卫衣",
+        spuCode: "SPU-001",
+        price: "199",
+        status: "ON_SALE",
+      }),
     },
     {
       rowIndex: 3,
@@ -165,7 +195,13 @@ const ROWS: Record<string, unknown[]> = {
       status: "CHECKED",
       stage: null,
       errorMessage: null,
-      payload: JSON.stringify({ skuCode: "SKU-002", name: "蓝色牛仔裤", spuCode: "SPU-002", price: "299", status: "ON_SALE" }),
+      payload: JSON.stringify({
+        skuCode: "SKU-002",
+        name: "蓝色牛仔裤",
+        spuCode: "SPU-002",
+        price: "299",
+        status: "ON_SALE",
+      }),
     },
     {
       rowIndex: 4,
@@ -173,7 +209,13 @@ const ROWS: Record<string, unknown[]> = {
       status: "PENDING",
       stage: null,
       errorMessage: null,
-      payload: JSON.stringify({ skuCode: "SKU-003", name: "黑色袜子", spuCode: "SPU-001", price: "19", status: "ON_SALE" }),
+      payload: JSON.stringify({
+        skuCode: "SKU-003",
+        name: "黑色袜子",
+        spuCode: "SPU-001",
+        price: "19",
+        status: "ON_SALE",
+      }),
     },
     {
       rowIndex: 5,
@@ -181,7 +223,13 @@ const ROWS: Record<string, unknown[]> = {
       status: "PENDING",
       stage: null,
       errorMessage: null,
-      payload: JSON.stringify({ skuCode: "SKU-004", name: "灰色帽子", spuCode: "SPU-002", price: "39", status: "ON_SALE" }),
+      payload: JSON.stringify({
+        skuCode: "SKU-004",
+        name: "灰色帽子",
+        spuCode: "SPU-002",
+        price: "39",
+        status: "ON_SALE",
+      }),
     },
   ],
 }
