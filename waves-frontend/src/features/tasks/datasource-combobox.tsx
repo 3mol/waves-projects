@@ -19,11 +19,14 @@ export function DatasourceCombobox({
   value,
   onChange,
   placeholder,
+  invalid,
 }: {
   column: TemplateColumn
   value: string
   onChange: (code: string) => void
   placeholder?: string
+  /** 外部批量存在性校验的无效标记（整列批量检查结果注入，与失焦单格校验取并集）。 */
+  invalid?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [keyword, setKeyword] = useState("")
@@ -55,22 +58,28 @@ export function DatasourceCombobox({
     onChange(code)
   }
 
-  /** 失焦精确校验：明确「无匹配」才标红；查询失败（网络错等）不打扰录入。 */
+  /** 失焦精确校验：走 exact 模式（服务端全等匹配 0..1 条，结果为空即不存在），
+   *  不受模糊 limit 截断影响；查询失败（网络错等）不打扰录入。 */
   async function verifyOnBlur() {
     if (!hasRemoteSource || !value.trim() || open) return
     try {
-      const hits = await searchDatasource(column.dataSource as string, value.trim())
-      setNotFound(hits.some((o) => o.code === value.trim()) ? null : value.trim())
+      const hits = await searchDatasource(column.dataSource as string, value.trim(), "exact")
+      setNotFound(hits.length === 0 ? value.trim() : null)
     } catch {
       setNotFound(null)
     }
   }
+
+  // 红框 = 失焦单格校验未过 或 外部批量校验标记无效
+  const flagged = notFound != null || invalid === true
 
   if (column.dataType !== "DICT") {
     return (
       <Input
         value={value}
         placeholder={placeholder ?? column.header}
+        className={flagged ? "border-destructive" : undefined}
+        title={flagged ? `不存在: ${value}` : undefined}
         onChange={(e) => handleChange(e.target.value)}
       />
     )
@@ -81,15 +90,11 @@ export function DatasourceCombobox({
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          className={notFound ? "border-destructive w-full justify-between font-normal" : "w-full justify-between font-normal"}
-          title={notFound ? `不存在: ${notFound}（可重新选择或确认后创建）` : undefined}
+          className={flagged ? "border-destructive w-full justify-between font-normal" : "w-full justify-between font-normal"}
+          title={flagged ? `不存在: ${value}（可重新选择或确认后创建）` : undefined}
           onBlur={verifyOnBlur}
         >
-          {notFound != null && value === notFound ? (
-            <span className="text-destructive">{label}</span>
-          ) : (
-            label
-          )}
+          {flagged && value ? <span className="text-destructive">{label}</span> : label}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-72 p-2" align="start">

@@ -128,8 +128,36 @@ export async function fetchTaskInput(taskCode: string): Promise<ArrayBuffer> {
   return res.arrayBuffer()
 }
 
-export function searchDatasource(path: string, keyword: string): Promise<DatasourceOption[]> {
+/**
+ * 数据源检索：mode=fuzzy（默认，模糊 + limit 截断，下拉搜索用）；
+ * mode=exact（精确匹配 0..1 条，失焦存在性校验用——模糊+前端比对会被截断误判）。
+ */
+export function searchDatasource(
+  path: string,
+  keyword: string,
+  mode: "fuzzy" | "exact" = "fuzzy",
+): Promise<DatasourceOption[]> {
   return fetch(
-    `/api/task/datasource?path=${encodeURIComponent(path)}&keyword=${encodeURIComponent(keyword)}`,
+    `/api/task/datasource?path=${encodeURIComponent(path)}&keyword=${encodeURIComponent(keyword)}&mode=${mode}`,
   ).then((r) => parseDto(r, DatasourceOptionSchema.array()))
+}
+
+/** 批量存在性单项：value + 是否存在（+展示名）。 */
+export const DatasourceExistenceSchema = z.object({
+  value: z.string(),
+  exists: z.boolean(),
+  name: z.string().nullable().optional(),
+})
+export type DatasourceExistence = z.infer<typeof DatasourceExistenceSchema>
+
+/** 批量存在性（在线表格整列校验用）：一次查询整列值，不存在的格子标红。 */
+export function checkDatasourceExistence(
+  path: string,
+  values: string[],
+): Promise<DatasourceExistence[]> {
+  return fetch("/api/task/datasource-existence", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path, values }),
+  }).then((r) => parseDto(r, DatasourceExistenceSchema.array()))
 }

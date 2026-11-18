@@ -49,12 +49,14 @@ open class RestSaveInvoker(
 
     /**
      * 数据源搜索：GET {path}?keyword=&page=&size=，归一化为 [{code, name}]。
+     * mode 透传给下游（fuzzy 模糊 limit 截断 / exact 精确匹配 0..1 条——失焦存在性
+     * 校验必须走 exact：模糊 + 前端比对会被 limit 截断误判「不存在」）。
      * 响应三形态兼容（与 ExportBinding 的兼容先例一致）：data.items / data 数组 / data.content。
      */
-    open fun search(path: String, keyword: String, size: Int = 10): List<Option> {
+    open fun search(path: String, keyword: String, mode: String = "fuzzy", size: Int = 10): List<Option> {
         return try {
             val raw = client.get()
-                .uri("$baseUrl${path}?keyword={kw}&page=0&size={size}", keyword, size)
+                .uri("$baseUrl${path}?keyword={kw}&mode={mode}&page=0&size={size}", keyword, mode, size)
                 .retrieve()
                 .body(String::class.java) ?: return emptyList()
             val data = objectMapper.readTree(raw).path("data")
@@ -72,6 +74,52 @@ open class RestSaveInvoker(
     }
 
     data class Option(val code: String, val name: String)
+
+    /** 批量存在性命中的单项：value + 是否存在（+展示名）。 */
+    data class ExistenceHit(val value: String, val exists: Boolean, val label: String? = null)
+
+    /**
+     * 批量存在性（在线表格整列校验用）：POST {"values":[...]} 到与 GET 检索相同的 path，
+     * data 为与 values 等长同序的 [{value, exists, label?}]。
+     * 失败抛 BusinessException(7006)——与 search 的吞错语义不同：存在性检查静默失败
+     * 等于放行错误数据，调用方需要可感知（前端捕获后跳过本次标红，不打扰录入）。
+     */
+    open fun existenceBatch(path: String, values: List<String>): List<ExistenceHit> {
+        val raw = try {
+            client.post()
+                .uri(baseUrl + path)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(mapOf("values" to values))
+                .retrieve()
+                .body(String::class.java)
+                ?: throw BusinessException(BusinessException.TASK_PRECHECK_REMOTE_FAILED, "存在性接口返回空 body: $path")
+        } catch (e: BusinessException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("datasource existence failed: path={}", path, e)
+            throw BusinessException(BusinessException.TASK_PRECHECK_REMOTE_FAILED, "存在性接口调用失败: $path (${e.message})")
+        }
+        val node = objectMapper.readTree(raw)
+        val code = node.path("code").asInt(-1)
+        if (code != 200) {
+            throw BusinessException(BusinessException.TASK_PRECHECK_REMOTE_FAILED, "存在性接口返回失败: $path code=$code message=${node.path("message").asText()}")
+        }
+        val data = node.path("data")
+        if (!data.isArray || data.size() != values.size) {
+            // 等长同序是对位格子的契约基础，长度不符无法归位只能整体失败
+            throw BusinessException(
+                BusinessException.TASK_PRECHECK_REMOTE_FAILED,
+                "存在性接口返回数量不符: path=$path 期望=${values.size} 实际=${if (data.isArray) data.size() else -1}",
+            )
+        }
+        return data.map { item ->
+            ExistenceHit(
+                value = item.path("value").asText(""),
+                exists = item.path("exists").asBoolean(false),
+                label = item.path("name").asText(null) ?: item.path("label").asText(null),
+            )
+        }
+    }
 
     /** 批量校验的单行结果：ok=false 时 message 携带数据源侧的违规原因。 */
     data class RowCheck(val ok: Boolean, val message: String?)

@@ -8,6 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { checkDatasourceExistence } from "@/lib/api/task"
 import type { RowStatus, TaskRow, TemplateColumn } from "@/lib/schemas/task"
 import { RowImportLabels, RowPrecheckLabels } from "@/lib/schemas/task"
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, Trash2Icon } from "lucide-react"
@@ -61,6 +62,45 @@ export function EditableRowsTable({
   const [page, setPage] = useState(0)
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const effectivePage = clampPage(page, totalPages)
+  /** 数据源列的批量存在性结果：header → 不存在的值集合（整列一次查询）。 */
+  const [invalidByColumn, setInvalidByColumn] = useState<Record<string, Set<string>>>({})
+  const datasourceColumns = useMemo(
+    () => columns.filter((c) => c.dataType === "DICT" && c.enumValues == null && c.dataSource),
+    [columns],
+  )
+  // 批量校验的输入指纹：数据源列的非空去重值（值不变则不重查）
+  const fingerprints = datasourceColumns.map((c) => {
+    const values = [
+      ...new Set(rows.map((r) => (r.values[c.header] ?? "").trim()).filter((v) => v !== "")),
+    ].sort()
+    return `${c.header}:${values.join(",")}`
+  })
+  const fingerprintKey = fingerprints.join("|")
+
+  // 行数据变化后防抖批量校验：整列值一次存在性查询，不存在的格子红框
+  useEffect(() => {
+    if (datasourceColumns.length === 0) return
+    const timer = setTimeout(async () => {
+      const next: Record<string, Set<string>> = {}
+      for (const c of datasourceColumns) {
+        const values = [
+          ...new Set(rows.map((r) => (r.values[c.header] ?? "").trim()).filter((v) => v !== "")),
+        ]
+        if (values.length === 0) continue
+        try {
+          const hits = await checkDatasourceExistence(c.dataSource as string, values)
+          const missing = new Set(hits.filter((h) => !h.exists).map((h) => h.value))
+          if (missing.size > 0) next[c.header] = missing
+        } catch {
+          // 批量校验失败不打扰录入（失焦单格校验与预检查兜底）
+        }
+      }
+      setInvalidByColumn(next)
+    }, 800)
+    return () => clearTimeout(timer)
+    // fingerprintKey 变化才重查（rows 引用每次编辑都变，靠指纹去抖）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fingerprintKey])
 
   useEffect(() => {
     setPage((p) => clampPage(p, Math.max(1, Math.ceil(rows.length / PAGE_SIZE))))
@@ -130,6 +170,7 @@ export function EditableRowsTable({
                         value={row.values[c.header] ?? ""}
                         onChange={(v) => update(row.key, c.header, v)}
                         placeholder={c.example || undefined}
+                        invalid={invalidByColumn[c.header]?.has((row.values[c.header] ?? "").trim())}
                       />
                     </div>
                   </TableCell>

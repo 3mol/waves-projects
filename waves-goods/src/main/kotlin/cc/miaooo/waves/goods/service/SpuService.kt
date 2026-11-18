@@ -92,6 +92,25 @@ class SpuService(
             .map { SpuOptionResponse(spuCode = it.spuCode, name = it.name) }
     }
 
+    /** 精确选项（失焦存在性校验用）：spuCode 全等匹配，无则 null。 */
+    fun exactOption(spuCode: String): SpuOptionResponse? {
+        if (spuCode.isBlank()) return null
+        return spuRepository.findBySpuCode(spuCode.trim())
+            ?.let { SpuOptionResponse(spuCode = it.spuCode, name = it.name) }
+    }
+
+    /** 批量存在性（在线表格整列校验用）：全等判定，与请求值等长同序返回。 */
+    fun existenceOptions(values: List<String>): List<SpuExistenceResponse> {
+        if (values.isEmpty()) return emptyList()
+        // 去重后一次 IN 查询再回填，防逐值点查的 N+1
+        val found = spuRepository.findBySpuCodeIn(values.map { it.trim() }.filter { it.isNotEmpty() }.distinct())
+            .associateBy { it.spuCode }
+        return values.map { v ->
+            val spu = found[v.trim()]
+            SpuExistenceResponse(value = v, exists = spu != null, name = spu?.name)
+        }
+    }
+
     fun updateStatus(id: Long, status: Int): SpuResponse {
         val spu = spuRepository.findById(id)
             ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU不存在: $id")

@@ -7,6 +7,8 @@ import cc.miaooo.waves.goods.dto.UpdateSpuRequest
 import cc.miaooo.waves.goods.dto.SpuResponse
 import cc.miaooo.waves.goods.dto.SpuDetailResponse
 import cc.miaooo.waves.goods.dto.SpuOptionResponse
+import cc.miaooo.waves.goods.dto.SpuExistenceRequest
+import cc.miaooo.waves.goods.dto.SpuExistenceResponse
 import cc.miaooo.waves.goods.service.SpuService
 import jakarta.validation.Valid
 import org.springframework.data.domain.PageRequest
@@ -21,13 +23,28 @@ class SpuController(private val spuService: SpuService) {
         return ResponseDto.success(spuService.createSpu(request))
     }
 
-    /** 数据源检索（导入下拉/失焦校验用）：spuCode/name 模糊，limit 截断。 */
+    /**
+     * 数据源检索（导入下拉/失焦校验用）：
+     * - mode=fuzzy（默认）：spuCode/name 模糊，limit 截断，供下拉搜索；
+     * - mode=exact：spuCode 精确匹配（0 或 1 条），供失焦存在性校验——精确判定不受 limit 截断影响。
+     */
     @GetMapping("/options")
     fun options(
         @RequestParam(defaultValue = "") keyword: String,
+        @RequestParam(defaultValue = "fuzzy") mode: String,
         @RequestParam(defaultValue = "10") size: Int,
     ): ResponseDto<List<SpuOptionResponse>> {
-        return ResponseDto.success(spuService.searchOptions(keyword, size))
+        return if (mode.equals("exact", ignoreCase = true)) {
+            ResponseDto.success(spuService.exactOption(keyword)?.let { listOf(it) } ?: emptyList())
+        } else {
+            ResponseDto.success(spuService.searchOptions(keyword, size))
+        }
+    }
+
+    /** 批量存在性（在线表格整列校验用）：values 全等判定，返回每个值的存在性与名称。 */
+    @PostMapping("/options")
+    fun existence(@RequestBody request: SpuExistenceRequest): ResponseDto<List<SpuExistenceResponse>> {
+        return ResponseDto.success(spuService.existenceOptions(request.values))
     }
 
     @GetMapping("/{id}")
