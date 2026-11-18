@@ -27,7 +27,9 @@ class HandlerRegistry(
     fun <T> importerOrNull(type: String): Importer<T>? = importerByType[type] as? Importer<T>
 
     fun exporter(type: String): Exporter =
-        exporterByType[type] ?: error("Exporter not registered: $type")
+        exporterOrNull(type) ?: error("Exporter not registered: $type")
+
+    fun exporterOrNull(type: String): Exporter? = exporterByType[type]
 
     fun job(type: String): BackgroundJob =
         jobByType[type] ?: error("BackgroundJob not registered: $type")

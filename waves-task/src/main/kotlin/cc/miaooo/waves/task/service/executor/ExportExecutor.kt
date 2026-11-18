@@ -3,6 +3,7 @@ package cc.miaooo.waves.task.service.executor
 import cc.miaooo.waves.task.enum.TaskStatus
 import cc.miaooo.waves.task.handler.HandlerRegistry
 import cc.miaooo.waves.task.repository.TaskRepository
+import cc.miaooo.waves.task.sheet.SheetFramework
 import cc.miaooo.waves.task.storage.TaskStorage
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
@@ -21,6 +22,7 @@ class ExportExecutor(
     private val taskRepository: TaskRepository,
     private val storage: TaskStorage,
     private val handlerRegistry: HandlerRegistry,
+    private val sheetFramework: SheetFramework,
     private val objectMapper: ObjectMapper,
 ) {
 
@@ -33,7 +35,7 @@ class ExportExecutor(
             task.startedAt = LocalDateTime.now()
             taskRepository.save(task)
 
-            val exporter = handlerRegistry.exporter(task.type)
+            val exporter = handlerRegistry.exporterOrNull(task.type) ?: sheetFramework.exporter(task.type)
             val params: Map<String, String> = parseParams(task.paramsJson)
 
             val rows = exporter.query(params)

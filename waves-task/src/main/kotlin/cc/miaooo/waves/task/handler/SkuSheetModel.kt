@@ -27,7 +27,7 @@ data class SkuSheetRow(
     val price: BigDecimal,
 )
 
-/** goods 域的导入绑定：save 接口 = POST /api/sku（经网关，字段映射用注解默认 target）。 */
+/** goods 域的导入/导出绑定：save = POST /api/sku，list = GET /api/sku（字段映射用注解默认 target）。 */
 @Configuration
 class GoodsSheetConfig {
 
@@ -35,5 +35,11 @@ class GoodsSheetConfig {
     fun skuImportBinding(): ImportBinding = ImportBinding(
         type = "importer.goods.sku",
         endpoint = ImportBinding.Endpoint(method = "POST", path = "/api/sku"),
+    )
+
+    @Bean
+    fun skuExportBinding(): cc.miaooo.waves.task.sheet.ExportBinding = cc.miaooo.waves.task.sheet.ExportBinding(
+        type = "importer.goods.sku",
+        listEndpoint = "/api/sku",
     )
 }
