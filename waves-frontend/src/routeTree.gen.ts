@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthedTransfersIndexRouteImport } from './routes/_authed/transfers/index'
+import { Route as AuthedTasksIndexRouteImport } from './routes/_authed/tasks/index'
 import { Route as AuthedSettlementsIndexRouteImport } from './routes/_authed/settlements/index'
 import { Route as AuthedPurchaseIndexRouteImport } from './routes/_authed/purchase/index'
 import { Route as AuthedOrdersIndexRouteImport } from './routes/_authed/orders/index'
@@ -65,6 +66,11 @@ const IndexRoute = IndexRouteImport.update({
 const AuthedTransfersIndexRoute = AuthedTransfersIndexRouteImport.update({
   id: '/transfers/',
   path: '/transfers/',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedTasksIndexRoute = AuthedTasksIndexRouteImport.update({
+  id: '/tasks/',
+  path: '/tasks/',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedSettlementsIndexRoute = AuthedSettlementsIndexRouteImport.update({
@@ -306,6 +312,7 @@ export interface FileRoutesByFullPath {
   '/orders/': typeof AuthedOrdersIndexRoute
   '/purchase/': typeof AuthedPurchaseIndexRoute
   '/settlements/': typeof AuthedSettlementsIndexRoute
+  '/tasks/': typeof AuthedTasksIndexRoute
   '/transfers/': typeof AuthedTransfersIndexRoute
   '/goods/skus/$code': typeof AuthedGoodsSkusCodeRoute
   '/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
@@ -350,6 +357,7 @@ export interface FileRoutesByTo {
   '/orders': typeof AuthedOrdersIndexRoute
   '/purchase': typeof AuthedPurchaseIndexRoute
   '/settlements': typeof AuthedSettlementsIndexRoute
+  '/tasks': typeof AuthedTasksIndexRoute
   '/transfers': typeof AuthedTransfersIndexRoute
   '/goods/skus/$code': typeof AuthedGoodsSkusCodeRoute
   '/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
@@ -396,6 +404,7 @@ export interface FileRoutesById {
   '/_authed/orders/': typeof AuthedOrdersIndexRoute
   '/_authed/purchase/': typeof AuthedPurchaseIndexRoute
   '/_authed/settlements/': typeof AuthedSettlementsIndexRoute
+  '/_authed/tasks/': typeof AuthedTasksIndexRoute
   '/_authed/transfers/': typeof AuthedTransfersIndexRoute
   '/_authed/goods/skus/$code': typeof AuthedGoodsSkusCodeRoute
   '/_authed/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
@@ -442,6 +451,7 @@ export interface FileRouteTypes {
     | '/orders/'
     | '/purchase/'
     | '/settlements/'
+    | '/tasks/'
     | '/transfers/'
     | '/goods/skus/$code'
     | '/goods/spus/$code'
@@ -486,6 +496,7 @@ export interface FileRouteTypes {
     | '/orders'
     | '/purchase'
     | '/settlements'
+    | '/tasks'
     | '/transfers'
     | '/goods/skus/$code'
     | '/goods/spus/$code'
@@ -531,6 +542,7 @@ export interface FileRouteTypes {
     | '/_authed/orders/'
     | '/_authed/purchase/'
     | '/_authed/settlements/'
+    | '/_authed/tasks/'
     | '/_authed/transfers/'
     | '/_authed/goods/skus/$code'
     | '/_authed/goods/spus/$code'
@@ -593,6 +605,13 @@ declare module '@tanstack/react-router' {
       path: '/transfers'
       fullPath: '/transfers/'
       preLoaderRoute: typeof AuthedTransfersIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/tasks/': {
+      id: '/_authed/tasks/'
+      path: '/tasks'
+      fullPath: '/tasks/'
+      preLoaderRoute: typeof AuthedTasksIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/settlements/': {
@@ -886,6 +905,7 @@ interface AuthedRouteChildren {
   AuthedOrdersIndexRoute: typeof AuthedOrdersIndexRoute
   AuthedPurchaseIndexRoute: typeof AuthedPurchaseIndexRoute
   AuthedSettlementsIndexRoute: typeof AuthedSettlementsIndexRoute
+  AuthedTasksIndexRoute: typeof AuthedTasksIndexRoute
   AuthedTransfersIndexRoute: typeof AuthedTransfersIndexRoute
   AuthedGoodsSkusCodeRoute: typeof AuthedGoodsSkusCodeRoute
   AuthedGoodsSpusCodeRoute: typeof AuthedGoodsSpusCodeRoute
@@ -930,6 +950,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedOrdersIndexRoute: AuthedOrdersIndexRoute,
   AuthedPurchaseIndexRoute: AuthedPurchaseIndexRoute,
   AuthedSettlementsIndexRoute: AuthedSettlementsIndexRoute,
+  AuthedTasksIndexRoute: AuthedTasksIndexRoute,
   AuthedTransfersIndexRoute: AuthedTransfersIndexRoute,
   AuthedGoodsSkusCodeRoute: AuthedGoodsSkusCodeRoute,
   AuthedGoodsSpusCodeRoute: AuthedGoodsSpusCodeRoute,

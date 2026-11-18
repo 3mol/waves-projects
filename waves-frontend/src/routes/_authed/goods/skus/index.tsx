@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { EditDialog, type EditDialogFieldSpec } from "@/features/common/edit-dialog"
 import { SkuDialog } from "@/features/goods/sku-dialog"
+import { ExportDialog } from "@/features/tasks/export-dialog"
+import { ImportDialog } from "@/features/tasks/import-dialog"
 import { createSingleSku, updateSkuByCode } from "@/lib/api/goods"
 import { useSkuList, useSpuList } from "@/lib/queries/use-goods"
 import { SkuTypeLabels } from "@/lib/schemas/common"
@@ -13,6 +15,7 @@ import { formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import type { ColumnDef } from "@tanstack/react-table"
+import { DownloadIcon, UploadIcon } from "lucide-react"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
@@ -32,6 +35,8 @@ function SkuListPage() {
   const navigate = useNavigate()
   const [editTarget, setEditTarget] = useState<SkuResponse | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
 
   const spuOptions = useMemo(
     () => (spus ?? []).map((s) => ({ value: s.spuCode, label: s.name })),
@@ -135,9 +140,17 @@ function SkuListPage() {
     <Card>
       <CardHeader className="flex-row items-center justify-between space-y-0">
         <CardTitle>SKU（{total} 条）</CardTitle>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          新建
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+            <UploadIcon className="size-4" /> 导入
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setExportOpen(true)}>
+            <DownloadIcon className="size-4" /> 导出
+          </Button>
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            新建
+          </Button>
+        </div>
       </CardHeader>
       <CardContent>
         <DataTable
@@ -191,6 +204,13 @@ function SkuListPage() {
           onSubmit={handleCreate}
           submitLabel="创建"
         />
+      )}
+
+      {importOpen && (
+        <ImportDialog open onOpenChange={setImportOpen} defaultType="importer.goods.sku" />
+      )}
+      {exportOpen && (
+        <ExportDialog open onOpenChange={setExportOpen} defaultType="importer.goods.sku" />
       )}
     </Card>
   )

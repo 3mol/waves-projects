@@ -87,10 +87,23 @@ class GenericRestExporter(
                 log.warn("export list fetch failed: path={} page={}", binding.listEndpoint, page, e)
                 throw IllegalStateException("list 接口调用失败: ${binding.listEndpoint}: ${e.message}")
             }
-            val items = mapper.readTree(raw ?: "").path("data").path("items")
+            // list 接口三种形态兼容：data 本身是数组（ResponseDto<List>）、
+            // PageResponse 的 content、或 items 字段
+            val dataNode = mapper.readTree(raw ?: "").path("data")
+            if (dataNode.isArray) {
+                // ResponseDto<List> 形态：一次拿全，无分页
+                if (dataNode.size() == 0) break
+                rows.addAll(dataNode)
+                break
+            }
+            // 分页形态：PageResponse.content 或 items 字段
+            val items = when {
+                dataNode.path("content").isArray -> dataNode.path("content")
+                else -> dataNode.path("items")
+            }
             if (!items.isArray || items.size() == 0) break
             rows.addAll(items)
-            if (items.size() < size) break   // 最后一页
+            if (items.size() < size) break   // 不足一页即最后一页
             page++
             if (page > MAX_PAGES) {
                 log.warn("export {} reached max pages {}", type, MAX_PAGES)
