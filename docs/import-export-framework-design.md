@@ -1,7 +1,7 @@
 # 导入/导出框架设计（任务化 + 动态模板 + 解耦 save）
 
-> 状态：阶段 A（P1–P5）已实现于 waves-task（`sheet/` 包 + `TemplateController`）；P6 导出与
-> 外部化配置（#48）未实现。本文档承接 `docs/task-module-design.md`——任务中心、三阶段导入
+> 状态：阶段 A（P1–P6，含导出）已实现于 waves-task（`sheet/` 包 + `TemplateController`）；
+> 外部化配置见 #48 未实现。本文档承接 `docs/task-module-design.md`——任务中心、三阶段导入
 > （parse → validate → execute）、失败报告、TaskStorage 等基础设施已落地；本文档在其上
 > 规划"配置驱动的通用导入/导出框架"，目标是从"每个业务手写 Importer"演进为"声明一个
 > bean + 一份映射配置即完成接入"。

@@ -47,7 +47,10 @@ class ImportExecutorTest {
         val sheetFramework = cc.miaooo.waves.task.sheet.SheetFramework(
             cc.miaooo.waves.task.sheet.SheetModelRegistry(null, "noop"),
             cc.miaooo.waves.task.sheet.ImportBindingRegistry(emptyList()),
+            cc.miaooo.waves.task.sheet.ExportBindingRegistry(emptyList()),
             cc.miaooo.waves.task.sheet.RestSaveInvoker(ObjectMapper(), "http://unused"),
+            ObjectMapper(),
+            "http://unused",
         )
         executor = ImportExecutor(repository, storage, registry, sheetFramework, ObjectMapper(), cancellationRegistry, NoTxManagerProvider)
     }
