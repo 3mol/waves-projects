@@ -90,7 +90,11 @@ export function DatasourceCombobox({
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          className={flagged ? "border-destructive w-full justify-between font-normal" : "w-full justify-between font-normal"}
+          className={
+            flagged
+              ? "border-destructive w-full justify-between font-normal"
+              : "w-full justify-between font-normal"
+          }
           title={flagged ? `不存在: ${value}（可重新选择或确认后创建）` : undefined}
           onBlur={verifyOnBlur}
         >

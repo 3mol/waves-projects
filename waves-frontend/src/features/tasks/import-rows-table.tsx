@@ -27,7 +27,10 @@ export type EditableRow = { key: number; values: Record<string, string> }
 const PAGE_SIZE = 20
 
 /** 兼容 EditableRow（.values）与 ParsedRow（自身即 map）两种行形状取值。 */
-function valueOfRow(row: { values?: Record<string, string> } & Record<string, unknown>, header: string): string {
+function valueOfRow(
+  row: { values?: Record<string, string> } & Record<string, unknown>,
+  header: string,
+): string {
   const v = row.values ? row.values[header] : row[header]
   return (v as string | undefined) ?? ""
 }
@@ -50,18 +53,23 @@ function useDatasourceExistence(
   // 校验输入指纹：各数据源列的非空去重值（值不变则不重查，避免编辑过程的重复请求）
   const fingerprintKey = datasourceColumns
     .map((c) => {
-      const values = [...new Set(rows.map((r) => valueOfRow(r, c.header).trim()).filter((v) => v !== ""))].sort()
+      const values = [
+        ...new Set(rows.map((r) => valueOfRow(r, c.header).trim()).filter((v) => v !== "")),
+      ].sort()
       return `${c.header}:${values.join(",")}`
     })
     .join("|")
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 行数据变化以 fingerprintKey 判等去抖，直接依赖 rows 会每次击键都触发请求
   useEffect(() => {
     if (datasourceColumns.length === 0) return
     const columnsToCheck = datasourceColumns
     const timer = setTimeout(async () => {
       const next: Record<string, Set<string>> = {}
       for (const c of columnsToCheck) {
-        const values = [...new Set(rows.map((r) => valueOfRow(r, c.header).trim()).filter((v) => v !== ""))]
+        const values = [
+          ...new Set(rows.map((r) => valueOfRow(r, c.header).trim()).filter((v) => v !== "")),
+        ]
         if (values.length === 0) continue
         try {
           const hits = await checkDatasourceExistence(c.dataSource as string, values)
@@ -75,24 +83,39 @@ function useDatasourceExistence(
     }, 800)
     return () => clearTimeout(timer)
     // rows 引用每次编辑都变，靠 fingerprintKey 判等去抖
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fingerprintKey])
 
   return invalidByColumn
 }
 
 /** 分页导航（第 X / Y 页 + 前后翻页），共用小组件。 */
-function Pagination({ page, totalPages, onPage }: { page: number; totalPages: number; onPage: (p: number) => void }) {
+function Pagination({
+  page,
+  totalPages,
+  onPage,
+}: { page: number; totalPages: number; onPage: (p: number) => void }) {
   if (totalPages <= 1) return null
   return (
     <div className="text-muted-foreground flex items-center gap-2 text-sm">
-      <Button variant="outline" size="icon" className="size-7" disabled={page === 0} onClick={() => onPage(page - 1)}>
+      <Button
+        variant="outline"
+        size="icon"
+        className="size-7"
+        disabled={page === 0}
+        onClick={() => onPage(page - 1)}
+      >
         <ChevronLeftIcon className="size-4" />
       </Button>
       <span>
         第 {page + 1} / {totalPages} 页
       </span>
-      <Button variant="outline" size="icon" className="size-7" disabled={page >= totalPages - 1} onClick={() => onPage(page + 1)}>
+      <Button
+        variant="outline"
+        size="icon"
+        className="size-7"
+        disabled={page >= totalPages - 1}
+        onClick={() => onPage(page + 1)}
+      >
         <ChevronRightIcon className="size-4" />
       </Button>
     </div>
@@ -187,7 +210,9 @@ export function EditableRowsTable({
                         value={row.values[c.header] ?? ""}
                         onChange={(v) => update(row.key, c.header, v)}
                         placeholder={c.example || undefined}
-                        invalid={invalidByColumn[c.header]?.has((row.values[c.header] ?? "").trim())}
+                        invalid={invalidByColumn[c.header]?.has(
+                          (row.values[c.header] ?? "").trim(),
+                        )}
                       />
                     </div>
                   </TableCell>
@@ -265,6 +290,8 @@ export function ReadOnlyRowsTable({
           </TableHeader>
           <TableBody>
             {pageRows.map((row, i) => (
+              // 只读预览行无稳定业务主键，行号即展示位置（行集合只读不变）
+              // biome-ignore lint/suspicious/noArrayIndexKey: 只读预览表格的行没有稳定 id，行号即语义化的行位置
               <TableRow key={effectivePage * PAGE_SIZE + i}>
                 {columns.map((c) => {
                   const value = row[c.header] ?? ""
@@ -286,7 +313,8 @@ export function ReadOnlyRowsTable({
       </div>
       <div className="flex items-center justify-between">
         <span className="text-muted-foreground text-sm">
-          共 {rows.length} 行{rows.length > maxRowsVisible ? `（仅展示前 ${maxRowsVisible} 行）` : ""}
+          共 {rows.length} 行
+          {rows.length > maxRowsVisible ? `（仅展示前 ${maxRowsVisible} 行）` : ""}
         </span>
         <Pagination page={effectivePage} totalPages={totalPages} onPage={setPage} />
       </div>
@@ -296,13 +324,14 @@ export function ReadOnlyRowsTable({
 
 // ---- 行级明细形态（只读进度） ----
 
-const precheckBadgeVariant: Record<RowStatus, "secondary" | "default" | "destructive" | "outline"> = {
-  PENDING: "outline",
-  CHECKED: "secondary",
-  SKIPPED: "destructive",
-  SUCCESS: "secondary",
-  FAILED: "secondary",
-}
+const precheckBadgeVariant: Record<RowStatus, "secondary" | "default" | "destructive" | "outline"> =
+  {
+    PENDING: "outline",
+    CHECKED: "secondary",
+    SKIPPED: "destructive",
+    SUCCESS: "secondary",
+    FAILED: "secondary",
+  }
 
 const importBadgeVariant: Record<RowStatus, "secondary" | "default" | "destructive" | "outline"> = {
   PENDING: "outline",
@@ -358,7 +387,10 @@ export function ProgressRowsTable({
             {pageRows.map((row) => {
               const values = rowValues(row)
               return (
-                <TableRow key={row.rowIndex} className={row.status === "SKIPPED" ? "bg-destructive/5" : undefined}>
+                <TableRow
+                  key={row.rowIndex}
+                  className={row.status === "SKIPPED" ? "bg-destructive/5" : undefined}
+                >
                   {columns.map((c) => (
                     <TableCell key={c.header} className="whitespace-nowrap">
                       {values[c.header] ?? ""}
@@ -384,7 +416,10 @@ export function ProgressRowsTable({
             })}
             {rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={columns.length + 3} className="text-muted-foreground py-6 text-center text-sm">
+                <TableCell
+                  colSpan={columns.length + 3}
+                  className="text-muted-foreground py-6 text-center text-sm"
+                >
                   任务排队中，行数据解析后展示
                 </TableCell>
               </TableRow>

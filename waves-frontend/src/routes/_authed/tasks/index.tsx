@@ -15,15 +15,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { ReadOnlyRowsTable } from "@/features/tasks/import-rows-table"
 import { ExportDialog } from "@/features/tasks/export-dialog"
 import { ImportDialog } from "@/features/tasks/import-dialog"
+import { ReadOnlyRowsTable } from "@/features/tasks/import-rows-table"
 import { TaskStatusBadge } from "@/features/tasks/task-status-badge"
 import { cancelTask, deleteTask, fetchTaskInput, taskInputUrl, taskResultUrl } from "@/lib/api/task"
 import { useTaskList, useTemplate } from "@/lib/queries/use-task"
 import { type TaskCategory, TaskCategoryLabels, type TaskResponse } from "@/lib/schemas/task"
 import { formatDateTime } from "@/lib/utils"
-import { parseImportBuffer, type ParsedRow } from "@/lib/xlsx"
+import { type ParsedRow, parseImportBuffer } from "@/lib/xlsx"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { DownloadIcon, EyeIcon, Loader2Icon, Trash2Icon, XIcon } from "lucide-react"
@@ -121,7 +121,10 @@ function TaskCenterPage() {
                   <TableCell className="font-mono">{t.taskCode}</TableCell>
                   <TableCell>{TaskCategoryLabels[t.category]}</TableCell>
                   <TableCell className="font-mono text-xs">{t.type}</TableCell>
-                  <TableCell className="max-w-40 truncate text-xs" title={t.inputFileName ?? undefined}>
+                  <TableCell
+                    className="max-w-40 truncate text-xs"
+                    title={t.inputFileName ?? undefined}
+                  >
                     {t.inputFileName ?? "-"}
                   </TableCell>
                   <TableCell>
@@ -214,7 +217,9 @@ function TaskCenterPage() {
 function InputPreviewBody({ task }: { task: TaskResponse }) {
   const template = useTemplate(task.type)
   const [state, setState] = useState<
-    { phase: "loading" } | { phase: "rows"; rows: ParsedRow[] } | { phase: "error"; message: string }
+    | { phase: "loading" }
+    | { phase: "rows"; rows: ParsedRow[] }
+    | { phase: "error"; message: string }
   >({ phase: "loading" })
   const columns = template.data?.columns
 

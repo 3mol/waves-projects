@@ -1,5 +1,3 @@
-import { TaskStatusBadge } from "@/features/tasks/task-status-badge"
-import { ProgressRowsTable } from "@/features/tasks/import-rows-table"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import {
@@ -9,6 +7,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import { ProgressRowsTable } from "@/features/tasks/import-rows-table"
+import { TaskStatusBadge } from "@/features/tasks/task-status-badge"
 import { useTaskList, useTaskRows, useTemplate } from "@/lib/queries/use-task"
 import type { TaskResponse } from "@/lib/schemas/task"
 import { ChevronUpIcon, ListChecksIcon, Loader2Icon } from "lucide-react"
@@ -43,9 +43,7 @@ export function ImportProgressDock() {
         className="bg-background fixed right-4 bottom-4 z-40 flex items-center gap-3 rounded-lg border px-4 py-3 shadow-lg transition-transform hover:scale-[1.02]"
       >
         <ListChecksIcon className="size-5 text-primary" />
-        <span className="text-sm font-medium">
-          {active.length} 个导入任务进行中
-        </span>
+        <span className="text-sm font-medium">{active.length} 个导入任务进行中</span>
         <span className="flex items-center gap-1">
           {active.slice(0, 3).map((t) => (
             <MiniProgress key={t.taskCode} task={t} />
@@ -67,11 +65,7 @@ export function ImportProgressDock() {
               selected === t.taskCode ? (
                 <TaskRowsPanel key={t.taskCode} task={t} onBack={() => setSelected(null)} />
               ) : (
-                <TaskListItem
-                  key={t.taskCode}
-                  task={t}
-                  onClick={() => setSelected(t.taskCode)}
-                />
+                <TaskListItem key={t.taskCode} task={t} onClick={() => setSelected(t.taskCode)} />
               ),
             )}
           </div>
@@ -122,9 +116,7 @@ function TaskListItem({ task, onClick }: { task: TaskResponse; onClick: () => vo
           ) : (
             <>
               <Progress
-                value={
-                  task.totalRows > 0 ? (task.processedRows / task.totalRows) * 100 : 0
-                }
+                value={task.totalRows > 0 ? (task.processedRows / task.totalRows) * 100 : 0}
                 className="h-1.5 flex-1"
               />
               <span className="text-muted-foreground text-xs">
