@@ -122,6 +122,8 @@ class BusinessException(
         const val TASK_HAS_NO_OUTPUT = 7003
         const val TASK_TEMPLATE_NOT_FOUND = 7004
         const val TASK_DATASOURCE_NOT_ALLOWED = 7005
+        const val TASK_PRECHECK_REMOTE_FAILED = 7006
+        const val TASK_IMPORT_ROWS_LIMIT_EXCEEDED = 7007
 
         // 通用/并发域（跨服务，#23）：db profile 下 @Version 乐观锁冲突等，
         // 表示「操作因并发冲突未生效，可安全重试」，区别于确定性业务失败

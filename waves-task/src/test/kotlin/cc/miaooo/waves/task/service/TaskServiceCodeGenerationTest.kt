@@ -5,6 +5,7 @@ import cc.miaooo.waves.task.entity.Task
 import cc.miaooo.waves.task.enum.TaskCategory
 import cc.miaooo.waves.task.enum.TaskStatus
 import cc.miaooo.waves.task.repository.InMemoryTaskRepository
+import cc.miaooo.waves.task.repository.InMemoryTaskRowResultRepository
 import cc.miaooo.waves.task.service.executor.BackgroundExecutor
 import cc.miaooo.waves.task.service.executor.ExportExecutor
 import cc.miaooo.waves.task.service.executor.ImportExecutor
@@ -38,7 +39,7 @@ class TaskServiceCodeGenerationTest {
             mock(ExportExecutor::class.java),
             mock(BackgroundExecutor::class.java),
         )
-        val service = TaskService(repository, FakeTaskStorage(), dispatcher, TaskCancellationRegistry())
+        val service = TaskService(repository, InMemoryTaskRowResultRepository(), FakeTaskStorage(), dispatcher, TaskCancellationRegistry())
 
         val resp = service.createExport(CreateExportTaskRequest(type = "exporter.test"))
 
@@ -53,7 +54,7 @@ class TaskServiceCodeGenerationTest {
             mock(ExportExecutor::class.java),
             mock(BackgroundExecutor::class.java),
         )
-        val service = TaskService(repository, FakeTaskStorage(), dispatcher, TaskCancellationRegistry())
+        val service = TaskService(repository, InMemoryTaskRowResultRepository(), FakeTaskStorage(), dispatcher, TaskCancellationRegistry())
         val today = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"))
 
         val first = service.createExport(CreateExportTaskRequest(type = "exporter.test"))

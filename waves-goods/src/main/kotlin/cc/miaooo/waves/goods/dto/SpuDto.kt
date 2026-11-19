@@ -88,3 +88,21 @@ data class SkuSummaryResponse(
     val price: BigDecimal,
     val status: Int
 )
+
+/** SPU 下拉/检索选项（导入数据源等场景）：code + 名称轻量响应。 */
+data class SpuOptionResponse(
+    val spuCode: String,
+    val name: String
+)
+
+/** SPU 批量存在性请求（在线表格整列校验用）。 */
+data class SpuExistenceRequest(
+    val values: List<String>
+)
+
+/** SPU 批量存在性结果：与请求 values 等长同序，全等判定。 */
+data class SpuExistenceResponse(
+    val value: String,
+    val exists: Boolean,
+    val name: String? = null
+)

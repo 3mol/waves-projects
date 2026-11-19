@@ -1,0 +1,6 @@
+# pnpm settings（pnpm 10+ 的 settings 新家：package.json 的 "pnpm" 字段已不再读取；
+# pnpm 11 起键名为 allowBuilds，值为布尔映射，替代 pnpm 10 的 onlyBuiltDependencies 列表）。
+# 允许下列依赖在 install 时执行 postinstall 等构建脚本。
+allowBuilds:
+  "@biomejs/biome": true
+  esbuild: true

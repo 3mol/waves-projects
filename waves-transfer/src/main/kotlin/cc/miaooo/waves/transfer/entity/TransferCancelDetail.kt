@@ -7,6 +7,7 @@ import jakarta.persistence.ElementCollection
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
+import jakarta.persistence.CollectionTable
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
@@ -35,8 +36,11 @@ class TransferCancelDetail(
 
 ) : cc.miaooo.waves.common.entity.BaseEntity() {
 
-    @ElementCollection
-    @JoinColumn(name = "cancel_detail_id", nullable = false)
+    @ElementCollection(fetch = jakarta.persistence.FetchType.EAGER)
+    @CollectionTable(
+        name = "transfer_cancel_detail_item",
+        joinColumns = [JoinColumn(name = "cancel_detail_id", nullable = false)],
+    )
     var items: MutableList<SkuQtyEmbeddable> = mutableListOf()
 }
 

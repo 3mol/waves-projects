@@ -5,25 +5,19 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.context.TestConfiguration
-import org.springframework.context.annotation.Bean
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import org.springframework.transaction.PlatformTransactionManager
-import org.springframework.transaction.TransactionDefinition
-import org.springframework.transaction.support.AbstractPlatformTransactionManager
-import org.springframework.transaction.support.DefaultTransactionStatus
 
 /**
  * 验证 goods 删除本地 GlobalExceptionHandler 后，waves-common 的统一异常处理器
  * 经 auto-configuration 自动注册生效：@Valid 校验失败与业务异常都返回 ResponseDto 结构。
  *
- * in-memory profile 下没有真实 DataSource，排除 db 相关 auto-configuration，
- * 用空实现的 PlatformTransactionManager 满足 @Transactional 代理。
+ * in-memory profile 的 DataSource/JPA 排除与事务管理器由主配置提供
+ * （application-in-memory.properties + InMemoryTransactionConfig）。
  */
 @SpringBootTest(properties = [
     "spring.autoconfigure.exclude=" +
@@ -36,19 +30,6 @@ class GlobalExceptionHandlerWebTest {
 
     @Autowired
     private lateinit var mockMvc: MockMvc
-
-    @TestConfiguration
-    class NoDatabaseConfig {
-        /** 无 DataSource 时的空事务管理器：@Transactional 只做 begin/commit 空操作 */
-        @Bean
-        fun testTransactionManager(): PlatformTransactionManager =
-            object : AbstractPlatformTransactionManager() {
-                override fun doGetTransaction(): Any = Any()
-                override fun doBegin(transaction: Any, definition: TransactionDefinition) {}
-                override fun doCommit(status: DefaultTransactionStatus) {}
-                override fun doRollback(status: DefaultTransactionStatus) {}
-            }
-    }
 
     @Test
     fun `valid failure returns ResponseDto structure instead of spring default error json`() {

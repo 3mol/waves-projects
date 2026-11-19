@@ -22,6 +22,12 @@ class SkuController(
         return ResponseDto.success(skuService.createSingleSku(request, spuService))
     }
 
+    /** 保存前校验（导入预检查用）：不落库，逐行返回校验结果，与保存共用同一校验规则。 */
+    @PostMapping("/validate-batch")
+    fun validateBatch(@Valid @RequestBody request: SkuValidateBatchRequest): ResponseDto<List<SkuValidationResponse>> {
+        return ResponseDto.success(skuService.validateBatch(request.items, spuService))
+    }
+
     @PostMapping("/bundle")
     fun createBundle(@Valid @RequestBody request: CreateBundleSkuRequest): ResponseDto<SkuResponse> {
         return ResponseDto.success(skuService.createBundleSku(request, spuService))

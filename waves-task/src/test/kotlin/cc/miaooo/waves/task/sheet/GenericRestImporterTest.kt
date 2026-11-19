@@ -1,5 +1,6 @@
 package cc.miaooo.waves.task.sheet
 
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.task.excel.XlsxWriter
 import cc.miaooo.waves.task.handler.ImportRowResult
 import cc.miaooo.waves.task.handler.Violation
@@ -14,8 +15,17 @@ class GenericRestImporterTest {
 
     private val binding = ImportBinding("goods.sku", ImportBinding.Endpoint("POST", "/api/sku/single"))
 
+    private val validatedBinding = ImportBinding(
+        "goods.sku",
+        ImportBinding.Endpoint("POST", "/api/sku/single"),
+        ImportBinding.Endpoint("POST", "/api/sku/validate-batch"),
+    )
+
     private fun importer(invoker: RestSaveInvoker) =
         GenericRestImporter(SheetModelRegistryNoop.register(SkuModel::class), binding, invoker)
+
+    private fun comboImporter(invoker: RestSaveInvoker) =
+        GenericRestImporter(SheetModelRegistryNoop.register(ComboModel::class), binding, invoker)
 
     @Test
     fun `parse maps headers by name and converts numbers`() {
@@ -115,6 +125,68 @@ class GenericRestImporterTest {
         assertThat(importer.rowCells(row(2, "SKU-A"))).containsExactly("SKU-A", "Apple", "SPU-1", "12.5")
     }
 
+    @Test
+    fun `composite businessKey duplicates flagged only when all key columns repeat`() {
+        // 联合唯一：sku 相同而 owner 不同 → 允许；所有 businessKey 列都相同才算重复
+        val violations = comboImporter(OkInvoker).validate(
+            listOf(
+                comboRow(2, "O1", "S1"),
+                comboRow(3, "O2", "S1"),
+                comboRow(4, "O1", "S1"),  // 与第 2 行联合键完全一致
+            ),
+        )
+
+        assertThat(violations.map { it.rowIndex }).containsExactly(4)
+        assertThat(violations[0].kind).isEqualTo(Violation.KIND_UNIQUE)
+        assertThat(violations[0].reason).contains("已出现在第 2 行")
+    }
+
+    @Test
+    fun `precheck maps failed rows to REMOTE violations and skips locally invalid rows`() {
+        val invoker = object : RestSaveInvoker(com.fasterxml.jackson.databind.ObjectMapper(), "http://unused") {
+            var checked = -1
+            override fun validateBatch(endpoint: ImportBinding.Endpoint, bodies: List<Map<String, Any?>>): List<RowCheck> {
+                checked = bodies.size
+                return listOf(RowCheck(false, "SKU编码已存在: SKU-B"), RowCheck(true, null))
+            }
+        }
+        val importer = GenericRestImporter(SheetModelRegistryNoop.register(SkuModel::class), validatedBinding, invoker)
+        val rows = listOf(
+            row(2, "SKU-B"),       // 本地合法 → 远端校验未通过
+            row(3, "SKU-C"),       // 本地合法 → 远端通过
+            row(4, skuCode = ""),  // 本地必填缺失 → 不进远端校验
+        )
+
+        val violations = importer.precheck(rows)
+
+        assertThat(invoker.checked).isEqualTo(2)
+        assertThat(violations).hasSize(1)
+        assertThat(violations[0].rowIndex).isEqualTo(2)
+        assertThat(violations[0].kind).isEqualTo(Violation.KIND_REMOTE)
+        assertThat(violations[0].reason).contains("SKU编码已存在")
+    }
+
+    @Test
+    fun `precheck degrades to empty when remote validate endpoint unavailable`() {
+        val invoker = object : RestSaveInvoker(com.fasterxml.jackson.databind.ObjectMapper(), "http://unused") {
+            override fun validateBatch(endpoint: ImportBinding.Endpoint, bodies: List<Map<String, Any?>>): List<RowCheck> =
+                throw BusinessException(BusinessException.TASK_PRECHECK_REMOTE_FAILED, "校验接口调用失败")
+        }
+        val importer = GenericRestImporter(SheetModelRegistryNoop.register(SkuModel::class), validatedBinding, invoker)
+
+        assertThat(importer.precheck(listOf(row(2, "SKU-A")))).isEmpty()
+    }
+
+    @Test
+    fun `precheck is noop when binding has no validate endpoint`() {
+        assertThat(importer(OkInvoker).precheck(listOf(row(2, "SKU-A")))).isEmpty()
+    }
+
+    @Test
+    fun `rowKey returns first businessKey value`() {
+        assertThat(importer(OkInvoker).rowKey(row(2, "SKU-A"))).isEqualTo("SKU-A")
+    }
+
     // ---- fixtures ----
 
     object SheetModelRegistryNoop {
@@ -131,6 +203,19 @@ class GenericRestImporterTest {
         @SheetField(order = 3, example = "SPU-001") val spuCode: String,
         @SheetField(order = 4, dataType = SheetDataType.NUMBER, example = "199.00") val price: BigDecimal,
     )
+
+    /** 双 businessKey 模型：验证联合唯一语义。 */
+    @SheetModel(type = "goods.combo", name = "联合唯一")
+    data class ComboModel(
+        @SheetField(order = 1, businessKey = true) val owner: String,
+        @SheetField(order = 2, businessKey = true) val sku: String,
+    )
+
+    private fun comboRow(rowIndex: Int, owner: String, sku: String): GenericSheetRow {
+        val r = GenericSheetRow(rowIndex = rowIndex, values = mapOf("owner" to owner, "sku" to sku))
+        r.converted.putAll(r.values)
+        return r
+    }
 
     private fun row(
         rowIndex: Int,

@@ -1,5 +1,6 @@
 package cc.miaooo.waves.task.sheet
 
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.task.excel.IndexedRow
 import cc.miaooo.waves.task.excel.SheetData
 import cc.miaooo.waves.task.excel.XlsxReader
@@ -52,7 +53,7 @@ class GenericRestImporter(
 
     override fun validate(rows: List<GenericSheetRow>): List<Violation> {
         val violations = ArrayList<Violation>()
-        val seenKeys = HashMap<String, Int>()   // businessKey 值 → 首次出现行号
+        val seenKeys = HashMap<String, Int>()   // 联合唯一键 → 首次出现行号
 
         for (row in rows) {
             // 字段级转换错误（parse 阶段记录）
@@ -78,20 +79,58 @@ class GenericRestImporter(
                 )
             }
 
-            // businessKey 文件内重复（仅首个 businessKey 列参与，语义足够）
-            descriptor.importColumns.firstOrNull { it.businessKey }?.let { keyCol ->
-                val key = row.values[keyCol.property]?.toString()?.trim()
-                if (!key.isNullOrEmpty()) {
+            // 表内联合唯一：全部 businessKey 列的值组成联合键（单列场景退化为单列查重）
+            val keyCols = descriptor.importColumns.filter { it.businessKey }
+            if (keyCols.isNotEmpty()) {
+                val displayKey = keyCols.joinToString("/") { row.values[it.property]?.toString()?.trim() ?: "" }
+                // 任一 businessKey 列为空视为键不完整，不参与查重（空值由必填校验另行拦截）
+                val keyComplete = keyCols.all { !row.values[it.property].isBlank() }
+                if (keyComplete) {
+                    val key = keyCols.joinToString("\u0001") { row.values[it.property].toString().trim() }
                     val first = seenKeys.putIfAbsent(key, row.rowIndex)
                     if (first != null) {
                         violations += Violation(
                             rowIndex = row.rowIndex,
-                            field = keyCol.header,
-                            reason = "文件内重复：$key 已出现在第 $first 行",
+                            field = keyCols.joinToString(",") { it.header },
+                            reason = "文件内重复：$displayKey 已出现在第 $first 行",
                             fatal = false,
+                            kind = Violation.KIND_UNIQUE,
                         )
                     }
                 }
+            }
+        }
+        return violations
+    }
+
+    override fun precheck(rows: List<GenericSheetRow>): List<Violation> {
+        val endpoint = binding.validateEndpoint ?: return emptyList()
+        // 本地已违规的行不再消耗远端校验（executor 的整单闸门会拦下它们）
+        val localInvalidRows = validate(rows).map { it.rowIndex }.toSet()
+        val candidates = rows.filter { it.rowIndex !in localInvalidRows }
+        if (candidates.isEmpty()) return emptyList()
+
+        val violations = ArrayList<Violation>()
+        // 分批控制单次校验请求体大小
+        candidates.chunked(PRECHECK_BATCH_SIZE).forEach { batch ->
+            val bodies = batch.map { it.requestBody(descriptor.importColumns) }
+            try {
+                saveInvoker.validateBatch(endpoint, bodies).forEachIndexed { i, check ->
+                    if (!check.ok) {
+                        violations += Violation(
+                            rowIndex = batch[i].rowIndex,
+                            field = null,
+                            reason = check.message ?: "远端校验未通过",
+                            fatal = false,
+                            kind = Violation.KIND_REMOTE,
+                        )
+                    }
+                }
+            } catch (e: BusinessException) {
+                // 远端校验接口不可用：降级——保留已检查批次的确定性违规，
+                // 剩余行跳过远端检查，由 execute 阶段的保存前校验兜底
+                log.warn("type {} 远端预检查降级: {}", descriptor.type, e.message)
+                return violations
             }
         }
         return violations
@@ -105,6 +144,10 @@ class GenericRestImporter(
             is RestSaveInvoker.SaveOutcome.Err -> ImportRowResult.Failure(outcome.reason)
         }
     }
+
+    override fun rowKey(item: GenericSheetRow): String? =
+        descriptor.importColumns.firstOrNull { it.businessKey }
+            ?.let { item.values[it.property]?.toString() }
 
     // ---- 结果文件支持：原表 + 失败原因列 ----
 
@@ -169,5 +212,8 @@ class GenericRestImporter(
 
     companion object {
         const val RESULT_REASON_HEADER = "失败原因"
+
+        /** 远端预检查分批大小：兼顾单次请求体大小与行级进度可见性。 */
+        const val PRECHECK_BATCH_SIZE = 200
     }
 }

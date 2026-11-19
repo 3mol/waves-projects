@@ -4,12 +4,14 @@ import type {
   DatasourceOption,
   TaskCategory,
   TaskResponse,
+  TaskRow,
   TemplateDescriptor,
   TemplateSummary,
 } from "@/lib/schemas/task"
 import {
   DatasourceOptionSchema,
   TaskResponseSchema,
+  TaskRowSchema,
   TemplateDescriptorSchema,
   TemplateSummarySchema,
 } from "@/lib/schemas/task"
@@ -86,6 +88,12 @@ export function getTask(taskCode: string): Promise<TaskResponse> {
   )
 }
 
+export function getTaskRows(taskCode: string): Promise<TaskRow[]> {
+  return fetch(`/api/task/${encodeURIComponent(taskCode)}/rows`).then((r) =>
+    parseDto(r, TaskRowSchema.array()),
+  )
+}
+
 export function listTasks(category?: TaskCategory): Promise<TaskResponse[]> {
   const qs = category ? `?category=${category}` : ""
   return fetch(`/api/task${qs}`).then((r) => parseDto(r, TaskResponseSchema.array()))
@@ -107,8 +115,49 @@ export function taskResultUrl(taskCode: string): string {
   return `/api/task/${encodeURIComponent(taskCode)}/result`
 }
 
-export function searchDatasource(path: string, keyword: string): Promise<DatasourceOption[]> {
+export function taskInputUrl(taskCode: string): string {
+  return `/api/task/${encodeURIComponent(taskCode)}/input`
+}
+
+/** 拉取导入原始文件并解析为行数据（任务列表预览用）。 */
+export async function fetchTaskInput(taskCode: string): Promise<ArrayBuffer> {
+  const res = await fetch(taskInputUrl(taskCode))
+  if (!res.ok) {
+    throw new Error(`下载导入文件失败（HTTP ${res.status}）`)
+  }
+  return res.arrayBuffer()
+}
+
+/**
+ * 数据源检索：mode=fuzzy（默认，模糊 + limit 截断，下拉搜索用）；
+ * mode=exact（精确匹配 0..1 条，失焦存在性校验用——模糊+前端比对会被截断误判）。
+ */
+export function searchDatasource(
+  path: string,
+  keyword: string,
+  mode: "fuzzy" | "exact" = "fuzzy",
+): Promise<DatasourceOption[]> {
   return fetch(
-    `/api/task/datasource?path=${encodeURIComponent(path)}&keyword=${encodeURIComponent(keyword)}`,
+    `/api/task/datasource?path=${encodeURIComponent(path)}&keyword=${encodeURIComponent(keyword)}&mode=${mode}`,
   ).then((r) => parseDto(r, DatasourceOptionSchema.array()))
+}
+
+/** 批量存在性单项：value + 是否存在（+展示名）。 */
+export const DatasourceExistenceSchema = z.object({
+  value: z.string(),
+  exists: z.boolean(),
+  name: z.string().nullable().optional(),
+})
+export type DatasourceExistence = z.infer<typeof DatasourceExistenceSchema>
+
+/** 批量存在性（在线表格整列校验用）：一次查询整列值，不存在的格子标红。 */
+export function checkDatasourceExistence(
+  path: string,
+  values: string[],
+): Promise<DatasourceExistence[]> {
+  return fetch("/api/task/datasource-existence", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path, values }),
+  }).then((r) => parseDto(r, DatasourceExistenceSchema.array()))
 }

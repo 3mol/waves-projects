@@ -2,6 +2,7 @@ package cc.miaooo.waves.task.service
 
 import cc.miaooo.waves.task.enum.TaskStatus
 import cc.miaooo.waves.task.repository.InMemoryTaskRepository
+import cc.miaooo.waves.task.repository.InMemoryTaskRowResultRepository
 import cc.miaooo.waves.task.repository.TaskRepository
 import cc.miaooo.waves.task.service.executor.BackgroundExecutor
 import cc.miaooo.waves.task.service.executor.ExportExecutor
@@ -52,7 +53,7 @@ class TaskServiceAsyncDispatchTest {
             storage: TaskStorage,
             taskDispatcher: TaskDispatcher,
             cancellationRegistry: TaskCancellationRegistry,
-        ) = TaskService(taskRepository, storage, taskDispatcher, cancellationRegistry)
+        ) = TaskService(taskRepository, InMemoryTaskRowResultRepository(), storage, taskDispatcher, cancellationRegistry)
     }
 
     @Test
