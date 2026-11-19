@@ -95,7 +95,10 @@ const navGroups: NavGroup[] = [
     label: "调拨",
     icon: ArrowLeftRight,
     prefix: "/transfers",
-    children: [{ label: "调拨单", to: "/transfers/transfer-orders" }],
+    children: [
+      { label: "调拨计划", to: "/transfers/transfer-plans" },
+      { label: "调拨单", to: "/transfers/transfer-orders" },
+    ],
   },
   {
     label: "任务",
