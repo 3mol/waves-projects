@@ -1,6 +1,7 @@
 package cc.miaooo.waves.task.handler
 
 import cc.miaooo.waves.task.sheet.ImportBinding
+import cc.miaooo.waves.task.sheet.SheetDataType
 import cc.miaooo.waves.task.sheet.SheetField
 import cc.miaooo.waves.task.sheet.SheetModel
 import org.springframework.context.annotation.Bean
@@ -20,10 +21,10 @@ data class SkuSheetRow(
     @SheetField(order = 2, example = "红色加厚 XL")
     val name: String,
 
-    @SheetField(order = 3, example = "SPU-001")
+    @SheetField(order = 3, example = "SPU-001", dataType = SheetDataType.DICT, dataSource = "/api/spu/options")
     val spuCode: String,
 
-    @SheetField(order = 4, dataType = cc.miaooo.waves.task.sheet.SheetDataType.NUMBER, example = "199.00")
+    @SheetField(order = 4, dataType = SheetDataType.NUMBER, example = "199.00")
     val price: BigDecimal,
 )
 
@@ -35,6 +36,8 @@ class GoodsSheetConfig {
     fun skuImportBinding(): ImportBinding = ImportBinding(
         type = "importer.goods.sku",
         endpoint = ImportBinding.Endpoint(method = "POST", path = "/api/sku/single"),
+        // 预检查走 goods 的批量校验接口（与保存共用同一套校验实现，规则不漂移）
+        validateEndpoint = ImportBinding.Endpoint(method = "POST", path = "/api/sku/validate-batch"),
     )
 
     @Bean

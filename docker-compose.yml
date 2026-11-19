@@ -367,6 +367,9 @@ services:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: db
       GOODS_SERVICE_URL: http://waves-goods:8081
+      # 导入框架出网基址（save/validate-batch 经网关）：容器内 localhost 不是宿主，
+      # 必须指向容器网络的 gateway，否则远端预检查降级、行级「已存在」检不出
+      WAVES_TASK_SAVE_INVOKER_BASE_URL: http://waves-gateway:8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_task
       SPRING_DATASOURCE_USERNAME: waves_task_app
       SPRING_DATASOURCE_PASSWORD: waves_task_pwd

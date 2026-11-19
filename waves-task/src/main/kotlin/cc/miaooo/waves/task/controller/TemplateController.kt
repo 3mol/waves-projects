@@ -9,6 +9,7 @@ import cc.miaooo.waves.task.sheet.TemplateDescriptor
 import cc.miaooo.waves.task.sheet.TemplateXlsxWriter
 import cc.miaooo.waves.task.service.TaskService
 import jakarta.validation.constraints.NotBlank
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.core.io.InputStreamResource
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
@@ -38,6 +39,7 @@ class TemplateController(
     private val modelRegistry: SheetModelRegistry,
     private val saveInvoker: RestSaveInvoker,
     private val taskService: TaskService,
+    @Value("\${waves.task.import.max-rows:1000}") private val maxRows: Int,
 ) {
 
     @GetMapping("/template")
@@ -66,6 +68,13 @@ class TemplateController(
     /** 页面表格导入：行数据按表头名或属性名给值，服务端转成 xlsx 后走既有任务管线。 */
     @PostMapping("/import-rows")
     fun importRows(@RequestBody request: ImportRowsRequest): ResponseDto<cc.miaooo.waves.task.dto.TaskResponse> {
+        // 行数闸门：行级明细与预检查的成本上界
+        if (request.rows.size > maxRows) {
+            throw BusinessException(
+                BusinessException.TASK_IMPORT_ROWS_LIMIT_EXCEEDED,
+                "导入行数超上限: ${request.rows.size} > $maxRows",
+            )
+        }
         val d = modelRegistry.get(request.type) ?: throw templateNotFound(request.type)
         val headers = d.importColumns.map { it.header }
         val out = ByteArrayOutputStream()
@@ -83,11 +92,15 @@ class TemplateController(
         return ResponseDto.success(response)
     }
 
-    /** 数据源搜索代理：path 必须是某个模板声明过的 dataSource（白名单）。 */
+    /**
+     * 数据源搜索代理：path 必须是某个模板声明过的 dataSource（白名单）；
+     * mode 透传下游（fuzzy/exact，见 RestSaveInvoker.search 注释）。
+     */
     @GetMapping("/datasource")
     fun datasource(
         @RequestParam path: String,
         @RequestParam(required = false, defaultValue = "") keyword: String,
+        @RequestParam(defaultValue = "fuzzy") mode: String,
     ): ResponseDto<List<RestSaveInvoker.Option>> {
         if (path !in modelRegistry.dataSourcePaths()) {
             throw BusinessException(
@@ -95,8 +108,25 @@ class TemplateController(
                 "数据源 path 未在任何模板中声明: $path"
             )
         }
-        return ResponseDto.success(saveInvoker.search(path, keyword))
+        return ResponseDto.success(saveInvoker.search(path, keyword, mode))
     }
+
+    /** 批量存在性代理（在线表格整列校验用）：同样受 path 白名单约束。 */
+    @PostMapping("/datasource-existence")
+    fun datasourceExistence(@RequestBody request: DatasourceExistenceRequest): ResponseDto<List<RestSaveInvoker.ExistenceHit>> {
+        if (request.path !in modelRegistry.dataSourcePaths()) {
+            throw BusinessException(
+                BusinessException.TASK_DATASOURCE_NOT_ALLOWED,
+                "数据源 path 未在任何模板中声明: ${request.path}"
+            )
+        }
+        return ResponseDto.success(saveInvoker.existenceBatch(request.path, request.values))
+    }
+
+    data class DatasourceExistenceRequest(
+        val path: String,
+        val values: List<String>,
+    )
 
     private fun headerToProperty(d: TemplateDescriptor, header: String): String =
         d.columns.firstOrNull { it.header == header }?.property ?: header

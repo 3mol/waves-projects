@@ -5,6 +5,7 @@ import cc.miaooo.waves.task.dto.CreateBackgroundTaskRequest
 import cc.miaooo.waves.task.dto.CreateExportTaskRequest
 import cc.miaooo.waves.task.dto.CreateImportTaskRequest
 import cc.miaooo.waves.task.dto.TaskResponse
+import cc.miaooo.waves.task.dto.TaskRowResponse
 import cc.miaooo.waves.task.enum.TaskCategory
 import cc.miaooo.waves.task.enum.TaskStatus
 import cc.miaooo.waves.task.service.TaskService
@@ -55,6 +56,11 @@ class TaskController(private val taskService: TaskService) {
     fun get(@PathVariable taskCode: String): ResponseDto<TaskResponse> =
         ResponseDto.success(taskService.getByCode(taskCode))
 
+    /** 行级明细轮询端点：导入任务每行的预检查/执行实时状态（含原始行数据）。 */
+    @GetMapping("/{taskCode}/rows")
+    fun rows(@PathVariable taskCode: String): ResponseDto<List<TaskRowResponse>> =
+        ResponseDto.success(taskService.getRows(taskCode))
+
     @GetMapping
     fun list(
         @RequestParam(name = "category", required = false) category: TaskCategory?,
@@ -65,6 +71,21 @@ class TaskController(private val taskService: TaskService) {
     @GetMapping("/{taskCode}/result")
     fun downloadResult(@PathVariable taskCode: String): ResponseEntity<InputStreamResource> {
         val (fileName, stream) = taskService.openOutput(taskCode)
+        val contentType = if (fileName.endsWith(".xlsx")) {
+            MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        } else {
+            MediaType.APPLICATION_OCTET_STREAM
+        }
+        return ResponseEntity.ok()
+            .contentType(contentType)
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"$fileName\"")
+            .body(InputStreamResource(stream))
+    }
+
+    /** 下载导入的原始文件（审计溯源：multipart 路径即用户上传的原文件）。 */
+    @GetMapping("/{taskCode}/input")
+    fun downloadInput(@PathVariable taskCode: String): ResponseEntity<InputStreamResource> {
+        val (fileName, stream) = taskService.openInput(taskCode)
         val contentType = if (fileName.endsWith(".xlsx")) {
             MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         } else {

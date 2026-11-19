@@ -1,0 +1,240 @@
+# Docker profile：URI 改为容器网络地址（激活方式 SPRING_PROFILES_ACTIVE=docker）。
+# 注意：Spring Boot 3.x 对 List 属性的 profile 覆盖是 REPLACE 不是 MERGE，
+# 所以路由必须整表重写，不能只改 uri。
+# base-service(8084) 无对应容器（waves-base 是库），保留 localhost，/api/base/** 会 502。
+
+spring:
+  cloud:
+    gateway:
+      routes:
+        # goods-service
+        - id: goods-service
+          uri: http://waves-goods:8081
+          predicates:
+            - 'Path=/api/goods/**'
+          filters:
+            - 'RewritePath=/api/goods/(?<segment>.*), /api/goods/${segment}'
+        # sales-order-service
+        - id: sales-order-service
+          uri: http://waves-order:8082
+          predicates:
+            - 'Path=/api/sales-order/**'
+          filters:
+            - 'RewritePath=/api/sales-order/(?<segment>.*), /api/sales-order/${segment}'
+        # settlement-item-service
+        - id: settlement-item-service
+          uri: http://waves-settlement:8083
+          predicates:
+            - 'Path=/api/settlement-item/**'
+          filters:
+            - 'RewritePath=/api/settlement-item/(?<segment>.*), /api/settlement-item/${segment}'
+        # base-service
+        - id: base-service
+          uri: http://localhost:8084
+          predicates:
+            - 'Path=/api/base/**'
+          filters:
+            - 'RewritePath=/api/base/(?<segment>.*), /api/base/${segment}'
+        # category-service
+        - id: category-service
+          uri: http://waves-goods:8081
+          predicates:
+            - 'Path=/api/category/**'
+          filters:
+            - 'RewritePath=/api/category/(?<segment>.*), /api/category/${segment}'
+        # attr-def-service
+        - id: attr-def-service
+          uri: http://waves-goods:8081
+          predicates:
+            - 'Path=/api/attr-def/**'
+          filters:
+            - 'RewritePath=/api/attr-def/(?<segment>.*), /api/attr-def/${segment}'
+        # attr-group-service
+        - id: attr-group-service
+          uri: http://waves-goods:8081
+          predicates:
+            - 'Path=/api/attr-group/**'
+          filters:
+            - 'RewritePath=/api/attr-group/(?<segment>.*), /api/attr-group/${segment}'
+        # spu-service
+        - id: spu-service
+          uri: http://waves-goods:8081
+          predicates:
+            - 'Path=/api/spu/**'
+          filters:
+            - 'RewritePath=/api/spu/(?<segment>.*), /api/spu/${segment}'
+        # sku-service
+        - id: sku-service
+          uri: http://waves-goods:8081
+          predicates:
+            - 'Path=/api/sku/**'
+          filters:
+            - 'RewritePath=/api/sku/(?<segment>.*), /api/sku/${segment}'
+        # supplier-service
+        - id: supplier-service
+          uri: http://waves-purchase:8085
+          predicates:
+            - 'Path=/api/supplier/**'
+          filters:
+            - 'RewritePath=/api/supplier/(?<segment>.*), /api/supplier/${segment}'
+        # purchase-order-service
+        - id: purchase-order-service
+          uri: http://waves-purchase:8085
+          predicates:
+            - 'Path=/api/purchase-order/**'
+          filters:
+            - 'RewritePath=/api/purchase-order/(?<segment>.*), /api/purchase-order/${segment}'
+        # receive-order-service
+        - id: receive-order-service
+          uri: http://waves-purchase:8085
+          predicates:
+            - 'Path=/api/receive-order/**'
+          filters:
+            - 'RewritePath=/api/receive-order/(?<segment>.*), /api/receive-order/${segment}'
+        # purchase-return-service
+        - id: purchase-return-service
+          uri: http://waves-purchase:8085
+          predicates:
+            - 'Path=/api/purchase-return/**'
+          filters:
+            - 'RewritePath=/api/purchase-return/(?<segment>.*), /api/purchase-return/${segment}'
+        # purchase-analysis-service
+        - id: purchase-analysis-service
+          uri: http://waves-purchase:8085
+          predicates:
+            - 'Path=/api/purchase-analysis/**'
+          filters:
+            - 'RewritePath=/api/purchase-analysis/(?<segment>.*), /api/purchase-analysis/${segment}'
+        # warehouse-service
+        - id: warehouse-service
+          uri: http://waves-inventory:8086
+          predicates:
+            - 'Path=/api/warehouse/**'
+          filters:
+            - 'RewritePath=/api/warehouse/(?<segment>.*), /api/warehouse/${segment}'
+        # inventory-service
+        - id: inventory-service
+          uri: http://waves-inventory:8086
+          predicates:
+            - 'Path=/api/inventory/**'
+          filters:
+            - 'RewritePath=/api/inventory/(?<segment>.*), /api/inventory/${segment}'
+        # inbound-order-service
+        - id: inbound-order-service
+          uri: http://waves-inventory:8086
+          predicates:
+            - 'Path=/api/inbound-order/**'
+          filters:
+            - 'RewritePath=/api/inbound-order/(?<segment>.*), /api/inbound-order/${segment}'
+        # outbound-order-service
+        - id: outbound-order-service
+          uri: http://waves-inventory:8086
+          predicates:
+            - 'Path=/api/outbound-order/**'
+          filters:
+            - 'RewritePath=/api/outbound-order/(?<segment>.*), /api/outbound-order/${segment}'
+        # fulfillment-order-service
+        - id: fulfillment-order-service
+          uri: http://waves-order:8082
+          predicates:
+            - 'Path=/api/fulfillment-order/**'
+          filters:
+            - 'RewritePath=/api/fulfillment-order/(?<segment>.*), /api/fulfillment-order/${segment}'
+        # package-service
+        - id: package-service
+          uri: http://waves-order:8082
+          predicates:
+            - 'Path=/api/package/**'
+          filters:
+            - 'RewritePath=/api/package/(?<segment>.*), /api/package/${segment}'
+        # logistics-channel-service
+        - id: logistics-channel-service
+          uri: http://waves-logistics:8088
+          predicates:
+            - 'Path=/api/logistics-channel/**'
+          filters:
+            - 'RewritePath=/api/logistics-channel/(?<segment>.*), /api/logistics-channel/${segment}'
+        # freight-template-service
+        - id: freight-template-service
+          uri: http://waves-logistics:8088
+          predicates:
+            - 'Path=/api/freight-template/**'
+          filters:
+            - 'RewritePath=/api/freight-template/(?<segment>.*), /api/freight-template/${segment}'
+        # shipment-service
+        - id: shipment-service
+          uri: http://waves-logistics:8088
+          predicates:
+            - 'Path=/api/shipment/**'
+          filters:
+            - 'RewritePath=/api/shipment/(?<segment>.*), /api/shipment/${segment}'
+        # freight-service
+        - id: freight-service
+          uri: http://waves-logistics:8088
+          predicates:
+            - 'Path=/api/freight/**'
+          filters:
+            - 'RewritePath=/api/freight/(?<segment>.*), /api/freight/${segment}'
+        # multi-package-shipment-service
+        - id: multi-package-shipment-service
+          uri: http://waves-logistics:8088
+          predicates:
+            - 'Path=/api/multi-package-shipment/**'
+          filters:
+            - 'RewritePath=/api/multi-package-shipment/(?<segment>.*), /api/multi-package-shipment/${segment}'
+        # transfer-order-service
+        - id: transfer-order-service
+          uri: http://waves-transfer:8087
+          predicates:
+            - 'Path=/api/transfer-order/**'
+          filters:
+            - 'RewritePath=/api/transfer-order/(?<segment>.*), /api/transfer-order/${segment}'
+        # box-service
+        - id: box-service
+          uri: http://waves-transfer:8087
+          predicates:
+            - 'Path=/api/box/**'
+          filters:
+            - 'RewritePath=/api/box/(?<segment>.*), /api/box/${segment}'
+        # settlement-order-service
+        - id: settlement-order-service
+          uri: http://waves-settlement:8083
+          predicates:
+            - 'Path=/api/settlement-order/**'
+          filters:
+            - 'RewritePath=/api/settlement-order/(?<segment>.*), /api/settlement-order/${segment}'
+        # payment-service
+        - id: payment-service
+          uri: http://waves-settlement:8083
+          predicates:
+            - 'Path=/api/payment/**'
+          filters:
+            - 'RewritePath=/api/payment/(?<segment>.*), /api/payment/${segment}'
+        # order-sync-service
+        - id: order-sync-service
+          uri: http://waves-order-sync:8090
+          predicates:
+            - 'Path=/api/sync/**'
+          filters:
+            - 'RewritePath=/api/sync/(?<segment>.*), /api/sync/${segment}'
+        # task-service
+        - id: task-service
+          uri: http://waves-task:8091
+          predicates:
+            - 'Path=/api/task/**'
+          filters:
+            - 'RewritePath=/api/task/(?<segment>.*), /api/task/${segment}'
+        # transfer-plan-service
+        - id: transfer-plan-service
+          uri: http://waves-transfer:8087
+          predicates:
+            - 'Path=/api/transfer-plan/**'
+          filters:
+            - 'RewritePath=/api/transfer-plan/(?<segment>.*), /api/transfer-plan/${segment}'
+        # transfer-fulfillment-service
+        - id: transfer-fulfillment-service
+          uri: http://waves-transfer:8087
+          predicates:
+            - 'Path=/api/transfer-fulfillment/**'
+          filters:
+            - 'RewritePath=/api/transfer-fulfillment/(?<segment>.*), /api/transfer-fulfillment/${segment}'

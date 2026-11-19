@@ -12,6 +12,7 @@ interface JpaSkuRepositoryInner : JpaRepository<Sku, Long> {
     fun findBySkuCode(skuCode: String): Sku?
     fun existsBySkuCode(skuCode: String): Boolean
     fun findBySpuCode(spuCode: String): List<Sku>
+    fun findBySkuCodeIn(skuCodes: Collection<String>): List<Sku>
 }
 
 @Repository
@@ -39,4 +40,6 @@ class JpaSkuRepositoryAdapter(
     override fun existsBySkuCode(skuCode: String): Boolean = inner.existsBySkuCode(skuCode)
 
     override fun listBySpuCode(spuCode: String): List<Sku> = inner.findBySpuCode(spuCode)
+
+    override fun findBySkuCodeIn(skuCodes: List<String>): List<Sku> = inner.findBySkuCodeIn(skuCodes)
 }

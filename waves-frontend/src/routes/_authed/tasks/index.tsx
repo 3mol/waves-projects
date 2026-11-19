@@ -1,6 +1,13 @@
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
   Table,
   TableBody,
   TableCell,
@@ -10,15 +17,17 @@ import {
 } from "@/components/ui/table"
 import { ExportDialog } from "@/features/tasks/export-dialog"
 import { ImportDialog } from "@/features/tasks/import-dialog"
+import { ReadOnlyRowsTable } from "@/features/tasks/import-rows-table"
 import { TaskStatusBadge } from "@/features/tasks/task-status-badge"
-import { cancelTask, deleteTask, taskResultUrl } from "@/lib/api/task"
-import { useTaskList } from "@/lib/queries/use-task"
-import { type TaskCategory, TaskCategoryLabels } from "@/lib/schemas/task"
+import { cancelTask, deleteTask, fetchTaskInput, taskInputUrl, taskResultUrl } from "@/lib/api/task"
+import { useTaskList, useTemplate } from "@/lib/queries/use-task"
+import { type TaskCategory, TaskCategoryLabels, type TaskResponse } from "@/lib/schemas/task"
 import { formatDateTime } from "@/lib/utils"
+import { type ParsedRow, parseImportBuffer } from "@/lib/xlsx"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { DownloadIcon, Trash2Icon, XIcon } from "lucide-react"
-import { useState } from "react"
+import { DownloadIcon, EyeIcon, Loader2Icon, Trash2Icon, XIcon } from "lucide-react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/tasks/")({
@@ -30,6 +39,7 @@ function TaskCenterPage() {
   const { data, isLoading, error } = useTaskList(category)
   const [importOpen, setImportOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const [previewTask, setPreviewTask] = useState<TaskResponse | null>(null)
   const queryClient = useQueryClient()
 
   async function refresh() {
@@ -95,6 +105,7 @@ function TaskCenterPage() {
                 <TableHead>任务编码</TableHead>
                 <TableHead>类型</TableHead>
                 <TableHead>模板</TableHead>
+                <TableHead>导入文件</TableHead>
                 <TableHead>状态</TableHead>
                 <TableHead>进度</TableHead>
                 <TableHead>失败行</TableHead>
@@ -110,6 +121,12 @@ function TaskCenterPage() {
                   <TableCell className="font-mono">{t.taskCode}</TableCell>
                   <TableCell>{TaskCategoryLabels[t.category]}</TableCell>
                   <TableCell className="font-mono text-xs">{t.type}</TableCell>
+                  <TableCell
+                    className="max-w-40 truncate text-xs"
+                    title={t.inputFileName ?? undefined}
+                  >
+                    {t.inputFileName ?? "-"}
+                  </TableCell>
                   <TableCell>
                     <TaskStatusBadge status={t.status} />
                   </TableCell>
@@ -124,6 +141,23 @@ function TaskCenterPage() {
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-1">
+                      {t.category === "IMPORT" && t.inputFileUrl ? (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="预览导入文件"
+                          onClick={() => setPreviewTask(t)}
+                        >
+                          <EyeIcon className="size-4" />
+                        </Button>
+                      ) : null}
+                      {t.category === "IMPORT" && t.inputFileUrl ? (
+                        <Button variant="ghost" size="icon" asChild title="下载导入文件">
+                          <a href={taskInputUrl(t.taskCode)} download>
+                            <DownloadIcon className="size-4" />
+                          </a>
+                        </Button>
+                      ) : null}
                       {t.outputFileUrl ? (
                         <Button variant="ghost" size="icon" asChild title="下载结果">
                           <a href={taskResultUrl(t.taskCode)} download>
@@ -162,6 +196,75 @@ function TaskCenterPage() {
       </CardContent>
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
       <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
+
+      {/* 导入文件预览：审计溯源——看到的就是当时上传的文件内容 */}
+      <Dialog open={previewTask !== null} onOpenChange={(o) => !o && setPreviewTask(null)}>
+        <DialogContent className="flex max-h-[90vh] max-w-4xl flex-col overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>导入文件预览</DialogTitle>
+            <DialogDescription>
+              {previewTask?.taskCode} · {previewTask?.inputFileName}（上传时的原始文件）
+            </DialogDescription>
+          </DialogHeader>
+          {previewTask ? <InputPreviewBody task={previewTask} /> : null}
+        </DialogContent>
+      </Dialog>
     </Card>
   )
+}
+
+/** 拉取导入文件并按任务模板解析展示；模板加载失败或表头不符给出可下载的兜底提示。 */
+function InputPreviewBody({ task }: { task: TaskResponse }) {
+  const template = useTemplate(task.type)
+  const [state, setState] = useState<
+    | { phase: "loading" }
+    | { phase: "rows"; rows: ParsedRow[] }
+    | { phase: "error"; message: string }
+  >({ phase: "loading" })
+  const columns = template.data?.columns
+
+  useEffect(() => {
+    if (!columns) return
+    let cancelled = false
+    setState({ phase: "loading" })
+    ;(async () => {
+      try {
+        const buffer = await fetchTaskInput(task.taskCode)
+        const rows = await parseImportBuffer(buffer, columns)
+        if (!cancelled) setState({ phase: "rows", rows })
+      } catch (err) {
+        if (!cancelled) {
+          setState({
+            phase: "error",
+            message: err instanceof Error ? err.message : "文件解析失败，可下载后本地查看",
+          })
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [columns, task.taskCode])
+
+  if (!columns || state.phase === "loading") {
+    return (
+      <p className="text-muted-foreground flex items-center gap-2 text-sm">
+        <Loader2Icon className="size-4 animate-spin" /> 解析中…
+      </p>
+    )
+  }
+  if (state.phase === "error") {
+    return (
+      <div className="space-y-2">
+        <p className="text-destructive text-sm">{state.message}</p>
+        <a
+          href={taskInputUrl(task.taskCode)}
+          className="text-primary text-sm underline-offset-2 hover:underline"
+        >
+          下载文件后本地查看
+        </a>
+      </div>
+    )
+  }
+  return <ReadOnlyRowsTable columns={columns} rows={state.rows} />
 }
