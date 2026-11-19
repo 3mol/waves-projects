@@ -116,11 +116,20 @@ function TaskCenterPage() {
                   <TableCell className="max-w-44 truncate text-xs" title={t.type}>
                     {templateNames.get(t.type) ? `${templateNames.get(t.type)}（${t.type}）` : t.type}
                   </TableCell>
-                  <TableCell
-                    className="max-w-40 truncate text-xs"
-                    title={t.inputFileName ?? undefined}
-                  >
-                    {t.inputFileName ?? "-"}
+                  <TableCell className="max-w-40 truncate text-xs">
+                    {t.inputFileUrl ? (
+                      // 点击文件名即下载（审计溯源），悬停提示
+                      <a
+                        href={taskInputUrl(t.taskCode)}
+                        download
+                        title={`下载 ${t.inputFileName ?? "导入文件"}`}
+                        className="text-primary underline-offset-2 hover:underline"
+                      >
+                        {t.inputFileName ?? "-"}
+                      </a>
+                    ) : (
+                      "-"
+                    )}
                   </TableCell>
                   <TableCell>
                     <TaskStatusBadge status={t.status} />
@@ -144,13 +153,6 @@ function TaskCenterPage() {
                           onClick={() => setPreviewTask(t)}
                         >
                           <EyeIcon className="size-4" />
-                        </Button>
-                      ) : null}
-                      {t.category === "IMPORT" && t.inputFileUrl ? (
-                        <Button variant="ghost" size="icon" asChild title="下载导入文件">
-                          <a href={taskInputUrl(t.taskCode)} download>
-                            <DownloadIcon className="size-4" />
-                          </a>
                         </Button>
                       ) : null}
                       {t.outputFileUrl ? (
