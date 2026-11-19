@@ -11,14 +11,20 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ApiError } from "@/lib/api/client"
-import { cancelTransferOrder, confirmTransferOrder } from "@/lib/api/transfer"
+import { cancelTransferOrder, confirmTransferOrder, listTransferFlows } from "@/lib/api/transfer"
 import { useTransferOrder } from "@/lib/queries/use-transfer"
-import { BoxStatusLabels, TransferStatusLabels } from "@/lib/schemas/common"
+import {
+  BoxStatusLabels,
+  ProcessLabelLabels,
+  TransferFlowKindLabels,
+  TransferStatusLabels,
+} from "@/lib/schemas/common"
+import type { TransferFlowResponse } from "@/lib/schemas/transfer"
 import { formatDateTime } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/transfers/transfer-orders/$code")({
@@ -30,6 +36,15 @@ function TransferOrderDetailPage() {
   const { data, isLoading, error } = useTransferOrder(code)
   const queryClient = useQueryClient()
   const [pending, setPending] = useState<string | null>(null)
+  // 数量流水（审计/回溯）：确认后才有内容，懒加载一次
+  const [flows, setFlows] = useState<TransferFlowResponse[] | null>(null)
+
+  useEffect(() => {
+    if (!data || data.status === "DRAFT") return
+    listTransferFlows(code)
+      .then(setFlows)
+      .catch(() => setFlows([]))
+  }, [data?.status, code])
 
   async function run(action: string, fn: () => Promise<unknown>) {
     setPending(action)
@@ -116,12 +131,22 @@ function TransferOrderDetailPage() {
         </CardHeader>
         <CardContent>
           <dl className="grid grid-cols-[140px_1fr] gap-y-3 text-sm">
+            <dt className="text-muted-foreground">调拨计划</dt>
+            <dd className="font-mono">{data.transferPlanCode || "—"}</dd>
+            <dt className="text-muted-foreground">履约单</dt>
+            <dd className="font-mono">{data.fulfillmentCode || "—"}</dd>
             <dt className="text-muted-foreground">出库单</dt>
             <dd className="font-mono">{data.outboundOrderCode || "—"}</dd>
             <dt className="text-muted-foreground">明细数</dt>
             <dd>{data.items.length} 项</dd>
             <dt className="text-muted-foreground">箱数</dt>
             <dd>{data.boxes.length} 箱</dd>
+            {data.labels.length > 0 && (
+              <>
+                <dt className="text-muted-foreground">标记</dt>
+                <dd>{data.labels.map((l) => ProcessLabelLabels[l] ?? l).join("、")}</dd>
+              </>
+            )}
             <dt className="text-muted-foreground">确认时间</dt>
             <dd>{formatDateTime(data.confirmedAt)}</dd>
             <dt className="text-muted-foreground">完成时间</dt>
@@ -142,6 +167,7 @@ function TransferOrderDetailPage() {
                 <TableHead className="text-right">需求数</TableHead>
                 <TableHead className="text-right">已交运</TableHead>
                 <TableHead className="text-right">已签收</TableHead>
+                <TableHead className="text-right">已取消</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -151,6 +177,7 @@ function TransferOrderDetailPage() {
                   <TableCell className="text-right">{it.quantity}</TableCell>
                   <TableCell className="text-right">{it.dispatchedQuantity}</TableCell>
                   <TableCell className="text-right">{it.deliveredQuantity}</TableCell>
+                  <TableCell className="text-right">{it.cancelledQuantity}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -190,6 +217,41 @@ function TransferOrderDetailPage() {
               )}
             </TableBody>
           </Table>
+
+          {flows !== null && (
+            <>
+              <h3 className="mt-6 mb-2 font-medium">数量流水（{flows.length}）</h3>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>类型</TableHead>
+                    <TableHead>SKU</TableHead>
+                    <TableHead className="text-right">数量</TableHead>
+                    <TableHead>来源</TableHead>
+                    <TableHead>时间</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {flows.map((f, i) => (
+                    <TableRow key={`${f.sourceRef}-${i}`}>
+                      <TableCell>{TransferFlowKindLabels[f.kind] ?? f.kind}</TableCell>
+                      <TableCell className="font-mono">{f.skuCode}</TableCell>
+                      <TableCell className="text-right">{f.qty}</TableCell>
+                      <TableCell className="font-mono text-xs">{f.sourceRef}</TableCell>
+                      <TableCell>{formatDateTime(f.createdAt)}</TableCell>
+                    </TableRow>
+                  ))}
+                  {flows.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-muted-foreground py-4 text-center">
+                        暂无流水
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </>
+          )}
         </CardContent>
       </Card>
     </div>

@@ -63,3 +63,7 @@ export function apiPut<T>(path: string, schema: ZodType<T>, body?: unknown): Pro
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 }
+
+export function apiDelete<T>(path: string, schema: ZodType<T>): Promise<T> {
+  return request(path, schema, { method: "DELETE" })
+}

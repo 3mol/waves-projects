@@ -1,11 +1,14 @@
 import { DataTable } from "@/components/data-table/data-table"
 import { StatusBadge } from "@/components/status-badge/status-badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { TransferOrderCreateDialog } from "@/features/transfers/transfer-order-create-dialog"
 import { useTransferOrderList } from "@/lib/queries/use-transfer"
 import { TransferStatusLabels } from "@/lib/schemas/common"
 import type { TransferOrderResponse } from "@/lib/schemas/transfer"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import type { ColumnDef } from "@tanstack/react-table"
+import { useState } from "react"
 
 export const Route = createFileRoute("/_authed/transfers/transfer-orders/")({
   component: TransferOrderListPage,
@@ -47,11 +50,15 @@ const columns: ColumnDef<TransferOrderResponse>[] = [
 function TransferOrderListPage() {
   const { content, total, pagination, isLoading, error } = useTransferOrderList()
   const navigate = useNavigate()
+  const [createOpen, setCreateOpen] = useState(false)
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle>调拨单（{total} 条）</CardTitle>
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
+          新建调拨单
+        </Button>
       </CardHeader>
       <CardContent>
         <DataTable
@@ -69,6 +76,7 @@ function TransferOrderListPage() {
           pagination={pagination}
         />
       </CardContent>
+      <TransferOrderCreateDialog open={createOpen} onOpenChange={setCreateOpen} />
     </Card>
   )
 }

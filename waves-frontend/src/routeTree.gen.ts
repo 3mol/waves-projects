@@ -20,6 +20,7 @@ import { Route as AuthedLogisticsIndexRouteImport } from './routes/_authed/logis
 import { Route as AuthedInventoryIndexRouteImport } from './routes/_authed/inventory/index'
 import { Route as AuthedGoodsIndexRouteImport } from './routes/_authed/goods/index'
 import { Route as AuthedGoodsIdRouteImport } from './routes/_authed/goods/$id'
+import { Route as AuthedTransfersTransferPlansIndexRouteImport } from './routes/_authed/transfers/transfer-plans/index'
 import { Route as AuthedTransfersTransferOrdersIndexRouteImport } from './routes/_authed/transfers/transfer-orders/index'
 import { Route as AuthedSettlementsSettlementOrdersIndexRouteImport } from './routes/_authed/settlements/settlement-orders/index'
 import { Route as AuthedSettlementsPaymentsIndexRouteImport } from './routes/_authed/settlements/payments/index'
@@ -41,6 +42,7 @@ import { Route as AuthedGoodsSkusIndexRouteImport } from './routes/_authed/goods
 import { Route as AuthedGoodsCategoriesIndexRouteImport } from './routes/_authed/goods/categories/index'
 import { Route as AuthedGoodsAttributeGroupsIndexRouteImport } from './routes/_authed/goods/attribute-groups/index'
 import { Route as AuthedGoodsAttributeDefsIndexRouteImport } from './routes/_authed/goods/attribute-defs/index'
+import { Route as AuthedTransfersTransferPlansCodeRouteImport } from './routes/_authed/transfers/transfer-plans/$code'
 import { Route as AuthedTransfersTransferOrdersCodeRouteImport } from './routes/_authed/transfers/transfer-orders/$code'
 import { Route as AuthedSettlementsSettlementOrdersCodeRouteImport } from './routes/_authed/settlements/settlement-orders/$code'
 import { Route as AuthedPurchaseReceiveOrdersCodeRouteImport } from './routes/_authed/purchase/receive-orders/$code'
@@ -108,6 +110,12 @@ const AuthedGoodsIdRoute = AuthedGoodsIdRouteImport.update({
   path: '/goods/$id',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedTransfersTransferPlansIndexRoute =
+  AuthedTransfersTransferPlansIndexRouteImport.update({
+    id: '/transfers/transfer-plans/',
+    path: '/transfers/transfer-plans/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedTransfersTransferOrdersIndexRoute =
   AuthedTransfersTransferOrdersIndexRouteImport.update({
     id: '/transfers/transfer-orders/',
@@ -232,6 +240,12 @@ const AuthedGoodsAttributeDefsIndexRoute =
     path: '/goods/attribute-defs/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedTransfersTransferPlansCodeRoute =
+  AuthedTransfersTransferPlansCodeRouteImport.update({
+    id: '/transfers/transfer-plans/$code',
+    path: '/transfers/transfer-plans/$code',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedTransfersTransferOrdersCodeRoute =
   AuthedTransfersTransferOrdersCodeRouteImport.update({
     id: '/transfers/transfer-orders/$code',
@@ -326,6 +340,7 @@ export interface FileRoutesByFullPath {
   '/purchase/receive-orders/$code': typeof AuthedPurchaseReceiveOrdersCodeRoute
   '/settlements/settlement-orders/$code': typeof AuthedSettlementsSettlementOrdersCodeRoute
   '/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
+  '/transfers/transfer-plans/$code': typeof AuthedTransfersTransferPlansCodeRoute
   '/goods/attribute-defs/': typeof AuthedGoodsAttributeDefsIndexRoute
   '/goods/attribute-groups/': typeof AuthedGoodsAttributeGroupsIndexRoute
   '/goods/categories/': typeof AuthedGoodsCategoriesIndexRoute
@@ -347,6 +362,7 @@ export interface FileRoutesByFullPath {
   '/settlements/payments/': typeof AuthedSettlementsPaymentsIndexRoute
   '/settlements/settlement-orders/': typeof AuthedSettlementsSettlementOrdersIndexRoute
   '/transfers/transfer-orders/': typeof AuthedTransfersTransferOrdersIndexRoute
+  '/transfers/transfer-plans/': typeof AuthedTransfersTransferPlansIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -371,6 +387,7 @@ export interface FileRoutesByTo {
   '/purchase/receive-orders/$code': typeof AuthedPurchaseReceiveOrdersCodeRoute
   '/settlements/settlement-orders/$code': typeof AuthedSettlementsSettlementOrdersCodeRoute
   '/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
+  '/transfers/transfer-plans/$code': typeof AuthedTransfersTransferPlansCodeRoute
   '/goods/attribute-defs': typeof AuthedGoodsAttributeDefsIndexRoute
   '/goods/attribute-groups': typeof AuthedGoodsAttributeGroupsIndexRoute
   '/goods/categories': typeof AuthedGoodsCategoriesIndexRoute
@@ -392,6 +409,7 @@ export interface FileRoutesByTo {
   '/settlements/payments': typeof AuthedSettlementsPaymentsIndexRoute
   '/settlements/settlement-orders': typeof AuthedSettlementsSettlementOrdersIndexRoute
   '/transfers/transfer-orders': typeof AuthedTransfersTransferOrdersIndexRoute
+  '/transfers/transfer-plans': typeof AuthedTransfersTransferPlansIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -418,6 +436,7 @@ export interface FileRoutesById {
   '/_authed/purchase/receive-orders/$code': typeof AuthedPurchaseReceiveOrdersCodeRoute
   '/_authed/settlements/settlement-orders/$code': typeof AuthedSettlementsSettlementOrdersCodeRoute
   '/_authed/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
+  '/_authed/transfers/transfer-plans/$code': typeof AuthedTransfersTransferPlansCodeRoute
   '/_authed/goods/attribute-defs/': typeof AuthedGoodsAttributeDefsIndexRoute
   '/_authed/goods/attribute-groups/': typeof AuthedGoodsAttributeGroupsIndexRoute
   '/_authed/goods/categories/': typeof AuthedGoodsCategoriesIndexRoute
@@ -439,6 +458,7 @@ export interface FileRoutesById {
   '/_authed/settlements/payments/': typeof AuthedSettlementsPaymentsIndexRoute
   '/_authed/settlements/settlement-orders/': typeof AuthedSettlementsSettlementOrdersIndexRoute
   '/_authed/transfers/transfer-orders/': typeof AuthedTransfersTransferOrdersIndexRoute
+  '/_authed/transfers/transfer-plans/': typeof AuthedTransfersTransferPlansIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -465,6 +485,7 @@ export interface FileRouteTypes {
     | '/purchase/receive-orders/$code'
     | '/settlements/settlement-orders/$code'
     | '/transfers/transfer-orders/$code'
+    | '/transfers/transfer-plans/$code'
     | '/goods/attribute-defs/'
     | '/goods/attribute-groups/'
     | '/goods/categories/'
@@ -486,6 +507,7 @@ export interface FileRouteTypes {
     | '/settlements/payments/'
     | '/settlements/settlement-orders/'
     | '/transfers/transfer-orders/'
+    | '/transfers/transfer-plans/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -510,6 +532,7 @@ export interface FileRouteTypes {
     | '/purchase/receive-orders/$code'
     | '/settlements/settlement-orders/$code'
     | '/transfers/transfer-orders/$code'
+    | '/transfers/transfer-plans/$code'
     | '/goods/attribute-defs'
     | '/goods/attribute-groups'
     | '/goods/categories'
@@ -531,6 +554,7 @@ export interface FileRouteTypes {
     | '/settlements/payments'
     | '/settlements/settlement-orders'
     | '/transfers/transfer-orders'
+    | '/transfers/transfer-plans'
   id:
     | '__root__'
     | '/'
@@ -556,6 +580,7 @@ export interface FileRouteTypes {
     | '/_authed/purchase/receive-orders/$code'
     | '/_authed/settlements/settlement-orders/$code'
     | '/_authed/transfers/transfer-orders/$code'
+    | '/_authed/transfers/transfer-plans/$code'
     | '/_authed/goods/attribute-defs/'
     | '/_authed/goods/attribute-groups/'
     | '/_authed/goods/categories/'
@@ -577,6 +602,7 @@ export interface FileRouteTypes {
     | '/_authed/settlements/payments/'
     | '/_authed/settlements/settlement-orders/'
     | '/_authed/transfers/transfer-orders/'
+    | '/_authed/transfers/transfer-plans/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -661,6 +687,13 @@ declare module '@tanstack/react-router' {
       path: '/goods/$id'
       fullPath: '/goods/$id'
       preLoaderRoute: typeof AuthedGoodsIdRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/transfers/transfer-plans/': {
+      id: '/_authed/transfers/transfer-plans/'
+      path: '/transfers/transfer-plans'
+      fullPath: '/transfers/transfer-plans/'
+      preLoaderRoute: typeof AuthedTransfersTransferPlansIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/transfers/transfer-orders/': {
@@ -810,6 +843,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedGoodsAttributeDefsIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/transfers/transfer-plans/$code': {
+      id: '/_authed/transfers/transfer-plans/$code'
+      path: '/transfers/transfer-plans/$code'
+      fullPath: '/transfers/transfer-plans/$code'
+      preLoaderRoute: typeof AuthedTransfersTransferPlansCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/transfers/transfer-orders/$code': {
       id: '/_authed/transfers/transfer-orders/$code'
       path: '/transfers/transfer-orders/$code'
@@ -919,6 +959,7 @@ interface AuthedRouteChildren {
   AuthedPurchaseReceiveOrdersCodeRoute: typeof AuthedPurchaseReceiveOrdersCodeRoute
   AuthedSettlementsSettlementOrdersCodeRoute: typeof AuthedSettlementsSettlementOrdersCodeRoute
   AuthedTransfersTransferOrdersCodeRoute: typeof AuthedTransfersTransferOrdersCodeRoute
+  AuthedTransfersTransferPlansCodeRoute: typeof AuthedTransfersTransferPlansCodeRoute
   AuthedGoodsAttributeDefsIndexRoute: typeof AuthedGoodsAttributeDefsIndexRoute
   AuthedGoodsAttributeGroupsIndexRoute: typeof AuthedGoodsAttributeGroupsIndexRoute
   AuthedGoodsCategoriesIndexRoute: typeof AuthedGoodsCategoriesIndexRoute
@@ -940,6 +981,7 @@ interface AuthedRouteChildren {
   AuthedSettlementsPaymentsIndexRoute: typeof AuthedSettlementsPaymentsIndexRoute
   AuthedSettlementsSettlementOrdersIndexRoute: typeof AuthedSettlementsSettlementOrdersIndexRoute
   AuthedTransfersTransferOrdersIndexRoute: typeof AuthedTransfersTransferOrdersIndexRoute
+  AuthedTransfersTransferPlansIndexRoute: typeof AuthedTransfersTransferPlansIndexRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
@@ -968,6 +1010,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
     AuthedSettlementsSettlementOrdersCodeRoute,
   AuthedTransfersTransferOrdersCodeRoute:
     AuthedTransfersTransferOrdersCodeRoute,
+  AuthedTransfersTransferPlansCodeRoute: AuthedTransfersTransferPlansCodeRoute,
   AuthedGoodsAttributeDefsIndexRoute: AuthedGoodsAttributeDefsIndexRoute,
   AuthedGoodsAttributeGroupsIndexRoute: AuthedGoodsAttributeGroupsIndexRoute,
   AuthedGoodsCategoriesIndexRoute: AuthedGoodsCategoriesIndexRoute,
@@ -996,6 +1039,8 @@ const AuthedRouteChildren: AuthedRouteChildren = {
     AuthedSettlementsSettlementOrdersIndexRoute,
   AuthedTransfersTransferOrdersIndexRoute:
     AuthedTransfersTransferOrdersIndexRoute,
+  AuthedTransfersTransferPlansIndexRoute:
+    AuthedTransfersTransferPlansIndexRoute,
 }
 
 const AuthedRouteWithChildren =

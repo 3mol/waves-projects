@@ -5,6 +5,7 @@ import jakarta.persistence.Column
 import jakarta.persistence.Embeddable
 import jakarta.persistence.Enumerated
 import jakarta.persistence.EnumType
+import jakarta.persistence.MappedSuperclass
 import java.time.LocalDateTime
 
 /**
@@ -14,11 +15,23 @@ import java.time.LocalDateTime
  * （@PrePersist 对 ElementCollection 不生效，恰好给出正确的事实时间语义）。
  * 子类不得声明为 data class（继承字段不参与 data equals）——判等基于全字段。
  */
+// @MappedSuperclass 必须有：JPA 规定 @Embeddable 继承「非注解基类」时基类字段
+// 不参与持久化（实测 insert 丢列、qty 违反非空约束）；标注后基类字段进入子类映射
+@MappedSuperclass
 abstract class FlowRecord(
+    @Column(name = "qty", nullable = false)
     val qty: Int,
+
+    @Column(name = "source_ref", nullable = false)
     val sourceRef: String,
+
+    @Column(name = "operator_id", nullable = false)
     val operatorId: String,
+
+    @Column(name = "operator_name", nullable = false)
     val operatorName: String,
+
+    @Column(name = "created_at", nullable = false)
     val createdAt: LocalDateTime = LocalDateTime.now(),
 ) : ValueObject {
 
