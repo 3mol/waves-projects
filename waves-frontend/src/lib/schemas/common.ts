@@ -186,6 +186,8 @@ export const ShipmentStatusLabels: Record<string, string> = {
 export const TransferStatusSchema = z.enum([
   "DRAFT",
   "CONFIRMED",
+  "WAREHOUSE_PROCESSING",
+  "WAIT_TRANSPORT",
   "DISPATCHING",
   "IN_TRANSIT",
   "COMPLETED",
@@ -194,10 +196,61 @@ export const TransferStatusSchema = z.enum([
 export const TransferStatusLabels: Record<string, string> = {
   DRAFT: "草稿",
   CONFIRMED: "已确认",
+  WAREHOUSE_PROCESSING: "仓库处理中",
+  WAIT_TRANSPORT: "待运输",
   DISPATCHING: "交运中",
   IN_TRANSIT: "运输中",
   COMPLETED: "已完成",
   CANCELLED: "已取消",
+}
+
+export const TransferPlanStatusSchema = z.enum([
+  "DRAFT",
+  "SUBMITTED",
+  "PERFORMING",
+  "FINISHED",
+  "CANCELLED",
+])
+export const TransferPlanStatusLabels: Record<string, string> = {
+  DRAFT: "草稿",
+  SUBMITTED: "已提交",
+  PERFORMING: "执行中",
+  FINISHED: "已完结",
+  CANCELLED: "已取消",
+}
+
+export const TransferFulfillmentStatusSchema = z.enum([
+  "PENDING",
+  "WAREHOUSE_PROCESSING",
+  "WAIT_TRANSPORT",
+  "DISPATCHING",
+  "IN_TRANSIT",
+  "COMPLETED",
+  "CANCELLED",
+])
+export const TransferFulfillmentStatusLabels: Record<string, string> = {
+  PENDING: "待下发",
+  WAREHOUSE_PROCESSING: "仓库处理中",
+  WAIT_TRANSPORT: "待运输",
+  DISPATCHING: "交运中",
+  IN_TRANSIT: "运输中",
+  COMPLETED: "已完成",
+  CANCELLED: "已取消",
+}
+
+/** 调拨单第二状态轴（labels），不改主状态。 */
+export const ProcessLabelSchema = z.enum(["PARTIAL_CANCELLED"])
+export const ProcessLabelLabels: Record<string, string> = {
+  PARTIAL_CANCELLED: "部分取消",
+}
+
+/** 调拨单数量流水 kind。 */
+export const TransferFlowKindSchema = z.enum(["PLANNED", "DISPATCHED", "DELIVERED", "CANCELLED"])
+export const TransferFlowKindLabels: Record<string, string> = {
+  PLANNED: "计划",
+  DISPATCHED: "交运",
+  DELIVERED: "签收",
+  CANCELLED: "取消",
 }
 
 export const BoxStatusSchema = z.enum(["CREATED", "DISPATCHED", "DELIVERED"])

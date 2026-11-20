@@ -14,7 +14,6 @@ import org.springframework.core.io.InputStreamResource
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
-import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -26,7 +25,8 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MultipartFile
 
 /**
- * 任务 REST 入口。8 个端点覆盖创建 / 查询 / 取消 / 删除 / 下载产物。
+ * 任务 REST 入口。创建 / 查询 / 取消 / 下载产物与导入原始文件。
+ * 任务不提供删除（审计留痕），DELETE 端点已移除。
  *
  * 路由前缀 `/api/task`，经 gateway 转发（见 `waves-gateway` 的 `routes[30]`）。
  */
@@ -100,10 +100,4 @@ class TaskController(private val taskService: TaskService) {
     @PostMapping("/{taskCode}/cancel")
     fun cancel(@PathVariable taskCode: String): ResponseDto<TaskResponse> =
         ResponseDto.success(taskService.cancel(taskCode))
-
-    @DeleteMapping("/{taskCode}")
-    fun delete(@PathVariable taskCode: String): ResponseDto<Unit> {
-        taskService.delete(taskCode)
-        return ResponseDto.success(Unit)
-    }
 }

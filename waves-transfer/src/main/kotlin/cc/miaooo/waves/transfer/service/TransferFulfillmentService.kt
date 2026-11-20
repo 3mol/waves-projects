@@ -6,6 +6,7 @@ import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.enum.TransferStatus
 import cc.miaooo.waves.common.event.EventPublisher
+import cc.miaooo.waves.common.enum.TransferFulfillmentStatus
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.client.InventoryFeignClient
 import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
@@ -18,6 +19,7 @@ import cc.miaooo.waves.transfer.dto.CreateFulfillmentRequest
 import cc.miaooo.waves.transfer.dto.DispatchFulfillmentRequest
 import cc.miaooo.waves.transfer.dto.DispatchResponse
 import cc.miaooo.waves.transfer.dto.FulfillmentResponse
+import cc.miaooo.waves.transfer.dto.TransferOrderStatsResponse
 import cc.miaooo.waves.transfer.dto.MeasureBoxRequest
 import cc.miaooo.waves.transfer.entity.AllocationLine
 import cc.miaooo.waves.transfer.entity.BoxMeasurements
@@ -253,8 +255,21 @@ class TransferFulfillmentService(
         return toBoxResponse(box)
     }
 
-    fun list(pageable: Pageable): PageResponse<FulfillmentResponse> =
-        fulfillmentRepository.findAll(pageable).toResponse(::toResponse)
+    fun list(
+        pageable: Pageable,
+        statuses: List<TransferFulfillmentStatus>? = null,
+    ): PageResponse<FulfillmentResponse> {
+        val page = statuses?.takeIf { it.isNotEmpty() }
+            ?.let { fulfillmentRepository.findByStatusIn(it, pageable) }
+            ?: fulfillmentRepository.findAll(pageable)
+        return page.toResponse(::toResponse)
+    }
+
+    /** stats 端点（页面契约四件套之二）。 */
+    fun stats(): TransferOrderStatsResponse {
+        val byStatus = TransferFulfillmentStatus.entries.associate { it.name to fulfillmentRepository.countByStatus(it) }
+        return TransferOrderStatsResponse(total = byStatus.values.sum(), byStatus = byStatus)
+    }
 
     // ———— 内部 ————
 

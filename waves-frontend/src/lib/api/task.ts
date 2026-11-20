@@ -105,12 +105,6 @@ export function cancelTask(taskCode: string): Promise<TaskResponse> {
   )
 }
 
-export function deleteTask(taskCode: string): Promise<void> {
-  return fetch(`/api/task/${encodeURIComponent(taskCode)}`, { method: "DELETE" })
-    .then((r) => parseDto(r, z.unknown()))
-    .then(() => undefined)
-}
-
 export function taskResultUrl(taskCode: string): string {
   return `/api/task/${encodeURIComponent(taskCode)}/result`
 }

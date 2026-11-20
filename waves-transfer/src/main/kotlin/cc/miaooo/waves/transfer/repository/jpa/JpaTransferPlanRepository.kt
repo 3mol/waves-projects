@@ -14,6 +14,8 @@ interface JpaTransferPlanRepositoryInner : JpaRepository<TransferPlan, Long> {
     fun existsByTransferPlanCode(code: String): Boolean
     fun existsByBatchesImportTaskCode(importTaskCode: String): Boolean
     fun findByStatusIn(statuses: List<TransferPlanStatus>): List<TransferPlan>
+    fun findByStatusIn(statuses: List<TransferPlanStatus>, pageable: Pageable): Page<TransferPlan>
+    fun countByStatus(status: TransferPlanStatus): Long
 }
 
 @Repository
@@ -45,4 +47,9 @@ class JpaTransferPlanRepositoryAdapter(
 
     override fun findByStatuses(statuses: List<TransferPlanStatus>): List<TransferPlan> =
         inner.findByStatusIn(statuses)
+
+    override fun findByStatusIn(statuses: List<TransferPlanStatus>, pageable: Pageable): Page<TransferPlan> =
+        inner.findByStatusIn(statuses, pageable)
+
+    override fun countByStatus(status: TransferPlanStatus): Long = inner.countByStatus(status)
 }

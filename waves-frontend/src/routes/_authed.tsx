@@ -10,10 +10,8 @@ export const Route = createFileRoute("/_authed")({
   component: () => (
     <div className="flex h-screen">
       <Sidebar />
+      {/* 顶栏已移除（与左侧导航信息重复）；页面标题由各页 B2PageHeader 承担 */}
       <main className="flex flex-1 flex-col overflow-hidden">
-        <header className="bg-background flex h-14 items-center border-b px-6">
-          <h1 className="text-base font-semibold">Waves 运营后台</h1>
-        </header>
         <div className="flex-1 overflow-y-auto p-6">
           <Outlet />
         </div>

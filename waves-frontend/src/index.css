@@ -2,6 +2,20 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* B2 设计规范 token（定稿稿 b2-stone-white：白底蓝图）：
+   生成 bg-b2-accent / text-b2-accent / bg-b2-accent-soft / border-b2-line 等工具类。
+   全局 --primary 暂保持 shadcn 默认；B2 页面组件统一用 b2-* 系列，推广时再收敛。 */
+@theme {
+  --color-b2-accent: #2456d6;
+  --color-b2-accent-hover: #1d49b8;
+  --color-b2-accent-soft: #eef2fc;
+  --color-b2-paper: #f7f8fa;
+  --color-b2-line: #e4e6ea;
+  --color-b2-line-2: #eef0f3;
+  --color-b2-ink: #1c1e21;
+  --color-b2-muted: #6b7078;
+}
+
 :root {
   --radius: 0.625rem;
   --background: oklch(1 0 0);
