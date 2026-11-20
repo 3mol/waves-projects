@@ -2,6 +2,7 @@ import { DataTable } from "@/components/data-table/data-table"
 import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { DocRef } from "@/features/common/doc-ref"
 import { TransferOrderCreateDialog } from "@/features/transfers/transfer-order-create-dialog"
 import { useTransferOrderList, useTransferOrderStats } from "@/lib/queries/use-transfer"
 import { TransferStatusLabels } from "@/lib/schemas/common"
@@ -47,16 +48,12 @@ const columns: ColumnDef<TransferOrderResponse>[] = [
   {
     accessorKey: "transferPlanCode",
     header: "关联计划",
-    cell: ({ row }) => (
-      <span className="font-mono text-xs">{row.original.transferPlanCode || "—"}</span>
-    ),
+    cell: ({ row }) => <DocRef type="transfer-plan" code={row.original.transferPlanCode} />,
   },
   {
     accessorKey: "fulfillmentCode",
     header: "履约",
-    cell: ({ row }) => (
-      <span className="font-mono text-xs">{row.original.fulfillmentCode || "—"}</span>
-    ),
+    cell: ({ row }) => <DocRef type="transfer-fulfillment" code={row.original.fulfillmentCode} />,
   },
   {
     accessorKey: "items",
