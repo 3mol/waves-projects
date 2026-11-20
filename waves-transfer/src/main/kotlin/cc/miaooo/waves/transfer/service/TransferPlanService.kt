@@ -3,6 +3,7 @@ package cc.miaooo.waves.transfer.service
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.event.EventPublisher
+import cc.miaooo.waves.common.enum.TransferPlanStatus
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.transfer.dto.CreateTransferPlanRequest
 import cc.miaooo.waves.transfer.dto.ImportQuotaBatchItem
@@ -11,6 +12,7 @@ import cc.miaooo.waves.transfer.dto.ImportQuotaBatchResult
 import cc.miaooo.waves.transfer.dto.QuotaBatchResponse
 import cc.miaooo.waves.transfer.dto.QuotaLineResponse
 import cc.miaooo.waves.transfer.dto.QuotaRemainingResponse
+import cc.miaooo.waves.transfer.dto.TransferOrderStatsResponse
 import cc.miaooo.waves.transfer.dto.TransferPlanResponse
 import cc.miaooo.waves.transfer.entity.Operator
 import cc.miaooo.waves.transfer.entity.QuotaLineInput
@@ -46,8 +48,24 @@ class TransferPlanService(
         return toResponse(transferPlanRepository.save(plan))
     }
 
-    fun list(pageable: Pageable): PageResponse<TransferPlanResponse> =
-        transferPlanRepository.findAll(pageable).toResponse { toResponse(it) }
+    fun list(
+        pageable: Pageable,
+        statuses: List<TransferPlanStatus>? = null,
+    ): PageResponse<TransferPlanResponse> {
+        val page = statuses?.takeIf { it.isNotEmpty() }
+            ?.let { transferPlanRepository.findByStatusIn(it, pageable) }
+            ?: transferPlanRepository.findAll(pageable)
+        return page.toResponse(::toResponse)
+    }
+
+    /** stats 端点（页面契约四件套之二）：按状态计数 + 域特有指标。 */
+    fun stats(): TransferOrderStatsResponse {
+        val byStatus = TransferPlanStatus.entries.associate { it.name to transferPlanRepository.countByStatus(it) }
+        return TransferOrderStatsResponse(
+            total = byStatus.values.sum(),
+            byStatus = byStatus,
+        )
+    }
 
     fun getByCode(code: String): TransferPlanResponse = toResponse(load(code))
 

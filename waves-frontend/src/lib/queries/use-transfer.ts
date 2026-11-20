@@ -1,9 +1,11 @@
 import {
   getQuotaRemaining,
   getTransferFulfillment,
+  getTransferFulfillmentStats,
   getTransferOrder,
   getTransferOrderStats,
   getTransferPlan,
+  getTransferPlanStats,
   listTransferFulfillments,
   listTransferOrders,
   listTransferPlans,
@@ -37,10 +39,19 @@ export function useTransferOrder(code: string | undefined) {
   })
 }
 
-export function useTransferPlanList() {
+export function useTransferPlanList(statuses?: string[]) {
+  const key =
+    statuses && statuses.length > 0 ? `transfer-plan:${statuses.join(",")}` : "transfer-plan"
   return usePagedQuery({
-    queryKey: "transfer-plan",
-    fetcher: (page, size) => listTransferPlans(page, size),
+    queryKey: key,
+    fetcher: (page, size) => listTransferPlans(page, size, statuses),
+  })
+}
+
+export function useTransferPlanStats() {
+  return useQuery({
+    queryKey: ["transfer-plan", "stats"],
+    queryFn: getTransferPlanStats,
   })
 }
 
@@ -61,10 +72,21 @@ export function useQuotaRemaining(code: string | undefined) {
   })
 }
 
-export function useTransferFulfillmentList() {
+export function useTransferFulfillmentList(statuses?: string[]) {
+  const key =
+    statuses && statuses.length > 0
+      ? `transfer-fulfillment:${statuses.join(",")}`
+      : "transfer-fulfillment"
   return usePagedQuery({
-    queryKey: "transfer-fulfillment",
-    fetcher: (page, size) => listTransferFulfillments(page, size),
+    queryKey: key,
+    fetcher: (page, size) => listTransferFulfillments(page, size, statuses),
+  })
+}
+
+export function useTransferFulfillmentStats() {
+  return useQuery({
+    queryKey: ["transfer-fulfillment", "stats"],
+    queryFn: getTransferFulfillmentStats,
   })
 }
 

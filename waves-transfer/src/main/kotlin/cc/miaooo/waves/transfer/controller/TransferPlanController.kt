@@ -1,12 +1,14 @@
 package cc.miaooo.waves.transfer.controller
 
 import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.enum.TransferPlanStatus
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.transfer.dto.CreateTransferPlanRequest
 import cc.miaooo.waves.transfer.dto.ImportQuotaBatchItem
 import cc.miaooo.waves.transfer.dto.ImportQuotaBatchRequest
 import cc.miaooo.waves.transfer.dto.ImportQuotaBatchResult
 import cc.miaooo.waves.transfer.dto.QuotaRemainingResponse
+import cc.miaooo.waves.transfer.dto.TransferOrderStatsResponse
 import cc.miaooo.waves.transfer.dto.TransferPlanResponse
 import cc.miaooo.waves.transfer.service.TransferPlanService
 import jakarta.validation.Valid
@@ -36,8 +38,14 @@ class TransferPlanController(
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
+        @RequestParam(name = "status", required = false) statuses: List<TransferPlanStatus>?,
     ): ResponseDto<PageResponse<TransferPlanResponse>> =
-        ResponseDto.success(transferPlanService.list(PageRequest.of(page, size)))
+        ResponseDto.success(transferPlanService.list(PageRequest.of(page, size), statuses))
+
+    /** 统计（页面契约四件套之二，KPI 卡数据源）。字面量路由，声明在 /code/{code} 之前。 */
+    @GetMapping("/stats")
+    fun stats(): ResponseDto<TransferOrderStatsResponse> =
+        ResponseDto.success(transferPlanService.stats())
 
     @GetMapping("/code/{code}")
     fun getByCode(@PathVariable code: String): ResponseDto<TransferPlanResponse> =

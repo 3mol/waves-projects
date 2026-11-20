@@ -192,6 +192,14 @@ export type FulfillmentResponse = z.infer<typeof FulfillmentResponseSchema>
 
 export const FulfillmentPageSchema = pageSchema(FulfillmentResponseSchema)
 
+/** 调拨计划统计（四件套之二）。 */
+export const TransferPlanStatsSchema = TransferOrderStatsSchema
+export type TransferPlanStats = TransferOrderStats
+
+/** 调拨履约统计（四件套之二）。 */
+export const TransferFulfillmentStatsSchema = TransferOrderStatsSchema
+export type TransferFulfillmentStats = TransferOrderStats
+
 /** 成员调拨单对账视图（创建履约时可据此排除已加入的）。 */
 export const FulfillmentMemberResponseSchema = z
   .object({
