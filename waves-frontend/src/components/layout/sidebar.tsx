@@ -98,6 +98,7 @@ const navGroups: NavGroup[] = [
     children: [
       { label: "调拨计划", to: "/transfers/transfer-plans" },
       { label: "调拨单", to: "/transfers/transfer-orders" },
+      { label: "调拨履约", to: "/transfers/fulfillments" },
     ],
   },
   {

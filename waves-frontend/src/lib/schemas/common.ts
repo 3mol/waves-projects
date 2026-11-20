@@ -219,6 +219,25 @@ export const TransferPlanStatusLabels: Record<string, string> = {
   CANCELLED: "已取消",
 }
 
+export const TransferFulfillmentStatusSchema = z.enum([
+  "PENDING",
+  "WAREHOUSE_PROCESSING",
+  "WAIT_TRANSPORT",
+  "DISPATCHING",
+  "IN_TRANSIT",
+  "COMPLETED",
+  "CANCELLED",
+])
+export const TransferFulfillmentStatusLabels: Record<string, string> = {
+  PENDING: "待下发",
+  WAREHOUSE_PROCESSING: "仓库处理中",
+  WAIT_TRANSPORT: "待运输",
+  DISPATCHING: "交运中",
+  IN_TRANSIT: "运输中",
+  COMPLETED: "已完成",
+  CANCELLED: "已取消",
+}
+
 /** 调拨单第二状态轴（labels），不改主状态。 */
 export const ProcessLabelSchema = z.enum(["PARTIAL_CANCELLED"])
 export const ProcessLabelLabels: Record<string, string> = {

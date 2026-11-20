@@ -1,9 +1,20 @@
 import type { Page } from "@/lib/schemas/common"
 import {
+  type AddBoxRequest,
   type CancelItemsRequest,
+  type CreateFulfillmentRequest,
   type CreateTransferOrderRequest,
   type CreateTransferPlanRequest,
+  type DispatchFulfillmentRequest,
+  type DispatchResponse,
+  DispatchResponseSchema,
+  type FulfillmentMemberResponse,
+  FulfillmentMemberResponseSchema,
+  FulfillmentPageSchema,
+  type FulfillmentResponse,
+  FulfillmentResponseSchema,
   type ImportQuotaBatchRequest,
+  type MeasureBoxRequest,
   type QuotaRemainingResponse,
   QuotaRemainingResponseSchema,
   type TransferFlowResponse,
@@ -103,4 +114,91 @@ export function removeQuotaBatch(code: string, batchCode: string): Promise<Trans
     `/transfer-plan/code/${code}/quota-batches/${encodeURIComponent(batchCode)}`,
     TransferPlanResponseSchema,
   )
+}
+
+// ---- 调拨履约（/api/transfer-fulfillment）----
+
+export function listTransferFulfillments(page = 0, size = 20): Promise<Page<FulfillmentResponse>> {
+  return apiGet(`/transfer-fulfillment?page=${page}&size=${size}`, FulfillmentPageSchema)
+}
+
+export function getTransferFulfillment(code: string): Promise<FulfillmentResponse> {
+  return apiGet(`/transfer-fulfillment/code/${code}`, FulfillmentResponseSchema)
+}
+
+/** 成员调拨单对账视图（joined 与否）。 */
+export function listFulfillmentMembers(code: string): Promise<FulfillmentMemberResponse[]> {
+  return apiGet(
+    `/transfer-fulfillment/code/${code}/orders`,
+    FulfillmentMemberResponseSchema.array(),
+  )
+}
+
+export function createTransferFulfillment(
+  request: CreateFulfillmentRequest,
+): Promise<FulfillmentResponse> {
+  return apiPost("/transfer-fulfillment", FulfillmentResponseSchema, request)
+}
+
+/** 交运前追加成员调拨单。 */
+export function addFulfillmentMember(
+  code: string,
+  transferOrderCode: string,
+): Promise<FulfillmentResponse> {
+  return apiPost(`/transfer-fulfillment/code/${code}/members`, FulfillmentResponseSchema, {
+    transferOrderCode,
+  })
+}
+
+export function dispatchToWarehouse(code: string): Promise<FulfillmentResponse> {
+  return apiPut(
+    `/transfer-fulfillment/code/${code}/dispatch-to-warehouse`,
+    FulfillmentResponseSchema,
+  )
+}
+
+export function addFulfillmentBox(
+  code: string,
+  request: AddBoxRequest,
+): Promise<FulfillmentResponse> {
+  return apiPost(`/transfer-fulfillment/code/${code}/boxes`, FulfillmentResponseSchema, request)
+}
+
+export function removeFulfillmentBox(code: string, boxCode: string): Promise<FulfillmentResponse> {
+  return apiDelete(
+    `/transfer-fulfillment/code/${code}/boxes/${encodeURIComponent(boxCode)}`,
+    FulfillmentResponseSchema,
+  )
+}
+
+export function measureFulfillmentBox(
+  code: string,
+  boxCode: string,
+  request: MeasureBoxRequest,
+): Promise<FulfillmentResponse> {
+  return apiPut(
+    `/transfer-fulfillment/code/${code}/boxes/${encodeURIComponent(boxCode)}/measurements`,
+    FulfillmentResponseSchema,
+    request,
+  )
+}
+
+export function completePacking(code: string): Promise<FulfillmentResponse> {
+  return apiPut(`/transfer-fulfillment/code/${code}/complete-packing`, FulfillmentResponseSchema)
+}
+
+export function repackFulfillment(code: string): Promise<FulfillmentResponse> {
+  return apiPut(`/transfer-fulfillment/code/${code}/repack`, FulfillmentResponseSchema)
+}
+
+/** 交运（创建物流货件，返回 shipmentCode + trackingNo）。 */
+export function dispatchFulfillment(
+  code: string,
+  request: DispatchFulfillmentRequest,
+): Promise<DispatchResponse> {
+  return apiPost(`/transfer-fulfillment/code/${code}/dispatch`, DispatchResponseSchema, request)
+}
+
+export function cancelTransferFulfillment(code: string): Promise<FulfillmentResponse> {
+  return apiPut(`/transfer-fulfillment/code/${code}/cancel`, FulfillmentResponseSchema)
 }

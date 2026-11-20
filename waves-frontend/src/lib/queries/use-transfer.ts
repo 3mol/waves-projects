@@ -1,7 +1,9 @@
 import {
   getQuotaRemaining,
+  getTransferFulfillment,
   getTransferOrder,
   getTransferPlan,
+  listTransferFulfillments,
   listTransferOrders,
   listTransferPlans,
 } from "@/lib/api/transfer"
@@ -43,6 +45,21 @@ export function useQuotaRemaining(code: string | undefined) {
   return useQuery({
     queryKey: ["transfer-plan", "remaining", code],
     queryFn: () => getQuotaRemaining(code as string),
+    enabled: !!code,
+  })
+}
+
+export function useTransferFulfillmentList() {
+  return usePagedQuery({
+    queryKey: "transfer-fulfillment",
+    fetcher: (page, size) => listTransferFulfillments(page, size),
+  })
+}
+
+export function useTransferFulfillment(code: string | undefined) {
+  return useQuery({
+    queryKey: ["transfer-fulfillment", "detail", code],
+    queryFn: () => getTransferFulfillment(code as string),
     enabled: !!code,
   })
 }
