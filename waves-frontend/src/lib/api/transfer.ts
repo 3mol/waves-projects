@@ -19,6 +19,8 @@ import {
   QuotaRemainingResponseSchema,
   type TransferFlowResponse,
   TransferFlowResponseSchema,
+  type TransferFulfillmentStats,
+  TransferFulfillmentStatsSchema,
   TransferOrderPageSchema,
   type TransferOrderResponse,
   TransferOrderResponseSchema,
@@ -27,6 +29,8 @@ import {
   TransferPlanPageSchema,
   type TransferPlanResponse,
   TransferPlanResponseSchema,
+  type TransferPlanStats,
+  TransferPlanStatsSchema,
 } from "@/lib/schemas/transfer"
 import { apiDelete, apiGet, apiPost, apiPut } from "./client"
 
@@ -83,8 +87,18 @@ export function listTransferFlows(code: string): Promise<TransferFlowResponse[]>
 
 // ---- 调拨计划（/api/transfer-plan）----
 
-export function listTransferPlans(page = 0, size = 20): Promise<Page<TransferPlanResponse>> {
-  return apiGet(`/transfer-plan?page=${page}&size=${size}`, TransferPlanPageSchema)
+export function listTransferPlans(
+  page = 0,
+  size = 20,
+  statuses?: string[],
+): Promise<Page<TransferPlanResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  for (const st of statuses ?? []) qs.append("status", st)
+  return apiGet(`/transfer-plan?${qs}`, TransferPlanPageSchema)
+}
+
+export function getTransferPlanStats(): Promise<TransferPlanStats> {
+  return apiGet("/transfer-plan/stats", TransferPlanStatsSchema)
 }
 
 export function getTransferPlan(code: string): Promise<TransferPlanResponse> {
@@ -131,8 +145,18 @@ export function removeQuotaBatch(code: string, batchCode: string): Promise<Trans
 
 // ---- 调拨履约（/api/transfer-fulfillment）----
 
-export function listTransferFulfillments(page = 0, size = 20): Promise<Page<FulfillmentResponse>> {
-  return apiGet(`/transfer-fulfillment?page=${page}&size=${size}`, FulfillmentPageSchema)
+export function listTransferFulfillments(
+  page = 0,
+  size = 20,
+  statuses?: string[],
+): Promise<Page<FulfillmentResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  for (const st of statuses ?? []) qs.append("status", st)
+  return apiGet(`/transfer-fulfillment?${qs}`, FulfillmentPageSchema)
+}
+
+export function getTransferFulfillmentStats(): Promise<TransferFulfillmentStats> {
+  return apiGet("/transfer-fulfillment/stats", TransferFulfillmentStatsSchema)
 }
 
 export function getTransferFulfillment(code: string): Promise<FulfillmentResponse> {
