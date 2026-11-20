@@ -10,6 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { DocRef } from "@/features/common/doc-ref"
 import { ApiError } from "@/lib/api/client"
 import { cancelTransferOrder, confirmTransferOrder, listTransferFlows } from "@/lib/api/transfer"
 import { useTransferOrder } from "@/lib/queries/use-transfer"
@@ -136,9 +137,15 @@ function TransferOrderDetailPage() {
             <InfoCard label="路线">
               {data.fromWarehouseCode} → {data.toWarehouseCode}
             </InfoCard>
-            <InfoCard label="调拨计划">{data.transferPlanCode || "—"}</InfoCard>
-            <InfoCard label="履约单">{data.fulfillmentCode || "—"}</InfoCard>
-            <InfoCard label="出库单">{data.outboundOrderCode || "—"}</InfoCard>
+            <InfoCard label="调拨计划">
+              <DocRef type="transfer-plan" code={data.transferPlanCode} />
+            </InfoCard>
+            <InfoCard label="履约单">
+              <DocRef type="transfer-fulfillment" code={data.fulfillmentCode} />
+            </InfoCard>
+            <InfoCard label="出库单">
+              <DocRef type="outbound-order" code={data.outboundOrderCode} />
+            </InfoCard>
             <InfoCard label="确认时间">{formatDateTime(data.confirmedAt)}</InfoCard>
             <InfoCard label="完成时间">{formatDateTime(data.completedAt)}</InfoCard>
             <InfoCard label="标记">
@@ -216,7 +223,9 @@ function TransferOrderDetailPage() {
                   <TableCell>
                     <StatusBadge value={b.status} labelMap={BoxStatusLabels} />
                   </TableCell>
-                  <TableCell className="font-mono">{b.shipmentCode || "—"}</TableCell>
+                  <TableCell>
+                    <DocRef type="shipment" code={b.shipmentCode} />
+                  </TableCell>
                   <TableCell className="text-right">{b.items.length}</TableCell>
                   <TableCell>{formatDateTime(b.dispatchedAt)}</TableCell>
                   <TableCell>{formatDateTime(b.deliveredAt)}</TableCell>
@@ -254,7 +263,7 @@ function TransferOrderDetailPage() {
                     </span>
                     <span className="font-mono text-xs font-medium text-emerald-600">+{f.qty}</span>
                     <span className="text-muted-foreground font-mono text-xs">
-                      {f.skuCode} · {f.sourceRef}
+                      {f.skuCode} · <FlowSourceRef sourceRef={f.sourceRef} />
                     </span>
                     <span className="text-muted-foreground ml-auto text-xs">
                       {formatDateTime(f.createdAt)} · {f.operatorId}
@@ -286,4 +295,12 @@ function InfoCard({ label, children }: { label: string; children: React.ReactNod
       </div>
     </div>
   )
+}
+
+/** 流水来源引用：按前缀识别单据类型（MPS→运单 / OB-→出库 / IB-→入库），其余纯文本。 */
+function FlowSourceRef({ sourceRef }: { sourceRef: string }) {
+  if (sourceRef.startsWith("MPS")) return <DocRef type="shipment" code={sourceRef} />
+  if (sourceRef.startsWith("OB-")) return <DocRef type="outbound-order" code={sourceRef} />
+  if (sourceRef.startsWith("IB-")) return <DocRef type="inbound-order" code={sourceRef} />
+  return <span>{sourceRef}</span>
 }
