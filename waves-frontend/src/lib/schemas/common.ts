@@ -226,12 +226,7 @@ export const ProcessLabelLabels: Record<string, string> = {
 }
 
 /** 调拨单数量流水 kind。 */
-export const TransferFlowKindSchema = z.enum([
-  "PLANNED",
-  "DISPATCHED",
-  "DELIVERED",
-  "CANCELLED",
-])
+export const TransferFlowKindSchema = z.enum(["PLANNED", "DISPATCHED", "DELIVERED", "CANCELLED"])
 export const TransferFlowKindLabels: Record<string, string> = {
   PLANNED: "计划",
   DISPATCHED: "交运",

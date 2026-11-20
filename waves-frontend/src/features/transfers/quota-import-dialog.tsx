@@ -1,4 +1,3 @@
-import { EditableRowsTable, type EditableRow } from "@/features/tasks/import-rows-table"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -7,6 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { type EditableRow, EditableRowsTable } from "@/features/tasks/import-rows-table"
 import { importQuotaBatch } from "@/lib/api/transfer"
 import type { TemplateColumn } from "@/lib/schemas/task"
 import { parseImportBuffer } from "@/lib/xlsx"
@@ -24,10 +24,42 @@ import { toast } from "sonner"
  */
 
 const QUOTA_COLUMNS: TemplateColumn[] = [
-  { order: 1, header: "transferPlanCode", required: true, dataType: "TEXT", example: "TP-2026-001", dataSource: null, enumValues: null },
-  { order: 2, header: "toWarehouseCode", required: true, dataType: "TEXT", example: "WH-BJ-01", dataSource: null, enumValues: null },
-  { order: 3, header: "skuCode", required: true, dataType: "TEXT", example: "SKU-RED-XL", dataSource: null, enumValues: null },
-  { order: 4, header: "quantity", required: true, dataType: "NUMBER", example: "100", dataSource: null, enumValues: null },
+  {
+    order: 1,
+    header: "transferPlanCode",
+    required: true,
+    dataType: "TEXT",
+    example: "TP-2026-001",
+    dataSource: null,
+    enumValues: null,
+  },
+  {
+    order: 2,
+    header: "toWarehouseCode",
+    required: true,
+    dataType: "TEXT",
+    example: "WH-BJ-01",
+    dataSource: null,
+    enumValues: null,
+  },
+  {
+    order: 3,
+    header: "skuCode",
+    required: true,
+    dataType: "TEXT",
+    example: "SKU-RED-XL",
+    dataSource: null,
+    enumValues: null,
+  },
+  {
+    order: 4,
+    header: "quantity",
+    required: true,
+    dataType: "NUMBER",
+    example: "100",
+    dataSource: null,
+    enumValues: null,
+  },
 ]
 
 type GroupResult = {
@@ -76,7 +108,10 @@ export function QuotaImportDialog({
   /** 按 transferPlanCode 分组提交；importTaskCode 幂等键每次导入唯一（失败重试复用同键防止半重复）。 */
   async function submitAll() {
     if (!rows || rows.length === 0) return
-    const groups = new Map<string, { toWarehouseCode: string; skuCode: string; quantity: number }[]>()
+    const groups = new Map<
+      string,
+      { toWarehouseCode: string; skuCode: string; quantity: number }[]
+    >()
     for (const r of rows) {
       const planCode = (r.values.transferPlanCode ?? "").trim()
       const toWarehouse = (r.values.toWarehouseCode ?? "").trim()
@@ -104,13 +139,24 @@ export function QuotaImportDialog({
       const planCode = initial[i].transferPlanCode
       setResults((prev) => prev?.map((r, j) => (j === i ? { ...r, status: "running" } : r)) ?? null)
       try {
-        await importQuotaBatch(planCode, { importTaskCode, lines: groups.get(planCode) as { toWarehouseCode: string; skuCode: string; quantity: number }[] })
-        setResults((prev) => prev?.map((r, j) => (j === i ? { ...r, status: "success" } : r)) ?? null)
+        await importQuotaBatch(planCode, {
+          importTaskCode,
+          lines: groups.get(planCode) as {
+            toWarehouseCode: string
+            skuCode: string
+            quantity: number
+          }[],
+        })
+        setResults(
+          (prev) => prev?.map((r, j) => (j === i ? { ...r, status: "success" } : r)) ?? null,
+        )
       } catch (e) {
         setResults(
           (prev) =>
             prev?.map((r, j) =>
-              j === i ? { ...r, status: "failed", message: e instanceof Error ? e.message : String(e) } : r,
+              j === i
+                ? { ...r, status: "failed", message: e instanceof Error ? e.message : String(e) }
+                : r,
             ) ?? null,
         )
       }
@@ -177,7 +223,12 @@ export function QuotaImportDialog({
             />
             <UploadIcon className="text-muted-foreground size-8" />
             <p className="text-sm font-medium">拖拽 xlsx 到此处，或点击选择</p>
-            <Button variant="outline" size="sm" disabled={parsing} onClick={() => fileInputRef.current?.click()}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={parsing}
+              onClick={() => fileInputRef.current?.click()}
+            >
               {parsing ? <Loader2Icon className="mr-2 size-4 animate-spin" /> : null}
               选择文件
             </Button>
@@ -186,7 +237,10 @@ export function QuotaImportDialog({
               size="sm"
               onClick={() => {
                 setRows([
-                  { key: 1, values: Object.fromEntries(QUOTA_COLUMNS.map((c) => [c.header, c.example])) },
+                  {
+                    key: 1,
+                    values: Object.fromEntries(QUOTA_COLUMNS.map((c) => [c.header, c.example])),
+                  },
                 ])
                 setFileName(null)
               }}
@@ -210,9 +264,14 @@ export function QuotaImportDialog({
               <Button variant="ghost" size="sm" disabled={submitting} onClick={() => reset()}>
                 <ArrowLeftIcon className="size-4" /> 重新选择
               </Button>
-              <Button size="sm" onClick={submitAll} disabled={submitting || filledRows.length === 0}>
+              <Button
+                size="sm"
+                onClick={submitAll}
+                disabled={submitting || filledRows.length === 0}
+              >
                 {submitting ? <Loader2Icon className="mr-2 size-4 animate-spin" /> : null}
-                按计划分组导入（{new Set(filledRows.map((r) => r.values.transferPlanCode)).size} 个计划 / {filledRows.length} 行）
+                按计划分组导入（{new Set(filledRows.map((r) => r.values.transferPlanCode)).size}{" "}
+                个计划 / {filledRows.length} 行）
               </Button>
             </div>
           </div>
@@ -238,7 +297,11 @@ export function QuotaImportDialog({
                               : "text-muted-foreground"
                         }`}
                       >
-                        {r.status === "success" ? "成功" : r.status === "failed" ? `失败：${r.message}` : r.status}
+                        {r.status === "success"
+                          ? "成功"
+                          : r.status === "failed"
+                            ? `失败：${r.message}`
+                            : r.status}
                       </td>
                     </tr>
                   ))}
@@ -257,7 +320,11 @@ export function QuotaImportDialog({
                     results.filter((r) => r.status === "failed").map((r) => r.transferPlanCode),
                   )
                   if (failedPlans.size > 0) {
-                    setRows(rows?.filter((r) => failedPlans.has((r.values.transferPlanCode ?? "").trim())) ?? null)
+                    setRows(
+                      rows?.filter((r) =>
+                        failedPlans.has((r.values.transferPlanCode ?? "").trim()),
+                      ) ?? null,
+                    )
                   }
                 }}
               >

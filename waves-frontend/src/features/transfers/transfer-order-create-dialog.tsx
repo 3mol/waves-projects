@@ -19,8 +19,8 @@ import {
 } from "@/components/ui/table"
 import { ApiError } from "@/lib/api/client"
 import { createTransferOrder } from "@/lib/api/transfer"
-import { useTransferPlanList } from "@/lib/queries/use-transfer"
 import { useWarehouseList } from "@/lib/queries/use-inventory"
+import { useTransferPlanList } from "@/lib/queries/use-transfer"
 import { useQueryClient } from "@tanstack/react-query"
 import { PlusIcon, Trash2Icon } from "lucide-react"
 import { useEffect, useState } from "react"
@@ -77,7 +77,12 @@ export function TransferOrderCreateDialog({
 
   const validItems = items.filter((it) => it.skuCode.trim() !== "" && it.quantity >= 1)
   const valid =
-    code.trim() !== "" && planCode !== "" && fromWarehouse !== "" && toWarehouse !== "" && fromWarehouse !== toWarehouse && validItems.length > 0
+    code.trim() !== "" &&
+    planCode !== "" &&
+    fromWarehouse !== "" &&
+    toWarehouse !== "" &&
+    fromWarehouse !== toWarehouse &&
+    validItems.length > 0
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -114,7 +119,14 @@ export function TransferOrderCreateDialog({
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="transferOrderCode" label="调拨单编码" required value={code} onChange={setCode} placeholder="TO-2026-001" />
+            <Field
+              id="transferOrderCode"
+              label="调拨单编码"
+              required
+              value={code}
+              onChange={setCode}
+              placeholder="TO-2026-001"
+            />
             <div className="space-y-1.5">
               <span className="text-sm font-medium">调拨计划 *</span>
               <Combobox
@@ -153,7 +165,9 @@ export function TransferOrderCreateDialog({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setItems((its) => [...its, { key: Date.now(), skuCode: "", quantity: 1 }])}
+                onClick={() =>
+                  setItems((its) => [...its, { key: Date.now(), skuCode: "", quantity: 1 }])
+                }
               >
                 <PlusIcon className="size-4" /> 加一行
               </Button>
@@ -177,7 +191,9 @@ export function TransferOrderCreateDialog({
                           placeholder="SKU-RED-XL"
                           onChange={(e) =>
                             setItems((its) =>
-                              its.map((x) => (x.key === it.key ? { ...x, skuCode: e.target.value } : x)),
+                              its.map((x) =>
+                                x.key === it.key ? { ...x, skuCode: e.target.value } : x,
+                              ),
                             )
                           }
                         />
@@ -191,7 +207,9 @@ export function TransferOrderCreateDialog({
                           onChange={(e) =>
                             setItems((its) =>
                               its.map((x) =>
-                                x.key === it.key ? { ...x, quantity: Number(e.target.value) || 0 } : x,
+                                x.key === it.key
+                                  ? { ...x, quantity: Number(e.target.value) || 0 }
+                                  : x,
                               ),
                             )
                           }

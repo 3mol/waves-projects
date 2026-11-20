@@ -114,7 +114,9 @@ function TaskCenterPage() {
                   <TableCell className="font-mono">{t.taskCode}</TableCell>
                   <TableCell>{TaskCategoryLabels[t.category]}</TableCell>
                   <TableCell className="max-w-44 truncate text-xs" title={t.type}>
-                    {templateNames.get(t.type) ? `${templateNames.get(t.type)}（${t.type}）` : t.type}
+                    {templateNames.get(t.type)
+                      ? `${templateNames.get(t.type)}（${t.type}）`
+                      : t.type}
                   </TableCell>
                   <TableCell className="max-w-40 truncate text-xs">
                     {t.inputFileUrl ? (
