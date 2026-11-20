@@ -32,8 +32,14 @@ import { apiDelete, apiGet, apiPost, apiPut } from "./client"
 
 // ---- 调拨单（/api/transfer-order）----
 
-export function listTransferOrders(page = 0, size = 20): Promise<Page<TransferOrderResponse>> {
-  return apiGet(`/transfer-order?page=${page}&size=${size}`, TransferOrderPageSchema)
+export function listTransferOrders(
+  page = 0,
+  size = 20,
+  statuses?: string[],
+): Promise<Page<TransferOrderResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  for (const st of statuses ?? []) qs.append("status", st)
+  return apiGet(`/transfer-order?${qs}`, TransferOrderPageSchema)
 }
 
 export function getTransferOrder(code: string): Promise<TransferOrderResponse> {
