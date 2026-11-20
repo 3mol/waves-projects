@@ -39,6 +39,7 @@ function TransferOrderDetailPage() {
   // 数量流水（审计/回溯）：确认后才有内容，懒加载一次
   const [flows, setFlows] = useState<TransferFlowResponse[] | null>(null)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 流水仅随状态跃迁刷新一次，依赖整个 data 会在任何字段变化时重查
   useEffect(() => {
     if (!data || data.status === "DRAFT") return
     listTransferFlows(code)

@@ -1,10 +1,10 @@
 import { DataTable } from "@/components/data-table/data-table"
 import { Field } from "@/components/form/field"
+import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { EditDialog } from "@/features/common/edit-dialog"
 import { QuotaImportDialog } from "@/features/transfers/quota-import-dialog"
-import { StatusBadge } from "@/components/status-badge/status-badge"
 import { createTransferPlan } from "@/lib/api/transfer"
 import { useTransferPlanList } from "@/lib/queries/use-transfer"
 import { TransferPlanStatusLabels } from "@/lib/schemas/common"
@@ -81,7 +81,12 @@ function TransferPlanListPage() {
           error={error as Error | null}
           skeletonCols={4}
           pagination={pagination}
-          onRowClick={(row) => navigate({ to: "/transfers/transfer-plans/$code", params: { code: row.transferPlanCode } })}
+          onRowClick={(row) =>
+            navigate({
+              to: "/transfers/transfer-plans/$code",
+              params: { code: row.transferPlanCode },
+            })
+          }
         />
       </CardContent>
 
@@ -92,7 +97,12 @@ function TransferPlanListPage() {
         description="创建后为草稿态，导入额度批次并提交后才可被调拨单确认占用"
         defaultValues={{}}
         fields={[
-          { name: "transferPlanCode", label: "计划编码", required: true, placeholder: "TP-2026-001" },
+          {
+            name: "transferPlanCode",
+            label: "计划编码",
+            required: true,
+            placeholder: "TP-2026-001",
+          },
           { name: "remark", label: "备注" },
         ]}
         submitLabel="创建"

@@ -11,7 +11,12 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ApiError } from "@/lib/api/client"
-import { cancelTransferPlan, finishTransferPlan, removeQuotaBatch, submitTransferPlan } from "@/lib/api/transfer"
+import {
+  cancelTransferPlan,
+  finishTransferPlan,
+  removeQuotaBatch,
+  submitTransferPlan,
+} from "@/lib/api/transfer"
 import { useQuotaRemaining, useTransferPlan } from "@/lib/queries/use-transfer"
 import { TransferPlanStatusLabels } from "@/lib/schemas/common"
 import { useQueryClient } from "@tanstack/react-query"
@@ -145,7 +150,9 @@ function TransferPlanDetailPage() {
                 b.lines.map((line, i) => (
                   <TableRow key={`${b.batchCode}-${line.skuCode}-${i}`}>
                     <TableCell className="font-mono">{i === 0 ? b.batchCode : ""}</TableCell>
-                    <TableCell className="font-mono text-xs">{i === 0 ? b.importTaskCode : ""}</TableCell>
+                    <TableCell className="font-mono text-xs">
+                      {i === 0 ? b.importTaskCode : ""}
+                    </TableCell>
                     <TableCell className="font-mono">{line.toWarehouseCode}</TableCell>
                     <TableCell className="font-mono">{line.skuCode}</TableCell>
                     <TableCell className="text-right">{line.quantity}</TableCell>
@@ -157,7 +164,9 @@ function TransferPlanDetailPage() {
                           title="删除该批次（要求删除后各键余量仍覆盖活跃占用）"
                           disabled={pending !== null}
                           onClick={() =>
-                            run(`删除批次 ${b.batchCode}`, () => removeQuotaBatch(code, b.batchCode))
+                            run(`删除批次 ${b.batchCode}`, () =>
+                              removeQuotaBatch(code, b.batchCode),
+                            )
                           }
                         >
                           <Trash2Icon className="size-4" />
