@@ -1,15 +1,13 @@
 import { Field } from "@/components/form/field"
-import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -18,6 +16,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { B2Badge, InfoCard, SectionTitle } from "@/features/common/b2"
+import { DocRef } from "@/features/common/doc-ref"
 import {
   AddBoxDialog,
   DispatchDialog,
@@ -53,7 +53,6 @@ function FulfillmentDetailPage() {
   const queryClient = useQueryClient()
   const [pending, setPending] = useState<string | null>(null)
   const [members, setMembers] = useState<FulfillmentMemberResponse[] | null>(null)
-  // 对话框
   const [addBoxOpen, setAddBoxOpen] = useState(false)
   const [measureBox, setMeasureBox] = useState<string | null>(null)
   const [dispatchOpen, setDispatchOpen] = useState(false)
@@ -89,30 +88,23 @@ function FulfillmentDetailPage() {
 
   if (isLoading) {
     return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-6 w-1/3" />
-        </CardHeader>
-        <CardContent>
-          {Array.from({ length: 4 }).map((_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 骨架屏静态占位行
-            <Skeleton key={i} className="mb-3 h-5 w-full" />
+      <div className="space-y-4">
+        <div className="bg-muted h-6 w-1/3 animate-pulse rounded" />
+        <div className="grid grid-cols-4 gap-3">
+          {Array.from({ length: 8 }).map((_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: 骨架占位
+            <div key={i} className="bg-muted h-16 animate-pulse rounded-lg" />
           ))}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     )
   }
 
   if (error || !data) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>调拨履约详情</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
-        </CardContent>
-      </Card>
+      <div className="text-destructive rounded-xl border p-6 text-sm">
+        加载失败：{error?.message ?? "未知错误"}
+      </div>
     )
   }
 
@@ -126,248 +118,292 @@ function FulfillmentDetailPage() {
     status === "PENDING" || status === "WAREHOUSE_PROCESSING" || status === "WAIT_TRANSPORT"
 
   return (
-    <div className="flex flex-col gap-4">
-      <Button asChild variant="ghost" size="sm" className="w-fit">
-        <Link to="/transfers/fulfillments">
-          <ArrowLeft className="size-4" />
+    <div className="space-y-5">
+      {/* 面包屑即返回入口 */}
+      <div className="text-muted-foreground flex items-center gap-2 text-[13px]">
+        <ArrowLeft className="size-3.5" />
+        <Link to="/transfers/fulfillments" className="hover:text-b2-accent hover:underline">
           返回列表
         </Link>
-      </Button>
-      <Card>
-        <CardHeader className="flex-row items-start justify-between space-y-0">
-          <div className="space-y-1">
-            <CardTitle>{data.fulfillmentCode}</CardTitle>
-            <CardDescription className="flex items-center gap-3">
-              <StatusBadge value={data.status} labelMap={TransferFulfillmentStatusLabels} />
-              <span className="font-mono">目的仓 {data.toWarehouseCode}</span>
-              <span>{data.boxes.length} 箱</span>
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap justify-end gap-2">
-            {canDispatchToWarehouse && (
-              <Button
-                size="sm"
-                disabled={pending !== null}
-                onClick={() => run("下发仓库", () => dispatchToWarehouse(code))}
-              >
-                {pending === "下发仓库" ? "下发中…" : "下发仓库"}
-              </Button>
-            )}
-            {canPack && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={pending !== null}
-                onClick={() => setAddBoxOpen(true)}
-              >
-                <PackageIcon className="size-4" /> 装箱
-              </Button>
-            )}
-            {canPack && data.boxes.length > 0 && (
-              <Button
-                size="sm"
-                disabled={pending !== null}
-                onClick={() => run("装箱完成", () => completePacking(code))}
-              >
-                {pending === "装箱完成" ? "提交中…" : "装箱完成"}
-              </Button>
-            )}
-            {canRepack && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={pending !== null}
-                onClick={() => run("重装箱", () => repackFulfillment(code))}
-              >
-                重装箱
-              </Button>
-            )}
-            {canDispatch && (
-              <Button size="sm" disabled={pending !== null} onClick={() => setDispatchOpen(true)}>
-                <SendIcon className="size-4" /> 交运
-              </Button>
-            )}
-            {canAddMember && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={pending !== null}
-                onClick={() => {
-                  setNewMemberCode("")
-                  setAddMemberOpen(true)
-                }}
-              >
-                <UserPlusIcon className="size-4" /> 追加成员
-              </Button>
-            )}
-            {canCancel && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={pending !== null}
-                onClick={() => run("取消", () => cancelTransferFulfillment(code))}
-              >
-                {pending === "取消" ? "取消中…" : "取消"}
-              </Button>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-[140px_1fr] gap-y-3 text-sm">
-            <dt className="text-muted-foreground">成员调拨单</dt>
-            <dd className="font-mono">{data.memberOrderCodes.join("、") || "—"}</dd>
-            <dt className="text-muted-foreground">物流渠道</dt>
-            <dd className="font-mono">{data.channelCode || "—"}</dd>
-            {data.remark && (
-              <>
-                <dt className="text-muted-foreground">备注</dt>
-                <dd>{data.remark}</dd>
-              </>
-            )}
-          </dl>
+        <span>/</span>
+        <span>调拨履约</span>
+        <span>/</span>
+        <span className="font-mono">{code}</span>
+      </div>
 
-          {members !== null && members.length > 0 && (
-            <>
-              <h3 className="mt-6 mb-2 font-medium">成员对账</h3>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>调拨单</TableHead>
-                    <TableHead>调拨单状态</TableHead>
-                    <TableHead>加入履约</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {members.map((m) => (
-                    <TableRow key={m.transferOrderCode}>
-                      <TableCell className="font-mono">{m.transferOrderCode}</TableCell>
-                      <TableCell>{m.status ?? "—"}</TableCell>
-                      <TableCell>{m.joined ? "是" : "否"}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </>
+      {/* 单据头 */}
+      <div className="flex items-center gap-3.5">
+        <h1 className="font-mono text-[22px] font-bold tracking-tight">{code}</h1>
+        <B2Badge status={status} labels={TransferFulfillmentStatusLabels} />
+        <span className="text-muted-foreground font-mono text-sm">
+          目的仓 {data.toWarehouseCode}
+        </span>
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
+          {canDispatchToWarehouse && (
+            <Button
+              size="sm"
+              className="rounded-lg"
+              disabled={pending !== null}
+              onClick={() => run("下发仓库", () => dispatchToWarehouse(code))}
+            >
+              {pending === "下发仓库" ? "下发中…" : "下发仓库"}
+            </Button>
           )}
+          {canPack && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-lg"
+              disabled={pending !== null}
+              onClick={() => setAddBoxOpen(true)}
+            >
+              <PackageIcon className="size-4" /> 装箱
+            </Button>
+          )}
+          {canPack && data.boxes.length > 0 && (
+            <Button
+              size="sm"
+              className="rounded-lg"
+              disabled={pending !== null}
+              onClick={() => run("装箱完成", () => completePacking(code))}
+            >
+              {pending === "装箱完成" ? "提交中…" : "装箱完成"}
+            </Button>
+          )}
+          {canRepack && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-lg"
+              disabled={pending !== null}
+              onClick={() => run("重装箱", () => repackFulfillment(code))}
+            >
+              重装箱
+            </Button>
+          )}
+          {canDispatch && (
+            <Button
+              size="sm"
+              className="rounded-lg"
+              disabled={pending !== null}
+              onClick={() => setDispatchOpen(true)}
+            >
+              <SendIcon className="size-4" /> 交运
+            </Button>
+          )}
+          {canAddMember && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-lg"
+              disabled={pending !== null}
+              onClick={() => {
+                setNewMemberCode("")
+                setAddMemberOpen(true)
+              }}
+            >
+              <UserPlusIcon className="size-4" /> 追加成员
+            </Button>
+          )}
+          {canCancel && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-lg"
+              disabled={pending !== null}
+              onClick={() => run("取消", () => cancelTransferFulfillment(code))}
+            >
+              {pending === "取消" ? "取消中…" : "取消"}
+            </Button>
+          )}
+        </div>
+      </div>
 
-          <h3 className="mt-6 mb-2 font-medium">箱列表（{data.boxes.length}）</h3>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>箱号</TableHead>
-                <TableHead>状态</TableHead>
-                <TableHead>明细</TableHead>
-                <TableHead className="text-right">重量(kg)</TableHead>
-                <TableHead>关联运单</TableHead>
-                <TableHead>入库单</TableHead>
-                <TableHead>交运时间</TableHead>
-                <TableHead className="w-20" />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <InfoCard label="状态">
+          <B2Badge status={status} labels={TransferFulfillmentStatusLabels} />
+        </InfoCard>
+        <InfoCard label="目的仓">{data.toWarehouseCode}</InfoCard>
+        <InfoCard label="物流渠道">{data.channelCode || "—"}</InfoCard>
+        <InfoCard label="箱数">{data.boxes.length} 箱</InfoCard>
+      </div>
+
+      {/* 成员对账 */}
+      {members !== null && members.length > 0 && (
+        <>
+          <SectionTitle note={`${members.filter((m) => m.joined).length} 张已加入`}>
+            成员调拨单
+          </SectionTitle>
+          <div className="overflow-hidden rounded-xl border border-b2-line">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-b2-paper hover:bg-b2-paper">
+                  <TableHead className="px-4 py-2.5 text-xs font-semibold">调拨单</TableHead>
+                  <TableHead className="px-4 py-2.5 text-xs font-semibold">调拨单状态</TableHead>
+                  <TableHead className="px-4 py-2.5 text-xs font-semibold">加入履约</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {members.map((m) => (
+                  <TableRow key={m.transferOrderCode}>
+                    <TableCell className="px-4 py-3">
+                      <DocRef type="transfer-order" code={m.transferOrderCode} />
+                    </TableCell>
+                    <TableCell className="px-4 py-3">{m.status ?? "—"}</TableCell>
+                    <TableCell className="px-4 py-3">
+                      {m.joined ? "是" : <span className="text-muted-foreground">否</span>}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      )}
+
+      {/* 箱列表 */}
+      <SectionTitle note={`${data.boxes.length} 箱`}>箱列表</SectionTitle>
+      <div className="overflow-hidden rounded-xl border border-b2-line">
+        <Table>
+          <TableHeader>
+            <TableRow className="bg-b2-paper hover:bg-b2-paper">
+              <TableHead className="px-4 py-2.5 text-xs font-semibold">箱号</TableHead>
+              <TableHead className="px-4 py-2.5 text-xs font-semibold">状态</TableHead>
+              <TableHead className="px-4 py-2.5 text-xs font-semibold">明细</TableHead>
+              <TableHead className="px-4 py-2.5 text-right text-xs font-semibold">
+                重量(kg)
+              </TableHead>
+              <TableHead className="px-4 py-2.5 text-xs font-semibold">关联运单</TableHead>
+              <TableHead className="px-4 py-2.5 text-xs font-semibold">入库单</TableHead>
+              <TableHead className="px-4 py-2.5 text-xs font-semibold">交运时间</TableHead>
+              <TableHead className="w-20 px-4 py-2.5" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.boxes.map((b) => (
+              <TableRow key={b.boxCode}>
+                <TableCell className="px-4 py-3 font-mono text-xs">{b.boxCode}</TableCell>
+                <TableCell className="px-4 py-3">
+                  <B2Badge status={b.status} labels={BoxStatusLabels} />
+                </TableCell>
+                <TableCell className="text-muted-foreground px-4 py-3 text-xs">
+                  {b.items.map((it) => `${it.skuCode}×${it.quantity}`).join("、") || "—"}
+                </TableCell>
+                <TableCell className="px-4 py-3 text-right font-mono">{b.weight ?? "—"}</TableCell>
+                <TableCell className="px-4 py-3">
+                  <DocRef type="shipment" code={b.shipmentCode} />
+                </TableCell>
+                <TableCell className="px-4 py-3">
+                  <DocRef type="inbound-order" code={b.inboundOrderCode} />
+                </TableCell>
+                <TableCell className="px-4 py-3">{formatDateTime(b.dispatchedAt) || "—"}</TableCell>
+                <TableCell className="px-4 py-3">
+                  <div className="flex gap-1">
+                    {b.status === "CREATED" && (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="称重/量方"
+                          onClick={() => setMeasureBox(b.boxCode)}
+                        >
+                          <RulerIcon className="size-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="拆箱"
+                          disabled={pending !== null}
+                          onClick={() =>
+                            run(`拆箱 ${b.boxCode}`, () => removeFulfillmentBox(code, b.boxCode))
+                          }
+                        >
+                          <Trash2Icon className="size-4" />
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.boxes.map((b) => (
-                <TableRow key={b.boxCode}>
-                  <TableCell className="font-mono">{b.boxCode}</TableCell>
-                  <TableCell>
-                    <StatusBadge value={b.status} labelMap={BoxStatusLabels} />
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    {b.items.map((it) => `${it.skuCode}×${it.quantity}`).join("、") || "—"}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">{b.weight ?? "—"}</TableCell>
-                  <TableCell className="font-mono text-xs">{b.shipmentCode || "—"}</TableCell>
-                  <TableCell className="font-mono text-xs">{b.inboundOrderCode || "—"}</TableCell>
-                  <TableCell>{formatDateTime(b.dispatchedAt)}</TableCell>
-                  <TableCell>
-                    <div className="flex gap-1">
-                      {b.status === "CREATED" && (
-                        <>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="称重/量方"
-                            onClick={() => setMeasureBox(b.boxCode)}
-                          >
-                            <RulerIcon className="size-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="拆箱"
-                            disabled={pending !== null}
-                            onClick={() =>
-                              run(`拆箱 ${b.boxCode}`, () => removeFulfillmentBox(code, b.boxCode))
-                            }
-                          >
-                            <Trash2Icon className="size-4" />
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-              {data.boxes.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={8} className="text-muted-foreground py-4 text-center">
-                    暂无箱（仓库处理中可「装箱」）
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
+            ))}
+            {data.boxes.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={8} className="text-muted-foreground p-8 text-center text-sm">
+                  暂无箱（仓库处理中可「装箱」）
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
 
-          {data.inboundLinks.length > 0 && (
-            <>
-              <h3 className="mt-6 mb-2 font-medium">入库关联（{data.inboundLinks.length}）</h3>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>运单</TableHead>
-                    <TableHead>入库单</TableHead>
-                    <TableHead>已确认</TableHead>
+      {/* 入库关联 */}
+      {data.inboundLinks.length > 0 && (
+        <>
+          <SectionTitle note={`${data.inboundLinks.length} 条`}>入库关联</SectionTitle>
+          <div className="overflow-hidden rounded-xl border border-b2-line">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-b2-paper hover:bg-b2-paper">
+                  <TableHead className="px-4 py-2.5 text-xs font-semibold">运单</TableHead>
+                  <TableHead className="px-4 py-2.5 text-xs font-semibold">入库单</TableHead>
+                  <TableHead className="px-4 py-2.5 text-xs font-semibold">已确认</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.inboundLinks.map((l) => (
+                  <TableRow key={`${l.shipmentCode}-${l.inboundOrderCode}`}>
+                    <TableCell className="px-4 py-3">
+                      <DocRef type="shipment" code={l.shipmentCode} />
+                    </TableCell>
+                    <TableCell className="px-4 py-3">
+                      <DocRef type="inbound-order" code={l.inboundOrderCode} />
+                    </TableCell>
+                    <TableCell className="px-4 py-3">
+                      {l.confirmed ? "是" : <span className="text-muted-foreground">否</span>}
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.inboundLinks.map((l) => (
-                    <TableRow key={`${l.shipmentCode}-${l.inboundOrderCode}`}>
-                      <TableCell className="font-mono">{l.shipmentCode}</TableCell>
-                      <TableCell className="font-mono">{l.inboundOrderCode}</TableCell>
-                      <TableCell>{l.confirmed ? "是" : "否"}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </>
-          )}
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      )}
 
-          {data.allocations.length > 0 && (
-            <>
-              <h3 className="mt-6 mb-2 font-medium">货件分配（{data.allocations.length}）</h3>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>运单</TableHead>
-                    <TableHead>调拨单</TableHead>
-                    <TableHead>SKU</TableHead>
-                    <TableHead className="text-right">数量</TableHead>
+      {/* 货件分配 */}
+      {data.allocations.length > 0 && (
+        <>
+          <SectionTitle note={`${data.allocations.length} 条`}>货件分配</SectionTitle>
+          <div className="overflow-hidden rounded-xl border border-b2-line">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-b2-paper hover:bg-b2-paper">
+                  <TableHead className="px-4 py-2.5 text-xs font-semibold">运单</TableHead>
+                  <TableHead className="px-4 py-2.5 text-xs font-semibold">调拨单</TableHead>
+                  <TableHead className="px-4 py-2.5 text-xs font-semibold">SKU</TableHead>
+                  <TableHead className="px-4 py-2.5 text-right text-xs font-semibold">
+                    数量
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.allocations.map((a, i) => (
+                  <TableRow key={`${a.shipmentCode}-${a.transferOrderCode}-${a.skuCode}-${i}`}>
+                    <TableCell className="px-4 py-3">
+                      <DocRef type="shipment" code={a.shipmentCode} />
+                    </TableCell>
+                    <TableCell className="px-4 py-3">
+                      <DocRef type="transfer-order" code={a.transferOrderCode} />
+                    </TableCell>
+                    <TableCell className="px-4 py-3 font-mono text-xs">{a.skuCode}</TableCell>
+                    <TableCell className="px-4 py-3 text-right font-mono">{a.quantity}</TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.allocations.map((a, i) => (
-                    <TableRow key={`${a.shipmentCode}-${a.transferOrderCode}-${a.skuCode}-${i}`}>
-                      <TableCell className="font-mono">{a.shipmentCode}</TableCell>
-                      <TableCell className="font-mono">{a.transferOrderCode}</TableCell>
-                      <TableCell className="font-mono">{a.skuCode}</TableCell>
-                      <TableCell className="text-right font-mono">{a.quantity}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </>
-          )}
-        </CardContent>
-      </Card>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      )}
 
       {addBoxOpen && (
         <AddBoxDialog
@@ -396,41 +432,39 @@ function FulfillmentDetailPage() {
       )}
 
       {/* 追加成员（PENDING 态，交运前） */}
-      {addMemberOpen && (
-        <Dialog open={addMemberOpen} onOpenChange={setAddMemberOpen}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>追加成员调拨单</DialogTitle>
-              <DialogDescription>仅限同目的仓、已确认且未加入其他履约的调拨单</DialogDescription>
-            </DialogHeader>
-            <Field
-              id="newMemberCode"
-              label="调拨单编码"
-              required
-              value={newMemberCode}
-              onChange={setNewMemberCode}
-              placeholder="TO-2026-001"
-            />
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => setAddMemberOpen(false)}>
-                取消
-              </Button>
-              <Button
-                size="sm"
-                disabled={newMemberCode.trim() === "" || pending !== null}
-                onClick={() =>
-                  run("追加成员", async () => {
-                    await addFulfillmentMember(code, newMemberCode.trim())
-                    setAddMemberOpen(false)
-                  })
-                }
-              >
-                {pending === "追加成员" ? "追加中…" : "追加"}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
+      <Dialog open={addMemberOpen} onOpenChange={setAddMemberOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>追加成员调拨单</DialogTitle>
+            <DialogDescription>仅限同目的仓、已确认且未加入其他履约的调拨单</DialogDescription>
+          </DialogHeader>
+          <Field
+            id="newMemberCode"
+            label="调拨单编码"
+            required
+            value={newMemberCode}
+            onChange={setNewMemberCode}
+            placeholder="TO-2026-001"
+          />
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setAddMemberOpen(false)}>
+              取消
+            </Button>
+            <Button
+              size="sm"
+              disabled={newMemberCode.trim() === "" || pending !== null}
+              onClick={() =>
+                run("追加成员", async () => {
+                  await addFulfillmentMember(code, newMemberCode.trim())
+                  setAddMemberOpen(false)
+                })
+              }
+            >
+              {pending === "追加成员" ? "追加中…" : "追加"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
