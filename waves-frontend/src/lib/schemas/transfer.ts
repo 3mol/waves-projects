@@ -143,3 +143,88 @@ export type ImportQuotaBatchRequest = {
   importTaskCode: string
   lines: { toWarehouseCode: string; skuCode: string; quantity: number }[]
 }
+
+// ---- 调拨履约（TransferFulfillment，对齐后端 TransferFulfillmentDto.kt）----
+
+export const InboundLinkResponseSchema = z
+  .object({
+    shipmentCode: z.string(),
+    inboundOrderCode: z.string(),
+    confirmed: z.boolean(),
+  })
+  .strict()
+export type InboundLinkResponse = z.infer<typeof InboundLinkResponseSchema>
+
+export const AllocationResponseSchema = z
+  .object({
+    shipmentCode: z.string(),
+    transferOrderCode: z.string(),
+    skuCode: z.string(),
+    quantity: z.number(),
+  })
+  .strict()
+export type AllocationResponse = z.infer<typeof AllocationResponseSchema>
+
+export const FulfillmentResponseSchema = z
+  .object({
+    fulfillmentCode: z.string(),
+    status: z.string(),
+    toWarehouseCode: z.string(),
+    channelCode: z.string().nullable(),
+    memberOrderCodes: z.array(z.string()),
+    remark: z.string().nullable(),
+    boxes: z.array(BoxResponseSchema),
+    inboundLinks: z.array(InboundLinkResponseSchema),
+    allocations: z.array(AllocationResponseSchema),
+  })
+  .strict()
+export type FulfillmentResponse = z.infer<typeof FulfillmentResponseSchema>
+
+export const FulfillmentPageSchema = pageSchema(FulfillmentResponseSchema)
+
+/** 成员调拨单对账视图（创建履约时可据此排除已加入的）。 */
+export const FulfillmentMemberResponseSchema = z
+  .object({
+    transferOrderCode: z.string(),
+    status: z.string().nullable(),
+    fulfillmentCode: z.string().nullable(),
+    joined: z.boolean(),
+  })
+  .strict()
+export type FulfillmentMemberResponse = z.infer<typeof FulfillmentMemberResponseSchema>
+
+/** 交运结果（创建物流货件）。 */
+export const DispatchResponseSchema = z
+  .object({
+    shipmentCode: z.string(),
+    trackingNo: z.string(),
+  })
+  .strict()
+export type DispatchResponse = z.infer<typeof DispatchResponseSchema>
+
+export type CreateFulfillmentRequest = {
+  fulfillmentCode: string
+  memberOrderCodes: string[]
+  remark?: string
+}
+
+export type AddBoxRequest = {
+  boxCode: string
+  items: { skuCode: string; quantity: number }[]
+  packForOrderCode?: string
+}
+
+export type MeasureBoxRequest = {
+  weight?: number
+  length?: number
+  width?: number
+  height?: number
+}
+
+export type DispatchFulfillmentRequest = {
+  boxCodes: string[]
+  channelCode: string
+  destinationCountry?: string
+  destinationZone?: string
+  logisticsAttributes?: string[]
+}
