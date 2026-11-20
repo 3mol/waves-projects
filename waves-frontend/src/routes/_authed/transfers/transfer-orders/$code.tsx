@@ -131,60 +131,73 @@ function TransferOrderDetailPage() {
           </div>
         </CardHeader>
         <CardContent>
-          <dl className="grid grid-cols-[140px_1fr] gap-y-3 text-sm">
-            <dt className="text-muted-foreground">调拨计划</dt>
-            <dd className="font-mono">{data.transferPlanCode || "—"}</dd>
-            <dt className="text-muted-foreground">履约单</dt>
-            <dd className="font-mono">{data.fulfillmentCode || "—"}</dd>
-            <dt className="text-muted-foreground">出库单</dt>
-            <dd className="font-mono">{data.outboundOrderCode || "—"}</dd>
-            <dt className="text-muted-foreground">明细数</dt>
-            <dd>{data.items.length} 项</dd>
-            <dt className="text-muted-foreground">箱数</dt>
-            <dd>{data.boxes.length} 箱</dd>
-            {data.labels.length > 0 && (
-              <>
-                <dt className="text-muted-foreground">标记</dt>
-                <dd>{data.labels.map((l) => ProcessLabelLabels[l] ?? l).join("、")}</dd>
-              </>
-            )}
-            <dt className="text-muted-foreground">确认时间</dt>
-            <dd>{formatDateTime(data.confirmedAt)}</dd>
-            <dt className="text-muted-foreground">完成时间</dt>
-            <dd>{formatDateTime(data.completedAt)}</dd>
-            {data.remark && (
-              <>
-                <dt className="text-muted-foreground">备注</dt>
-                <dd>{data.remark}</dd>
-              </>
-            )}
-          </dl>
+          {/* B2 信息卡网格：标签 + 等宽值，空值降为 muted */}
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <InfoCard label="路线">
+              {data.fromWarehouseCode} → {data.toWarehouseCode}
+            </InfoCard>
+            <InfoCard label="调拨计划">{data.transferPlanCode || "—"}</InfoCard>
+            <InfoCard label="履约单">{data.fulfillmentCode || "—"}</InfoCard>
+            <InfoCard label="出库单">{data.outboundOrderCode || "—"}</InfoCard>
+            <InfoCard label="确认时间">{formatDateTime(data.confirmedAt)}</InfoCard>
+            <InfoCard label="完成时间">{formatDateTime(data.completedAt)}</InfoCard>
+            <InfoCard label="标记">
+              {data.labels.length > 0
+                ? data.labels.map((l) => ProcessLabelLabels[l] ?? l).join("、")
+                : "—"}
+            </InfoCard>
+            <InfoCard label="备注">{data.remark || "—"}</InfoCard>
+          </div>
 
-          <h3 className="mt-6 mb-2 font-medium">调拨明细（{data.items.length}）</h3>
+          <h3 className="mt-6 mb-2 text-[13px] font-bold">
+            调拨明细{" "}
+            <span className="text-muted-foreground text-xs font-normal">
+              {data.items.length} 项
+            </span>
+          </h3>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>SKU</TableHead>
-                <TableHead className="text-right">需求数</TableHead>
-                <TableHead className="text-right">已交运</TableHead>
-                <TableHead className="text-right">已签收</TableHead>
+                <TableHead className="text-right">需求</TableHead>
+                <TableHead className="w-[30%]">进度（交运 / 签收）</TableHead>
                 <TableHead className="text-right">已取消</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.items.map((it) => (
-                <TableRow key={it.skuCode}>
-                  <TableCell className="font-mono">{it.skuCode}</TableCell>
-                  <TableCell className="text-right">{it.quantity}</TableCell>
-                  <TableCell className="text-right">{it.dispatchedQuantity}</TableCell>
-                  <TableCell className="text-right">{it.deliveredQuantity}</TableCell>
-                  <TableCell className="text-right">{it.cancelledQuantity}</TableCell>
-                </TableRow>
-              ))}
+              {data.items.map((it) => {
+                const pct =
+                  it.quantity > 0 ? Math.round((it.deliveredQuantity / it.quantity) * 100) : 0
+                return (
+                  <TableRow key={it.skuCode}>
+                    <TableCell className="font-mono">{it.skuCode}</TableCell>
+                    <TableCell className="text-right font-mono">{it.quantity}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2.5">
+                        <div className="bg-muted h-1.5 flex-1 overflow-hidden rounded-full border">
+                          <div
+                            className="bg-primary h-full rounded-full transition-[width]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="text-muted-foreground shrink-0 font-mono text-xs">
+                          {it.dispatchedQuantity}/{it.quantity} 交运 · {it.deliveredQuantity} 签收
+                        </span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right font-mono">{it.cancelledQuantity}</TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
 
-          <h3 className="mt-6 mb-2 font-medium">箱列表（{data.boxes.length}）</h3>
+          <h3 className="mt-6 mb-2 text-[13px] font-bold">
+            箱列表{" "}
+            <span className="text-muted-foreground text-xs font-normal">
+              {data.boxes.length} 箱
+            </span>
+          </h3>
           <Table>
             <TableHeader>
               <TableRow>
@@ -221,40 +234,56 @@ function TransferOrderDetailPage() {
 
           {flows !== null && (
             <>
-              <h3 className="mt-6 mb-2 font-medium">数量流水（{flows.length}）</h3>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>类型</TableHead>
-                    <TableHead>SKU</TableHead>
-                    <TableHead className="text-right">数量</TableHead>
-                    <TableHead>来源</TableHead>
-                    <TableHead>时间</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {flows.map((f, i) => (
-                    <TableRow key={`${f.sourceRef}-${i}`}>
-                      <TableCell>{TransferFlowKindLabels[f.kind] ?? f.kind}</TableCell>
-                      <TableCell className="font-mono">{f.skuCode}</TableCell>
-                      <TableCell className="text-right">{f.qty}</TableCell>
-                      <TableCell className="font-mono text-xs">{f.sourceRef}</TableCell>
-                      <TableCell>{formatDateTime(f.createdAt)}</TableCell>
-                    </TableRow>
-                  ))}
-                  {flows.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-muted-foreground py-4 text-center">
-                        暂无流水
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
+              <h3 className="mt-6 mb-1 text-[13px] font-bold">
+                数量流水{" "}
+                <span className="text-muted-foreground text-xs font-normal">append-only 审计</span>
+              </h3>
+              <div className="rounded-xl border p-3 px-4">
+                {flows.map((f, i) => (
+                  <div
+                    key={`${f.sourceRef}-${i}`}
+                    className="flex items-baseline gap-3.5 border-b py-2.5 last:border-b-0"
+                  >
+                    <span
+                      className={`mt-1.5 h-2.5 w-2.5 shrink-0 self-center rounded-full ${
+                        f.kind === "CANCELLED" ? "bg-border" : "bg-primary"
+                      }`}
+                    />
+                    <span className="text-[13.5px] font-bold">
+                      {TransferFlowKindLabels[f.kind] ?? f.kind}
+                    </span>
+                    <span className="font-mono text-xs font-medium text-emerald-600">+{f.qty}</span>
+                    <span className="text-muted-foreground font-mono text-xs">
+                      {f.skuCode} · {f.sourceRef}
+                    </span>
+                    <span className="text-muted-foreground ml-auto text-xs">
+                      {formatDateTime(f.createdAt)} · {f.operatorId}
+                    </span>
+                  </div>
+                ))}
+                {flows.length === 0 && (
+                  <p className="text-muted-foreground py-3 text-center text-sm">暂无流水</p>
+                )}
+              </div>
             </>
           )}
         </CardContent>
       </Card>
+    </div>
+  )
+}
+
+/** B2 信息卡：标签 + 等宽值，空值降为 muted。 */
+function InfoCard({ label, children }: { label: string; children: React.ReactNode }) {
+  const dim = children === "—"
+  return (
+    <div className="rounded-lg border px-4 py-3">
+      <div className="text-muted-foreground mb-0.5 text-xs font-medium">{label}</div>
+      <div
+        className={`font-mono text-[13.5px] font-medium ${dim ? "text-muted-foreground font-normal" : ""}`}
+      >
+        {children}
+      </div>
     </div>
   )
 }

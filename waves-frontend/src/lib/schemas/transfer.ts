@@ -62,6 +62,16 @@ export type TransferOrderResponse = z.infer<typeof TransferOrderResponseSchema>
 export const TransferOrderListSchema = z.array(TransferOrderResponseSchema)
 export const TransferOrderPageSchema = pageSchema(TransferOrderResponseSchema)
 
+/** 调拨单统计（页面契约四件套之二，KPI 卡数据源）。 */
+export const TransferOrderStatsSchema = z
+  .object({
+    total: z.number(),
+    byStatus: z.record(z.string(), z.number()),
+    extra: z.record(z.string(), z.number()),
+  })
+  .strict()
+export type TransferOrderStats = z.infer<typeof TransferOrderStatsSchema>
+
 /** 数量流水（审计/回溯）：kind 的中文映射见 common.ts TransferFlowKindLabels。 */
 export const TransferFlowResponseSchema = z
   .object({

@@ -19,6 +19,12 @@ interface TransferOrderRepository : Repository<TransferOrder, Long> {
 
     fun findByPlanCode(planCode: String): List<TransferOrder>
 
+    /** stats 端点用：按状态计数（领域页面契约四件套之一）。 */
+    fun countByStatus(status: TransferStatus): Long
+
+    /** stats 端点用：已确认且尚未组入履约单的数量（extra 指标 pendingFulfillment）。 */
+    fun countByStatusAndFulfillmentCodeIsNull(status: TransferStatus): Long
+
     /**
      * 跨聚合读白名单（主文档 §8）：计划额度活跃占用投影
      * = Σ(单.净额度流水) 按 (toWarehouseCode, skuCode) 分组；DRAFT/CANCELLED 单净占用为 0。
