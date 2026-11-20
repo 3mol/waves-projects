@@ -100,3 +100,13 @@ data class TransferFlowResponse(
 
 
 
+
+/**
+ * 调拨单统计（领域页面契约四件套之二，列表页 KPI 卡数据源）：
+ * total + byStatus 为标准字段，extra 放域特有指标（pendingFulfillment = 已确认未组履约数）。
+ */
+data class TransferOrderStatsResponse(
+    val total: Long,
+    val byStatus: Map<String, Long>,
+    val extra: Map<String, Long> = emptyMap(),
+)

@@ -8,6 +8,7 @@ import cc.miaooo.waves.transfer.dto.CreateTransferOrderRequest
 import cc.miaooo.waves.transfer.dto.ReplaceItemsRequest
 import cc.miaooo.waves.transfer.dto.TransferFlowResponse
 import cc.miaooo.waves.transfer.dto.TransferOrderResponse
+import cc.miaooo.waves.transfer.dto.TransferOrderStatsResponse
 import cc.miaooo.waves.transfer.service.TransferFulfillmentService
 import cc.miaooo.waves.transfer.service.TransferOrderService
 import jakarta.validation.Valid
@@ -39,6 +40,11 @@ class TransferOrderController(
         @RequestParam(defaultValue = "20") size: Int,
     ): ResponseDto<PageResponse<TransferOrderResponse>> =
         ResponseDto.success(transferOrderService.list(PageRequest.of(page, size)))
+
+    /** 统计（页面契约四件套之二，KPI 卡数据源）。字面量路由，声明在 /code/{code} 之前。 */
+    @GetMapping("/stats")
+    fun stats(): ResponseDto<TransferOrderStatsResponse> =
+        ResponseDto.success(transferOrderService.stats())
 
     @GetMapping("/code/{code}")
     fun getByCode(@PathVariable code: String): ResponseDto<TransferOrderResponse> =

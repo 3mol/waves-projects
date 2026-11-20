@@ -27,4 +27,10 @@ class InMemoryTransferOrderRepository : InMemoryRepository<TransferOrder>(), Tra
 
     override fun findByPlanCode(planCode: String): List<TransferOrder> =
         store.values.filter { it.transferPlanCode == planCode }
+
+    override fun countByStatus(status: TransferStatus): Long =
+        store.values.count { it.status == status }.toLong()
+
+    override fun countByStatusAndFulfillmentCodeIsNull(status: TransferStatus): Long =
+        store.values.count { it.status == status && it.fulfillmentCode == null }.toLong()
 }

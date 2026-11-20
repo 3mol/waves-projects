@@ -22,6 +22,8 @@ import {
   TransferOrderPageSchema,
   type TransferOrderResponse,
   TransferOrderResponseSchema,
+  type TransferOrderStats,
+  TransferOrderStatsSchema,
   TransferPlanPageSchema,
   type TransferPlanResponse,
   TransferPlanResponseSchema,
@@ -36,6 +38,11 @@ export function listTransferOrders(page = 0, size = 20): Promise<Page<TransferOr
 
 export function getTransferOrder(code: string): Promise<TransferOrderResponse> {
   return apiGet(`/transfer-order/code/${code}`, TransferOrderResponseSchema)
+}
+
+/** 统计（页面契约四件套之二，KPI 卡数据源）。 */
+export function getTransferOrderStats(): Promise<TransferOrderStats> {
+  return apiGet("/transfer-order/stats", TransferOrderStatsSchema)
 }
 
 export function createTransferOrder(

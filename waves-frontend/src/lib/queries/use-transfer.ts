@@ -2,6 +2,7 @@ import {
   getQuotaRemaining,
   getTransferFulfillment,
   getTransferOrder,
+  getTransferOrderStats,
   getTransferPlan,
   listTransferFulfillments,
   listTransferOrders,
@@ -14,6 +15,14 @@ export function useTransferOrderList() {
   return usePagedQuery({
     queryKey: "transfer-order",
     fetcher: (page, size) => listTransferOrders(page, size),
+  })
+}
+
+/** 统计（KPI 卡）：与列表同域 key 前缀，操作后一并 invalidate。 */
+export function useTransferOrderStats() {
+  return useQuery({
+    queryKey: ["transfer-order", "stats"],
+    queryFn: getTransferOrderStats,
   })
 }
 
