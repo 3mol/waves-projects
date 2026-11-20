@@ -143,22 +143,8 @@ class TaskService(
         return TaskResponse.from(task)
     }
 
-    fun delete(code: String) {
-        val task = taskRepository.findByCode(code)
-            ?: throw BusinessException(BusinessException.TASK_NOT_FOUND, "任务不存在: $code")
-        if (!task.isTerminal) {
-            throw BusinessException(
-                BusinessException.TASK_STATUS_INVALID,
-                "仅终态任务可删除，当前状态: ${task.status}"
-            )
-        }
-        task.inputFileUrl?.let { runCatching { storage.delete(it) } }
-        task.outputFileUrl?.let { runCatching { storage.delete(it) } }
-        // 行级明细无外键约束（V1 风格），删除任务时显式级联清理
-        task.id?.let { taskRowResultRepository.deleteByTaskId(it) }
-        task.id?.let { taskRepository.deleteById(it) }
-        cancellationRegistry.clear(code)
-    }
+    // 任务不提供删除（审计留痕：任务、行级明细与产物文件随历史保留），
+    // 原 delete 能力已移除；如需空间治理走 offline 归档流程。
 
     /** 下载产物 / 失败报告。返回 fileName + InputStream，由 controller 写到响应。 */
     fun openOutput(code: String): Pair<String, InputStream> {

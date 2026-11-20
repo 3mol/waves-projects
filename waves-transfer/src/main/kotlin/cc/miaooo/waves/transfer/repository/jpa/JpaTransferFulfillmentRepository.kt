@@ -16,6 +16,12 @@ interface JpaTransferFulfillmentRepositoryInner : JpaRepository<TransferFulfillm
     fun existsByBoxesBoxCode(boxCode: String): Boolean
     fun findByBoxesBoxCode(@Param("boxCode") boxCode: String): TransferFulfillment?
     fun findByStatusIn(statuses: List<TransferFulfillmentStatus>): List<TransferFulfillment>
+    fun findByStatusIn(
+        statuses: List<TransferFulfillmentStatus>,
+        pageable: Pageable,
+    ): Page<TransferFulfillment>
+
+    fun countByStatus(status: TransferFulfillmentStatus): Long
 }
 
 @Repository
@@ -48,4 +54,11 @@ class JpaTransferFulfillmentRepositoryAdapter(
 
     override fun findByStatuses(statuses: List<TransferFulfillmentStatus>): List<TransferFulfillment> =
         inner.findByStatusIn(statuses)
+
+    override fun findByStatusIn(
+        statuses: List<TransferFulfillmentStatus>,
+        pageable: Pageable,
+    ): Page<TransferFulfillment> = inner.findByStatusIn(statuses, pageable)
+
+    override fun countByStatus(status: TransferFulfillmentStatus): Long = inner.countByStatus(status)
 }

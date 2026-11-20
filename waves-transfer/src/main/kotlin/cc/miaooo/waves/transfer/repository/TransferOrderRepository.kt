@@ -2,6 +2,8 @@ package cc.miaooo.waves.transfer.repository
 
 import cc.miaooo.waves.common.enum.TransferStatus
 import cc.miaooo.waves.common.repository.Repository
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import cc.miaooo.waves.transfer.entity.QuotaFlowKind
 import cc.miaooo.waves.transfer.entity.TransferOrder
 import cc.miaooo.waves.transfer.entity.WarehouseSkuKey
@@ -18,6 +20,15 @@ interface TransferOrderRepository : Repository<TransferOrder, Long> {
     fun findActiveByFulfillmentCode(fulfillmentCode: String): List<TransferOrder>
 
     fun findByPlanCode(planCode: String): List<TransferOrder>
+
+    /** 列表状态筛选（页面契约四件套之一的服务端筛选）。 */
+    fun findByStatusIn(statuses: List<TransferStatus>, pageable: Pageable): Page<TransferOrder>
+
+    /** stats 端点用：按状态计数（领域页面契约四件套之一）。 */
+    fun countByStatus(status: TransferStatus): Long
+
+    /** stats 端点用：已确认且尚未组入履约单的数量（extra 指标 pendingFulfillment）。 */
+    fun countByStatusAndFulfillmentCodeIsNull(status: TransferStatus): Long
 
     /**
      * 跨聚合读白名单（主文档 §8）：计划额度活跃占用投影

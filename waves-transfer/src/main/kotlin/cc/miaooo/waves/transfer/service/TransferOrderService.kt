@@ -1,6 +1,7 @@
 package cc.miaooo.waves.transfer.service
 
 import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.enum.TransferStatus
 import cc.miaooo.waves.common.dto.SkuQty
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.dto.unwrapOrThrow
@@ -16,6 +17,7 @@ import cc.miaooo.waves.transfer.dto.CreateTransferOrderRequest
 import cc.miaooo.waves.transfer.dto.ReplaceItemsRequest
 import cc.miaooo.waves.transfer.dto.TransferFlowResponse
 import cc.miaooo.waves.transfer.dto.TransferOrderResponse
+import cc.miaooo.waves.transfer.dto.TransferOrderStatsResponse
 import cc.miaooo.waves.transfer.entity.Operator
 import cc.miaooo.waves.transfer.entity.QuantityFlowKind
 import cc.miaooo.waves.transfer.entity.TransferCancelType
@@ -182,8 +184,24 @@ class TransferOrderService(
         }
     }
 
-    fun list(pageable: Pageable): PageResponse<TransferOrderResponse> =
-        transferOrderRepository.findAll(pageable).toResponse(::toResponse)
+    fun list(pageable: Pageable, statuses: List<TransferStatus>? = null): PageResponse<TransferOrderResponse> {
+        val page = statuses?.takeIf { it.isNotEmpty() }
+            ?.let { transferOrderRepository.findByStatusIn(it, pageable) }
+            ?: transferOrderRepository.findAll(pageable)
+        return page.toResponse(::toResponse)
+    }
+
+    /** stats 端点（页面契约四件套之二）：按状态计数 + 域特有指标。 */
+    fun stats(): TransferOrderStatsResponse {
+        val byStatus = TransferStatus.entries.associate { it.name to transferOrderRepository.countByStatus(it) }
+        return TransferOrderStatsResponse(
+            total = byStatus.values.sum(),
+            byStatus = byStatus,
+            extra = mapOf(
+                "pendingFulfillment" to transferOrderRepository.countByStatusAndFulfillmentCodeIsNull(TransferStatus.CONFIRMED),
+            ),
+        )
+    }
 
     // ———— 内部 ————
 

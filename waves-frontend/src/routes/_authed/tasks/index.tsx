@@ -19,14 +19,14 @@ import { ExportDialog } from "@/features/tasks/export-dialog"
 import { ImportDialog } from "@/features/tasks/import-dialog"
 import { ReadOnlyRowsTable } from "@/features/tasks/import-rows-table"
 import { TaskStatusBadge } from "@/features/tasks/task-status-badge"
-import { cancelTask, deleteTask, fetchTaskInput, taskInputUrl, taskResultUrl } from "@/lib/api/task"
-import { useTaskList, useTemplate } from "@/lib/queries/use-task"
+import { cancelTask, fetchTaskInput, taskInputUrl, taskResultUrl } from "@/lib/api/task"
+import { useTaskList, useTemplate, useTemplateList } from "@/lib/queries/use-task"
 import { type TaskCategory, TaskCategoryLabels, type TaskResponse } from "@/lib/schemas/task"
 import { formatDateTime } from "@/lib/utils"
 import { type ParsedRow, parseImportBuffer } from "@/lib/xlsx"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { DownloadIcon, EyeIcon, Loader2Icon, Trash2Icon, XIcon } from "lucide-react"
+import { DownloadIcon, EyeIcon, Loader2Icon, XIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
@@ -37,6 +37,9 @@ export const Route = createFileRoute("/_authed/tasks/")({
 function TaskCenterPage() {
   const [category, setCategory] = useState<TaskCategory>()
   const { data, isLoading, error } = useTaskList(category)
+  // 模板 type → 中文名映射（模板列展示「中文名（code）」，未注册模板回落 code）
+  const templates = useTemplateList()
+  const templateNames = new Map((templates.data ?? []).map((t) => [t.type, t.name]))
   const [importOpen, setImportOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [previewTask, setPreviewTask] = useState<TaskResponse | null>(null)
@@ -53,16 +56,6 @@ function TaskCenterPage() {
       await refresh()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "取消失败")
-    }
-  }
-
-  async function onDelete(taskCode: string) {
-    try {
-      await deleteTask(taskCode)
-      toast.success(`任务 ${taskCode} 已删除`)
-      await refresh()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "删除失败")
     }
   }
 
@@ -120,12 +113,25 @@ function TaskCenterPage() {
                 <TableRow key={t.taskCode}>
                   <TableCell className="font-mono">{t.taskCode}</TableCell>
                   <TableCell>{TaskCategoryLabels[t.category]}</TableCell>
-                  <TableCell className="font-mono text-xs">{t.type}</TableCell>
-                  <TableCell
-                    className="max-w-40 truncate text-xs"
-                    title={t.inputFileName ?? undefined}
-                  >
-                    {t.inputFileName ?? "-"}
+                  <TableCell className="max-w-44 truncate text-xs" title={t.type}>
+                    {templateNames.get(t.type)
+                      ? `${templateNames.get(t.type)}（${t.type}）`
+                      : t.type}
+                  </TableCell>
+                  <TableCell className="max-w-40 truncate text-xs">
+                    {t.inputFileUrl ? (
+                      // 点击文件名即下载（审计溯源），悬停提示
+                      <a
+                        href={taskInputUrl(t.taskCode)}
+                        download
+                        title={`下载 ${t.inputFileName ?? "导入文件"}`}
+                        className="text-primary underline-offset-2 hover:underline"
+                      >
+                        {t.inputFileName ?? "-"}
+                      </a>
+                    ) : (
+                      "-"
+                    )}
                   </TableCell>
                   <TableCell>
                     <TaskStatusBadge status={t.status} />
@@ -151,13 +157,6 @@ function TaskCenterPage() {
                           <EyeIcon className="size-4" />
                         </Button>
                       ) : null}
-                      {t.category === "IMPORT" && t.inputFileUrl ? (
-                        <Button variant="ghost" size="icon" asChild title="下载导入文件">
-                          <a href={taskInputUrl(t.taskCode)} download>
-                            <DownloadIcon className="size-4" />
-                          </a>
-                        </Button>
-                      ) : null}
                       {t.outputFileUrl ? (
                         <Button variant="ghost" size="icon" asChild title="下载结果">
                           <a href={taskResultUrl(t.taskCode)} download>
@@ -174,16 +173,6 @@ function TaskCenterPage() {
                           onClick={() => onCancel(t.taskCode)}
                         >
                           <XIcon className="size-4" />
-                        </Button>
-                      ) : null}
-                      {t.status !== "PENDING" && t.status !== "RUNNING" ? (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          title="删除"
-                          onClick={() => onDelete(t.taskCode)}
-                        >
-                          <Trash2Icon className="size-4" />
                         </Button>
                       ) : null}
                     </div>
