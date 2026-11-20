@@ -11,10 +11,13 @@ import {
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
 import { useQuery } from "@tanstack/react-query"
 
-export function useTransferOrderList() {
+/** 列表（可带服务端状态筛选；筛选变化换 queryKey 缓存互不污染）。 */
+export function useTransferOrderList(statuses?: string[]) {
+  const key =
+    statuses && statuses.length > 0 ? `transfer-order:${statuses.join(",")}` : "transfer-order"
   return usePagedQuery({
-    queryKey: "transfer-order",
-    fetcher: (page, size) => listTransferOrders(page, size),
+    queryKey: key,
+    fetcher: (page, size) => listTransferOrders(page, size, statuses),
   })
 }
 

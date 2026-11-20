@@ -83,13 +83,14 @@ function TransferOrderDetailPage() {
 
   return (
     <div className="space-y-5">
-      {/* 面包屑（B2：muted 链接 + 分隔斜杠 + mono 编码） */}
-      <div className="text-muted-foreground flex gap-2 text-[13px]">
+      {/* 面包屑即返回入口（导航栏正下方：返回列表 + 域路径 + mono 编码，点击回列表） */}
+      <div className="text-muted-foreground flex items-center gap-2 text-[13px]">
+        <ArrowLeft className="size-3.5" />
         <Link to="/transfers/transfer-orders" className="hover:text-b2-accent hover:underline">
-          调拨
+          返回列表
         </Link>
         <span>/</span>
-        <span>调拨单</span>
+        <span>调拨</span>
         <span>/</span>
         <span className="font-mono">{code}</span>
       </div>
@@ -270,13 +271,6 @@ function TransferOrderDetailPage() {
           </div>
         </>
       )}
-
-      <Button asChild variant="ghost" size="sm" className="w-fit">
-        <Link to="/transfers/transfer-orders">
-          <ArrowLeft className="size-4" />
-          返回列表
-        </Link>
-      </Button>
     </div>
   )
 }

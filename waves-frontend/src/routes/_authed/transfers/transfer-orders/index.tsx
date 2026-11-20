@@ -26,11 +26,12 @@ const STATUS_FILTERS: { label: string; statuses?: string[] }[] = [
 ]
 
 function TransferOrderListPage() {
-  const { content, total, pagination, isLoading, error } = useTransferOrderList()
-  const stats = useTransferOrderStats()
-  const navigate = useNavigate()
   const [createOpen, setCreateOpen] = useState(false)
   const [activeFilter, setActiveFilter] = useState(0)
+  const activeStatuses = STATUS_FILTERS[activeFilter].statuses
+  const { content, total, pagination, isLoading, error } = useTransferOrderList(activeStatuses)
+  const stats = useTransferOrderStats()
+  const navigate = useNavigate()
 
   // KPI 卡（B2：total / 草稿 / 在途 / 待组履约；emoji 仅此处，低调锚点）
   const s = stats.data
@@ -46,11 +47,6 @@ function TransferOrderListPage() {
       tone: "text-emerald-600",
     },
   ]
-
-  const filter = STATUS_FILTERS[activeFilter]
-  const filtered = filter.statuses
-    ? (content ?? []).filter((o) => filter.statuses?.includes(o.status))
-    : (content ?? [])
 
   const b2Pagination: B2Pagination | undefined = pagination
     ? {
@@ -145,7 +141,7 @@ function TransferOrderListPage() {
             cell: (o) => <B2Badge status={o.status} labels={TransferStatusLabels} />,
           },
         ]}
-        data={filtered}
+        data={content ?? []}
         loading={isLoading}
         error={error as Error | null}
         pagination={b2Pagination}
@@ -158,10 +154,6 @@ function TransferOrderListPage() {
         rowKey={(o) => o.transferOrderCode}
         emptyText="暂无调拨单"
       />
-      <p className="text-muted-foreground text-xs">
-        筛选为当前页内过滤；服务端状态筛选待后端 list 端点支持 status 参数后切换
-      </p>
-
       <TransferOrderCreateDialog open={createOpen} onOpenChange={setCreateOpen} />
     </div>
   )

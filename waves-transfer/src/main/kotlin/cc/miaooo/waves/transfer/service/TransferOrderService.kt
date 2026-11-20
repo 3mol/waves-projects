@@ -184,8 +184,12 @@ class TransferOrderService(
         }
     }
 
-    fun list(pageable: Pageable): PageResponse<TransferOrderResponse> =
-        transferOrderRepository.findAll(pageable).toResponse(::toResponse)
+    fun list(pageable: Pageable, statuses: List<TransferStatus>? = null): PageResponse<TransferOrderResponse> {
+        val page = statuses?.takeIf { it.isNotEmpty() }
+            ?.let { transferOrderRepository.findByStatusIn(it, pageable) }
+            ?: transferOrderRepository.findAll(pageable)
+        return page.toResponse(::toResponse)
+    }
 
     /** stats 端点（页面契约四件套之二）：按状态计数 + 域特有指标。 */
     fun stats(): TransferOrderStatsResponse {

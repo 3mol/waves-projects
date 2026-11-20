@@ -1,6 +1,7 @@
 package cc.miaooo.waves.transfer.controller
 
 import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.enum.TransferStatus
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.transfer.dto.CancelItemsRequest
 import cc.miaooo.waves.transfer.dto.CancelTransferRequest
@@ -38,8 +39,9 @@ class TransferOrderController(
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
+        @RequestParam(name = "status", required = false) statuses: List<TransferStatus>?,
     ): ResponseDto<PageResponse<TransferOrderResponse>> =
-        ResponseDto.success(transferOrderService.list(PageRequest.of(page, size)))
+        ResponseDto.success(transferOrderService.list(PageRequest.of(page, size), statuses))
 
     /** 统计（页面契约四件套之二，KPI 卡数据源）。字面量路由，声明在 /code/{code} 之前。 */
     @GetMapping("/stats")

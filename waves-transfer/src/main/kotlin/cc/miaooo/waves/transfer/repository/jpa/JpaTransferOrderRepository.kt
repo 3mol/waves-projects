@@ -13,6 +13,7 @@ interface JpaTransferOrderRepositoryInner : JpaRepository<TransferOrder, Long> {
     fun findByTransferOrderCode(code: String): TransferOrder?
     fun existsByTransferOrderCode(code: String): Boolean
     fun findByStatusIn(statuses: List<TransferStatus>): List<TransferOrder>
+    fun findByStatusIn(statuses: List<TransferStatus>, pageable: Pageable): Page<TransferOrder>
     fun findByFulfillmentCodeAndStatusNotIn(fulfillmentCode: String, statuses: List<TransferStatus>): List<TransferOrder>
     fun findByTransferPlanCode(planCode: String): List<TransferOrder>
     fun countByStatus(status: TransferStatus): Long
@@ -32,6 +33,9 @@ class JpaTransferOrderRepositoryAdapter(
     override fun findAll(): List<TransferOrder> = inner.findAll()
 
     override fun findAll(pageable: Pageable): Page<TransferOrder> = inner.findAll(pageable)
+
+    override fun findByStatusIn(statuses: List<TransferStatus>, pageable: Pageable): Page<TransferOrder> =
+        inner.findByStatusIn(statuses, pageable)
 
     override fun deleteById(id: Long): Boolean {
         val exists = inner.existsById(id)
