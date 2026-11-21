@@ -1,0 +1,47 @@
+---
+trigger: model_decision
+description: 构建或启动后端 Maven 服务、调整 client 契约依赖、运行单元测试/E2E 集成测试或排查 CI 差异测试时参考。
+---
+
+# 后端构建、启动与测试规则
+
+## 1. JDK 与无根 Reactor 构建
+
+- **JDK 21 必须**：运行 `./mvnw` 前先确认 `JAVA_HOME` 指向 JDK 21（当前开发机示例：`export JAVA_HOME=/home/huyujing/.sdkman/candidates/java/21.0.8-graal`）。
+- **无根 POM**：仓库根目录无 `pom.xml`，**禁止**运行 `./mvnw clean install` 或 `./mvnw -pl <module> -am`，所有模块必须用 `-f <module>/pom.xml`。
+- **先装共享模块**：业务模块从本地 `~/.m2` 解析兄弟模块，构建业务模块前按序安装：
+  ```bash
+  for m in waves-bom waves-common waves-eventing clients; do
+    ./mvnw -f "$m/pom.xml" install -DskipTests
+  done
+  ```
+- **改 client 后必重装**：修改 `clients/<service>-client` 后先执行 `./mvnw -f clients/<service>-client/pom.xml install -DskipTests`（或装整个 `clients/pom.xml`）。
+- **Nexus 镜像劫持规避**：若 `~/.m2/settings.xml` 的 `mirrorOf=*` 导致已 install 的兄弟模块间歇性解析失败，加上 `-nsu`（不快照更新）或 `-o`（离线）强制走本地仓库。
+
+## 2. 本地启动顺序（默认 `in-memory`）
+
+按依赖顺序在独立终端启动，违反顺序会导致 Feign 调用失败：
+
+1. 基础域：`waves-goods`（8081）→ `waves-inventory`（8086）→ `waves-logistics`（8088）
+2. 业务域：`waves-purchase`（8085）/ `waves-order`（8082）/ `waves-transfer`（8087）
+3. 下游与网关：`waves-settlement`（8083）→ `waves-gateway`（8080，统一入口）
+4. 按需启动：`waves-task`（8091，通用导入/导出默认经网关 `:8080`）、`waves-order-sync`（8090，需先起 Kafka）
+
+- 调拨跨聚合联动、结算事件、调拨签收与订单同步依赖 Kafka：`docker compose -f docker-compose.kafka.yml up -d`
+- 健康检查：`curl http://localhost:8081/actuator/health`（其余服务同）。
+
+## 3. 测试现状与命令
+
+- **已有单元/契约测试**：`waves-common`、`waves-eventing`、`clients/*-client`（4 个契约测试）、`waves-goods`、`waves-inventory`、`waves-purchase`、`waves-order`（含并发测试）、`waves-settlement`、`waves-transfer`、`waves-task`、`waves-order-sync`。
+- **暂无单元测试**：`waves-logistics`、`waves-gateway`（`goods` / `purchase` / `inventory` 覆盖仍偏薄）。
+- **单模块单测**（排除集成组）：`./mvnw -f waves-transfer/pom.xml test` 或 `./mvnw -f waves-goods/pom.xml install -DexcludedGroups=integration`
+- **E2E 集成测试**（`waves-test`，7 组 `@Tag("integration")` 含 `GatewayRoutingE2ETest`）：先按序启动服务与 Kafka 后运行：
+  ```bash
+  ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration
+  ```
+  服务地址可通过 `-Dgoods.url=...` 等系统属性覆盖（定义见 `waves-test/src/test/kotlin/cc/miaooo/waves/test/common/ServiceUrls.kt`）。
+- **端到端脚本**：`./scripts/happy-path.sh`（固定编码重跑前先重启 `in-memory` 服务）、`./test-product-center.sh`、`./transfer-test.sh`。
+
+## 4. CI 差异测试
+
+`.github/workflows/ci.yml` 通过 `.github/scripts/affected-modules.py`（模块清单单一事实源，含自测）计算改动及传递依赖模块并仅构建测试受影响模块（`waves-test` 仅编译验证）。
