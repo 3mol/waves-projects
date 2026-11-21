@@ -1,8 +1,8 @@
 # Waves 产品路线图
 
-> 最后更新：2026-11-03
+> 最后更新：2026-11-21
 >
-> 当前原则：**先稳定，再生产化，最后业务增量**。模型/接口稳定前不铺新业务模块；JaCoCo 与覆盖率门禁后置，避免为流动的接口写高成本测试。
+> 当前原则：**先稳定，再生产化，按需演进平台体验，最后大规模业务增量**。全仓 21 项审计缺陷（#10–#30）已全部清零，调拨域 DDD 三聚合与声明式导入/导出框架 Phase A 已落地；下一主线聚焦阶段 0 自动化验证收口与阶段 1 生产化，大型新业务域（统计看板、真实平台对接）继续后置。
 
 ## 一、当前状态
 
@@ -10,173 +10,200 @@
 
 | 服务 | 端口 | 业务域 | 状态 |
 |------|------|--------|------|
-| waves-gateway | 8080 | API 网关 | 已实现 |
-| waves-goods | 8081 | 商品中心 | 已实现 |
-| waves-order | 8082 | 销售订单 / 履约 / 包裹 | 已实现 |
-| waves-settlement | 8083 | 结算 | 已实现 |
-| waves-base | 8084 | 基础共享库（无启动类） | 占位 |
-| waves-purchase | 8085 | 采购 | 已实现 |
-| waves-inventory | 8086 | 库存 | 已实现 |
-| waves-transfer | 8087 | 调拨 | 已实现 |
-| waves-logistics | 8088 | 物流 | 已实现 |
-| waves-order-sync | 8090 | 平台订单同步 | 已实现（Mock + Amazon 占位） |
-| waves-task | 8091 | 异步任务 / 导入导出 | 已实现 |
+| `waves-gateway` | 8080 | API 网关 | 已实现（YAML 维护，33 条路由） |
+| `waves-goods` | 8081 | 商品中心 | 已实现 |
+| `waves-order` | 8082 | 销售订单 / 履约 / 包裹 | 已实现 |
+| `waves-settlement` | 8083 | 结算 | 已实现 |
+| `waves-base` | 8084 | 基础共享库（无启动类） | 占位 |
+| `waves-purchase` | 8085 | 采购 | 已实现 |
+| `waves-inventory` | 8086 | 库存 | 已实现（四量库存：可用/锁定/在途/不可用） |
+| `waves-transfer` | 8087 | 调拨 | 已实现（DDD 三聚合改造完成：计划/调拨单/履约单） |
+| `waves-logistics` | 8088 | 物流 | 已实现 |
+| `waves-order-sync` | 8090 | 平台订单同步 | 已实现（Mock + Amazon 占位） |
+| `waves-task` | 8091 | 异步任务 / 导入导出 | 已实现（声明式导入/导出框架 Phase A + 预检查一体化） |
 
 ### 已打通的能力
 
-- 采购入库、销售履约、调拨、结算、平台订单同步、异步任务六条主链路。
-- 6 类已投产的领域事件 + 1 类预留：
-  - `PlatformOrderReceived`：order-sync → order
-  - `ShipmentCompleted`：logistics → inventory / transfer
-  - `SalesOrderReceivableRequested`：order → settlement
-  - `PurchaseInboundSettlementRequested`：purchase → settlement
-  - `PurchaseReturnSettlementRequested`：purchase → settlement
-  - `ShipmentFreightSettlementRequested`：logistics → settlement
-  - `TransferCompleted`：transfer 生产，暂无消费方（预留）
-- 持久化：默认 `in-memory`；`db` profile = PostgreSQL 16 + Spring Data JPA + Flyway，`docker compose` 默认以 `db` 启动。
-- 前端：7 个业务域的列表/详情页齐全，独立 pnpm 工程，经网关访问后端。
-- CI：后端构建 + 单元测试、前端 typecheck/test/build；main 已于 2026-11-03 恢复绿（#7）。
-- 监控：Actuator + Prometheus + Grafana。
+- **六条主链路**：采购入库/退货、销售履约、调拨三聚合（计划额度 → 调拨单 → 履约装箱交运签收）、结算、平台订单同步、声明式导入/导出与异步任务。
+- **领域事件（6 投产 + 1 预留 + 10 域内）**：
+  - 跨服务已投产（6 类）：`PlatformOrderReceived`（order-sync → order）、`ShipmentCompleted`（logistics → inventory / transfer）、`SalesOrderReceivableRequested`（order → settlement）、`PurchaseInboundSettlementRequested`（purchase → settlement）、`PurchaseReturnSettlementRequested`（purchase → settlement）、`ShipmentFreightSettlementRequested`（logistics → settlement）。
+  - 跨服务预留（1 类）：`TransferCompleted`（transfer 生产，预留给未来统计模块消费）。
+  - 调拨域内聚合协作（10 类）：`TransferOrderConfirmed`、`TransferOrderCancelled`、`TransferPlanCancelled` 以及 7 类 `TransferFulfillment*` 事件，通过 Kafka 异步推进聚合状态，避免跨聚合事务双写。
+  - 事件可靠性基础：发布端发送 Future 失败可观测；消费端 3 次重试 + DLT 死信兜底与 settlement DLT 序列化已修复生效。
+- **持久化与基础设施**：默认 `in-memory`；`db` profile = PostgreSQL 16 + Spring Data JPA + Flyway（8 个持久化服务独立 database），`docker compose` 默认以 `db` 启动且已加固 `service_healthy` 依赖、重启策略与内存上限；单据创建原子化与 DB 行锁/乐观锁映射已加固。
+- **架构与契约一致性**：`GlobalExceptionHandler` 自动配置下沉至 `waves-common`；Feign 契约统一使用 `ResponseDto.unwrapOrThrow` 与标准 404 语义；4 个 `clients/*-client` 均已补齐契约测试。
+- **前端工程**：覆盖 7 个业务域 + 任务中心，独立 pnpm 工程经网关访问后端；调拨计划/调拨单/履约单全套页面与 B2 风格、服务端状态筛选 + `/stats` 接口已落地；SKU 导入/导出已对接任务中心与在线表格预检查；已引入 Vitest 单测基线与 Storybook 8 调试台，CI 已接入 lint / typecheck / test / build。
+- **CI 与监控**：PR/push 触发基于 `.github/scripts/affected-modules.py` 的差异测试（模块清单单一事实源）与 JaCoCo 覆盖率汇总；Actuator + Prometheus + Grafana 已内置 compose。
 
 ### 当前限制
 
 - 默认 `in-memory`，重启即丢数据；生产使用必须切 `db`。
-- 网关无鉴权，前端没有登录页，所有 API 实际开放。
-- 有 Prometheus 指标，但缺链路追踪、结构化日志聚合、告警规则。
-- E2E（`waves-test`）需要手工起 8+ 个服务；`db` profile 没有自动验证。
-- 核心模块单测缺失：goods / inventory / purchase / order / logistics 均无单测；JaCoCo 只接了 4 个模块，settlement 在 CI 中覆盖率为 0%；前端无测试。
+- 网关无鉴权，前端无登录页，所有 API 实际开放。
+- 有 Prometheus 基础指标，但缺全链路 `traceId` / OpenTelemetry 追踪、结构化日志聚合与告警规则。
+- Kafka 尚未引入 Transactional Outbox（极端进程崩溃下仍存在业务写库与消息发送非原子窗口），全仓 DLT 缺少消费重放机制与积压告警。
+- E2E（`waves-test` 7 组测试）与 `db` profile 全栈冒烟仍依赖手工触发，尚未接入 CI 定时或手动 workflow。
+- 单测覆盖仍不均衡：`waves-logistics` 与 `waves-gateway` 仍无单测，`goods` / `purchase` / `inventory` 覆盖仍偏薄；JaCoCo 仅接入 4 个模块（`order-sync` / `settlement` / `task` / `transfer`）且无覆盖率门禁；前端虽有 Vitest 工具/契约测试，但缺组件与交互测试。
+- `waves-frontend/Dockerfile` 构建环境仍为 Node 20 + pnpm 9.15，与 CI / 本地研发的 Node 22 + pnpm 11 存在版本差异。
+- 声明式导入/导出框架当前仅试点 `goods.sku`，配置外部化（#48）尚未落地；`waves-task` 文件存储默认落本地磁盘，未支持多实例共享对象存储。
 - 无服务发现/配置中心；跨服务一致性依赖事件最终一致，没有分布式事务。
-- **业务模型/接口仍在收敛**，暂不新增业务模块。
 
 ## 二、当前判断
 
-1. **稳定优先**：先把 CI、文档、db/E2E 可验证性做稳。模型/接口稳定前，不为覆盖率写大量易碎单测。
-2. **生产化优先**：鉴权、可观测、运维基线先于业务增量（2026-11-02 已确认）。
-3. **JaCoCo 后置**：等核心接口/模型稳定后，再补单测与覆盖率门禁。
-4. **业务增量最后**：waves-stats、真实平台同步、任务中心、结算增强等，等基线 + 生产化收口后再排。
+1. **稳态收口优先**：全仓 21 项审计缺陷（#10–#30）已修完，当前先把阶段 0 剩余的 `db` 冒烟、E2E 进 CI、脚本与容器镜像一致性收口，并关闭审计总览 Issue #31。
+2. **生产化优先**：鉴权、全链路可观测、Outbox/DLT 运维闭环先于新业务域开发，避免在裸奔基线上堆砌新模块。
+3. **测试分层补齐**：先让 E2E 与脚本回归自动化阻断主链路退化；随后补齐 0 单测与薄弱模块，并逐步引入 JaCoCo 与前端组件测试门禁。
+4. **业务增量渐进推进**：优先复用已落地的导入/导出框架（扩展更多域、Phase B 外部化）与 B2 设计体系；大型新业务域（`waves-stats`、真实平台对接）等生产化收口后再排。
 
-## 三、阶段 0：稳定基线（当前）
+## 三、阶段 0：稳定基线（收尾中）
 
 - [x] 修复 main CI：clients 迁移后的 workflow 路径（#7）
-- [x] 重写本路线图，与实现对齐
-- [x] 对齐 README / QUICKSTART / PROJECT_SUMMARY（#1 / #3）
-- [ ] db profile 冒烟：compose 起全栈，跑关键链路
-- [ ] E2E 自动化：compose + `waves-test`，nightly 或手动 workflow
-- [ ] 关键脚本回归：`scripts/happy-path.sh`、`transfer-test.sh`
-- [ ] 补充运行手册：启动顺序、常见故障、db 切换
+- [x] CI 差异测试与模块清单单一事实源（#9 / #25 / #38）
+- [x] 重写并持续更新路线图与项目文档（#1 / #3 / #8 / #29 / #30）
+- [x] 2026-11-12 全仓 7 维度审计 21 项修复清零：P0 业务 bug 6 项、P1 Kafka 与 Task 可靠性 5 项、P2/P3 异常与解包收敛、锁一致性、compose 加固、契约测试与前端卫生（#10–#30，PR #32–#40）
+- [x] 调拨域 DDD 三聚合改造全量落地（#41–#46）及调拨前端一期 + B2 化（#52）
+- [x] 声明式导入/导出框架 Phase A、预检查一体化与前端任务中心（#47 / #49–#51）
+- [x] 网关路由配置 YAML 化（PR #51）与 README / 路线图对齐（本次更新）
+- [ ] `db` profile 自动化冒烟：compose 起全栈跑关键链路验证
+- [ ] E2E 自动化：compose + `waves-test` 接入 nightly 或手动 GitHub workflow
+- [ ] 关键脚本回归：`scripts/happy-path.sh`、`test-product-center.sh`、`transfer-test.sh`（核对调拨 DDD 改造后脚本兼容性）
+- [ ] 对齐容器构建环境：`waves-frontend/Dockerfile` 升级至 Node 22 + pnpm 11（与 CI 一致）
+- [ ] 补充运行手册：启动顺序、常见故障、本地 `db` 切换、DLT 死信排查与清理
+- [ ] 核验并收口关闭审计总览 Issue #31
 
-**出口标准**：main 绿；文档与实现一致；`db` profile 可跑通；E2E 可一键复跑。
+**出口标准**：main 绿；文档与实现一致；`db` profile 与 E2E 在 CI 可一键复跑；阶段 0 剩余运维脚本/镜像对齐项清零。
 
 ## 四、阶段 1：生产化（下一步）
 
-### 1. 鉴权与权限（1-2 周）
+### 1. 鉴权与权限（1–2 周）
 
-- 网关统一 JWT/OIDC 校验；Feign 调用透传令牌。
-- 前端登录/登出、路由守卫；至少 admin / operator 两级角色。
+- 网关统一 JWT / OIDC 校验；Feign 调用与 `waves-task` 通用 REST 调用透传认证令牌。
+- 前端登录/登出、路由守卫与会话刷新；至少区分 `admin` / `operator` 两级角色权限。
 - 验收：未登录 401；越权 403；前端刷新后会话保持。
 
-### 2. 可观测性（约 1 周）
+### 2. 可观测性与事件可靠性（1–2 周）
 
-- gateway 注入 traceId；接入 OpenTelemetry 做跨服务追踪。
-- 结构化日志，日志中带 traceId。
-- Prometheus 告警规则 + Grafana dashboard as code。
-- Kafka 消费重试、死信与积压监控。
-- 验收：一次请求可跨服务追踪；关键告警可触发。
+- 网关注入 `traceId`；全服务接入 OpenTelemetry 跨服务链路追踪与结构化日志输出（日志携带 `traceId`）。
+- Prometheus 告警规则 + Grafana dashboard as code（纳入版本管理）。
+- 补齐事件最终一致闭环：引入 **Transactional Outbox**（承接 #17，消除 DB 提交与 Kafka 发送之间的极端崩溃窗口）；补全全仓 **DLT 死信消费/重放与积压监控**（承接 #18）。
+- 验收：一次请求可跨服务串联追踪；异常/积压触发告警；死信消息可观测、可人工重放。
 
-### 3. 运维基线（3-5 天）
+### 3. 运维基线（3–5 天）
 
-- readiness / liveness、优雅停机、限流。
-- 密钥与配置外置，敏感配置不入库。
-- 服务发现/配置中心（Nacos）按最终部署形态再定。
-- 验收：滚动重启不丢请求；敏感配置不入库。
+- 完善 Kubernetes/容器化 `readiness` / `liveness` 探针、优雅停机、网关限流。
+- 密钥与敏感配置外置（不入库）。
+- `waves-task` 文件存储增加 S3 / MinIO 对象存储实现，解除多副本部署的本地磁盘限制。
+- 服务发现/配置中心（如 Nacos）按最终部署形态按需引入。
+- 验收：滚动重启不丢在途请求；敏感配置不入库；task 文件可跨实例读写。
 
-**出口标准**：未登录访问被拒；一次请求可跨服务追踪；E2E 在 CI 可一键复跑。
+**出口标准**：未登录访问被拒；请求可跨服务追踪；事件投递具备 Outbox + DLT 闭环；E2E 在 CI 可一键复跑。
 
-## 五、阶段 2：质量与覆盖率（模型稳定后）
+## 五、阶段 2：质量与覆盖率（稳态巩固）
 
-> 前置：核心接口/业务模型不再频繁变动。否则先补 E2E 与脚本回归，不急着写单测。
+> 前置：阶段 0 收尾完成，核心接口模型基本稳定。
 
-- 核心模块单测：goods / inventory / purchase / order / logistics 的 Service 层。
-- JaCoCo 全模块接入 + 覆盖率门槛（先 40-50%，稳定后提高）。
-- 前端 Vitest + Testing Library 基线。
-- 补充并发/幂等测试：库存锁定、订单状态机、事件消费幂等。
+- **补齐 0 单测与薄弱模块**：优先补齐 `waves-logistics`、`waves-gateway` 单元测试，并补厚 `waves-goods`、`waves-purchase`、`waves-inventory` Service 层测试。
+- **JaCoCo 全覆盖与门禁**：将 JaCoCo 插件从现有 4 个模块推广至全部业务服务，设定 CI 覆盖率门禁（40–50% 起步，逐步提高）。
+- **前端测试补齐**：在现有 Vitest 工具/schema 测试基础上，用 Testing Library 补全关键列表/表单/导入交互测试，按需引入 Playwright 核心路径冒烟。
+- **深化并发与事件测试**：在现有 `waves-order` 并发测试基础上，扩展采购超收/退货并发、库存并发锁及调拨三聚合事件乱序/重投幂等测试。
 
-**出口标准**：核心模块有单测；覆盖率可见并有门槛；CI 能阻断回归。
+**出口标准**：全部可运行业务模块有单测与覆盖率报告；CI 能阻断核心回归与覆盖率下滑。
 
-## 六、阶段 3：业务增量（最后）
+## 六、阶段 3：业务增量与平台延展
 
-> 前置：阶段 0-2 完成，且模型/接口稳定。
+> 前置：阶段 0–1 完成，平台底座生产就绪。
 
-- **waves-stats + 首页看板**（端口 8089 预留）：消费 `PlatformOrderReceived`、`ShipmentCompleted`、`SalesOrderReceivableRequested`、采购入库/退货等现有事件，做 SKU 销量、平台业绩、履约时效；API 规划 `/api/stats/sku-sales`、`/api/stats/sku-sales/ranking`、`/api/stats/platform-performance`、`/api/stats/overview`。
-- **真实平台同步**：Amazon SP-API 或 Shopify，替换占位 `pull()`，补重试/去重/限流。
-- **任务中心 UI + 批量导入**：inventory / purchase 的 Importer，前端任务列表与失败报告下载。
-- **结算增强**：对账、账期、报表导出。
+- **导入/导出框架演进**：推进 Phase B 映射配置外部化（#48：`ImportBinding` 落库 + 管理页）；将声明式模板与批量预检查扩展至库存、采购、调拨配额导入等高频业务域。
+- **前端体验统一**：将调拨域落地的 B2 设计体系与服务端筛选四件套（stats / status 筛选 / DocRef）逐步推广至其余 6 个业务域。
+- **`waves-stats` + 首页看板**（端口 8089 预留）：消费 `PlatformOrderReceived`、`ShipmentCompleted`、`SalesOrderReceivableRequested`、`TransferCompleted`、采购入库/退货等既有事件，构建 SKU 销量、平台业绩、履约时效看板（规划 `/api/stats/*`）。
+- **真实平台同步**：接入 Amazon SP-API 或 Shopify，替换 `waves-order-sync` 占位拉单逻辑，补齐限流、游标断点与去重。
+- **结算增强**：对账单、账期管理、结算报表导出。
 
 ## 七、暂缓事项
 
-- 新业务模块（stats / 真实平台 / 任务中心）在阶段 0-2 前不启动。
+- 大型新业务域（`waves-stats`、真实平台对接、结算高级功能）在阶段 0–1 完成前不启动。
+- 导入/导出配置外部化（#48）待 Phase A 在多业务试用验证后再排期。
 - 服务发现/配置中心（Nacos）按部署形态再定。
-- 分布式事务（Seata 等）暂不引入，继续事件最终一致。
-- 大规模重构/换框架暂不做。
+- 分布式事务（Seata 等）暂不引入，继续坚持事件最终一致 + Outbox。
+- 大规模架构推倒重来或更换主框架暂不做。
 
 ## 八、关键设计原则
 
-- **单据驱动库存**：所有跨模块库存变动通过入库单/出库单驱动，不直接操作库存。
-- **单据编码引用**：模块间通过单据编码（purchaseOrderCode、outboundOrderCode 等）关联，不使用数据库 ID。
-- **在途由采购单追踪**：采购发运后 SHIPPED 状态追踪在途，库存模块不维护在途量。
-- **履约单驱动出库**：创建履约单时创建出库单锁定库存，包裹交接后确认出库单。
-- **统一响应格式**：所有 API 返回 `ResponseDto<T>`（分页为 `PageResponse`）。
-- **同步 + 异步**：同步调用只依赖 `waves-*-client`（Feign）；跨域联动走 Kafka 领域事件。
-- **端口抽象**：持久化走 `Repository<T, ID>`，事件走 `EventPublisher`；服务层不直接依赖具体存储/消息实现。
+- **单据驱动库存**：所有跨模块库存变动通过入库单/出库单驱动，不直接修改库存数值。
+- **单据编码引用**：模块间通过单据编码（`purchaseOrderCode`、`outboundOrderCode`、`transferPlanCode` 等）关联，不使用数据库自增 ID。
+- **在途职责分离**：采购在途由采购单 `SHIPPED` 状态追踪；调拨在途由库存 `inTransitQty` 承载（调拨发货记目的仓在途，签收从在途转可用）。
+- **履约单驱动出库**：销售履约单创建时建出库单锁定库存，包裹交接后确认出库单扣减；调拨履约单合并同目的仓调拨单完成装箱交运，通过领域事件异步回写调拨单。
+- **DDD 聚合边界与自域事件解耦**：聚合状态迁移收口在聚合根内部，同服务跨聚合联动经 Kafka 领域事件完成，不在同一事务内强耦合多个聚合。
+- **配置驱动导入/导出**：表格结构与前后端校验由 `@SheetModel` / `@SheetField` 单一事实源派生，导入执行与业务 save 接口通过 `ImportBinding` 解耦。
+- **统一响应、异常与解包**：所有 HTTP API 返回 `ResponseDto<T>`（分页为 `PageResponse`）；公共异常处理器由 `waves-common` 自动配置；Feign 调用统一 `ResponseDto.unwrapOrThrow` 解包。
+- **端口-适配器与契约隔离**：持久化走 `Repository<T, ID>` 端口（支持 `in-memory` / `db` 切换），事件走 `EventPublisher` 端口，跨服务同步契约收敛在 `clients/waves-*-client`。
 
 ## 九、模块依赖
 
-```
-                     ┌──────────────┐
-                     │ waves-goods  │ 产品中心
-                     │ (SPU/SKU/    │
-                     │  Goods/属性) │
-                     └──────┬───────┘
-                            │
-              ┌─────────────┼─────────────┐
-              ▼             ▼             ▼
-      ┌──────────┐  ┌──────────┐  ┌──────────┐
-      │ purchase │  │inventory │  │  order   │ 销售订单
-      │  采购    │  │  库存    │  │ 履约+包裹│
-      └─────┬────┘  └────┬─────┘  └─────┬────┘
-            │            │              │
-            │ 收货→入库单 │ 出库单驱动   │ 创建履约单→出库单
-            └───────────►│◄─────────────┘
-                         │              │
-                    出库单确认           │ 包裹交接物流
-                         │              ▼
-                         │      ┌──────────┐
-                         └─────►│logistics │ 物流
-                                │ 渠道+运单 │
-                                │ 运费+轨迹 │
-                                └──────────┘
+```mermaid
+flowchart TB
+    GW["waves-gateway :8080<br/>统一入口（33 条 YAML 路由）"]
+
+    subgraph Core["核心业务域"]
+        G["waves-goods :8081<br/>商品中心"]
+        I["waves-inventory :8086<br/>库存四量 + 出入库"]
+        P["waves-purchase :8085<br/>采购 / 收货 / 退货"]
+        O["waves-order :8082<br/>销售订单 / 履约 / 包裹"]
+        TR["waves-transfer :8087<br/>调拨（计划/单/履约三聚合）"]
+        L["waves-logistics :8088<br/>物流 / 运费 / 多包裹"]
+    end
+
+    subgraph Support["支撑与异步域"]
+        SE["waves-settlement :8083<br/>结算与收付款"]
+        SY["waves-order-sync :8090<br/>外部平台拉单"]
+        TK["waves-task :8091<br/>异步任务 / 导入导出"]
+    end
+
+    GW --> Core
+    GW --> Support
+
+    P -->|Feign| G
+    P -->|"Feign 出入库单"| I
+    O -->|Feign| G
+    O -->|"Feign 出库单"| I
+    O -->|"Feign 运单"| L
+    TR -->|"Feign 出入库单"| I
+    TR -->|"Feign 多包裹货件"| L
+    TK -->|"通用 REST（经网关）/ Feign"| GW
+
+    SY -. "PlatformOrderReceived" .-> O
+    L -. "ShipmentCompleted" .-> I
+    L -. "ShipmentCompleted" .-> TR
+    P -. "采购入库/退货结算事件" .-> SE
+    O -. "SalesOrderReceivableRequested" .-> SE
+    L -. "ShipmentFreightSettlementRequested" .-> SE
 ```
 
 ## 十、文档索引
 
 | 主题 | 文档 |
 |------|------|
-| 商品中心 | [`docs/product-center-design.md`](product-center-design.md) |
-| 库存 | [`docs/inventory-module-design.md`](inventory-module-design.md) |
-| 采购 | [`docs/purchase-module-design.md`](purchase-module-design.md) |
-| 订单 | [`docs/order-module-design.md`](order-module-design.md) |
-| 物流 | [`docs/logistics-module-design.md`](logistics-module-design.md) |
-| 结算 | [`docs/settlement-module-design.md`](settlement-module-design.md) |
-| 调拨 | [`docs/transfer-feature-design.md`](transfer-feature-design.md)、[`docs/transfer-feature/`](transfer-feature/)、[`docs/transfer-ddd/`](transfer-ddd/)（DDD 领域模型：主文档 + 计划/调拨单/履约三聚合，已按三步落地 #42/#43/#44） |
-| 任务 | [`docs/task-module-design.md`](task-module-design.md) |
-| 订单同步 | [`docs/order-sync-design.md`](order-sync-design.md) |
-| 持久化 | [`docs/persistence-design.md`](persistence-design.md)、[`docs/postgresql-jpa-flyway-design.md`](postgresql-jpa-flyway-design.md) |
-| Kafka 事件 | [`docs/kafka-domain-event-design.md`](kafka-domain-event-design.md) |
-| 分页 | [`docs/pagination-design.md`](pagination-design.md) |
-| 监控 | [`docs/Prometheus-Grafana.md`](Prometheus-Grafana.md) |
-| 前端 | [`docs/frontend-architecture-design.md`](frontend-architecture-design.md) |
+| 项目总览与快速开始 | [`README.md`](../README.md)、[`QUICKSTART.md`](../QUICKSTART.md)、[`PROJECT_SUMMARY.md`](../PROJECT_SUMMARY.md) |
+| 商品中心 | [`product-center-design.md`](product-center-design.md) |
+| 库存 | [`inventory-module-design.md`](inventory-module-design.md) |
+| 采购 | [`purchase-module-design.md`](purchase-module-design.md) |
+| 订单 | [`order-module-design.md`](order-module-design.md) |
+| 物流 | [`logistics-module-design.md`](logistics-module-design.md)、[`freight-template-and-buyer-info-design.md`](freight-template-and-buyer-info-design.md) |
+| 结算 | [`settlement-module-design.md`](settlement-module-design.md) |
+| 调拨 | [`transfer-feature-design.md`](transfer-feature-design.md)、[`transfer-feature/`](transfer-feature/)、[`transfer-ddd/transfer-domain-design.md`](transfer-ddd/transfer-domain-design.md)（[计划](transfer-ddd/01-plan-aggregate.md) / [调拨单](transfer-ddd/02-transfer-order-aggregate.md) / [履约](transfer-ddd/03-fulfillment-aggregate.md)） |
+| 任务与导入导出 | [`task-module-design.md`](task-module-design.md)、[`import-export-framework-design.md`](import-export-framework-design.md) |
+| 订单同步 | [`order-sync-design.md`](order-sync-design.md) |
+| 契约收敛 | [`clients-module-consolidation-design.md`](clients-module-consolidation-design.md) |
+| 持久化与分页 | [`persistence-design.md`](persistence-design.md)、[`postgresql-jpa-flyway-design.md`](postgresql-jpa-flyway-design.md)、[`pagination-design.md`](pagination-design.md) |
+| Kafka 事件 | [`kafka-domain-event-design.md`](kafka-domain-event-design.md) |
+| 监控 | [`Prometheus-Grafana.md`](Prometheus-Grafana.md) |
+| 前端 | [`frontend-architecture-design.md`](frontend-architecture-design.md)、[`frontend-two-level-menu.md`](frontend-two-level-menu.md)、[`frontend-missing-endpoints-design.md`](frontend-missing-endpoints-design.md) |
 
 ## 十一、最近变更
 
-- **2026-11-03**：修复 clients 迁移后的 CI 路径（#7），main 恢复绿；重写本路线图。
-- **2026-11-02**：README / QUICKSTART / PROJECT_SUMMARY 对齐；清理多余 worktree；`waves-*-client` 收敛到 `clients/`；CI 构建 + 单元测试。
+- **2026-11-21**：优化并更新 [`README.md`](../README.md) 与本路线图，对齐 11 月中下旬全部架构与功能演进。
+- **2026-11-20**：调拨计划与调拨履约前端全套页面与 B2 风格落地，补全 `/stats` 与服务端状态筛选，修复调拨单契约与流水 JPA 映射（PR #52）。
+- **2026-11-18 – 2026-11-19**：声明式导入/导出框架 Phase A、两步式导入预检查一体化、行级进度/重导与前端任务中心 + Storybook 调试台落地，网关路由迁移至 YAML 维护（PR #47 / #49 / #50 / #51；Phase B 外部化单独立 Issue #48）。
+- **2026-11-17 – 2026-11-18**：调拨域 DDD 三聚合改造（`TransferPlan` / `TransferOrder` / `TransferFulfillment` + 10 类域内事件）设计并分三步全部落地（#41–#46）。
+- **2026-11-12 – 2026-11-13**：完成 2026-11-12 全仓 7 维度审计的全部 21 项修复（#10–#30，PR #32–#40）：涵盖 P0 订单/库存/采购核心 bug、P1 Kafka 发布可观测与消费重试/DLT/Task 恢复、P2 `GlobalExceptionHandler` 下沉与 `unwrapOrThrow` 统一、单据原子化与锁语义、compose 与 CI 模块单一事实源加固、4 client 契约测试与网关 E2E、前端工程卫生与文档重写纠偏。
+- **2026-11-03**：上线 CI 差异测试（PR #9），修复 `clients/` 迁移后的构建路径（PR #7），重写路线图（PR #8）。
+- **2026-11-02**：`waves-*-client` 收敛到 `clients/` 聚合目录（PR #4）；接入 Gitflow CI（PR #5）；README / QUICKSTART / PROJECT_SUMMARY 对齐（PR #1 / #3）。
