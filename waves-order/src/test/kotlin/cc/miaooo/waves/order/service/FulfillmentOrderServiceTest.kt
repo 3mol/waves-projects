@@ -199,6 +199,48 @@ class FulfillmentOrderServiceTest {
         assertThat(ex.message).isEqualTo("可用库存不足")
     }
 
+    @Test
+    fun `stats counts fulfillment orders by status and list supports multi-status filtering`() {
+        listOf(
+            "F-S1" to cc.miaooo.waves.common.enum.FulfillmentStatus.PENDING,
+            "F-S2" to cc.miaooo.waves.common.enum.FulfillmentStatus.PICKING,
+            "F-S3" to cc.miaooo.waves.common.enum.FulfillmentStatus.SHIPPED,
+            "F-S4" to cc.miaooo.waves.common.enum.FulfillmentStatus.CANCELLED,
+        ).forEach { (code, status) ->
+            fulfillmentOrderRepository.save(
+                FulfillmentOrder().apply {
+                    fulfillmentOrderCode = code
+                    salesOrderCode = "SO-1"
+                    warehouseCode = "WH-1"
+                    outboundOrderCode = "OB-$code"
+                    this.status = status
+                }
+            )
+        }
+
+        val stats = service.stats()
+        assertThat(stats.total).isEqualTo(4)
+        assertThat(stats.byStatus[cc.miaooo.waves.common.enum.FulfillmentStatus.PENDING.name]).isEqualTo(1)
+        assertThat(stats.byStatus[cc.miaooo.waves.common.enum.FulfillmentStatus.PICKING.name]).isEqualTo(1)
+        assertThat(stats.byStatus[cc.miaooo.waves.common.enum.FulfillmentStatus.SHIPPED.name]).isEqualTo(1)
+        assertThat(stats.byStatus[cc.miaooo.waves.common.enum.FulfillmentStatus.CANCELLED.name]).isEqualTo(1)
+        assertThat(stats.byStatus[cc.miaooo.waves.common.enum.FulfillmentStatus.PACKED.name]).isEqualTo(0)
+
+        val multi = service.list(
+            org.springframework.data.domain.PageRequest.of(0, 10),
+            listOf(
+                cc.miaooo.waves.common.enum.FulfillmentStatus.PENDING,
+                cc.miaooo.waves.common.enum.FulfillmentStatus.CANCELLED,
+            ),
+        )
+        assertThat(multi.total).isEqualTo(2)
+        assertThat(multi.content.map { it.fulfillmentOrderCode })
+            .containsExactlyInAnyOrder("F-S1", "F-S4")
+
+        val empty = service.list(org.springframework.data.domain.PageRequest.of(0, 10), emptyList())
+        assertThat(empty.total).isEqualTo(4)
+    }
+
     private fun anyOutboundRequest(): CreateOutboundOrderRequest =
         org.mockito.ArgumentMatchers.any(CreateOutboundOrderRequest::class.java) ?: dummyOutboundRequest()
 

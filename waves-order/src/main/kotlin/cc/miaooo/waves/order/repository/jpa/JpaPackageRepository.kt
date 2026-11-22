@@ -1,11 +1,13 @@
 package cc.miaooo.waves.order.repository.jpa
 
+import cc.miaooo.waves.common.enum.PackageStatus
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.order.entity.Package
 import cc.miaooo.waves.order.repository.PackageRepository
 import org.springframework.context.annotation.Profile
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.Page
+import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
@@ -14,6 +16,8 @@ interface JpaPackageRepositoryInner : JpaRepository<Package, Long> {
     fun findByPackageCode(code: String): Package?
     fun existsByPackageCode(code: String): Boolean
     fun findByFulfillmentOrderCode(fulfillmentOrderCode: String): List<Package>
+    fun findByStatusIn(statuses: List<PackageStatus>, pageable: Pageable): Page<Package>
+    fun countByStatus(status: PackageStatus): Long
 }
 
 @Repository
@@ -42,6 +46,16 @@ class JpaPackageRepositoryAdapter(
 
     override fun listByFulfillmentCode(fulfillmentOrderCode: String): List<Package> =
         inner.findByFulfillmentOrderCode(fulfillmentOrderCode)
+
+    override fun findByStatusIn(
+        statuses: List<PackageStatus>,
+        pageable: Pageable,
+    ): Page<Package> {
+        if (statuses.isEmpty()) return PageImpl(emptyList(), pageable, 0L)
+        return inner.findByStatusIn(statuses, pageable)
+    }
+
+    override fun countByStatus(status: PackageStatus): Long = inner.countByStatus(status)
 
     /**
      * 原子创建（#23）：并发撞 package_code 唯一约束时翻译为

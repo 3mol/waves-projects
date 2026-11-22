@@ -152,6 +152,49 @@ class SalesOrderServiceTest {
         assertThat(salesOrderRepository.findByCode("SO-ERR")).isNull()
     }
 
+    @Test
+    fun `stats counts sales orders by status and list supports multi-status filtering`() {
+        `when`(goodsFeignClient.listOnSaleGoods()).thenReturn(
+            cc.miaooo.waves.common.dto.ResponseDto.success(
+                listOf(
+                    cc.miaooo.waves.goods.client.dto.GoodsClientResponse(
+                        platformSku = "PSKU-1",
+                        salesStatus = cc.miaooo.waves.common.enum.SalesStatus.ON_SALE,
+                        relatedSkuCode = "SKU-1",
+                    )
+                )
+            )
+        )
+        val item = cc.miaooo.waves.order.dto.SalesOrderItemRequest(
+            platformSku = "PSKU-1",
+            quantity = 1,
+            unitPrice = BigDecimal.TEN,
+        )
+        service.create(cc.miaooo.waves.order.dto.CreateSalesOrderRequest(salesOrderCode = "SO-S1", items = listOf(item)))
+        service.create(cc.miaooo.waves.order.dto.CreateSalesOrderRequest(salesOrderCode = "SO-S2", items = listOf(item)))
+        salesOrderRepository.findByCode("SO-S2")!!.status = SalesOrderStatus.CONFIRMED
+        service.create(cc.miaooo.waves.order.dto.CreateSalesOrderRequest(salesOrderCode = "SO-S3", items = listOf(item)))
+        service.cancel("SO-S3")
+
+        val stats = service.stats()
+        assertThat(stats.total).isEqualTo(3)
+        assertThat(stats.byStatus[SalesOrderStatus.PENDING.name]).isEqualTo(1)
+        assertThat(stats.byStatus[SalesOrderStatus.CONFIRMED.name]).isEqualTo(1)
+        assertThat(stats.byStatus[SalesOrderStatus.CANCELLED.name]).isEqualTo(1)
+        assertThat(stats.byStatus[SalesOrderStatus.FULFILLING.name]).isEqualTo(0)
+
+        val multi = service.list(
+            org.springframework.data.domain.PageRequest.of(0, 10),
+            listOf(SalesOrderStatus.PENDING, SalesOrderStatus.CANCELLED),
+        )
+        assertThat(multi.total).isEqualTo(2)
+        assertThat(multi.content.map { it.salesOrderCode })
+            .containsExactlyInAnyOrder("SO-S1", "SO-S3")
+
+        val empty = service.list(org.springframework.data.domain.PageRequest.of(0, 10), emptyList())
+        assertThat(empty.total).isEqualTo(3)
+    }
+
     private fun anyEvent(): DomainEvent<*, *> =
         org.mockito.ArgumentMatchers.any(SalesOrderReceivableRequested::class.java)
             ?: dummyReceivableEvent()

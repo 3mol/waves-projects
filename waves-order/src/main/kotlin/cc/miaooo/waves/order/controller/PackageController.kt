@@ -2,6 +2,8 @@ package cc.miaooo.waves.order.controller
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.dto.StatusStatsResponse
+import cc.miaooo.waves.common.enum.PackageStatus
 import cc.miaooo.waves.order.dto.CreatePackageRequest
 import cc.miaooo.waves.order.dto.HandoverRequest
 import cc.miaooo.waves.order.dto.PackageResponse
@@ -26,6 +28,10 @@ class PackageController(private val packageService: PackageService) {
     fun create(@Valid @RequestBody request: CreatePackageRequest): ResponseDto<PackageResponse> =
         ResponseDto.success(packageService.create(request))
 
+    @GetMapping("/stats")
+    fun stats(): ResponseDto<StatusStatsResponse> =
+        ResponseDto.success(packageService.stats())
+
     @GetMapping("/code/{packageCode}")
     fun getByCode(@PathVariable packageCode: String): ResponseDto<PackageResponse> =
         ResponseDto.success(packageService.getByCode(packageCode))
@@ -34,8 +40,9 @@ class PackageController(private val packageService: PackageService) {
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
+        @RequestParam(name = "status", required = false) statuses: List<PackageStatus>?,
     ): ResponseDto<PageResponse<PackageResponse>> =
-        ResponseDto.success(packageService.list(PageRequest.of(page, size)))
+        ResponseDto.success(packageService.list(PageRequest.of(page, size), statuses))
 
     @GetMapping("/by-fulfillment/{fulfillmentOrderCode}")
     fun listByFulfillment(@PathVariable fulfillmentOrderCode: String): ResponseDto<List<PackageResponse>> =
