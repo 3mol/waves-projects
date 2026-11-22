@@ -13,6 +13,7 @@ import {
   B2DetailHeader,
   B2DetailSkeleton,
   B2ErrorCard,
+  ConfirmActionButton,
   InfoCard,
   SectionTitle,
 } from "@/features/common/b2"
@@ -86,12 +87,13 @@ function TransferOrderDetailPage() {
                 disabled={pending !== null}
                 onClick={() => run("确认", () => confirmTransferOrder(code))}
               />
-              <ActionButton
+              <ConfirmActionButton
                 label="作废"
-                variant="outline"
                 pending={pending === "作废"}
                 disabled={pending !== null}
-                onClick={() => run("作废", () => cancelTransferOrder(code))}
+                confirmTitle={`确认作废调拨单 ${code}？`}
+                confirmDescription="作废后该调拨单将进入已取消状态且不可恢复。"
+                onConfirm={() => run("作废", () => cancelTransferOrder(code))}
               />
             </>
           ) : undefined

@@ -6,6 +6,7 @@ import {
   B2DetailSkeleton,
   B2ErrorCard,
   B2Table,
+  ConfirmActionButton,
   InfoCard,
   SectionTitle,
 } from "@/features/common/b2"
@@ -80,12 +81,13 @@ function OutboundOrderDetailPage() {
                   onClick={() => setPartialOpen(true)}
                 />
               )}
-              <ActionButton
+              <ConfirmActionButton
                 label="作废"
-                variant="outline"
                 pending={pending === "作废"}
                 disabled={pending !== null}
-                onClick={() => run("作废", () => cancelOutboundOrder(code))}
+                confirmTitle={`确认作废出库单 ${data.outboundOrderCode}？`}
+                confirmDescription="作废后将释放该出库单已锁定的库存，操作不可恢复。"
+                onConfirm={() => run("作废", () => cancelOutboundOrder(code))}
               />
             </>
           ) : undefined
