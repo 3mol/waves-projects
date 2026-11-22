@@ -1,6 +1,7 @@
 package cc.miaooo.waves.inventory.service
 
 import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.StatusStatsResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.enum.InventoryQtyType
@@ -109,8 +110,27 @@ class OutboundOrderService(
         return toResponse(order)
     }
 
-    fun list(pageable: Pageable): PageResponse<OutboundOrderResponse> =
-        outboundOrderRepository.findAll(pageable).toResponse(::toResponse)
+    fun list(
+        pageable: Pageable,
+        statuses: List<OutboundOrderStatus>? = null,
+    ): PageResponse<OutboundOrderResponse> {
+        val page = if (statuses.isNullOrEmpty()) {
+            outboundOrderRepository.findAll(pageable)
+        } else {
+            outboundOrderRepository.findByStatusIn(statuses, pageable)
+        }
+        return page.toResponse(::toResponse)
+    }
+
+    fun stats(): StatusStatsResponse {
+        val byStatus = OutboundOrderStatus.entries.associate {
+            it.name to outboundOrderRepository.countByStatus(it)
+        }
+        return StatusStatsResponse(
+            total = byStatus.values.sum(),
+            byStatus = byStatus,
+        )
+    }
 
     fun confirm(code: String): OutboundOrderResponse {
         val order = findByCode(code)

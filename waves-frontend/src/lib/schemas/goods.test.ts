@@ -1,7 +1,10 @@
 import {
+  GoodsListSchema,
   GoodsPageSchema,
   GoodsResponseSchema,
+  SkuListSchema,
   SkuResponseSchema,
+  SkuSummaryListSchema,
   SpuDetailResponseSchema,
 } from "@/lib/schemas/goods"
 import { describe, expect, it } from "vitest"
@@ -75,5 +78,34 @@ describe("goods 域响应契约", () => {
     }
     expect(SpuDetailResponseSchema.safeParse(base).success).toBe(true)
     expect(SpuDetailResponseSchema.safeParse({ ...base, unknownField: 1 }).success).toBe(false)
+  })
+
+  it("GoodsListSchema / SkuListSchema(含组合品) / SkuSummaryListSchema 严格解析", () => {
+    expect(GoodsListSchema.parse([goodsPayload])).toEqual([goodsPayload])
+    const bundleSku = {
+      ...skuPayload,
+      id: 10,
+      skuCode: "SKU-BUNDLE-1",
+      type: "BUNDLE",
+      components: [
+        {
+          componentSkuId: 2,
+          componentSkuCode: "SKU-001",
+          componentSkuName: "测试 SKU",
+          quantity: 2,
+        },
+      ],
+    }
+    expect(SkuListSchema.parse([skuPayload, bundleSku])).toEqual([skuPayload, bundleSku])
+    const summary = {
+      id: 2,
+      skuCode: "SKU-001",
+      name: "测试 SKU",
+      type: "SINGLE",
+      price: 12.5,
+      status: 1,
+    }
+    expect(SkuSummaryListSchema.parse([summary])).toEqual([summary])
+    expect(SkuSummaryListSchema.safeParse([{ ...summary, extra: true }]).success).toBe(false)
   })
 })

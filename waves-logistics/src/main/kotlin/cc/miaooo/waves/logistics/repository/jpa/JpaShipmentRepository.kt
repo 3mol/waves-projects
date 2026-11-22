@@ -1,9 +1,11 @@
 package cc.miaooo.waves.logistics.repository.jpa
 
+import cc.miaooo.waves.common.enum.ShipmentStatus
 import cc.miaooo.waves.logistics.entity.Shipment
 import cc.miaooo.waves.logistics.repository.ShipmentRepository
 import org.springframework.context.annotation.Profile
 import org.springframework.data.domain.Page
+import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
@@ -13,6 +15,8 @@ interface JpaShipmentRepositoryInner : JpaRepository<Shipment, Long> {
     fun existsByShipmentCode(code: String): Boolean
     fun existsByPackageCode(packageCode: String): Boolean
     fun findByPackageCode(packageCode: String): List<Shipment>
+    fun findByStatusIn(statuses: List<ShipmentStatus>, pageable: Pageable): Page<Shipment>
+    fun countByStatus(status: ShipmentStatus): Long
 }
 
 @Repository
@@ -44,4 +48,14 @@ class JpaShipmentRepositoryAdapter(
 
     override fun listByPackageCode(packageCode: String): List<Shipment> =
         inner.findByPackageCode(packageCode)
+
+    override fun findByStatusIn(
+        statuses: List<ShipmentStatus>,
+        pageable: Pageable,
+    ): Page<Shipment> {
+        if (statuses.isEmpty()) return PageImpl(emptyList(), pageable, 0L)
+        return inner.findByStatusIn(statuses, pageable)
+    }
+
+    override fun countByStatus(status: ShipmentStatus): Long = inner.countByStatus(status)
 }

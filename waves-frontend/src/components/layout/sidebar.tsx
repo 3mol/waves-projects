@@ -46,6 +46,7 @@ const navGroups: NavGroup[] = [
     prefix: "/inventory",
     children: [
       { label: "库存查询", to: "/inventory" },
+      { label: "仓库管理", to: "/inventory/warehouses" },
       { label: "入库单", to: "/inventory/inbound-orders" },
       { label: "出库单", to: "/inventory/outbound-orders" },
       { label: "库存日志", to: "/inventory/transactions" },
@@ -58,6 +59,7 @@ const navGroups: NavGroup[] = [
     children: [
       { label: "采购单", to: "/purchase/purchase-orders" },
       { label: "收货单", to: "/purchase/receive-orders" },
+      { label: "采购退货", to: "/purchase/returns" },
       { label: "供应商", to: "/purchase/suppliers" },
     ],
   },
@@ -69,6 +71,7 @@ const navGroups: NavGroup[] = [
       { label: "销售订单", to: "/orders/sales-orders" },
       { label: "履约订单", to: "/orders/fulfillment-orders" },
       { label: "包裹", to: "/orders/packages" },
+      { label: "平台同步", to: "/orders/sync" },
     ],
   },
   {
@@ -87,6 +90,7 @@ const navGroups: NavGroup[] = [
     prefix: "/logistics",
     children: [
       { label: "运单", to: "/logistics/shipments" },
+      { label: "多包裹货件", to: "/logistics/multi-package-shipments" },
       { label: "物流渠道", to: "/logistics/channels" },
       { label: "运费模板", to: "/logistics/freight-templates" },
     ],

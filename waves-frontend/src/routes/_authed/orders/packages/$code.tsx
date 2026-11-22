@@ -1,8 +1,6 @@
 import { Combobox, type ComboboxOption } from "@/components/form/combobox"
 import { Field } from "@/components/form/field"
-import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
@@ -12,24 +10,26 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ActionButton,
+  B2Badge,
+  B2Breadcrumb,
+  B2DetailHeader,
+  B2DetailSkeleton,
+  B2ErrorCard,
+  B2Table,
+  InfoCard,
+  SectionTitle,
+} from "@/features/common/b2"
+import { DocRef } from "@/features/common/doc-ref"
 import { ApiError } from "@/lib/api/client"
 import { handoverPackage, packPackage, weighPackage } from "@/lib/api/order"
-import { useLogisticsChannelList } from "@/lib/queries/use-logistics"
+import { useLogisticsChannelOptions } from "@/lib/queries/use-logistics"
 import { usePackage } from "@/lib/queries/use-order"
 import { PackageStatusLabels } from "@/lib/schemas/common"
-import { formatMoney } from "@/lib/utils"
+import type { PackageResponse } from "@/lib/schemas/order"
 import { useQueryClient } from "@tanstack/react-query"
-import { Link, createFileRoute } from "@tanstack/react-router"
-import { ArrowLeft } from "lucide-react"
+import { createFileRoute } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
@@ -40,12 +40,13 @@ export const Route = createFileRoute("/_authed/orders/packages/$code")({
 function PackageDetailPage() {
   const { code } = Route.useParams()
   const { data, isLoading, error } = usePackage(code)
-  const { content: channels } = useLogisticsChannelList()
+  const [handoverOpen, setHandoverOpen] = useState(false)
+  const { data: channels } = useLogisticsChannelOptions(handoverOpen)
   const queryClient = useQueryClient()
+
   const [pending, setPending] = useState<string | null>(null)
   const [weighOpen, setWeighOpen] = useState(false)
   const [weight, setWeight] = useState("")
-  const [handoverOpen, setHandoverOpen] = useState(false)
   const [handover, setHandover] = useState({
     channelCode: "",
     destinationCountry: "",
@@ -53,145 +54,147 @@ function PackageDetailPage() {
   })
 
   const channelOptions: ComboboxOption[] = useMemo(
-    () => (channels ?? []).map((c) => ({ value: c.code, label: c.name })),
+    () =>
+      (channels ?? [])
+        .filter((c) => c.enabled)
+        .map((c) => ({ value: c.code, label: `${c.name}（${c.carrier}）` })),
     [channels],
   )
 
-  async function run(action: string, fn: () => Promise<unknown>) {
+  async function run(action: string, fn: () => Promise<unknown>): Promise<boolean> {
     setPending(action)
     try {
       await fn()
       toast.success(`已${action}`)
-      await queryClient.invalidateQueries({ queryKey: ["package"] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["package"] }),
+        queryClient.invalidateQueries({ queryKey: ["fulfillment-order"] }),
+        queryClient.invalidateQueries({ queryKey: ["sales-order"] }),
+        queryClient.invalidateQueries({ queryKey: ["outbound-order"] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory"] }),
+        queryClient.invalidateQueries({ queryKey: ["shipment"] }),
+      ])
+      return true
     } catch (e) {
       toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
+      return false
     } finally {
       setPending(null)
     }
   }
 
+  function openWeighDialog() {
+    setWeight(data?.weight != null ? String(data.weight) : "")
+    setWeighOpen(true)
+  }
+
   async function submitWeigh() {
     const w = Number(weight)
-    if (!w || w <= 0) {
+    if (!Number.isFinite(w) || w <= 0) {
       toast.error("请输入有效重量")
       return
     }
-    await run("称重", () => weighPackage(code, w))
-    setWeighOpen(false)
-    setWeight("")
+    const ok = await run("称重", () => weighPackage(code, w))
+    if (ok) {
+      setWeighOpen(false)
+      setWeight("")
+    }
   }
 
   async function submitHandover() {
-    if (!handover.channelCode || !handover.destinationCountry || !handover.destinationZone) {
+    const channelCode = handover.channelCode.trim()
+    const destinationCountry = handover.destinationCountry.trim()
+    const destinationZone = handover.destinationZone.trim()
+    if (!channelCode || !destinationCountry || !destinationZone) {
       toast.error("请填写完整交接信息")
       return
     }
-    await run("交接", () => handoverPackage(code, handover))
-    setHandoverOpen(false)
-    setHandover({ channelCode: "", destinationCountry: "", destinationZone: "" })
+    const ok = await run("交接", () =>
+      handoverPackage(code, { channelCode, destinationCountry, destinationZone }),
+    )
+    if (ok) {
+      setHandoverOpen(false)
+      setHandover({ channelCode: "", destinationCountry: "", destinationZone: "" })
+    }
   }
 
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-6 w-1/3" />
-        </CardHeader>
-        <CardContent>
-          {Array.from({ length: 4 }).map((_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 骨架屏静态占位行，无稳定 id，索引作 key 安全
-            <Skeleton key={i} className="mb-3 h-5 w-full" />
-          ))}
-        </CardContent>
-      </Card>
-    )
-  }
-
-  if (error || !data) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>包裹详情</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
-        </CardContent>
-      </Card>
-    )
-  }
+  if (isLoading) return <B2DetailSkeleton cards={4} />
+  if (error || !data) return <B2ErrorCard message={(error as Error | null)?.message} />
 
   return (
-    <div className="flex flex-col gap-4">
-      <Button asChild variant="ghost" size="sm" className="w-fit">
-        <Link to="/orders/packages">
-          <ArrowLeft className="size-4" />
-          返回列表
-        </Link>
-      </Button>
-      <Card>
-        <CardHeader className="flex-row items-start justify-between space-y-0">
-          <div className="space-y-1">
-            <CardTitle>{data.packageCode}</CardTitle>
-            <CardDescription className="flex items-center gap-3">
-              <span className="font-mono">履约单：{data.fulfillmentOrderCode}</span>
-              <span className="font-mono">运单：{data.shipmentCode || "—"}</span>
-              <StatusBadge value={data.status} labelMap={PackageStatusLabels} />
-            </CardDescription>
-          </div>
-          <div className="flex gap-2">
+    <div className="space-y-5">
+      <B2Breadcrumb backTo="/orders/packages" domainLabel="包裹" code={code} />
+
+      <B2DetailHeader
+        code={data.packageCode}
+        badge={<B2Badge status={data.status} labels={PackageStatusLabels} />}
+        actions={
+          <>
             {data.status === "CREATED" && (
               <>
-                <Button size="sm" variant="outline" onClick={() => setWeighOpen(true)}>
-                  称重
-                </Button>
                 <Button
                   size="sm"
+                  variant="outline"
+                  className="rounded-lg"
+                  disabled={pending !== null}
+                  onClick={openWeighDialog}
+                >
+                  称重
+                </Button>
+                <ActionButton
+                  label="打包"
+                  pending={pending === "打包"}
                   disabled={pending !== null}
                   onClick={() => run("打包", () => packPackage(code))}
-                >
-                  {pending === "打包" ? "打包中…" : "打包"}
-                </Button>
+                />
               </>
             )}
             {data.status === "PACKED" && (
-              <Button size="sm" onClick={() => setHandoverOpen(true)}>
+              <Button
+                size="sm"
+                className="rounded-lg"
+                disabled={pending !== null}
+                onClick={() => setHandoverOpen(true)}
+              >
                 交接
               </Button>
             )}
-          </div>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-[140px_1fr] gap-y-3 text-sm">
-            <dt className="text-muted-foreground">重量</dt>
-            <dd>{data.weight != null ? formatMoney(data.weight) : "—"}</dd>
-          </dl>
+          </>
+        }
+      />
 
-          <h3 className="mt-6 mb-2 font-medium">包裹明细（{data.items.length}）</h3>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>SKU</TableHead>
-                <TableHead className="text-right">数量</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.items.map((it) => (
-                <TableRow key={it.skuCode}>
-                  <TableCell className="font-mono">{it.skuCode}</TableCell>
-                  <TableCell className="text-right">{it.quantity}</TableCell>
-                </TableRow>
-              ))}
-              {data.items.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={2} className="text-muted-foreground py-4 text-center">
-                    暂无明细
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <InfoCard label="履约单号">
+          <DocRef type="fulfillment-order" code={data.fulfillmentOrderCode} />
+        </InfoCard>
+        <InfoCard label="运单号">
+          <DocRef type="shipment" code={data.shipmentCode} />
+        </InfoCard>
+        <InfoCard label="重量">
+          {data.weight != null ? `${Number(data.weight).toFixed(2)} kg` : "—"}
+        </InfoCard>
+        <InfoCard label="明细数">{data.items.length} 项</InfoCard>
+      </div>
+
+      <SectionTitle note={`${data.items.length} 项`}>包裹明细</SectionTitle>
+      <B2Table<PackageResponse["items"][number]>
+        columns={[
+          {
+            key: "skuCode",
+            header: "SKU",
+            cell: (it) => <DocRef type="sku" code={it.skuCode} />,
+          },
+          {
+            key: "quantity",
+            header: "数量",
+            className: "text-right",
+            cell: (it) => <span className="font-mono">{it.quantity}</span>,
+          },
+        ]}
+        data={data.items}
+        rowKey={(it) => it.skuCode}
+        emptyText="暂无明细"
+      />
 
       <Dialog open={weighOpen} onOpenChange={setWeighOpen}>
         <DialogContent>
@@ -201,14 +204,18 @@ function PackageDetailPage() {
           </DialogHeader>
           <Input
             type="number"
-            min={0}
+            min={0.01}
             step="0.01"
-            placeholder="重量"
+            placeholder="重量（kg）"
             value={weight}
             onChange={(e) => setWeight(e.target.value)}
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setWeighOpen(false)}>
+            <Button
+              variant="outline"
+              onClick={() => setWeighOpen(false)}
+              disabled={pending !== null}
+            >
               取消
             </Button>
             <Button onClick={submitWeigh} disabled={pending !== null}>
@@ -222,7 +229,9 @@ function PackageDetailPage() {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>物流交接</DialogTitle>
-            <DialogDescription>选择物流渠道与目的地信息，确认后自动生成运单</DialogDescription>
+            <DialogDescription>
+              选择已启用物流渠道与目的地信息，确认后自动生成运单
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1.5">
@@ -232,7 +241,7 @@ function PackageDetailPage() {
                 value={handover.channelCode}
                 onChange={(v) => setHandover((p) => ({ ...p, channelCode: v }))}
                 placeholder="选择渠道"
-                emptyText="无渠道（请先创建）"
+                emptyText="暂无已启用物流渠道（请先在「物流渠道」创建或启用）"
               />
             </div>
             <Field
@@ -251,7 +260,11 @@ function PackageDetailPage() {
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setHandoverOpen(false)}>
+            <Button
+              variant="outline"
+              onClick={() => setHandoverOpen(false)}
+              disabled={pending !== null}
+            >
               取消
             </Button>
             <Button onClick={submitHandover} disabled={pending !== null}>

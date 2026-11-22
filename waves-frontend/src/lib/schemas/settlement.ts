@@ -11,6 +11,12 @@ import {
 
 const BigDecimal = z.union([z.number(), z.string()])
 
+type SettlementDirection = z.infer<typeof SettlementDirectionSchema>
+type CounterpartyType = z.infer<typeof CounterpartyTypeSchema>
+type SettlementSourceType = z.infer<typeof SettlementSourceTypeSchema>
+type PaymentDirection = z.infer<typeof PaymentDirectionSchema>
+type PaymentChannel = z.infer<typeof PaymentChannelSchema>
+
 export const SettlementItemResponseSchema = z
   .object({
     id: z.number().nullable(),
@@ -75,3 +81,38 @@ export const SettlementOrderPageSchema = pageSchema(SettlementOrderResponseSchem
 
 export const SettlementItemPageSchema = pageSchema(SettlementItemResponseSchema)
 export const PaymentPageSchema = pageSchema(PaymentResponseSchema)
+
+export interface CreateSettlementOrderRequest {
+  settlementOrderCode: string
+  direction: SettlementDirection
+  counterpartyType: CounterpartyType
+  counterpartyCode: string
+  counterpartyName: string
+  periodStart: string
+  periodEnd: string
+  remark?: string | null
+}
+
+export interface CreateSettlementItemRequest {
+  itemCode: string
+  direction: SettlementDirection
+  counterpartyType: CounterpartyType
+  counterpartyCode: string
+  sourceType: SettlementSourceType
+  sourceCode: string
+  amount: number
+  quantity?: number | null
+  unitPrice?: number | null
+  remark?: string | null
+}
+
+export interface CreatePaymentRequest {
+  paymentCode: string
+  settlementOrderCode: string
+  direction: PaymentDirection
+  amount: number
+  paidAt: string
+  channel: PaymentChannel
+  voucherNo?: string | null
+  remark?: string | null
+}

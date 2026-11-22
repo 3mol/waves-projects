@@ -16,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { B2Badge, InfoCard, SectionTitle } from "@/features/common/b2"
+import { B2Badge, ConfirmActionButton, InfoCard, SectionTitle } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import {
   AddBoxDialog,
@@ -206,15 +206,14 @@ function FulfillmentDetailPage() {
             </Button>
           )}
           {canCancel && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-lg"
+            <ConfirmActionButton
+              label="取消"
+              pending={pending === "取消"}
               disabled={pending !== null}
-              onClick={() => run("取消", () => cancelTransferFulfillment(code))}
-            >
-              {pending === "取消" ? "取消中…" : "取消"}
-            </Button>
+              confirmTitle={`确认取消调拨履约单 ${code}？`}
+              confirmDescription="取消后该调拨履约单将不可恢复。"
+              onConfirm={() => run("取消", () => cancelTransferFulfillment(code))}
+            />
           )}
         </div>
       </div>
@@ -291,7 +290,7 @@ function FulfillmentDetailPage() {
                 </TableCell>
                 <TableCell className="px-4 py-3 text-right font-mono">{b.weight ?? "—"}</TableCell>
                 <TableCell className="px-4 py-3">
-                  <DocRef type="shipment" code={b.shipmentCode} />
+                  <DocRef type="multi-package-shipment" code={b.shipmentCode} />
                 </TableCell>
                 <TableCell className="px-4 py-3">
                   <DocRef type="inbound-order" code={b.inboundOrderCode} />
@@ -354,7 +353,7 @@ function FulfillmentDetailPage() {
                 {data.inboundLinks.map((l) => (
                   <TableRow key={`${l.shipmentCode}-${l.inboundOrderCode}`}>
                     <TableCell className="px-4 py-3">
-                      <DocRef type="shipment" code={l.shipmentCode} />
+                      <DocRef type="multi-package-shipment" code={l.shipmentCode} />
                     </TableCell>
                     <TableCell className="px-4 py-3">
                       <DocRef type="inbound-order" code={l.inboundOrderCode} />
@@ -390,7 +389,7 @@ function FulfillmentDetailPage() {
                 {data.allocations.map((a, i) => (
                   <TableRow key={`${a.shipmentCode}-${a.transferOrderCode}-${a.skuCode}-${i}`}>
                     <TableCell className="px-4 py-3">
-                      <DocRef type="shipment" code={a.shipmentCode} />
+                      <DocRef type="multi-package-shipment" code={a.shipmentCode} />
                     </TableCell>
                     <TableCell className="px-4 py-3">
                       <DocRef type="transfer-order" code={a.transferOrderCode} />

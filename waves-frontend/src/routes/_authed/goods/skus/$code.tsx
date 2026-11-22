@@ -1,15 +1,29 @@
-import { Field } from "@/components/form/field"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { EditDialog, type EditDialogFieldSpec } from "@/features/common/edit-dialog"
+import {
+  B2Badge,
+  B2Breadcrumb,
+  B2DetailHeader,
+  B2DetailSkeleton,
+  B2ErrorCard,
+  B2Table,
+  InfoCard,
+  SectionTitle,
+} from "@/features/common/b2"
+import { DocRef } from "@/features/common/doc-ref"
+import { SkuDialog } from "@/features/goods/sku-dialog"
+import { SkuPriceDialog } from "@/features/goods/sku-price-dialog"
 import { updateSkuByCode } from "@/lib/api/goods"
-import { useSku, useSpu } from "@/lib/queries/use-goods"
-import { SkuTypeLabels } from "@/lib/schemas/common"
-import type { AttributeRequest } from "@/lib/schemas/goods"
-import { formatMoney } from "@/lib/utils"
+import { useGoodsBySku, useSku, useSpu, useSpuOptions } from "@/lib/queries/use-goods"
+import {
+  AttributeValueTypeLabels,
+  SalesPlatformLabels,
+  SalesStatusLabels,
+  SkuTypeLabels,
+} from "@/lib/schemas/common"
+import type { AttributeTriple, BundleComponentResponse, GoodsResponse } from "@/lib/schemas/goods"
+import { formatDateTime, formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
-import { Link, createFileRoute } from "@tanstack/react-router"
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
@@ -17,172 +31,265 @@ export const Route = createFileRoute("/_authed/goods/skus/$code")({
   component: SkuDetailPage,
 })
 
+const STATUS_LABELS: Record<string, string> = {
+  ENABLED: "启用",
+  DISABLED: "停用",
+}
+
 function SkuDetailPage() {
   const { code } = Route.useParams()
   const { data: sku, isLoading, error } = useSku(code)
   const { data: spu } = useSpu(sku?.spuCode)
+  const { data: relatedGoods, isLoading: goodsLoading, error: goodsError } = useGoodsBySku(code)
+  const { data: allSpus } = useSpuOptions()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+
   const [editOpen, setEditOpen] = useState(false)
+  const [priceOpen, setPriceOpen] = useState(false)
 
-  const editFields = useMemo<EditDialogFieldSpec[]>(() => {
-    const base: EditDialogFieldSpec[] = [
-      { name: "name", label: "SKU 名称", required: true },
-      { name: "price", label: "价格", type: "number", required: true, min: 0, step: "0.01" },
-    ]
-    for (const attr of sku?.attributes ?? []) {
-      base.push({ name: `attr_${attr.code}`, label: `属性：${attr.name}` })
-    }
-    return base
-  }, [sku])
+  const spuOptions = useMemo(
+    () => (allSpus ?? []).map((s) => ({ value: s.spuCode, label: s.name })),
+    [allSpus],
+  )
 
-  async function handleUpdate(values: Record<string, unknown>) {
+  const editDefaults = useMemo(
+    () =>
+      sku
+        ? {
+            skuCode: sku.skuCode,
+            name: sku.name,
+            price: String(sku.price),
+            attributes: sku.attributes.map((a) => ({ code: a.code, value: a.value })),
+          }
+        : undefined,
+    [sku],
+  )
+
+  async function handleUpdate(v: {
+    spuCode: string
+    skuCode: string
+    name: string
+    price: number
+    attributes: { code: string; value: string }[]
+  }) {
     if (!sku) return
-    const attributes: AttributeRequest[] = sku.attributes.map((attr) => ({
-      code: attr.code,
-      value: String(values[`attr_${attr.code}`] ?? ""),
-    }))
     await updateSkuByCode(sku.skuCode, {
-      name: String(values.name),
-      price: Number(values.price),
-      attributes,
+      name: v.name,
+      price: v.price,
+      attributes: v.attributes,
     })
     toast.success("SKU 已更新")
-    setEditOpen(false)
     await queryClient.invalidateQueries({ queryKey: ["sku"] })
   }
 
-  if (isLoading) {
-    return (
-      <Card>
-        <CardContent className="p-6">加载中…</CardContent>
-      </Card>
-    )
-  }
-
+  if (isLoading) return <B2DetailSkeleton cards={5} />
   if (error || !sku) {
-    return (
-      <Card>
-        <CardContent className="p-6 text-destructive">
-          加载失败：{error instanceof Error ? error.message : "未知错误"}
-        </CardContent>
-      </Card>
-    )
+    return <B2ErrorCard message={(error as Error | null)?.message} />
   }
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader className="flex-row items-center justify-between space-y-0">
-          <CardTitle>SKU 详情：{sku.name}</CardTitle>
-          <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
-            编辑
-          </Button>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-2 gap-3 text-sm">
-            <InfoRow label="SKU 编码" value={<span className="font-mono">{sku.skuCode}</span>} />
-            <InfoRow
-              label="所属 SPU"
-              value={
-                spu ? (
-                  <Link
-                    to="/goods/spus/$code"
-                    params={{ code: spu.spuCode }}
-                    className="text-primary hover:underline"
-                  >
-                    {spu.name}（{spu.spuCode}）
-                  </Link>
-                ) : (
-                  <span className="font-mono">{sku.spuCode}</span>
-                )
-              }
-            />
-            <InfoRow label="类型" value={SkuTypeLabels[sku.type] ?? sku.type} />
-            <InfoRow
-              label="价格"
-              value={<span className="font-mono">{formatMoney(sku.price)}</span>}
-            />
-            <InfoRow label="状态" value={sku.status === 1 ? "启用" : "停用"} />
-          </dl>
-        </CardContent>
-      </Card>
+    <div className="space-y-5">
+      <B2Breadcrumb backTo="/goods/skus" domainLabel="SKU" code={sku.skuCode} />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>变体属性</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {sku.attributes.length === 0 ? (
-            <span className="text-muted-foreground text-sm">
-              无变体属性。请先在所属 SPU 上绑定属性组或额外属性。
-            </span>
-          ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {sku.attributes.map((a) => (
-                <Badge key={a.code} variant="outline">
-                  {a.name}：{a.value || "—"}
-                </Badge>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <B2DetailHeader
+        code={sku.skuCode}
+        badge={<B2Badge status={sku.type} labels={SkuTypeLabels} />}
+        subtitle={sku.name}
+        actions={
+          <>
+            {sku.id != null && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-lg"
+                onClick={() => setPriceOpen(true)}
+              >
+                调价
+              </Button>
+            )}
+            {sku.type === "SINGLE" && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-lg"
+                onClick={() => setEditOpen(true)}
+              >
+                编辑
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      {sku.type === "BUNDLE" && sku.components && sku.components.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>组合品组件</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-1 text-sm">
-              {sku.components.map((c) => (
-                <li key={c.componentSkuCode}>
-                  <span className="font-mono">{c.componentSkuCode}</span>
-                  <span className="text-muted-foreground">
-                    （{c.componentSkuName}）× {c.quantity}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <InfoCard label="SKU 名称">{sku.name}</InfoCard>
+        <InfoCard label="所属 SPU">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <DocRef type="spu" code={sku.spuCode} />
+            {spu?.name && (
+              <span className="text-muted-foreground font-sans text-xs font-normal">
+                {spu.name}
+              </span>
+            )}
+          </div>
+        </InfoCard>
+        <InfoCard label="类型">
+          <B2Badge status={sku.type} labels={SkuTypeLabels} />
+        </InfoCard>
+        <InfoCard label="价格">{formatMoney(sku.price)}</InfoCard>
+        <InfoCard label="状态">
+          <B2Badge status={sku.status === 1 ? "ENABLED" : "DISABLED"} labels={STATUS_LABELS} />
+        </InfoCard>
+      </div>
+
+      {(sku.type === "SINGLE" || sku.attributes.length > 0) && (
+        <>
+          <SectionTitle note={`${sku.attributes.length} 项`}>变体属性</SectionTitle>
+          <B2Table<AttributeTriple>
+            columns={[
+              {
+                key: "code",
+                header: "属性编码",
+                cell: (a) => <span className="font-mono text-xs">{a.code}</span>,
+              },
+              {
+                key: "name",
+                header: "属性名称",
+                cell: (a) => a.name,
+              },
+              {
+                key: "value",
+                header: "属性值",
+                cell: (a) => (
+                  <span className="font-mono">
+                    {a.value || "—"}
+                    {a.value && a.unit ? ` ${a.unit}` : ""}
                   </span>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
+                ),
+              },
+              {
+                key: "valueType",
+                header: "值类型",
+                cell: (a) => <B2Badge status={a.valueType} labels={AttributeValueTypeLabels} />,
+              },
+            ]}
+            data={sku.attributes}
+            rowKey={(a) => a.code}
+            emptyText="无变体属性，请先在所属 SPU 上绑定属性组或额外属性"
+          />
+        </>
       )}
+
+      {sku.type === "BUNDLE" && (
+        <>
+          <SectionTitle note={`${sku.components?.length ?? 0} 个单品`}>组合品组件</SectionTitle>
+          <B2Table<BundleComponentResponse>
+            columns={[
+              {
+                key: "componentSkuCode",
+                header: "组件 SKU",
+                cell: (c) => <DocRef type="sku" code={c.componentSkuCode} />,
+              },
+              {
+                key: "componentSkuName",
+                header: "组件名称",
+                cell: (c) => c.componentSkuName || "—",
+              },
+              {
+                key: "quantity",
+                header: "组成数量",
+                className: "text-right",
+                cell: (c) => <span className="font-mono">{c.quantity}</span>,
+              },
+            ]}
+            data={sku.components ?? []}
+            rowKey={(c) => c.componentSkuCode}
+            emptyText="暂无组件"
+          />
+        </>
+      )}
+
+      <SectionTitle note={`${relatedGoods?.length ?? 0} 个`}>关联平台商品</SectionTitle>
+      <B2Table<GoodsResponse>
+        columns={[
+          {
+            key: "platformSku",
+            header: "平台 SKU",
+            cell: (g) =>
+              g.id != null ? (
+                <Link
+                  to="/goods/$id"
+                  params={{ id: String(g.id) }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-primary font-mono text-xs underline-offset-2 hover:underline"
+                >
+                  {g.platformSku}
+                </Link>
+              ) : (
+                <span className="font-mono text-xs">{g.platformSku}</span>
+              ),
+          },
+          {
+            key: "name",
+            header: "商品名称",
+            cell: (g) => g.name,
+          },
+          {
+            key: "salesPlatform",
+            header: "销售平台",
+            cell: (g) => SalesPlatformLabels[g.salesPlatform] ?? g.salesPlatform,
+          },
+          {
+            key: "salesStatus",
+            header: "销售状态",
+            cell: (g) => <B2Badge status={g.salesStatus} labels={SalesStatusLabels} />,
+          },
+          {
+            key: "createdAt",
+            header: "创建时间",
+            cell: (g) => (
+              <span className="text-muted-foreground text-xs">{formatDateTime(g.createdAt)}</span>
+            ),
+          },
+        ]}
+        data={relatedGoods ?? []}
+        loading={goodsLoading}
+        error={goodsError as Error | null}
+        rowKey={(g) => String(g.id ?? g.platformSku)}
+        onRowClick={(g) => {
+          if (g.id != null) {
+            navigate({ to: "/goods/$id", params: { id: String(g.id) } })
+          }
+        }}
+        emptyText="暂未关联任何平台商品"
+      />
 
       {editOpen && (
-        <EditDialog
+        <SkuDialog
           open
           onOpenChange={setEditOpen}
-          title={`编辑 SKU ${sku.skuCode}`}
-          defaultValues={{
-            name: sku.name,
-            price: String(sku.price),
-            ...Object.fromEntries(sku.attributes.map((a) => [`attr_${a.code}`, a.value])),
-          }}
-          fields={editFields}
+          title={`编辑 SKU · ${sku.skuCode}`}
+          description="修改 SKU 名称、价格与变体属性"
+          spuOptions={spuOptions}
+          defaultSpuCode={sku.spuCode}
+          lockSpu
+          lockCode
+          defaultValues={editDefaults}
           onSubmit={handleUpdate}
-          renderField={(f, value, onChange) => (
-            <Field
-              id={f.name}
-              label={f.label}
-              required={f.required}
-              type={f.type}
-              min={f.min}
-              step={f.step}
-              value={value}
-              onChange={onChange}
-            />
-          )}
+          submitLabel="保存修改"
         />
       )}
-    </div>
-  )
-}
 
-function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="text-sm">{value}</dd>
+      <SkuPriceDialog
+        open={priceOpen}
+        onOpenChange={setPriceOpen}
+        sku={
+          sku.id != null
+            ? { id: sku.id, skuCode: sku.skuCode, name: sku.name, price: sku.price }
+            : null
+        }
+      />
     </div>
   )
 }

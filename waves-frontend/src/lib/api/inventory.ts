@@ -1,5 +1,10 @@
-import type { Page } from "@/lib/schemas/common"
+import { type Page, type StatusStats, StatusStatsSchema } from "@/lib/schemas/common"
 import {
+  type AdjustmentRequest,
+  type ConfirmPartialRequest,
+  type CreateInboundOrderRequest,
+  type CreateOutboundOrderRequest,
+  type CreateWarehouseRequest,
   InboundOrderPageSchema,
   type InboundOrderResponse,
   InboundOrderResponseSchema,
@@ -11,10 +16,14 @@ import {
   OutboundOrderPageSchema,
   type OutboundOrderResponse,
   OutboundOrderResponseSchema,
+  type QualityRequest,
+  type UpdateWarehouseRequest,
   WarehousePageSchema,
   type WarehouseResponse,
+  WarehouseResponseSchema,
 } from "@/lib/schemas/inventory"
-import { apiGet, apiPut } from "./client"
+import { z } from "zod"
+import { apiGet, apiPost, apiPut } from "./client"
 
 export function listInventory(page = 0, size = 20): Promise<Page<InventoryResponse>> {
   return apiGet(`/inventory?page=${page}&size=${size}`, InventoryPageSchema)
@@ -24,8 +33,37 @@ export function getInventory(warehouseCode: string, skuCode: string): Promise<In
   return apiGet(`/inventory/${warehouseCode}/${skuCode}`, InventoryResponseSchema)
 }
 
-export function listWarehouses(page = 0, size = 20): Promise<Page<WarehouseResponse>> {
-  return apiGet(`/warehouse?page=${page}&size=${size}`, WarehousePageSchema)
+export function qualityHold(body: QualityRequest): Promise<null> {
+  return apiPost("/inventory/quality-hold", z.null(), body)
+}
+
+export function qualityRelease(body: QualityRequest): Promise<null> {
+  return apiPost("/inventory/quality-release", z.null(), body)
+}
+
+export function adjustInventory(body: AdjustmentRequest): Promise<null> {
+  return apiPost("/inventory/adjustment", z.null(), body)
+}
+
+export function listWarehouses(
+  page = 0,
+  size = 20,
+  type?: string,
+): Promise<Page<WarehouseResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (type) qs.set("type", type)
+  return apiGet(`/warehouse?${qs}`, WarehousePageSchema)
+}
+
+export function createWarehouse(body: CreateWarehouseRequest): Promise<WarehouseResponse> {
+  return apiPost("/warehouse", WarehouseResponseSchema, body)
+}
+
+export function updateWarehouseByCode(
+  code: string,
+  body: UpdateWarehouseRequest,
+): Promise<WarehouseResponse> {
+  return apiPut(`/warehouse/code/${encodeURIComponent(code)}`, WarehouseResponseSchema, body)
 }
 
 export function listInventoryTransactions(
@@ -35,34 +73,80 @@ export function listInventoryTransactions(
   return apiGet(`/inventory/transaction?page=${page}&size=${size}`, InventoryTransactionPageSchema)
 }
 
-export function listInboundOrders(page = 0, size = 20): Promise<Page<InboundOrderResponse>> {
-  return apiGet(`/inbound-order?page=${page}&size=${size}`, InboundOrderPageSchema)
+export function listInboundOrders(
+  page = 0,
+  size = 20,
+  statuses?: string[],
+): Promise<Page<InboundOrderResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  for (const s of statuses ?? []) qs.append("status", s)
+  return apiGet(`/inbound-order?${qs}`, InboundOrderPageSchema)
+}
+
+export function getInboundOrderStats(): Promise<StatusStats> {
+  return apiGet("/inbound-order/stats", StatusStatsSchema)
+}
+
+export function createInboundOrder(body: CreateInboundOrderRequest): Promise<InboundOrderResponse> {
+  return apiPost("/inbound-order", InboundOrderResponseSchema, body)
 }
 
 export function getInboundOrder(code: string): Promise<InboundOrderResponse> {
-  return apiGet(`/inbound-order/code/${code}`, InboundOrderResponseSchema)
+  return apiGet(`/inbound-order/code/${encodeURIComponent(code)}`, InboundOrderResponseSchema)
 }
 
 export function confirmInboundOrder(code: string): Promise<InboundOrderResponse> {
-  return apiPut(`/inbound-order/code/${code}/confirm`, InboundOrderResponseSchema)
+  return apiPut(
+    `/inbound-order/code/${encodeURIComponent(code)}/confirm`,
+    InboundOrderResponseSchema,
+  )
 }
 
-export function listOutboundOrders(page = 0, size = 20): Promise<Page<OutboundOrderResponse>> {
-  return apiGet(`/outbound-order?page=${page}&size=${size}`, OutboundOrderPageSchema)
+export function listOutboundOrders(
+  page = 0,
+  size = 20,
+  statuses?: string[],
+): Promise<Page<OutboundOrderResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  for (const s of statuses ?? []) qs.append("status", s)
+  return apiGet(`/outbound-order?${qs}`, OutboundOrderPageSchema)
+}
+
+export function getOutboundOrderStats(): Promise<StatusStats> {
+  return apiGet("/outbound-order/stats", StatusStatsSchema)
+}
+
+export function createOutboundOrder(
+  body: CreateOutboundOrderRequest,
+): Promise<OutboundOrderResponse> {
+  return apiPost("/outbound-order", OutboundOrderResponseSchema, body)
 }
 
 export function getOutboundOrder(code: string): Promise<OutboundOrderResponse> {
-  return apiGet(`/outbound-order/code/${code}`, OutboundOrderResponseSchema)
+  return apiGet(`/outbound-order/code/${encodeURIComponent(code)}`, OutboundOrderResponseSchema)
 }
 
 export function confirmOutboundOrder(code: string): Promise<OutboundOrderResponse> {
-  return apiPut(`/outbound-order/code/${code}/confirm`, OutboundOrderResponseSchema)
+  return apiPut(
+    `/outbound-order/code/${encodeURIComponent(code)}/confirm`,
+    OutboundOrderResponseSchema,
+  )
 }
 
-export function confirmPartialOutboundOrder(code: string): Promise<OutboundOrderResponse> {
-  return apiPut(`/outbound-order/code/${code}/confirm-partial`, OutboundOrderResponseSchema)
+export function confirmPartialOutboundOrder(
+  code: string,
+  body: ConfirmPartialRequest,
+): Promise<OutboundOrderResponse> {
+  return apiPut(
+    `/outbound-order/code/${encodeURIComponent(code)}/confirm-partial`,
+    OutboundOrderResponseSchema,
+    body,
+  )
 }
 
 export function cancelOutboundOrder(code: string): Promise<OutboundOrderResponse> {
-  return apiPut(`/outbound-order/code/${code}/cancel`, OutboundOrderResponseSchema)
+  return apiPut(
+    `/outbound-order/code/${encodeURIComponent(code)}/cancel`,
+    OutboundOrderResponseSchema,
+  )
 }

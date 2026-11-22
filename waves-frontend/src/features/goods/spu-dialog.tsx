@@ -89,7 +89,14 @@ export function SpuDialog({
     setSubmitting(true)
     setSubmitError(null)
     try {
-      await onSubmit(values)
+      await onSubmit({
+        ...values,
+        spuCode: values.spuCode.trim(),
+        name: values.name.trim(),
+        description: values.description.trim(),
+        brand: values.brand.trim(),
+        images: values.images.trim(),
+      })
       onOpenChange(false)
     } catch (err) {
       setSubmitError(err instanceof ApiError || err instanceof Error ? err.message : String(err))
@@ -98,8 +105,9 @@ export function SpuDialog({
     }
   }
 
-  const valid =
-    values.spuCode.trim() && values.name.trim() && values.categoryCode && values.brand.trim()
+  const valid = Boolean(
+    values.spuCode.trim() && values.name.trim() && values.categoryCode && values.brand.trim(),
+  )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

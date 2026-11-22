@@ -1,5 +1,3 @@
-import { StatusBadge } from "@/components/status-badge/status-badge"
-import { Button } from "@/components/ui/button"
 import {
   Table,
   TableBody,
@@ -8,6 +6,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import {
+  ActionButton,
+  B2Badge,
+  B2Breadcrumb,
+  B2DetailHeader,
+  B2DetailSkeleton,
+  B2ErrorCard,
+  ConfirmActionButton,
+  InfoCard,
+  SectionTitle,
+} from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { ApiError } from "@/lib/api/client"
 import { cancelTransferOrder, confirmTransferOrder, listTransferFlows } from "@/lib/api/transfer"
@@ -21,8 +30,7 @@ import {
 import type { TransferFlowResponse } from "@/lib/schemas/transfer"
 import { formatDateTime } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
-import { Link, createFileRoute } from "@tanstack/react-router"
-import { ArrowLeft } from "lucide-react"
+import { createFileRoute } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
@@ -59,73 +67,38 @@ function TransferOrderDetailPage() {
     }
   }
 
-  if (isLoading) {
-    return (
-      <div className="space-y-4">
-        <div className="bg-muted h-6 w-1/3 animate-pulse rounded" />
-        <div className="grid grid-cols-4 gap-3">
-          {Array.from({ length: 8 }).map((_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 骨架占位
-            <div key={i} className="bg-muted h-16 animate-pulse rounded-lg" />
-          ))}
-        </div>
-      </div>
-    )
-  }
-
-  if (error || !data) {
-    return (
-      <div className="text-destructive rounded-xl border p-6 text-sm">
-        加载失败：{error?.message ?? "未知错误"}
-      </div>
-    )
-  }
+  if (isLoading) return <B2DetailSkeleton />
+  if (error || !data) return <B2ErrorCard message={error?.message} />
 
   return (
     <div className="space-y-5">
-      {/* 面包屑即返回入口（导航栏正下方：返回列表 + 域路径 + mono 编码，点击回列表） */}
-      <div className="text-muted-foreground flex items-center gap-2 text-[13px]">
-        <ArrowLeft className="size-3.5" />
-        <Link to="/transfers/transfer-orders" className="hover:text-b2-accent hover:underline">
-          返回列表
-        </Link>
-        <span>/</span>
-        <span>调拨</span>
-        <span>/</span>
-        <span className="font-mono">{code}</span>
-      </div>
+      <B2Breadcrumb backTo="/transfers/transfer-orders" domainLabel="调拨" code={code} />
 
-      {/* 单据头：mono 大编码 + 状态胶囊 + 路线 + 操作 */}
-      <div className="flex items-center gap-3.5">
-        <h1 className="font-mono text-[22px] font-bold tracking-tight">{code}</h1>
-        <StatusBadge value={data.status} labelMap={TransferStatusLabels} />
-        <span className="text-muted-foreground font-mono text-sm">
-          {data.fromWarehouseCode} → {data.toWarehouseCode}
-        </span>
-        <div className="ml-auto flex gap-2">
-          {data.status === "DRAFT" && (
-            <Button
-              size="sm"
-              className="rounded-lg"
-              disabled={pending !== null}
-              onClick={() => run("确认", () => confirmTransferOrder(code))}
-            >
-              {pending === "确认" ? "确认中…" : "确认"}
-            </Button>
-          )}
-          {data.status === "DRAFT" && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-lg"
-              disabled={pending !== null}
-              onClick={() => run("作废", () => cancelTransferOrder(code))}
-            >
-              {pending === "作废" ? "作废中…" : "作废"}
-            </Button>
-          )}
-        </div>
-      </div>
+      <B2DetailHeader
+        code={code}
+        badge={<B2Badge status={data.status} labels={TransferStatusLabels} />}
+        subtitle={`${data.fromWarehouseCode} → ${data.toWarehouseCode}`}
+        actions={
+          data.status === "DRAFT" ? (
+            <>
+              <ActionButton
+                label="确认"
+                pending={pending === "确认"}
+                disabled={pending !== null}
+                onClick={() => run("确认", () => confirmTransferOrder(code))}
+              />
+              <ConfirmActionButton
+                label="作废"
+                pending={pending === "作废"}
+                disabled={pending !== null}
+                confirmTitle={`确认作废调拨单 ${code}？`}
+                confirmDescription="作废后该调拨单将进入已取消状态且不可恢复。"
+                onConfirm={() => run("作废", () => cancelTransferOrder(code))}
+              />
+            </>
+          ) : undefined
+        }
+      />
 
       {/* 信息卡网格（B2：8 格、圆角 10、描边、标签 + 等宽值） */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -169,7 +142,9 @@ function TransferOrderDetailPage() {
                 it.quantity > 0 ? Math.round((it.deliveredQuantity / it.quantity) * 100) : 0
               return (
                 <TableRow key={it.skuCode}>
-                  <TableCell className="px-4 py-3 font-mono">{it.skuCode}</TableCell>
+                  <TableCell className="px-4 py-3">
+                    <DocRef type="sku" code={it.skuCode} />
+                  </TableCell>
                   <TableCell className="px-4 py-3 text-right font-mono">{it.quantity}</TableCell>
                   <TableCell className="px-4 py-3">
                     <div className="flex items-center gap-2.5">
@@ -214,10 +189,10 @@ function TransferOrderDetailPage() {
               <TableRow key={b.boxCode}>
                 <TableCell className="px-4 py-3 font-mono">{b.boxCode}</TableCell>
                 <TableCell className="px-4 py-3">
-                  <StatusBadge value={b.status} labelMap={BoxStatusLabels} />
+                  <B2Badge status={b.status} labels={BoxStatusLabels} />
                 </TableCell>
                 <TableCell className="px-4 py-3">
-                  <DocRef type="shipment" code={b.shipmentCode} />
+                  <DocRef type="multi-package-shipment" code={b.shipmentCode} />
                 </TableCell>
                 <TableCell className="px-4 py-3">
                   <DocRef type="inbound-order" code={b.inboundOrderCode} />
@@ -275,33 +250,11 @@ function TransferOrderDetailPage() {
   )
 }
 
-/** B2 信息卡：标签 + 等宽值，空值降为 muted。 */
-function InfoCard({ label, children }: { label: string; children: React.ReactNode }) {
-  const dim = children === "—"
-  return (
-    <div className="rounded-lg border border-b2-line px-4 py-3">
-      <div className="text-muted-foreground mb-0.5 text-xs font-medium">{label}</div>
-      <div
-        className={`font-mono text-[13.5px] font-medium ${dim ? "text-muted-foreground font-normal" : ""}`}
-      >
-        {children}
-      </div>
-    </div>
-  )
-}
-
-function SectionTitle({ children, note }: { children: React.ReactNode; note?: string }) {
-  return (
-    <h3 className="mt-6 mb-2 text-[13px] font-bold">
-      {children}
-      {note ? <span className="text-muted-foreground ml-2 text-xs font-normal">{note}</span> : null}
-    </h3>
-  )
-}
-
 /** 流水来源引用：按前缀识别单据类型（MPS→运单 / OB-→出库 / IB-→入库），其余纯文本。 */
 function FlowSourceRef({ sourceRef }: { sourceRef: string }) {
-  if (sourceRef.startsWith("MPS")) return <DocRef type="shipment" code={sourceRef} />
+  if (sourceRef.startsWith("MPS")) {
+    return <DocRef type="multi-package-shipment" code={sourceRef} />
+  }
   if (sourceRef.startsWith("OB-")) return <DocRef type="outbound-order" code={sourceRef} />
   if (sourceRef.startsWith("IB-")) return <DocRef type="inbound-order" code={sourceRef} />
   return <span>{sourceRef}</span>

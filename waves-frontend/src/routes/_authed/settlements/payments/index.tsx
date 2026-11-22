@@ -1,74 +1,85 @@
-import { DataTable } from "@/components/data-table/data-table"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import { DocRef } from "@/features/common/doc-ref"
+import { PaymentDialog } from "@/features/settlements/payment-dialog"
 import { usePaymentList } from "@/lib/queries/use-settlement"
 import { PaymentChannelLabels, PaymentDirectionLabels } from "@/lib/schemas/common"
 import type { Payment } from "@/lib/schemas/settlement"
 import { formatDateTime, formatMoney } from "@/lib/utils"
 import { createFileRoute } from "@tanstack/react-router"
-import type { ColumnDef } from "@tanstack/react-table"
+import { useState } from "react"
 
 export const Route = createFileRoute("/_authed/settlements/payments/")({
   component: PaymentListPage,
 })
 
-const columns: ColumnDef<Payment>[] = [
-  {
-    accessorKey: "paymentCode",
-    header: "付款号",
-    cell: ({ row }) => <span className="font-mono">{row.original.paymentCode}</span>,
-  },
-  {
-    accessorKey: "settlementOrderCode",
-    header: "所属结算单",
-    cell: ({ row }) => <span className="font-mono">{row.original.settlementOrderCode}</span>,
-  },
-  {
-    accessorKey: "direction",
-    header: "方向",
-    cell: ({ row }) => PaymentDirectionLabels[row.original.direction],
-  },
-  {
-    accessorKey: "amount",
-    header: "金额",
-    cell: ({ row }) => (
-      <span className="text-right font-mono">{formatMoney(row.original.amount)}</span>
-    ),
-  },
-  {
-    accessorKey: "channel",
-    header: "渠道",
-    cell: ({ row }) => PaymentChannelLabels[row.original.channel],
-  },
-  {
-    accessorKey: "voucherNo",
-    header: "凭证号",
-    cell: ({ row }) => <span className="font-mono">{row.original.voucherNo || "—"}</span>,
-  },
-  {
-    accessorKey: "paidAt",
-    header: "付款时间",
-    cell: ({ row }) => formatDateTime(row.original.paidAt),
-  },
-]
-
 function PaymentListPage() {
-  const { content, total, pagination, isLoading, error } = usePaymentList()
+  const { content, pagination, isLoading, error } = usePaymentList()
+  const [createOpen, setCreateOpen] = useState(false)
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>付款记录（{total} 条）</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <DataTable
-          columns={columns}
-          data={content}
-          isLoading={isLoading}
-          error={error as Error | null}
-          skeletonCols={7}
-          pagination={pagination}
-        />
-      </CardContent>
-    </Card>
+    <div className="space-y-5">
+      <B2PageHeader
+        title="付款记录"
+        actions={
+          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+            登记收付款
+          </Button>
+        }
+      />
+
+      <B2Table<Payment>
+        columns={[
+          {
+            key: "paymentCode",
+            header: "收付款单号",
+            cell: (p) => <span className="font-mono text-xs">{p.paymentCode}</span>,
+          },
+          {
+            key: "settlementOrderCode",
+            header: "所属结算单",
+            cell: (p) => <DocRef type="settlement-order" code={p.settlementOrderCode} />,
+          },
+          {
+            key: "direction",
+            header: "方向",
+            cell: (p) => <B2Badge status={p.direction} labels={PaymentDirectionLabels} />,
+          },
+          {
+            key: "amount",
+            header: "金额",
+            className: "text-right",
+            cell: (p) => <span className="font-mono">{formatMoney(p.amount)}</span>,
+          },
+          {
+            key: "channel",
+            header: "支付渠道",
+            cell: (p) => PaymentChannelLabels[p.channel] ?? p.channel,
+          },
+          {
+            key: "voucherNo",
+            header: "凭证号",
+            cell: (p) => <span className="font-mono text-xs">{p.voucherNo || "—"}</span>,
+          },
+          {
+            key: "paidAt",
+            header: "付款时间",
+            cell: (p) => (
+              <span className="whitespace-nowrap font-mono text-xs">
+                {formatDateTime(p.paidAt)}
+              </span>
+            ),
+          },
+        ]}
+        data={content ?? []}
+        loading={isLoading}
+        error={error as Error | null}
+        pagination={pagination}
+        rowKey={(p) => p.paymentCode}
+        emptyText="暂无收付款记录"
+      />
+
+      <PaymentDialog open={createOpen} onOpenChange={setCreateOpen} />
+    </div>
   )
 }

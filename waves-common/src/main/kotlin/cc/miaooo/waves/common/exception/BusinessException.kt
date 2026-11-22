@@ -37,6 +37,7 @@ class BusinessException(
         const val FULFILLMENT_QTY_EXCEED = 2009
         const val PACKAGE_QTY_EXCEED = 2010
         const val SALES_ORDER_HAS_SHIPPED_FULFILLMENT = 2011
+        const val SALES_ORDER_PLATFORM_MISMATCH = 2012
 
         const val SETTLEMENT_NOT_FOUND = 3001
         const val SETTLEMENT_CODE_DUPLICATE = 3002

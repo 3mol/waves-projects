@@ -117,4 +117,30 @@ class PackageServiceTest {
         assertThat(packageRepository.findByCode("PKG-7")!!.status).isEqualTo(PackageStatus.PACKED)
         verify(fulfillmentOrderService).markPackedIfAllPacked("F-1")
     }
+
+    @Test
+    fun `stats counts packages by status and list supports multi-status filtering`() {
+        savePackage("PKG-S1", "F-1", PackageStatus.CREATED)
+        savePackage("PKG-S2", "F-1", PackageStatus.PACKED)
+        savePackage("PKG-S3", "F-1", PackageStatus.HANDED_OVER)
+        savePackage("PKG-S4", "F-1", PackageStatus.CANCELLED)
+
+        val stats = service.stats()
+        assertThat(stats.total).isEqualTo(4)
+        assertThat(stats.byStatus[PackageStatus.CREATED.name]).isEqualTo(1)
+        assertThat(stats.byStatus[PackageStatus.PACKED.name]).isEqualTo(1)
+        assertThat(stats.byStatus[PackageStatus.HANDED_OVER.name]).isEqualTo(1)
+        assertThat(stats.byStatus[PackageStatus.CANCELLED.name]).isEqualTo(1)
+
+        val multi = service.list(
+            org.springframework.data.domain.PageRequest.of(0, 10),
+            listOf(PackageStatus.PACKED, PackageStatus.HANDED_OVER),
+        )
+        assertThat(multi.total).isEqualTo(2)
+        assertThat(multi.content.map { it.packageCode })
+            .containsExactlyInAnyOrder("PKG-S2", "PKG-S3")
+
+        val empty = service.list(org.springframework.data.domain.PageRequest.of(0, 10), emptyList())
+        assertThat(empty.total).isEqualTo(4)
+    }
 }

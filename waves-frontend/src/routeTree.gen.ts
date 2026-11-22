@@ -27,14 +27,18 @@ import { Route as AuthedSettlementsSettlementOrdersIndexRouteImport } from './ro
 import { Route as AuthedSettlementsPaymentsIndexRouteImport } from './routes/_authed/settlements/payments/index'
 import { Route as AuthedSettlementsItemsIndexRouteImport } from './routes/_authed/settlements/items/index'
 import { Route as AuthedPurchaseSuppliersIndexRouteImport } from './routes/_authed/purchase/suppliers/index'
+import { Route as AuthedPurchaseReturnsIndexRouteImport } from './routes/_authed/purchase/returns/index'
 import { Route as AuthedPurchaseReceiveOrdersIndexRouteImport } from './routes/_authed/purchase/receive-orders/index'
 import { Route as AuthedPurchasePurchaseOrdersIndexRouteImport } from './routes/_authed/purchase/purchase-orders/index'
+import { Route as AuthedOrdersSyncIndexRouteImport } from './routes/_authed/orders/sync/index'
 import { Route as AuthedOrdersSalesOrdersIndexRouteImport } from './routes/_authed/orders/sales-orders/index'
 import { Route as AuthedOrdersPackagesIndexRouteImport } from './routes/_authed/orders/packages/index'
 import { Route as AuthedOrdersFulfillmentOrdersIndexRouteImport } from './routes/_authed/orders/fulfillment-orders/index'
 import { Route as AuthedLogisticsShipmentsIndexRouteImport } from './routes/_authed/logistics/shipments/index'
+import { Route as AuthedLogisticsMultiPackageShipmentsIndexRouteImport } from './routes/_authed/logistics/multi-package-shipments/index'
 import { Route as AuthedLogisticsFreightTemplatesIndexRouteImport } from './routes/_authed/logistics/freight-templates/index'
 import { Route as AuthedLogisticsChannelsIndexRouteImport } from './routes/_authed/logistics/channels/index'
+import { Route as AuthedInventoryWarehousesIndexRouteImport } from './routes/_authed/inventory/warehouses/index'
 import { Route as AuthedInventoryTransactionsIndexRouteImport } from './routes/_authed/inventory/transactions/index'
 import { Route as AuthedInventoryOutboundOrdersIndexRouteImport } from './routes/_authed/inventory/outbound-orders/index'
 import { Route as AuthedInventoryInboundOrdersIndexRouteImport } from './routes/_authed/inventory/inbound-orders/index'
@@ -47,12 +51,14 @@ import { Route as AuthedTransfersTransferPlansCodeRouteImport } from './routes/_
 import { Route as AuthedTransfersTransferOrdersCodeRouteImport } from './routes/_authed/transfers/transfer-orders/$code'
 import { Route as AuthedTransfersFulfillmentsCodeRouteImport } from './routes/_authed/transfers/fulfillments/$code'
 import { Route as AuthedSettlementsSettlementOrdersCodeRouteImport } from './routes/_authed/settlements/settlement-orders/$code'
+import { Route as AuthedPurchaseReturnsCodeRouteImport } from './routes/_authed/purchase/returns/$code'
 import { Route as AuthedPurchaseReceiveOrdersCodeRouteImport } from './routes/_authed/purchase/receive-orders/$code'
 import { Route as AuthedPurchasePurchaseOrdersCodeRouteImport } from './routes/_authed/purchase/purchase-orders/$code'
 import { Route as AuthedOrdersSalesOrdersCodeRouteImport } from './routes/_authed/orders/sales-orders/$code'
 import { Route as AuthedOrdersPackagesCodeRouteImport } from './routes/_authed/orders/packages/$code'
 import { Route as AuthedOrdersFulfillmentOrdersCodeRouteImport } from './routes/_authed/orders/fulfillment-orders/$code'
 import { Route as AuthedLogisticsShipmentsCodeRouteImport } from './routes/_authed/logistics/shipments/$code'
+import { Route as AuthedLogisticsMultiPackageShipmentsCodeRouteImport } from './routes/_authed/logistics/multi-package-shipments/$code'
 import { Route as AuthedInventoryOutboundOrdersCodeRouteImport } from './routes/_authed/inventory/outbound-orders/$code'
 import { Route as AuthedInventoryInboundOrdersCodeRouteImport } from './routes/_authed/inventory/inbound-orders/$code'
 import { Route as AuthedGoodsSpusCodeRouteImport } from './routes/_authed/goods/spus/$code'
@@ -154,6 +160,12 @@ const AuthedPurchaseSuppliersIndexRoute =
     path: '/purchase/suppliers/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedPurchaseReturnsIndexRoute =
+  AuthedPurchaseReturnsIndexRouteImport.update({
+    id: '/purchase/returns/',
+    path: '/purchase/returns/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedPurchaseReceiveOrdersIndexRoute =
   AuthedPurchaseReceiveOrdersIndexRouteImport.update({
     id: '/purchase/receive-orders/',
@@ -166,6 +178,11 @@ const AuthedPurchasePurchaseOrdersIndexRoute =
     path: '/purchase/purchase-orders/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedOrdersSyncIndexRoute = AuthedOrdersSyncIndexRouteImport.update({
+  id: '/orders/sync/',
+  path: '/orders/sync/',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedOrdersSalesOrdersIndexRoute =
   AuthedOrdersSalesOrdersIndexRouteImport.update({
     id: '/orders/sales-orders/',
@@ -190,6 +207,12 @@ const AuthedLogisticsShipmentsIndexRoute =
     path: '/logistics/shipments/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedLogisticsMultiPackageShipmentsIndexRoute =
+  AuthedLogisticsMultiPackageShipmentsIndexRouteImport.update({
+    id: '/logistics/multi-package-shipments/',
+    path: '/logistics/multi-package-shipments/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedLogisticsFreightTemplatesIndexRoute =
   AuthedLogisticsFreightTemplatesIndexRouteImport.update({
     id: '/logistics/freight-templates/',
@@ -200,6 +223,12 @@ const AuthedLogisticsChannelsIndexRoute =
   AuthedLogisticsChannelsIndexRouteImport.update({
     id: '/logistics/channels/',
     path: '/logistics/channels/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedInventoryWarehousesIndexRoute =
+  AuthedInventoryWarehousesIndexRouteImport.update({
+    id: '/inventory/warehouses/',
+    path: '/inventory/warehouses/',
     getParentRoute: () => AuthedRoute,
   } as any)
 const AuthedInventoryTransactionsIndexRoute =
@@ -272,6 +301,12 @@ const AuthedSettlementsSettlementOrdersCodeRoute =
     path: '/settlements/settlement-orders/$code',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedPurchaseReturnsCodeRoute =
+  AuthedPurchaseReturnsCodeRouteImport.update({
+    id: '/purchase/returns/$code',
+    path: '/purchase/returns/$code',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedPurchaseReceiveOrdersCodeRoute =
   AuthedPurchaseReceiveOrdersCodeRouteImport.update({
     id: '/purchase/receive-orders/$code',
@@ -306,6 +341,12 @@ const AuthedLogisticsShipmentsCodeRoute =
   AuthedLogisticsShipmentsCodeRouteImport.update({
     id: '/logistics/shipments/$code',
     path: '/logistics/shipments/$code',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedLogisticsMultiPackageShipmentsCodeRoute =
+  AuthedLogisticsMultiPackageShipmentsCodeRouteImport.update({
+    id: '/logistics/multi-package-shipments/$code',
+    path: '/logistics/multi-package-shipments/$code',
     getParentRoute: () => AuthedRoute,
   } as any)
 const AuthedInventoryOutboundOrdersCodeRoute =
@@ -346,12 +387,14 @@ export interface FileRoutesByFullPath {
   '/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
   '/inventory/inbound-orders/$code': typeof AuthedInventoryInboundOrdersCodeRoute
   '/inventory/outbound-orders/$code': typeof AuthedInventoryOutboundOrdersCodeRoute
+  '/logistics/multi-package-shipments/$code': typeof AuthedLogisticsMultiPackageShipmentsCodeRoute
   '/logistics/shipments/$code': typeof AuthedLogisticsShipmentsCodeRoute
   '/orders/fulfillment-orders/$code': typeof AuthedOrdersFulfillmentOrdersCodeRoute
   '/orders/packages/$code': typeof AuthedOrdersPackagesCodeRoute
   '/orders/sales-orders/$code': typeof AuthedOrdersSalesOrdersCodeRoute
   '/purchase/purchase-orders/$code': typeof AuthedPurchasePurchaseOrdersCodeRoute
   '/purchase/receive-orders/$code': typeof AuthedPurchaseReceiveOrdersCodeRoute
+  '/purchase/returns/$code': typeof AuthedPurchaseReturnsCodeRoute
   '/settlements/settlement-orders/$code': typeof AuthedSettlementsSettlementOrdersCodeRoute
   '/transfers/fulfillments/$code': typeof AuthedTransfersFulfillmentsCodeRoute
   '/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
@@ -364,14 +407,18 @@ export interface FileRoutesByFullPath {
   '/inventory/inbound-orders/': typeof AuthedInventoryInboundOrdersIndexRoute
   '/inventory/outbound-orders/': typeof AuthedInventoryOutboundOrdersIndexRoute
   '/inventory/transactions/': typeof AuthedInventoryTransactionsIndexRoute
+  '/inventory/warehouses/': typeof AuthedInventoryWarehousesIndexRoute
   '/logistics/channels/': typeof AuthedLogisticsChannelsIndexRoute
   '/logistics/freight-templates/': typeof AuthedLogisticsFreightTemplatesIndexRoute
+  '/logistics/multi-package-shipments/': typeof AuthedLogisticsMultiPackageShipmentsIndexRoute
   '/logistics/shipments/': typeof AuthedLogisticsShipmentsIndexRoute
   '/orders/fulfillment-orders/': typeof AuthedOrdersFulfillmentOrdersIndexRoute
   '/orders/packages/': typeof AuthedOrdersPackagesIndexRoute
   '/orders/sales-orders/': typeof AuthedOrdersSalesOrdersIndexRoute
+  '/orders/sync/': typeof AuthedOrdersSyncIndexRoute
   '/purchase/purchase-orders/': typeof AuthedPurchasePurchaseOrdersIndexRoute
   '/purchase/receive-orders/': typeof AuthedPurchaseReceiveOrdersIndexRoute
+  '/purchase/returns/': typeof AuthedPurchaseReturnsIndexRoute
   '/purchase/suppliers/': typeof AuthedPurchaseSuppliersIndexRoute
   '/settlements/items/': typeof AuthedSettlementsItemsIndexRoute
   '/settlements/payments/': typeof AuthedSettlementsPaymentsIndexRoute
@@ -395,12 +442,14 @@ export interface FileRoutesByTo {
   '/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
   '/inventory/inbound-orders/$code': typeof AuthedInventoryInboundOrdersCodeRoute
   '/inventory/outbound-orders/$code': typeof AuthedInventoryOutboundOrdersCodeRoute
+  '/logistics/multi-package-shipments/$code': typeof AuthedLogisticsMultiPackageShipmentsCodeRoute
   '/logistics/shipments/$code': typeof AuthedLogisticsShipmentsCodeRoute
   '/orders/fulfillment-orders/$code': typeof AuthedOrdersFulfillmentOrdersCodeRoute
   '/orders/packages/$code': typeof AuthedOrdersPackagesCodeRoute
   '/orders/sales-orders/$code': typeof AuthedOrdersSalesOrdersCodeRoute
   '/purchase/purchase-orders/$code': typeof AuthedPurchasePurchaseOrdersCodeRoute
   '/purchase/receive-orders/$code': typeof AuthedPurchaseReceiveOrdersCodeRoute
+  '/purchase/returns/$code': typeof AuthedPurchaseReturnsCodeRoute
   '/settlements/settlement-orders/$code': typeof AuthedSettlementsSettlementOrdersCodeRoute
   '/transfers/fulfillments/$code': typeof AuthedTransfersFulfillmentsCodeRoute
   '/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
@@ -413,14 +462,18 @@ export interface FileRoutesByTo {
   '/inventory/inbound-orders': typeof AuthedInventoryInboundOrdersIndexRoute
   '/inventory/outbound-orders': typeof AuthedInventoryOutboundOrdersIndexRoute
   '/inventory/transactions': typeof AuthedInventoryTransactionsIndexRoute
+  '/inventory/warehouses': typeof AuthedInventoryWarehousesIndexRoute
   '/logistics/channels': typeof AuthedLogisticsChannelsIndexRoute
   '/logistics/freight-templates': typeof AuthedLogisticsFreightTemplatesIndexRoute
+  '/logistics/multi-package-shipments': typeof AuthedLogisticsMultiPackageShipmentsIndexRoute
   '/logistics/shipments': typeof AuthedLogisticsShipmentsIndexRoute
   '/orders/fulfillment-orders': typeof AuthedOrdersFulfillmentOrdersIndexRoute
   '/orders/packages': typeof AuthedOrdersPackagesIndexRoute
   '/orders/sales-orders': typeof AuthedOrdersSalesOrdersIndexRoute
+  '/orders/sync': typeof AuthedOrdersSyncIndexRoute
   '/purchase/purchase-orders': typeof AuthedPurchasePurchaseOrdersIndexRoute
   '/purchase/receive-orders': typeof AuthedPurchaseReceiveOrdersIndexRoute
+  '/purchase/returns': typeof AuthedPurchaseReturnsIndexRoute
   '/purchase/suppliers': typeof AuthedPurchaseSuppliersIndexRoute
   '/settlements/items': typeof AuthedSettlementsItemsIndexRoute
   '/settlements/payments': typeof AuthedSettlementsPaymentsIndexRoute
@@ -446,12 +499,14 @@ export interface FileRoutesById {
   '/_authed/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
   '/_authed/inventory/inbound-orders/$code': typeof AuthedInventoryInboundOrdersCodeRoute
   '/_authed/inventory/outbound-orders/$code': typeof AuthedInventoryOutboundOrdersCodeRoute
+  '/_authed/logistics/multi-package-shipments/$code': typeof AuthedLogisticsMultiPackageShipmentsCodeRoute
   '/_authed/logistics/shipments/$code': typeof AuthedLogisticsShipmentsCodeRoute
   '/_authed/orders/fulfillment-orders/$code': typeof AuthedOrdersFulfillmentOrdersCodeRoute
   '/_authed/orders/packages/$code': typeof AuthedOrdersPackagesCodeRoute
   '/_authed/orders/sales-orders/$code': typeof AuthedOrdersSalesOrdersCodeRoute
   '/_authed/purchase/purchase-orders/$code': typeof AuthedPurchasePurchaseOrdersCodeRoute
   '/_authed/purchase/receive-orders/$code': typeof AuthedPurchaseReceiveOrdersCodeRoute
+  '/_authed/purchase/returns/$code': typeof AuthedPurchaseReturnsCodeRoute
   '/_authed/settlements/settlement-orders/$code': typeof AuthedSettlementsSettlementOrdersCodeRoute
   '/_authed/transfers/fulfillments/$code': typeof AuthedTransfersFulfillmentsCodeRoute
   '/_authed/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
@@ -464,14 +519,18 @@ export interface FileRoutesById {
   '/_authed/inventory/inbound-orders/': typeof AuthedInventoryInboundOrdersIndexRoute
   '/_authed/inventory/outbound-orders/': typeof AuthedInventoryOutboundOrdersIndexRoute
   '/_authed/inventory/transactions/': typeof AuthedInventoryTransactionsIndexRoute
+  '/_authed/inventory/warehouses/': typeof AuthedInventoryWarehousesIndexRoute
   '/_authed/logistics/channels/': typeof AuthedLogisticsChannelsIndexRoute
   '/_authed/logistics/freight-templates/': typeof AuthedLogisticsFreightTemplatesIndexRoute
+  '/_authed/logistics/multi-package-shipments/': typeof AuthedLogisticsMultiPackageShipmentsIndexRoute
   '/_authed/logistics/shipments/': typeof AuthedLogisticsShipmentsIndexRoute
   '/_authed/orders/fulfillment-orders/': typeof AuthedOrdersFulfillmentOrdersIndexRoute
   '/_authed/orders/packages/': typeof AuthedOrdersPackagesIndexRoute
   '/_authed/orders/sales-orders/': typeof AuthedOrdersSalesOrdersIndexRoute
+  '/_authed/orders/sync/': typeof AuthedOrdersSyncIndexRoute
   '/_authed/purchase/purchase-orders/': typeof AuthedPurchasePurchaseOrdersIndexRoute
   '/_authed/purchase/receive-orders/': typeof AuthedPurchaseReceiveOrdersIndexRoute
+  '/_authed/purchase/returns/': typeof AuthedPurchaseReturnsIndexRoute
   '/_authed/purchase/suppliers/': typeof AuthedPurchaseSuppliersIndexRoute
   '/_authed/settlements/items/': typeof AuthedSettlementsItemsIndexRoute
   '/_authed/settlements/payments/': typeof AuthedSettlementsPaymentsIndexRoute
@@ -497,12 +556,14 @@ export interface FileRouteTypes {
     | '/goods/spus/$code'
     | '/inventory/inbound-orders/$code'
     | '/inventory/outbound-orders/$code'
+    | '/logistics/multi-package-shipments/$code'
     | '/logistics/shipments/$code'
     | '/orders/fulfillment-orders/$code'
     | '/orders/packages/$code'
     | '/orders/sales-orders/$code'
     | '/purchase/purchase-orders/$code'
     | '/purchase/receive-orders/$code'
+    | '/purchase/returns/$code'
     | '/settlements/settlement-orders/$code'
     | '/transfers/fulfillments/$code'
     | '/transfers/transfer-orders/$code'
@@ -515,14 +576,18 @@ export interface FileRouteTypes {
     | '/inventory/inbound-orders/'
     | '/inventory/outbound-orders/'
     | '/inventory/transactions/'
+    | '/inventory/warehouses/'
     | '/logistics/channels/'
     | '/logistics/freight-templates/'
+    | '/logistics/multi-package-shipments/'
     | '/logistics/shipments/'
     | '/orders/fulfillment-orders/'
     | '/orders/packages/'
     | '/orders/sales-orders/'
+    | '/orders/sync/'
     | '/purchase/purchase-orders/'
     | '/purchase/receive-orders/'
+    | '/purchase/returns/'
     | '/purchase/suppliers/'
     | '/settlements/items/'
     | '/settlements/payments/'
@@ -546,12 +611,14 @@ export interface FileRouteTypes {
     | '/goods/spus/$code'
     | '/inventory/inbound-orders/$code'
     | '/inventory/outbound-orders/$code'
+    | '/logistics/multi-package-shipments/$code'
     | '/logistics/shipments/$code'
     | '/orders/fulfillment-orders/$code'
     | '/orders/packages/$code'
     | '/orders/sales-orders/$code'
     | '/purchase/purchase-orders/$code'
     | '/purchase/receive-orders/$code'
+    | '/purchase/returns/$code'
     | '/settlements/settlement-orders/$code'
     | '/transfers/fulfillments/$code'
     | '/transfers/transfer-orders/$code'
@@ -564,14 +631,18 @@ export interface FileRouteTypes {
     | '/inventory/inbound-orders'
     | '/inventory/outbound-orders'
     | '/inventory/transactions'
+    | '/inventory/warehouses'
     | '/logistics/channels'
     | '/logistics/freight-templates'
+    | '/logistics/multi-package-shipments'
     | '/logistics/shipments'
     | '/orders/fulfillment-orders'
     | '/orders/packages'
     | '/orders/sales-orders'
+    | '/orders/sync'
     | '/purchase/purchase-orders'
     | '/purchase/receive-orders'
+    | '/purchase/returns'
     | '/purchase/suppliers'
     | '/settlements/items'
     | '/settlements/payments'
@@ -596,12 +667,14 @@ export interface FileRouteTypes {
     | '/_authed/goods/spus/$code'
     | '/_authed/inventory/inbound-orders/$code'
     | '/_authed/inventory/outbound-orders/$code'
+    | '/_authed/logistics/multi-package-shipments/$code'
     | '/_authed/logistics/shipments/$code'
     | '/_authed/orders/fulfillment-orders/$code'
     | '/_authed/orders/packages/$code'
     | '/_authed/orders/sales-orders/$code'
     | '/_authed/purchase/purchase-orders/$code'
     | '/_authed/purchase/receive-orders/$code'
+    | '/_authed/purchase/returns/$code'
     | '/_authed/settlements/settlement-orders/$code'
     | '/_authed/transfers/fulfillments/$code'
     | '/_authed/transfers/transfer-orders/$code'
@@ -614,14 +687,18 @@ export interface FileRouteTypes {
     | '/_authed/inventory/inbound-orders/'
     | '/_authed/inventory/outbound-orders/'
     | '/_authed/inventory/transactions/'
+    | '/_authed/inventory/warehouses/'
     | '/_authed/logistics/channels/'
     | '/_authed/logistics/freight-templates/'
+    | '/_authed/logistics/multi-package-shipments/'
     | '/_authed/logistics/shipments/'
     | '/_authed/orders/fulfillment-orders/'
     | '/_authed/orders/packages/'
     | '/_authed/orders/sales-orders/'
+    | '/_authed/orders/sync/'
     | '/_authed/purchase/purchase-orders/'
     | '/_authed/purchase/receive-orders/'
+    | '/_authed/purchase/returns/'
     | '/_authed/purchase/suppliers/'
     | '/_authed/settlements/items/'
     | '/_authed/settlements/payments/'
@@ -764,6 +841,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedPurchaseSuppliersIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/purchase/returns/': {
+      id: '/_authed/purchase/returns/'
+      path: '/purchase/returns'
+      fullPath: '/purchase/returns/'
+      preLoaderRoute: typeof AuthedPurchaseReturnsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/purchase/receive-orders/': {
       id: '/_authed/purchase/receive-orders/'
       path: '/purchase/receive-orders'
@@ -776,6 +860,13 @@ declare module '@tanstack/react-router' {
       path: '/purchase/purchase-orders'
       fullPath: '/purchase/purchase-orders/'
       preLoaderRoute: typeof AuthedPurchasePurchaseOrdersIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/orders/sync/': {
+      id: '/_authed/orders/sync/'
+      path: '/orders/sync'
+      fullPath: '/orders/sync/'
+      preLoaderRoute: typeof AuthedOrdersSyncIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/orders/sales-orders/': {
@@ -806,6 +897,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedLogisticsShipmentsIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/logistics/multi-package-shipments/': {
+      id: '/_authed/logistics/multi-package-shipments/'
+      path: '/logistics/multi-package-shipments'
+      fullPath: '/logistics/multi-package-shipments/'
+      preLoaderRoute: typeof AuthedLogisticsMultiPackageShipmentsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/logistics/freight-templates/': {
       id: '/_authed/logistics/freight-templates/'
       path: '/logistics/freight-templates'
@@ -818,6 +916,13 @@ declare module '@tanstack/react-router' {
       path: '/logistics/channels'
       fullPath: '/logistics/channels/'
       preLoaderRoute: typeof AuthedLogisticsChannelsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/inventory/warehouses/': {
+      id: '/_authed/inventory/warehouses/'
+      path: '/inventory/warehouses'
+      fullPath: '/inventory/warehouses/'
+      preLoaderRoute: typeof AuthedInventoryWarehousesIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/inventory/transactions/': {
@@ -904,6 +1009,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettlementsSettlementOrdersCodeRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/purchase/returns/$code': {
+      id: '/_authed/purchase/returns/$code'
+      path: '/purchase/returns/$code'
+      fullPath: '/purchase/returns/$code'
+      preLoaderRoute: typeof AuthedPurchaseReturnsCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/purchase/receive-orders/$code': {
       id: '/_authed/purchase/receive-orders/$code'
       path: '/purchase/receive-orders/$code'
@@ -944,6 +1056,13 @@ declare module '@tanstack/react-router' {
       path: '/logistics/shipments/$code'
       fullPath: '/logistics/shipments/$code'
       preLoaderRoute: typeof AuthedLogisticsShipmentsCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/logistics/multi-package-shipments/$code': {
+      id: '/_authed/logistics/multi-package-shipments/$code'
+      path: '/logistics/multi-package-shipments/$code'
+      fullPath: '/logistics/multi-package-shipments/$code'
+      preLoaderRoute: typeof AuthedLogisticsMultiPackageShipmentsCodeRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/inventory/outbound-orders/$code': {
@@ -991,12 +1110,14 @@ interface AuthedRouteChildren {
   AuthedGoodsSpusCodeRoute: typeof AuthedGoodsSpusCodeRoute
   AuthedInventoryInboundOrdersCodeRoute: typeof AuthedInventoryInboundOrdersCodeRoute
   AuthedInventoryOutboundOrdersCodeRoute: typeof AuthedInventoryOutboundOrdersCodeRoute
+  AuthedLogisticsMultiPackageShipmentsCodeRoute: typeof AuthedLogisticsMultiPackageShipmentsCodeRoute
   AuthedLogisticsShipmentsCodeRoute: typeof AuthedLogisticsShipmentsCodeRoute
   AuthedOrdersFulfillmentOrdersCodeRoute: typeof AuthedOrdersFulfillmentOrdersCodeRoute
   AuthedOrdersPackagesCodeRoute: typeof AuthedOrdersPackagesCodeRoute
   AuthedOrdersSalesOrdersCodeRoute: typeof AuthedOrdersSalesOrdersCodeRoute
   AuthedPurchasePurchaseOrdersCodeRoute: typeof AuthedPurchasePurchaseOrdersCodeRoute
   AuthedPurchaseReceiveOrdersCodeRoute: typeof AuthedPurchaseReceiveOrdersCodeRoute
+  AuthedPurchaseReturnsCodeRoute: typeof AuthedPurchaseReturnsCodeRoute
   AuthedSettlementsSettlementOrdersCodeRoute: typeof AuthedSettlementsSettlementOrdersCodeRoute
   AuthedTransfersFulfillmentsCodeRoute: typeof AuthedTransfersFulfillmentsCodeRoute
   AuthedTransfersTransferOrdersCodeRoute: typeof AuthedTransfersTransferOrdersCodeRoute
@@ -1009,14 +1130,18 @@ interface AuthedRouteChildren {
   AuthedInventoryInboundOrdersIndexRoute: typeof AuthedInventoryInboundOrdersIndexRoute
   AuthedInventoryOutboundOrdersIndexRoute: typeof AuthedInventoryOutboundOrdersIndexRoute
   AuthedInventoryTransactionsIndexRoute: typeof AuthedInventoryTransactionsIndexRoute
+  AuthedInventoryWarehousesIndexRoute: typeof AuthedInventoryWarehousesIndexRoute
   AuthedLogisticsChannelsIndexRoute: typeof AuthedLogisticsChannelsIndexRoute
   AuthedLogisticsFreightTemplatesIndexRoute: typeof AuthedLogisticsFreightTemplatesIndexRoute
+  AuthedLogisticsMultiPackageShipmentsIndexRoute: typeof AuthedLogisticsMultiPackageShipmentsIndexRoute
   AuthedLogisticsShipmentsIndexRoute: typeof AuthedLogisticsShipmentsIndexRoute
   AuthedOrdersFulfillmentOrdersIndexRoute: typeof AuthedOrdersFulfillmentOrdersIndexRoute
   AuthedOrdersPackagesIndexRoute: typeof AuthedOrdersPackagesIndexRoute
   AuthedOrdersSalesOrdersIndexRoute: typeof AuthedOrdersSalesOrdersIndexRoute
+  AuthedOrdersSyncIndexRoute: typeof AuthedOrdersSyncIndexRoute
   AuthedPurchasePurchaseOrdersIndexRoute: typeof AuthedPurchasePurchaseOrdersIndexRoute
   AuthedPurchaseReceiveOrdersIndexRoute: typeof AuthedPurchaseReceiveOrdersIndexRoute
+  AuthedPurchaseReturnsIndexRoute: typeof AuthedPurchaseReturnsIndexRoute
   AuthedPurchaseSuppliersIndexRoute: typeof AuthedPurchaseSuppliersIndexRoute
   AuthedSettlementsItemsIndexRoute: typeof AuthedSettlementsItemsIndexRoute
   AuthedSettlementsPaymentsIndexRoute: typeof AuthedSettlementsPaymentsIndexRoute
@@ -1041,6 +1166,8 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedInventoryInboundOrdersCodeRoute: AuthedInventoryInboundOrdersCodeRoute,
   AuthedInventoryOutboundOrdersCodeRoute:
     AuthedInventoryOutboundOrdersCodeRoute,
+  AuthedLogisticsMultiPackageShipmentsCodeRoute:
+    AuthedLogisticsMultiPackageShipmentsCodeRoute,
   AuthedLogisticsShipmentsCodeRoute: AuthedLogisticsShipmentsCodeRoute,
   AuthedOrdersFulfillmentOrdersCodeRoute:
     AuthedOrdersFulfillmentOrdersCodeRoute,
@@ -1048,6 +1175,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedOrdersSalesOrdersCodeRoute: AuthedOrdersSalesOrdersCodeRoute,
   AuthedPurchasePurchaseOrdersCodeRoute: AuthedPurchasePurchaseOrdersCodeRoute,
   AuthedPurchaseReceiveOrdersCodeRoute: AuthedPurchaseReceiveOrdersCodeRoute,
+  AuthedPurchaseReturnsCodeRoute: AuthedPurchaseReturnsCodeRoute,
   AuthedSettlementsSettlementOrdersCodeRoute:
     AuthedSettlementsSettlementOrdersCodeRoute,
   AuthedTransfersFulfillmentsCodeRoute: AuthedTransfersFulfillmentsCodeRoute,
@@ -1064,17 +1192,22 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedInventoryOutboundOrdersIndexRoute:
     AuthedInventoryOutboundOrdersIndexRoute,
   AuthedInventoryTransactionsIndexRoute: AuthedInventoryTransactionsIndexRoute,
+  AuthedInventoryWarehousesIndexRoute: AuthedInventoryWarehousesIndexRoute,
   AuthedLogisticsChannelsIndexRoute: AuthedLogisticsChannelsIndexRoute,
   AuthedLogisticsFreightTemplatesIndexRoute:
     AuthedLogisticsFreightTemplatesIndexRoute,
+  AuthedLogisticsMultiPackageShipmentsIndexRoute:
+    AuthedLogisticsMultiPackageShipmentsIndexRoute,
   AuthedLogisticsShipmentsIndexRoute: AuthedLogisticsShipmentsIndexRoute,
   AuthedOrdersFulfillmentOrdersIndexRoute:
     AuthedOrdersFulfillmentOrdersIndexRoute,
   AuthedOrdersPackagesIndexRoute: AuthedOrdersPackagesIndexRoute,
   AuthedOrdersSalesOrdersIndexRoute: AuthedOrdersSalesOrdersIndexRoute,
+  AuthedOrdersSyncIndexRoute: AuthedOrdersSyncIndexRoute,
   AuthedPurchasePurchaseOrdersIndexRoute:
     AuthedPurchasePurchaseOrdersIndexRoute,
   AuthedPurchaseReceiveOrdersIndexRoute: AuthedPurchaseReceiveOrdersIndexRoute,
+  AuthedPurchaseReturnsIndexRoute: AuthedPurchaseReturnsIndexRoute,
   AuthedPurchaseSuppliersIndexRoute: AuthedPurchaseSuppliersIndexRoute,
   AuthedSettlementsItemsIndexRoute: AuthedSettlementsItemsIndexRoute,
   AuthedSettlementsPaymentsIndexRoute: AuthedSettlementsPaymentsIndexRoute,

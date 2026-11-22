@@ -35,6 +35,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.mockito.junit.jupiter.MockitoExtension
+import org.springframework.data.domain.PageRequest
 import java.math.BigDecimal
 
 @ExtendWith(MockitoExtension::class)
@@ -213,6 +214,30 @@ class PurchaseReturnServiceTest {
 
         assertThat(purchaseReturnRepository.findByCode("PR-8")!!.status).isEqualTo(PurchaseReturnStatus.RETURNED)
         verifyNoInteractions(inventoryFeignClient)
+    }
+
+    @Test
+    fun `stats and status filter cover draft submitted and returned returns`() {
+        stubSkus("SKU-7")
+        createReturn("PR-S1", null, "SKU-7", 1)
+        createReturn("PR-S2", null, "SKU-7", 1)
+        service.submit("PR-S2")
+        createReturn("PR-S3", null, "SKU-7", 1)
+        service.submit("PR-S3")
+        service.confirm("PR-S3")
+
+        val stats = service.stats()
+        assertThat(stats.total).isEqualTo(3)
+        assertThat(stats.byStatus[PurchaseReturnStatus.DRAFT.name]).isEqualTo(1)
+        assertThat(stats.byStatus[PurchaseReturnStatus.SUBMITTED.name]).isEqualTo(1)
+        assertThat(stats.byStatus[PurchaseReturnStatus.RETURNED.name]).isEqualTo(1)
+
+        val active = service.list(
+            PageRequest.of(0, 10),
+            listOf(PurchaseReturnStatus.DRAFT, PurchaseReturnStatus.SUBMITTED),
+        )
+        assertThat(active.total).isEqualTo(2)
+        assertThat(active.content.map { it.returnCode }).containsExactlyInAnyOrder("PR-S1", "PR-S2")
     }
 
     private fun anyOutbound(): CreateOutboundOrderRequest =

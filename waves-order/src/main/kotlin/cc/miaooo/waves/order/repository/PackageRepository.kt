@@ -1,7 +1,10 @@
 package cc.miaooo.waves.order.repository
 
+import cc.miaooo.waves.common.enum.PackageStatus
 import cc.miaooo.waves.common.repository.Repository
 import cc.miaooo.waves.order.entity.Package
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 
 interface PackageRepository : Repository<Package, Long> {
 
@@ -10,6 +13,10 @@ interface PackageRepository : Repository<Package, Long> {
     fun existsByCode(code: String): Boolean
 
     fun listByFulfillmentCode(fulfillmentOrderCode: String): List<Package>
+
+    fun findByStatusIn(statuses: List<PackageStatus>, pageable: Pageable): Page<Package>
+
+    fun countByStatus(status: PackageStatus): Long
 
     /**
      * 原子创建（putIfAbsent 语义，#23）：

@@ -1,81 +1,149 @@
-import { DataTable } from "@/components/data-table/data-table"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { B2PageHeader, B2Table } from "@/features/common/b2"
+import { FreightCalculateDialog } from "@/features/logistics/freight-calculate-dialog"
+import { FreightTemplateDialog } from "@/features/logistics/freight-template-dialog"
 import { useFreightTemplateList } from "@/lib/queries/use-logistics"
 import type { FreightTemplateResponse } from "@/lib/schemas/logistics"
 import { formatMoney } from "@/lib/utils"
 import { createFileRoute } from "@tanstack/react-router"
-import type { ColumnDef } from "@tanstack/react-table"
+import { useState } from "react"
 
 export const Route = createFileRoute("/_authed/logistics/freight-templates/")({
   component: FreightTemplateListPage,
 })
 
-const columns: ColumnDef<FreightTemplateResponse>[] = [
-  {
-    accessorKey: "code",
-    header: "模板编码",
-    cell: ({ row }) => <span className="font-mono">{row.original.code}</span>,
-  },
-  {
-    accessorKey: "channelCode",
-    header: "渠道",
-    cell: ({ row }) => <span className="font-mono">{row.original.channelCode}</span>,
-  },
-  {
-    accessorKey: "destinationZone",
-    header: "目的区域",
-    cell: ({ row }) => row.original.destinationZone || "—",
-  },
-  {
-    accessorKey: "firstWeight",
-    header: "首重",
-    cell: ({ row }) => (
-      <span className="font-mono text-right">{formatMoney(row.original.firstWeight)}</span>
-    ),
-  },
-  {
-    accessorKey: "firstWeightPrice",
-    header: "首重运费",
-    cell: ({ row }) => (
-      <span className="font-mono text-right">{formatMoney(row.original.firstWeightPrice)}</span>
-    ),
-  },
-  {
-    accessorKey: "additionalWeight",
-    header: "续重单位",
-    cell: ({ row }) => (
-      <span className="font-mono text-right">{formatMoney(row.original.additionalWeight)}</span>
-    ),
-  },
-  {
-    accessorKey: "additionalWeightPrice",
-    header: "续重运费",
-    cell: ({ row }) => (
-      <span className="font-mono text-right">
-        {formatMoney(row.original.additionalWeightPrice)}
-      </span>
-    ),
-  },
-]
-
 function FreightTemplateListPage() {
-  const { content, total, pagination, isLoading, error } = useFreightTemplateList()
+  const { content, pagination, isLoading, error } = useFreightTemplateList()
+  const [createOpen, setCreateOpen] = useState(false)
+  const [editTarget, setEditTarget] = useState<FreightTemplateResponse | null>(null)
+  const [calcTarget, setCalcTarget] = useState<{
+    channelCode: string
+    destinationZone: string
+  } | null>(null)
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>运费模板（{total} 条）</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <DataTable
-          columns={columns}
-          data={content}
-          isLoading={isLoading}
-          error={error as Error | null}
-          skeletonCols={7}
-          pagination={pagination}
+    <div className="space-y-5">
+      <B2PageHeader
+        title="运费模板"
+        actions={
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-lg"
+              onClick={() => setCalcTarget({ channelCode: "", destinationZone: "" })}
+            >
+              运费试算
+            </Button>
+            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+              新建模板
+            </Button>
+          </>
+        }
+      />
+
+      <B2Table<FreightTemplateResponse>
+        columns={[
+          {
+            key: "code",
+            header: "模板编码",
+            cell: (t) => <span className="font-mono text-xs">{t.code}</span>,
+          },
+          {
+            key: "channelCode",
+            header: "渠道",
+            cell: (t) => <span className="font-mono text-xs">{t.channelCode}</span>,
+          },
+          {
+            key: "destinationZone",
+            header: "目的区域",
+            cell: (t) => t.destinationZone || "—",
+          },
+          {
+            key: "firstWeight",
+            header: "首重",
+            className: "text-right",
+            cell: (t) => <span className="font-mono">{Number(t.firstWeight).toFixed(2)} kg</span>,
+          },
+          {
+            key: "firstWeightPrice",
+            header: "首重运费",
+            className: "text-right",
+            cell: (t) => <span className="font-mono">{formatMoney(t.firstWeightPrice)}</span>,
+          },
+          {
+            key: "additionalWeight",
+            header: "续重单位",
+            className: "text-right",
+            cell: (t) => (
+              <span className="font-mono">{Number(t.additionalWeight).toFixed(2)} kg</span>
+            ),
+          },
+          {
+            key: "additionalWeightPrice",
+            header: "续重运费",
+            className: "text-right",
+            cell: (t) => <span className="font-mono">{formatMoney(t.additionalWeightPrice)}</span>,
+          },
+          {
+            key: "actions",
+            header: "",
+            className: "text-right w-32",
+            cell: (t) => (
+              <div className="flex justify-end gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 rounded-md px-2 text-xs"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setCalcTarget({
+                      channelCode: t.channelCode,
+                      destinationZone: t.destinationZone,
+                    })
+                  }}
+                >
+                  试算
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 rounded-md px-2 text-xs"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setEditTarget(t)
+                  }}
+                >
+                  编辑
+                </Button>
+              </div>
+            ),
+          },
+        ]}
+        data={content ?? []}
+        loading={isLoading}
+        error={error as Error | null}
+        pagination={pagination}
+        rowKey={(t) => t.code}
+        emptyText="暂无运费模板"
+      />
+
+      <FreightTemplateDialog open={createOpen} onOpenChange={setCreateOpen} />
+      {editTarget && (
+        <FreightTemplateDialog
+          open
+          onOpenChange={(o) => !o && setEditTarget(null)}
+          initial={editTarget}
         />
-      </CardContent>
-    </Card>
+      )}
+      {calcTarget && (
+        <FreightCalculateDialog
+          open
+          onOpenChange={(o) => !o && setCalcTarget(null)}
+          defaultChannelCode={calcTarget.channelCode}
+          defaultDestinationZone={calcTarget.destinationZone}
+        />
+      )}
+    </div>
   )
 }

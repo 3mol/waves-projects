@@ -8,6 +8,7 @@ import cc.miaooo.waves.common.event.ShipmentCompleted
 import cc.miaooo.waves.common.event.ShipmentCompletedPayload
 import cc.miaooo.waves.common.event.TransferItemSnapshot
 import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.StatusStatsResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.logistics.dto.CalculateFreightRequest
@@ -133,8 +134,27 @@ class MultiPackageShipmentService(
         return toResponse(s)
     }
 
-    fun list(pageable: Pageable): PageResponse<MultiPackageShipmentResponse> =
-        multiPackageShipmentRepository.findAll(pageable).toResponse(::toResponse)
+    fun list(
+        pageable: Pageable,
+        statuses: List<ShipmentStatus>? = null,
+    ): PageResponse<MultiPackageShipmentResponse> {
+        val page = if (statuses.isNullOrEmpty()) {
+            multiPackageShipmentRepository.findAll(pageable)
+        } else {
+            multiPackageShipmentRepository.findByStatusIn(statuses, pageable)
+        }
+        return page.toResponse(::toResponse)
+    }
+
+    fun stats(): StatusStatsResponse {
+        val byStatus = ShipmentStatus.entries.associate {
+            it.name to multiPackageShipmentRepository.countByStatus(it)
+        }
+        return StatusStatsResponse(
+            total = byStatus.values.sum(),
+            byStatus = byStatus,
+        )
+    }
 
     fun dispatch(code: String): MultiPackageShipmentResponse {
         val s = findByCode(code)

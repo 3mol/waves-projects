@@ -7,7 +7,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { B2Badge, InfoCard, SectionTitle } from "@/features/common/b2"
+import { B2Badge, ConfirmActionButton, InfoCard, SectionTitle } from "@/features/common/b2"
 import { ApiError } from "@/lib/api/client"
 import {
   cancelTransferPlan,
@@ -117,15 +117,14 @@ function TransferPlanDetailPage() {
             </Button>
           )}
           {canCancel && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-lg"
+            <ConfirmActionButton
+              label="取消"
+              pending={pending === "取消"}
               disabled={pending !== null}
-              onClick={() => run("取消", () => cancelTransferPlan(code))}
-            >
-              {pending === "取消" ? "取消中…" : "取消"}
-            </Button>
+              confirmTitle={`确认取消调拨计划 ${code}？`}
+              confirmDescription="取消后该调拨计划将不可恢复。"
+              onConfirm={() => run("取消", () => cancelTransferPlan(code))}
+            />
           )}
         </div>
       </div>

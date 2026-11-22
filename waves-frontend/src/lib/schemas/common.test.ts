@@ -1,4 +1,10 @@
-import { ResponseDto, pageSchema } from "@/lib/schemas/common"
+import {
+  PackageStatusLabels,
+  PackageStatusSchema,
+  ResponseDto,
+  StatusStatsSchema,
+  pageSchema,
+} from "@/lib/schemas/common"
 import { describe, expect, it } from "vitest"
 import { z } from "zod"
 
@@ -55,5 +61,22 @@ describe("pageSchema 分页包装", () => {
     expect(page.safeParse({ content: [{ code: 1 }], total: 1, page: 0, size: 20 }).success).toBe(
       false,
     )
+  })
+})
+
+describe("StatusStatsSchema & PackageStatusSchema", () => {
+  it("解析 StatusStats 并以 strict 模式拒绝多余字段", () => {
+    const valid = {
+      total: 4,
+      byStatus: { PROCESSING: 1, CONFIRMED: 3 },
+      extra: { manual: 2 },
+    }
+    expect(StatusStatsSchema.parse(valid)).toEqual(valid)
+    expect(StatusStatsSchema.safeParse({ ...valid, unexpected: 1 }).success).toBe(false)
+  })
+
+  it("PackageStatusSchema 包含 CANCELLED 枚举值", () => {
+    expect(PackageStatusSchema.parse("CANCELLED")).toBe("CANCELLED")
+    expect(PackageStatusLabels.CANCELLED).toBe("已取消")
   })
 })
