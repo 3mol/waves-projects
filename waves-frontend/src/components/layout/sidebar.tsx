@@ -46,6 +46,7 @@ const navGroups: NavGroup[] = [
     prefix: "/inventory",
     children: [
       { label: "库存查询", to: "/inventory" },
+      { label: "仓库管理", to: "/inventory/warehouses" },
       { label: "入库单", to: "/inventory/inbound-orders" },
       { label: "出库单", to: "/inventory/outbound-orders" },
       { label: "库存日志", to: "/inventory/transactions" },

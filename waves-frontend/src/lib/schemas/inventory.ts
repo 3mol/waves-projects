@@ -6,6 +6,7 @@ import {
   InventoryTxTypeSchema,
   OutboundOrderStatusSchema,
   OutboundSourceTypeSchema,
+  WarehouseTypeSchema,
   pageSchema,
 } from "./common"
 
@@ -15,11 +16,25 @@ export const WarehouseResponseSchema = z
     code: z.string(),
     name: z.string(),
     address: z.string(),
-    type: z.string(),
+    type: WarehouseTypeSchema,
     status: z.number(),
   })
   .strict()
 export type WarehouseResponse = z.infer<typeof WarehouseResponseSchema>
+
+export type CreateWarehouseRequest = {
+  code: string
+  name: string
+  address: string
+  type: z.infer<typeof WarehouseTypeSchema>
+}
+
+export type UpdateWarehouseRequest = {
+  name: string
+  address: string
+  type: z.infer<typeof WarehouseTypeSchema>
+  status: number
+}
 
 export const InventoryResponseSchema = z
   .object({
@@ -34,6 +49,23 @@ export const InventoryResponseSchema = z
   })
   .strict()
 export type InventoryResponse = z.infer<typeof InventoryResponseSchema>
+
+export type QualityRequest = {
+  warehouseCode: string
+  skuCode: string
+  quantity: number
+  referenceCode: string
+  referenceType: string
+}
+
+export type AdjustmentRequest = {
+  warehouseCode: string
+  skuCode: string
+  qtyType: z.infer<typeof InventoryQtyTypeSchema>
+  quantity: number
+  referenceCode: string
+  referenceType: string
+}
 
 export const WarehousePageSchema = pageSchema(WarehouseResponseSchema)
 export const InventoryPageSchema = pageSchema(InventoryResponseSchema)
@@ -78,6 +110,14 @@ export const InboundOrderResponseSchema = z
 export type InboundOrderResponse = z.infer<typeof InboundOrderResponseSchema>
 export const InboundOrderPageSchema = pageSchema(InboundOrderResponseSchema)
 
+export type CreateInboundOrderRequest = {
+  inboundOrderCode: string
+  warehouseCode: string
+  sourceType: z.infer<typeof InboundSourceTypeSchema>
+  sourceCode: string
+  items: { skuCode: string; quantity: number }[]
+}
+
 // 出库单
 export const OutboundOrderItemSchema = z
   .object({
@@ -99,3 +139,15 @@ export const OutboundOrderResponseSchema = z
   .strict()
 export type OutboundOrderResponse = z.infer<typeof OutboundOrderResponseSchema>
 export const OutboundOrderPageSchema = pageSchema(OutboundOrderResponseSchema)
+
+export type CreateOutboundOrderRequest = {
+  outboundOrderCode: string
+  warehouseCode: string
+  sourceType: z.infer<typeof OutboundSourceTypeSchema>
+  sourceCode: string
+  items: { skuCode: string; quantity: number }[]
+}
+
+export type ConfirmPartialRequest = {
+  items: { skuCode: string; quantity: number }[]
+}

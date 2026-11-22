@@ -46,6 +46,52 @@ export const CODE_FIELD_TYPES: Record<string, string> = {
   outboundOrderCode: "outbound-order",
   inboundOrderCode: "inbound-order",
   shipmentCode: "shipment",
+  salesOrderCode: "sales-order",
+  fulfillmentOrderCode: "fulfillment-order",
+  packageCode: "package",
+  purchaseOrderCode: "purchase-order",
+  receiveOrderCode: "receive-order",
+  settlementOrderCode: "settlement-order",
+  spuCode: "spu",
+  skuCode: "sku",
+}
+
+/**
+ * 将库存入/出库单或库存流水的 (sourceType/referenceType, code) 映射为 DocRef 单据类型。
+ * 未知或手工类型（如 MANUAL / ADJUSTMENT）返回 null，DocRef 按纯编码文本渲染。
+ */
+export function resolveSourceDocType(
+  sourceType: string,
+  sourceCode?: string | null,
+): string | null {
+  switch (sourceType) {
+    case "PURCHASE_RECEIVE":
+    case "RECEIVE_ORDER":
+      return "receive-order"
+    case "PURCHASE_ORDER":
+      return "purchase-order"
+    case "PURCHASE_RETURN":
+      return "purchase-return"
+    case "SALES_ORDER":
+      return "sales-order"
+    case "FULFILLMENT_ORDER":
+      return "fulfillment-order"
+    case "INBOUND_ORDER":
+      return "inbound-order"
+    case "OUTBOUND_ORDER":
+      return "outbound-order"
+    case "SHIPMENT":
+      return "shipment"
+    case "TRANSFER": {
+      if (!sourceCode) return null
+      if (sourceCode.startsWith("TF-")) return "transfer-fulfillment"
+      if (sourceCode.startsWith("MPS")) return "shipment"
+      if (sourceCode.startsWith("TO-")) return "transfer-order"
+      return null
+    }
+    default:
+      return null
+  }
 }
 
 /** 可导航单据引用。空值渲染 em dash；无路由类型渲染纯编码。 */
@@ -54,12 +100,12 @@ export function DocRef({
   code,
   className,
 }: {
-  type: string
+  type: string | null
   code: string | null | undefined
   className?: string
 }) {
   if (!code) return <span className="text-muted-foreground">—</span>
-  const def = DOC_ROUTES[type]
+  const def = type ? DOC_ROUTES[type] : undefined
   if (!def) {
     // 无路由的类型：纯文本编码（注册表加行后自动升级）
     return <span className={cn("font-mono text-xs", className)}>{code}</span>
