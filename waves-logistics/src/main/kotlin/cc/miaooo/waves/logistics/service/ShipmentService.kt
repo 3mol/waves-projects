@@ -8,6 +8,7 @@ import cc.miaooo.waves.common.event.EventPublisher
 import cc.miaooo.waves.common.event.SettlementItemPayload
 import cc.miaooo.waves.common.event.ShipmentFreightSettlementRequested
 import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.StatusStatsResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.logistics.dto.CalculateFreightRequest
@@ -111,8 +112,27 @@ class ShipmentService(
         return toResponse(s)
     }
 
-    fun list(pageable: Pageable): PageResponse<ShipmentResponse> =
-        shipmentRepository.findAll(pageable).toResponse(::toResponse)
+    fun list(
+        pageable: Pageable,
+        statuses: List<ShipmentStatus>? = null,
+    ): PageResponse<ShipmentResponse> {
+        val page = if (statuses.isNullOrEmpty()) {
+            shipmentRepository.findAll(pageable)
+        } else {
+            shipmentRepository.findByStatusIn(statuses, pageable)
+        }
+        return page.toResponse(::toResponse)
+    }
+
+    fun stats(): StatusStatsResponse {
+        val byStatus = ShipmentStatus.entries.associate {
+            it.name to shipmentRepository.countByStatus(it)
+        }
+        return StatusStatsResponse(
+            total = byStatus.values.sum(),
+            byStatus = byStatus,
+        )
+    }
 
     fun listByPackage(packageCode: String): List<ShipmentResponse> =
         shipmentRepository.listByPackageCode(packageCode).map { toResponse(it) }
