@@ -195,6 +195,50 @@ class SalesOrderServiceTest {
         assertThat(empty.total).isEqualTo(3)
     }
 
+    @Test
+    fun `create rejects goods whose salesPlatform mismatches the order salesPlatform`() {
+        `when`(goodsFeignClient.listOnSaleGoods()).thenReturn(
+            cc.miaooo.waves.common.dto.ResponseDto.success(
+                listOf(
+                    cc.miaooo.waves.goods.client.dto.GoodsClientResponse(
+                        platformSku = "AMZ-SKU-1",
+                        salesPlatform = "AMAZON",
+                        salesStatus = cc.miaooo.waves.common.enum.SalesStatus.ON_SALE,
+                        relatedSkuCode = "SKU-1",
+                    )
+                )
+            )
+        )
+        val item = cc.miaooo.waves.order.dto.SalesOrderItemRequest(
+            platformSku = "AMZ-SKU-1",
+            quantity = 1,
+            unitPrice = BigDecimal.TEN,
+        )
+
+        val ex = assertThrows(BusinessException::class.java) {
+            service.create(
+                cc.miaooo.waves.order.dto.CreateSalesOrderRequest(
+                    salesOrderCode = "SO-MISMATCH",
+                    salesPlatform = cc.miaooo.waves.common.enum.SalesPlatform.INDEPENDENT,
+                    items = listOf(item),
+                )
+            )
+        }
+
+        assertThat(ex.code).isEqualTo(BusinessException.SALES_ORDER_PLATFORM_MISMATCH)
+        assertThat(salesOrderRepository.findByCode("SO-MISMATCH")).isNull()
+
+        val created = service.create(
+            cc.miaooo.waves.order.dto.CreateSalesOrderRequest(
+                salesOrderCode = "SO-AMZ-OK",
+                salesPlatform = cc.miaooo.waves.common.enum.SalesPlatform.AMAZON,
+                items = listOf(item),
+            )
+        )
+        assertThat(created.salesOrderCode).isEqualTo("SO-AMZ-OK")
+        assertThat(created.salesPlatform).isEqualTo(cc.miaooo.waves.common.enum.SalesPlatform.AMAZON)
+    }
+
     private fun anyEvent(): DomainEvent<*, *> =
         org.mockito.ArgumentMatchers.any(SalesOrderReceivableRequested::class.java)
             ?: dummyReceivableEvent()

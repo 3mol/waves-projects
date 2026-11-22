@@ -6,6 +6,7 @@ import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.SalesOrderStatus
+import cc.miaooo.waves.common.enum.SalesPlatform
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.event.EventPublisher
@@ -79,7 +80,10 @@ class SalesOrderService(
     }
 
     private fun buildOrder(request: CreateSalesOrderRequest): SalesOrder {
-        val platformToProduct = resolvePlatformSkus(request.items.map { it.platformSku }.toSet())
+        val platformToProduct = resolvePlatformSkus(
+            request.items.map { it.platformSku }.toSet(),
+            request.salesPlatform,
+        )
 
         return SalesOrder().apply {
             salesOrderCode = request.salesOrderCode
@@ -231,28 +235,41 @@ class SalesOrderService(
      * goods 服务保证 ON_SALE 状态的平台 SKU 一定有 relatedSkuCode（updateStatus 强制），
      * 所以这里不再单独处理 productSku 为空的情况——若发生说明 goods 不变量被破坏，应暴露为错误。
      */
-    private fun resolvePlatformSkus(platformSkus: Set<String>): Map<String, String> {
+    private fun resolvePlatformSkus(
+        platformSkus: Set<String>,
+        salesPlatform: SalesPlatform,
+    ): Map<String, String> {
         if (platformSkus.isEmpty()) return emptyMap()
         return try {
             // unwrapOrThrow 透传上游业务错误码（如 GOODS_UNAVAILABLE），
             // 避免上游失败被空 map 兜底吞掉后误报本地 GOODS_NOT_FOUND
-            val onSale = goodsFeignClient.listOnSaleGoods().unwrapOrThrow()
-                .associate { it.platformSku to (it.relatedSkuCode ?: "") }
-            val missing = platformSkus - onSale.keys
+            val onSaleGoods = goodsFeignClient.listOnSaleGoods().unwrapOrThrow()
+                .associateBy { it.platformSku }
+            val missing = platformSkus - onSaleGoods.keys
             if (missing.isNotEmpty()) {
                 throw BusinessException(
                     BusinessException.GOODS_NOT_FOUND,
                     "平台SKU不存在或未在售: ${missing.joinToString(", ")}"
                 )
             }
-            val unresolved = onSale.filter { it.key in platformSkus && it.value.isBlank() }.keys
+            val mismatched = platformSkus.filter { sku ->
+                val goodsPlatform = onSaleGoods[sku]?.salesPlatform.orEmpty()
+                goodsPlatform.isNotBlank() && !goodsPlatform.equals(salesPlatform.name, ignoreCase = true)
+            }
+            if (mismatched.isNotEmpty()) {
+                throw BusinessException(
+                    BusinessException.SALES_ORDER_PLATFORM_MISMATCH,
+                    "平台SKU与订单销售平台(${salesPlatform.name})不匹配: ${mismatched.joinToString(", ")}"
+                )
+            }
+            val unresolved = platformSkus.filter { onSaleGoods[it]?.relatedSkuCode.isNullOrBlank() }
             if (unresolved.isNotEmpty()) {
                 throw BusinessException(
                     BusinessException.GOODS_ON_SALE_REQUIRES_SKU,
                     "平台SKU未关联产品SKU: ${unresolved.joinToString(", ")}"
                 )
             }
-            onSale.filterKeys { it in platformSkus }
+            platformSkus.associateWith { onSaleGoods[it]!!.relatedSkuCode!! }
         } catch (e: FeignException) {
             // 瞬时故障（连接拒绝/超时/下游 5xx）用独立错误码，与确定性失败（SKU 不存在等）
             // 区分开：消费端可据此交给 DefaultErrorHandler 重试后进 DLT，而非混同为 GOODS_NOT_FOUND
