@@ -1,6 +1,7 @@
 package cc.miaooo.waves.settlement.service
 
 import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.StatusStatsResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.common.enum.CounterpartyType
@@ -80,14 +81,14 @@ class SettlementOrderService(
         page: Int = 0,
         size: Int = 20,
         counterpartyCode: String? = null,
-        status: SettlementOrderStatus? = null,
+        statuses: List<SettlementOrderStatus>? = null,
         direction: SettlementDirection? = null
     ): PageResponse<SettlementOrderResponse> {
         val filtered = settlementOrderRepository.findAll()
             .filter { counterpartyCode == null || it.counterpartyCode == counterpartyCode }
-            .filter { status == null || it.status == status }
+            .filter { statuses.isNullOrEmpty() || it.status in statuses }
             .filter { direction == null || it.direction == direction }
-            .sortedBy { it.id }
+            .sortedByDescending { it.id }
 
         val from = (page * size).coerceAtMost(filtered.size)
         val to = (from + size).coerceAtMost(filtered.size)
@@ -96,6 +97,16 @@ class SettlementOrderService(
         val pageContent = PageRequest.of(page, size)
             .let { org.springframework.data.domain.PageImpl(content, it, filtered.size.toLong()) }
         return pageContent.toResponse { toResponse(it) }
+    }
+
+    fun stats(): StatusStatsResponse {
+        val byStatus = SettlementOrderStatus.entries.associate {
+            it.name to settlementOrderRepository.countByStatus(it)
+        }
+        return StatusStatsResponse(
+            total = byStatus.values.sum(),
+            byStatus = byStatus,
+        )
     }
 
     fun listByCounterparty(type: CounterpartyType, code: String): List<SettlementOrderResponse> =
