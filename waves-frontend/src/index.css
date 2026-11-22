@@ -4,7 +4,7 @@
 
 /* B2 设计规范 token（定稿稿 b2-stone-white：白底蓝图）：
    生成 bg-b2-accent / text-b2-accent / bg-b2-accent-soft / border-b2-line 等工具类。
-   全局 --primary 暂保持 shadcn 默认；B2 页面组件统一用 b2-* 系列，推广时再收敛。 */
+   全局 --primary 已收敛对齐为 B2 蓝图主色 (#2456d6)。 */
 @theme {
   --color-b2-accent: #2456d6;
   --color-b2-accent-hover: #1d49b8;
@@ -24,7 +24,7 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
+  --primary: #2456d6;
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -129,5 +129,9 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
 }
