@@ -1,5 +1,13 @@
 import { Button } from "@/components/ui/button"
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
   Table,
   TableBody,
   TableCell,
@@ -399,7 +407,7 @@ export function ActionButton({
   label: string
   pending: boolean
   onClick: () => void
-  variant?: "default" | "outline"
+  variant?: "default" | "outline" | "destructive"
   disabled?: boolean
 }) {
   return (
@@ -412,6 +420,76 @@ export function ActionButton({
     >
       {pending ? `${label}中…` : label}
     </Button>
+  )
+}
+
+/** 危险/取消类操作按钮：统一红色警告风格并在执行前弹出确认对话框。 */
+export function ConfirmActionButton({
+  label,
+  pending,
+  onConfirm,
+  disabled,
+  confirmTitle,
+  confirmDescription,
+  confirmLabel,
+  variant = "destructive",
+  className,
+}: {
+  label: string
+  pending: boolean
+  onConfirm: () => Promise<unknown>
+  disabled?: boolean
+  confirmTitle?: string
+  confirmDescription?: React.ReactNode
+  confirmLabel?: string
+  variant?: "destructive" | "outline"
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+
+  async function handleConfirm() {
+    try {
+      await onConfirm()
+    } finally {
+      setOpen(false)
+    }
+  }
+
+  return (
+    <>
+      <Button
+        size="sm"
+        variant={variant}
+        disabled={disabled || pending}
+        onClick={() => setOpen(true)}
+        className={cn("rounded-lg", className)}
+      >
+        {pending ? `${label}中…` : label}
+      </Button>
+      <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{confirmTitle ?? `确认${label}？`}</DialogTitle>
+            <DialogDescription>
+              {confirmDescription ?? `此操作不可撤销，确定要${label}吗？`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending}
+              onClick={() => setOpen(false)}
+            >
+              返回
+            </Button>
+            <Button type="button" variant="destructive" disabled={pending} onClick={handleConfirm}>
+              {pending ? `${label}中…` : (confirmLabel ?? `确认${label}`)}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 

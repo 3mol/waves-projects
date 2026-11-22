@@ -82,8 +82,13 @@ export function SalesOrderCreateDialog({
   )
 
   const eligibleGoods = useMemo(
-    () => (onSaleGoods ?? []).filter((g) => Boolean(g.relatedSkuCode?.trim())),
-    [onSaleGoods],
+    () =>
+      (onSaleGoods ?? []).filter(
+        (g) =>
+          Boolean(g.relatedSkuCode?.trim()) &&
+          g.salesPlatform.trim().toUpperCase() === salesPlatform,
+      ),
+    [onSaleGoods, salesPlatform],
   )
 
   const goodsByPlatformSku = useMemo(
@@ -93,15 +98,32 @@ export function SalesOrderCreateDialog({
 
   const goodsOptions: ComboboxOption[] = useMemo(
     () =>
-      eligibleGoods.map((g) => {
-        const platLabel = SalesPlatformLabels[g.salesPlatform as SalesPlatform] ?? g.salesPlatform
-        return {
-          value: g.platformSku,
-          label: `${g.name}（${platLabel} → ${g.relatedSkuCode}）`,
-        }
-      }),
+      eligibleGoods.map((g) => ({
+        value: g.platformSku,
+        label: `${g.name}（SKU: ${g.relatedSkuCode}）`,
+      })),
     [eligibleGoods],
   )
+
+  function handlePlatformChange(nextPlatform: SalesPlatform) {
+    setSalesPlatform(nextPlatform)
+    const allowedSkus = new Set(
+      (onSaleGoods ?? [])
+        .filter(
+          (g) =>
+            Boolean(g.relatedSkuCode?.trim()) &&
+            g.salesPlatform.trim().toUpperCase() === nextPlatform,
+        )
+        .map((g) => g.platformSku),
+    )
+    setRows((prev) =>
+      prev.map((r) =>
+        r.platformSku && !allowedSkus.has(r.platformSku)
+          ? { ...r, platformSku: "", unitPrice: "0" }
+          : r,
+      ),
+    )
+  }
 
   function updateRow(key: number, patch: Partial<SoItemRow>) {
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)))
@@ -171,7 +193,7 @@ export function SalesOrderCreateDialog({
         <DialogHeader>
           <DialogTitle>手工建销售订单</DialogTitle>
           <DialogDescription>
-            选择在售平台商品并填写成交单价，服务端自动解析实发产品 SKU（需商品处于 ON_SALE 状态）。
+            选择销售平台后仅展示该平台下已上架并关联 SKU 的商品；切换平台会清空不匹配的已选商品。
           </DialogDescription>
         </DialogHeader>
 
@@ -190,7 +212,7 @@ export function SalesOrderCreateDialog({
               <Combobox
                 options={platformOptions}
                 value={salesPlatform}
-                onChange={(v) => setSalesPlatform((v as SalesPlatform) || "INDEPENDENT")}
+                onChange={(v) => handlePlatformChange((v as SalesPlatform) || "INDEPENDENT")}
                 placeholder="选择销售平台"
               />
             </div>
@@ -250,7 +272,7 @@ export function SalesOrderCreateDialog({
                               })
                             }}
                             placeholder="选择在售平台商品"
-                            emptyText="暂无在售商品（请先在「商品管理」上架并关联 SKU）"
+                            emptyText={`当前平台（${SalesPlatformLabels[salesPlatform]}）暂无在售商品（请先在「商品管理」上架并关联 SKU）`}
                           />
                         </TableCell>
                         <TableCell>

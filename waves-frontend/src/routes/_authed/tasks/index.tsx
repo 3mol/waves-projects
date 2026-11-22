@@ -4,6 +4,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -43,19 +44,26 @@ function TaskCenterPage() {
   const [importOpen, setImportOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [previewTask, setPreviewTask] = useState<TaskResponse | null>(null)
+  const [cancelTarget, setCancelTarget] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState(false)
   const queryClient = useQueryClient()
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["task"] })
   }
 
-  async function onCancel(taskCode: string) {
+  async function confirmCancel() {
+    if (!cancelTarget) return
+    setCancelling(true)
     try {
-      await cancelTask(taskCode)
-      toast.success(`任务 ${taskCode} 已取消`)
+      await cancelTask(cancelTarget)
+      toast.success(`任务 ${cancelTarget} 已取消`)
+      setCancelTarget(null)
       await refresh()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "取消失败")
+    } finally {
+      setCancelling(false)
     }
   }
 
@@ -169,8 +177,9 @@ function TaskCenterPage() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          title="取消"
-                          onClick={() => onCancel(t.taskCode)}
+                          title="取消任务"
+                          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          onClick={() => setCancelTarget(t.taskCode)}
                         >
                           <XIcon className="size-4" />
                         </Button>
@@ -196,6 +205,36 @@ function TaskCenterPage() {
             </DialogDescription>
           </DialogHeader>
           {previewTask ? <InputPreviewBody task={previewTask} /> : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={cancelTarget !== null}
+        onOpenChange={(o) => !cancelling && !o && setCancelTarget(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>确认取消任务 {cancelTarget}？</DialogTitle>
+            <DialogDescription>取消后该后台任务将终止执行且不可恢复。</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={cancelling}
+              onClick={() => setCancelTarget(null)}
+            >
+              返回
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={cancelling}
+              onClick={confirmCancel}
+            >
+              {cancelling ? "取消中…" : "确认取消"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </Card>

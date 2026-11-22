@@ -7,6 +7,7 @@ import {
   B2DetailSkeleton,
   B2ErrorCard,
   B2Table,
+  ConfirmActionButton,
   InfoCard,
   SectionTitle,
 } from "@/features/common/b2"
@@ -126,12 +127,13 @@ function FulfillmentOrderDetailPage() {
               </Button>
             )}
             {canCancel && (
-              <ActionButton
+              <ConfirmActionButton
                 label="取消"
-                variant="outline"
                 pending={pending === "取消"}
                 disabled={pending !== null}
-                onClick={() => run("取消", () => cancelFulfillmentOrder(code))}
+                confirmTitle={`确认取消履约单 ${data.fulfillmentOrderCode}？`}
+                confirmDescription="取消后将作废关联出库单以释放锁定库存，并级联取消未交接的包裹。"
+                onConfirm={() => run("取消", () => cancelFulfillmentOrder(code))}
               />
             )}
           </>

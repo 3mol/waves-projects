@@ -7,6 +7,7 @@ import {
   B2DetailSkeleton,
   B2ErrorCard,
   B2Table,
+  ConfirmActionButton,
   InfoCard,
   SectionTitle,
 } from "@/features/common/b2"
@@ -112,12 +113,13 @@ function PurchaseOrderDetailPage() {
               />
             )}
             {(data.status === "DRAFT" || data.status === "SUBMITTED") && (
-              <ActionButton
+              <ConfirmActionButton
                 label="作废"
-                variant="outline"
                 pending={pending === "作废"}
                 disabled={pending !== null}
-                onClick={() => run("作废", () => cancelPurchaseOrder(code))}
+                confirmTitle={`确认作废采购单 ${data.purchaseOrderCode}？`}
+                confirmDescription="作废后采购单将进入已取消状态且不可恢复。"
+                onConfirm={() => run("作废", () => cancelPurchaseOrder(code))}
               />
             )}
             {canReceive && (
