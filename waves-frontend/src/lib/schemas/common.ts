@@ -350,6 +350,13 @@ export const ReceiveOrderStatusLabels: Record<string, string> = {
   CONFIRMED: "已确认",
 }
 
+export const PurchaseReturnStatusSchema = z.enum(["DRAFT", "SUBMITTED", "RETURNED"])
+export const PurchaseReturnStatusLabels: Record<string, string> = {
+  DRAFT: "草稿",
+  SUBMITTED: "已提交",
+  RETURNED: "已退货",
+}
+
 export const FulfillmentStatusSchema = z.enum([
   "PENDING",
   "PICKING",

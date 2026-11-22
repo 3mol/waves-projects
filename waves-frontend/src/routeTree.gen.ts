@@ -27,6 +27,7 @@ import { Route as AuthedSettlementsSettlementOrdersIndexRouteImport } from './ro
 import { Route as AuthedSettlementsPaymentsIndexRouteImport } from './routes/_authed/settlements/payments/index'
 import { Route as AuthedSettlementsItemsIndexRouteImport } from './routes/_authed/settlements/items/index'
 import { Route as AuthedPurchaseSuppliersIndexRouteImport } from './routes/_authed/purchase/suppliers/index'
+import { Route as AuthedPurchaseReturnsIndexRouteImport } from './routes/_authed/purchase/returns/index'
 import { Route as AuthedPurchaseReceiveOrdersIndexRouteImport } from './routes/_authed/purchase/receive-orders/index'
 import { Route as AuthedPurchasePurchaseOrdersIndexRouteImport } from './routes/_authed/purchase/purchase-orders/index'
 import { Route as AuthedOrdersSalesOrdersIndexRouteImport } from './routes/_authed/orders/sales-orders/index'
@@ -48,6 +49,7 @@ import { Route as AuthedTransfersTransferPlansCodeRouteImport } from './routes/_
 import { Route as AuthedTransfersTransferOrdersCodeRouteImport } from './routes/_authed/transfers/transfer-orders/$code'
 import { Route as AuthedTransfersFulfillmentsCodeRouteImport } from './routes/_authed/transfers/fulfillments/$code'
 import { Route as AuthedSettlementsSettlementOrdersCodeRouteImport } from './routes/_authed/settlements/settlement-orders/$code'
+import { Route as AuthedPurchaseReturnsCodeRouteImport } from './routes/_authed/purchase/returns/$code'
 import { Route as AuthedPurchaseReceiveOrdersCodeRouteImport } from './routes/_authed/purchase/receive-orders/$code'
 import { Route as AuthedPurchasePurchaseOrdersCodeRouteImport } from './routes/_authed/purchase/purchase-orders/$code'
 import { Route as AuthedOrdersSalesOrdersCodeRouteImport } from './routes/_authed/orders/sales-orders/$code'
@@ -153,6 +155,12 @@ const AuthedPurchaseSuppliersIndexRoute =
   AuthedPurchaseSuppliersIndexRouteImport.update({
     id: '/purchase/suppliers/',
     path: '/purchase/suppliers/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedPurchaseReturnsIndexRoute =
+  AuthedPurchaseReturnsIndexRouteImport.update({
+    id: '/purchase/returns/',
+    path: '/purchase/returns/',
     getParentRoute: () => AuthedRoute,
   } as any)
 const AuthedPurchaseReceiveOrdersIndexRoute =
@@ -279,6 +287,12 @@ const AuthedSettlementsSettlementOrdersCodeRoute =
     path: '/settlements/settlement-orders/$code',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedPurchaseReturnsCodeRoute =
+  AuthedPurchaseReturnsCodeRouteImport.update({
+    id: '/purchase/returns/$code',
+    path: '/purchase/returns/$code',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedPurchaseReceiveOrdersCodeRoute =
   AuthedPurchaseReceiveOrdersCodeRouteImport.update({
     id: '/purchase/receive-orders/$code',
@@ -359,6 +373,7 @@ export interface FileRoutesByFullPath {
   '/orders/sales-orders/$code': typeof AuthedOrdersSalesOrdersCodeRoute
   '/purchase/purchase-orders/$code': typeof AuthedPurchasePurchaseOrdersCodeRoute
   '/purchase/receive-orders/$code': typeof AuthedPurchaseReceiveOrdersCodeRoute
+  '/purchase/returns/$code': typeof AuthedPurchaseReturnsCodeRoute
   '/settlements/settlement-orders/$code': typeof AuthedSettlementsSettlementOrdersCodeRoute
   '/transfers/fulfillments/$code': typeof AuthedTransfersFulfillmentsCodeRoute
   '/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
@@ -380,6 +395,7 @@ export interface FileRoutesByFullPath {
   '/orders/sales-orders/': typeof AuthedOrdersSalesOrdersIndexRoute
   '/purchase/purchase-orders/': typeof AuthedPurchasePurchaseOrdersIndexRoute
   '/purchase/receive-orders/': typeof AuthedPurchaseReceiveOrdersIndexRoute
+  '/purchase/returns/': typeof AuthedPurchaseReturnsIndexRoute
   '/purchase/suppliers/': typeof AuthedPurchaseSuppliersIndexRoute
   '/settlements/items/': typeof AuthedSettlementsItemsIndexRoute
   '/settlements/payments/': typeof AuthedSettlementsPaymentsIndexRoute
@@ -409,6 +425,7 @@ export interface FileRoutesByTo {
   '/orders/sales-orders/$code': typeof AuthedOrdersSalesOrdersCodeRoute
   '/purchase/purchase-orders/$code': typeof AuthedPurchasePurchaseOrdersCodeRoute
   '/purchase/receive-orders/$code': typeof AuthedPurchaseReceiveOrdersCodeRoute
+  '/purchase/returns/$code': typeof AuthedPurchaseReturnsCodeRoute
   '/settlements/settlement-orders/$code': typeof AuthedSettlementsSettlementOrdersCodeRoute
   '/transfers/fulfillments/$code': typeof AuthedTransfersFulfillmentsCodeRoute
   '/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
@@ -430,6 +447,7 @@ export interface FileRoutesByTo {
   '/orders/sales-orders': typeof AuthedOrdersSalesOrdersIndexRoute
   '/purchase/purchase-orders': typeof AuthedPurchasePurchaseOrdersIndexRoute
   '/purchase/receive-orders': typeof AuthedPurchaseReceiveOrdersIndexRoute
+  '/purchase/returns': typeof AuthedPurchaseReturnsIndexRoute
   '/purchase/suppliers': typeof AuthedPurchaseSuppliersIndexRoute
   '/settlements/items': typeof AuthedSettlementsItemsIndexRoute
   '/settlements/payments': typeof AuthedSettlementsPaymentsIndexRoute
@@ -461,6 +479,7 @@ export interface FileRoutesById {
   '/_authed/orders/sales-orders/$code': typeof AuthedOrdersSalesOrdersCodeRoute
   '/_authed/purchase/purchase-orders/$code': typeof AuthedPurchasePurchaseOrdersCodeRoute
   '/_authed/purchase/receive-orders/$code': typeof AuthedPurchaseReceiveOrdersCodeRoute
+  '/_authed/purchase/returns/$code': typeof AuthedPurchaseReturnsCodeRoute
   '/_authed/settlements/settlement-orders/$code': typeof AuthedSettlementsSettlementOrdersCodeRoute
   '/_authed/transfers/fulfillments/$code': typeof AuthedTransfersFulfillmentsCodeRoute
   '/_authed/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
@@ -482,6 +501,7 @@ export interface FileRoutesById {
   '/_authed/orders/sales-orders/': typeof AuthedOrdersSalesOrdersIndexRoute
   '/_authed/purchase/purchase-orders/': typeof AuthedPurchasePurchaseOrdersIndexRoute
   '/_authed/purchase/receive-orders/': typeof AuthedPurchaseReceiveOrdersIndexRoute
+  '/_authed/purchase/returns/': typeof AuthedPurchaseReturnsIndexRoute
   '/_authed/purchase/suppliers/': typeof AuthedPurchaseSuppliersIndexRoute
   '/_authed/settlements/items/': typeof AuthedSettlementsItemsIndexRoute
   '/_authed/settlements/payments/': typeof AuthedSettlementsPaymentsIndexRoute
@@ -513,6 +533,7 @@ export interface FileRouteTypes {
     | '/orders/sales-orders/$code'
     | '/purchase/purchase-orders/$code'
     | '/purchase/receive-orders/$code'
+    | '/purchase/returns/$code'
     | '/settlements/settlement-orders/$code'
     | '/transfers/fulfillments/$code'
     | '/transfers/transfer-orders/$code'
@@ -534,6 +555,7 @@ export interface FileRouteTypes {
     | '/orders/sales-orders/'
     | '/purchase/purchase-orders/'
     | '/purchase/receive-orders/'
+    | '/purchase/returns/'
     | '/purchase/suppliers/'
     | '/settlements/items/'
     | '/settlements/payments/'
@@ -563,6 +585,7 @@ export interface FileRouteTypes {
     | '/orders/sales-orders/$code'
     | '/purchase/purchase-orders/$code'
     | '/purchase/receive-orders/$code'
+    | '/purchase/returns/$code'
     | '/settlements/settlement-orders/$code'
     | '/transfers/fulfillments/$code'
     | '/transfers/transfer-orders/$code'
@@ -584,6 +607,7 @@ export interface FileRouteTypes {
     | '/orders/sales-orders'
     | '/purchase/purchase-orders'
     | '/purchase/receive-orders'
+    | '/purchase/returns'
     | '/purchase/suppliers'
     | '/settlements/items'
     | '/settlements/payments'
@@ -614,6 +638,7 @@ export interface FileRouteTypes {
     | '/_authed/orders/sales-orders/$code'
     | '/_authed/purchase/purchase-orders/$code'
     | '/_authed/purchase/receive-orders/$code'
+    | '/_authed/purchase/returns/$code'
     | '/_authed/settlements/settlement-orders/$code'
     | '/_authed/transfers/fulfillments/$code'
     | '/_authed/transfers/transfer-orders/$code'
@@ -635,6 +660,7 @@ export interface FileRouteTypes {
     | '/_authed/orders/sales-orders/'
     | '/_authed/purchase/purchase-orders/'
     | '/_authed/purchase/receive-orders/'
+    | '/_authed/purchase/returns/'
     | '/_authed/purchase/suppliers/'
     | '/_authed/settlements/items/'
     | '/_authed/settlements/payments/'
@@ -775,6 +801,13 @@ declare module '@tanstack/react-router' {
       path: '/purchase/suppliers'
       fullPath: '/purchase/suppliers/'
       preLoaderRoute: typeof AuthedPurchaseSuppliersIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/purchase/returns/': {
+      id: '/_authed/purchase/returns/'
+      path: '/purchase/returns'
+      fullPath: '/purchase/returns/'
+      preLoaderRoute: typeof AuthedPurchaseReturnsIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/purchase/receive-orders/': {
@@ -924,6 +957,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettlementsSettlementOrdersCodeRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/purchase/returns/$code': {
+      id: '/_authed/purchase/returns/$code'
+      path: '/purchase/returns/$code'
+      fullPath: '/purchase/returns/$code'
+      preLoaderRoute: typeof AuthedPurchaseReturnsCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/purchase/receive-orders/$code': {
       id: '/_authed/purchase/receive-orders/$code'
       path: '/purchase/receive-orders/$code'
@@ -1017,6 +1057,7 @@ interface AuthedRouteChildren {
   AuthedOrdersSalesOrdersCodeRoute: typeof AuthedOrdersSalesOrdersCodeRoute
   AuthedPurchasePurchaseOrdersCodeRoute: typeof AuthedPurchasePurchaseOrdersCodeRoute
   AuthedPurchaseReceiveOrdersCodeRoute: typeof AuthedPurchaseReceiveOrdersCodeRoute
+  AuthedPurchaseReturnsCodeRoute: typeof AuthedPurchaseReturnsCodeRoute
   AuthedSettlementsSettlementOrdersCodeRoute: typeof AuthedSettlementsSettlementOrdersCodeRoute
   AuthedTransfersFulfillmentsCodeRoute: typeof AuthedTransfersFulfillmentsCodeRoute
   AuthedTransfersTransferOrdersCodeRoute: typeof AuthedTransfersTransferOrdersCodeRoute
@@ -1038,6 +1079,7 @@ interface AuthedRouteChildren {
   AuthedOrdersSalesOrdersIndexRoute: typeof AuthedOrdersSalesOrdersIndexRoute
   AuthedPurchasePurchaseOrdersIndexRoute: typeof AuthedPurchasePurchaseOrdersIndexRoute
   AuthedPurchaseReceiveOrdersIndexRoute: typeof AuthedPurchaseReceiveOrdersIndexRoute
+  AuthedPurchaseReturnsIndexRoute: typeof AuthedPurchaseReturnsIndexRoute
   AuthedPurchaseSuppliersIndexRoute: typeof AuthedPurchaseSuppliersIndexRoute
   AuthedSettlementsItemsIndexRoute: typeof AuthedSettlementsItemsIndexRoute
   AuthedSettlementsPaymentsIndexRoute: typeof AuthedSettlementsPaymentsIndexRoute
@@ -1069,6 +1111,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedOrdersSalesOrdersCodeRoute: AuthedOrdersSalesOrdersCodeRoute,
   AuthedPurchasePurchaseOrdersCodeRoute: AuthedPurchasePurchaseOrdersCodeRoute,
   AuthedPurchaseReceiveOrdersCodeRoute: AuthedPurchaseReceiveOrdersCodeRoute,
+  AuthedPurchaseReturnsCodeRoute: AuthedPurchaseReturnsCodeRoute,
   AuthedSettlementsSettlementOrdersCodeRoute:
     AuthedSettlementsSettlementOrdersCodeRoute,
   AuthedTransfersFulfillmentsCodeRoute: AuthedTransfersFulfillmentsCodeRoute,
@@ -1097,6 +1140,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedPurchasePurchaseOrdersIndexRoute:
     AuthedPurchasePurchaseOrdersIndexRoute,
   AuthedPurchaseReceiveOrdersIndexRoute: AuthedPurchaseReceiveOrdersIndexRoute,
+  AuthedPurchaseReturnsIndexRoute: AuthedPurchaseReturnsIndexRoute,
   AuthedPurchaseSuppliersIndexRoute: AuthedPurchaseSuppliersIndexRoute,
   AuthedSettlementsItemsIndexRoute: AuthedSettlementsItemsIndexRoute,
   AuthedSettlementsPaymentsIndexRoute: AuthedSettlementsPaymentsIndexRoute,
