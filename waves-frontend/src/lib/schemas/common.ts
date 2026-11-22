@@ -34,6 +34,16 @@ export type Page<T> = {
 
 export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const
 
+/** 各单据域 KPI 统计统一契约（对应后端 StatusStatsResponse）。 */
+export const StatusStatsSchema = z
+  .object({
+    total: z.number(),
+    byStatus: z.record(z.string(), z.number()),
+    extra: z.record(z.string(), z.number()),
+  })
+  .strict()
+export type StatusStats = z.infer<typeof StatusStatsSchema>
+
 export const SalesStatusSchema = z.enum(["DRAFT", "ON_SALE", "OFF_SALE", "SUSPENDED"])
 export type SalesStatus = z.infer<typeof SalesStatusSchema>
 
@@ -355,11 +365,12 @@ export const FulfillmentStatusLabels: Record<string, string> = {
   CANCELLED: "已取消",
 }
 
-export const PackageStatusSchema = z.enum(["CREATED", "PACKED", "HANDED_OVER"])
+export const PackageStatusSchema = z.enum(["CREATED", "PACKED", "HANDED_OVER", "CANCELLED"])
 export const PackageStatusLabels: Record<string, string> = {
   CREATED: "已创建",
   PACKED: "已打包",
   HANDED_OVER: "已交接",
+  CANCELLED: "已取消",
 }
 
 export const ChannelTypeSchema = z.enum([

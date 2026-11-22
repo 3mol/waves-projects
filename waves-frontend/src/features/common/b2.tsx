@@ -8,7 +8,8 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
+import { Link } from "@tanstack/react-router"
+import { ArrowLeft, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { useState } from "react"
 
 /**
@@ -49,28 +50,65 @@ export function KpiCard({
 // ---- 状态徽章（B2 胶囊：色调底 + 无圆点前缀）----
 
 const B2_TONES: Record<string, string> = {
-  // draft 系：muted + paper 底 + 描边
+  // draft / 初始系：muted + paper 底 + 描边
   DRAFT: "text-muted-foreground bg-muted/60 border",
   PENDING: "text-muted-foreground bg-muted/60 border",
   CREATED: "text-muted-foreground bg-muted/60 border",
-  PROCESSING: "text-muted-foreground bg-muted/60 border",
-  // confirmed 系：蓝图蓝
+  OFF_SALE: "text-muted-foreground bg-muted/60 border",
+  ADJUSTMENT: "text-muted-foreground bg-muted/60 border",
+  // confirmed / 进行中系：蓝图蓝
   CONFIRMED: "text-blue-700 bg-blue-50",
   SUBMITTED: "text-blue-700 bg-blue-50",
   PERFORMING: "text-blue-700 bg-blue-50",
+  PROCESSING: "text-blue-700 bg-blue-50",
   WAREHOUSE_PROCESSING: "text-blue-700 bg-blue-50",
-  // 运输系：琥珀
+  FULFILLING: "text-blue-700 bg-blue-50",
+  PICKING: "text-blue-700 bg-blue-50",
+  RECONCILED: "text-blue-700 bg-blue-50",
+  LABEL_PRINTED: "text-blue-700 bg-blue-50",
+  PICKED_UP: "text-blue-700 bg-blue-50",
+  ORDER_OUTBOUND: "text-blue-700 bg-blue-50",
+  TRANSFER_OUT: "text-blue-700 bg-blue-50",
+  ORDER_UNLOCK: "text-blue-700 bg-blue-50",
+  // 待运输 / 运输中 / 部分状态系：琥珀
   WAIT_TRANSPORT: "text-amber-700 bg-amber-50",
   DISPATCHING: "text-amber-700 bg-amber-50",
+  DISPATCHED: "text-amber-700 bg-amber-50",
   IN_TRANSIT: "text-amber-700 bg-amber-50",
-  // 完成：绿
+  PACKED: "text-amber-700 bg-amber-50",
+  SHIPPED: "text-amber-700 bg-amber-50",
+  HANDED_OVER: "text-amber-700 bg-amber-50",
+  PARTIAL_RECEIVED: "text-amber-700 bg-amber-50",
+  PARTIALLY_PAID: "text-amber-700 bg-amber-50",
+  CUSTOMS_CLEARED: "text-amber-700 bg-amber-50",
+  OUT_FOR_DELIVERY: "text-amber-700 bg-amber-50",
+  SUSPENDED: "text-amber-700 bg-amber-50",
+  ORDER_LOCK: "text-amber-700 bg-amber-50",
+  TRANSFER_IN_TRANSIT: "text-amber-700 bg-amber-50",
+  QUALITY_HOLD: "text-amber-700 bg-amber-50",
+  // 完成 / 在售 / 启用：绿
   COMPLETED: "text-emerald-700 bg-emerald-50",
   FINISHED: "text-emerald-700 bg-emerald-50",
   SUCCESS: "text-emerald-700 bg-emerald-50",
-  // 取消/失败：红
+  ENABLED: "text-emerald-700 bg-emerald-50",
+  ACTIVE: "text-emerald-700 bg-emerald-50",
+  ON_SALE: "text-emerald-700 bg-emerald-50",
+  FULLY_RECEIVED: "text-emerald-700 bg-emerald-50",
+  RETURNED: "text-emerald-700 bg-emerald-50",
+  DELIVERED: "text-emerald-700 bg-emerald-50",
+  PAID: "text-emerald-700 bg-emerald-50",
+  CLOSED: "text-emerald-700 bg-emerald-50",
+  PURCHASE_INBOUND: "text-emerald-700 bg-emerald-50",
+  RETURN_INBOUND: "text-emerald-700 bg-emerald-50",
+  TRANSFER_IN: "text-emerald-700 bg-emerald-50",
+  QUALITY_RELEASE: "text-emerald-700 bg-emerald-50",
+  // 取消 / 失败 / 异常 / 停用：红
   CANCELLED: "text-red-700 bg-red-50",
   FAILED: "text-red-700 bg-red-50",
   PARTIAL_SUCCESS: "text-red-700 bg-red-50",
+  EXCEPTION: "text-red-700 bg-red-50",
+  DISABLED: "text-red-700 bg-red-50",
+  INACTIVE: "text-red-700 bg-red-50",
 }
 
 export function B2Badge({ status, labels }: { status: string; labels: Record<string, string> }) {
@@ -94,6 +132,18 @@ export interface B2Pagination {
   total: number
   onPageChange: (page: number) => void
   onSizeChange: (size: number) => void
+}
+
+/** 计算当前页展示的数据区间（1-based；total=0 时返回 0..0）。 */
+export function computePaginationRange(
+  page: number,
+  size: number,
+  total: number,
+): { start: number; end: number } {
+  if (total <= 0) return { start: 0, end: 0 }
+  const start = page * size + 1
+  const end = Math.min((page + 1) * size, total)
+  return { start: Math.min(start, total), end }
 }
 
 export function B2Table<T>({
@@ -122,9 +172,9 @@ export function B2Table<T>({
   emptyText?: string
 }) {
   const totalPages = pagination ? Math.max(1, Math.ceil(pagination.total / pagination.size)) : 1
-  const start = pagination
-    ? pagination.total - (totalPages - 1 - pagination.page) * pagination.size
-    : 0
+  const range = pagination
+    ? computePaginationRange(pagination.page, pagination.size, pagination.total)
+    : { start: 0, end: 0 }
 
   return (
     <div className="overflow-hidden rounded-xl border">
@@ -185,8 +235,7 @@ export function B2Table<T>({
       {pagination && (
         <div className="bg-muted/50 flex items-center justify-between border-t px-4 py-2.5">
           <span className="text-muted-foreground text-xs">
-            共 {pagination.total} 条 · 当前第 {Math.min(start, pagination.total)}–
-            {Math.min((pagination.page + 1) * pagination.size, pagination.total)} 条
+            共 {pagination.total} 条 · 当前第 {range.start}–{range.end} 条
           </span>
           <div className="flex items-center gap-1">
             <button
@@ -358,6 +407,78 @@ export function ActionButton({
     >
       {pending ? `${label}中…` : label}
     </Button>
+  )
+}
+
+/** 详情页统一面包屑返回入口（← 返回列表 / 域 / 编码）。 */
+export function B2Breadcrumb({
+  backTo,
+  domainLabel,
+  code,
+}: {
+  backTo: string
+  domainLabel: string
+  code: string
+}) {
+  return (
+    <div className="text-muted-foreground flex items-center gap-2 text-[13px]">
+      <ArrowLeft className="size-3.5" />
+      <Link to={backTo} className="hover:text-b2-accent hover:underline">
+        返回列表
+      </Link>
+      <span>/</span>
+      <span>{domainLabel}</span>
+      <span>/</span>
+      <span className="font-mono">{code}</span>
+    </div>
+  )
+}
+
+/** 详情页统一单据头（mono 编码/标题 + 状态徽章 + 副信息 + 右对齐操作按钮）。 */
+export function B2DetailHeader({
+  code,
+  badge,
+  subtitle,
+  actions,
+}: {
+  code: string
+  badge?: React.ReactNode
+  subtitle?: React.ReactNode
+  actions?: React.ReactNode
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-3.5">
+      <h1 className="font-mono text-[22px] font-bold tracking-tight">{code}</h1>
+      {badge}
+      {subtitle ? (
+        <span className="text-muted-foreground font-mono text-sm">{subtitle}</span>
+      ) : null}
+      {actions ? <div className="ml-auto flex gap-2">{actions}</div> : null}
+    </div>
+  )
+}
+
+/** 详情页统一加载骨架屏。 */
+export function B2DetailSkeleton({ cards = 8 }: { cards?: number }) {
+  return (
+    <div className="space-y-4">
+      <div className="bg-muted h-6 w-1/3 animate-pulse rounded" />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {Array.from({ length: cards }).map((_, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 骨架占位
+          <div key={i} className="bg-muted h-16 animate-pulse rounded-lg" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** 详情页统一错误面板。 */
+export function B2ErrorCard({ message }: { message?: string }) {
+  return (
+    <div className="text-destructive rounded-xl border p-6 text-sm">
+      加载失败：{message ?? "未知错误"}
+    </div>
   )
 }
 

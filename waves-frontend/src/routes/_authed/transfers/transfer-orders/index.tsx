@@ -1,5 +1,12 @@
 import { Button } from "@/components/ui/button"
-import { B2Badge, type B2Pagination, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
+import {
+  B2Badge,
+  B2PageHeader,
+  type B2Pagination,
+  B2Table,
+  FilterChips,
+  KpiCard,
+} from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { TransferOrderCreateDialog } from "@/features/transfers/transfer-order-create-dialog"
 import { useTransferOrderList, useTransferOrderStats } from "@/lib/queries/use-transfer"
@@ -61,17 +68,14 @@ function TransferOrderListPage() {
   return (
     <div className="space-y-5">
       {/* 页头（B2：左标题右操作） */}
-      <div className="flex items-end justify-between gap-4 pb-1">
-        <h1 className="text-2xl font-bold tracking-tight">调拨单</h1>
-        <div className="flex gap-2">
-          <Button variant="ghost" size="sm" className="rounded-lg">
-            导出
-          </Button>
+      <B2PageHeader
+        title="调拨单"
+        actions={
           <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
             新建调拨单
           </Button>
-        </div>
-      </div>
+        }
+      />
 
       {/* KPI 统计（页面契约四件套之二的数据消费；B2 卡：圆角 12 + 描边 + emoji 锚点 + mono 大数字） */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

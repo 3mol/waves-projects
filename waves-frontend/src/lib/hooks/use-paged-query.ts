@@ -15,7 +15,7 @@ interface DataTablePagination {
 }
 
 interface UsePagedQueryOptions<TData> {
-  queryKey: string
+  queryKey: string | readonly unknown[]
   fetcher: (page: number, size: number) => Promise<Page<TData>>
   initialSize?: number
   enabled?: boolean
@@ -72,8 +72,10 @@ export function usePagedQuery<TData>({
     setSearch({ page: DEFAULT_FIRST_PAGE, size: nextSize })
   }
 
+  const baseKey = Array.isArray(queryKey) ? queryKey : [queryKey]
+
   const query = useQuery({
-    queryKey: [queryKey, { page, size }],
+    queryKey: [...baseKey, { page, size }],
     queryFn: () => fetcher(page, size),
     enabled,
     // 翻页 / 改每页条数时保留上一页数据，表格不闪骨架屏
