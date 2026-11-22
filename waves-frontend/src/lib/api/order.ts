@@ -1,8 +1,11 @@
-import type { Page } from "@/lib/schemas/common"
+import { type Page, type StatusStats, StatusStatsSchema } from "@/lib/schemas/common"
 import {
+  type CreateSalesOrderRequest,
+  FulfillmentOrderListSchema,
   FulfillmentOrderPageSchema,
   type FulfillmentOrderResponse,
   FulfillmentOrderResponseSchema,
+  PackageListSchema,
   PackagePageSchema,
   type PackageResponse,
   PackageResponseSchema,
@@ -12,31 +15,76 @@ import {
 } from "@/lib/schemas/order"
 import { apiGet, apiPost, apiPut } from "./client"
 
-export function listSalesOrders(page = 0, size = 20): Promise<Page<SalesOrderResponse>> {
-  return apiGet(`/sales-order?page=${page}&size=${size}`, SalesOrderPageSchema)
+function listWithStatusQuery(
+  basePath: string,
+  page: number,
+  size: number,
+  statuses?: string[],
+): string {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (statuses?.length) {
+    for (const s of statuses) qs.append("status", s)
+  }
+  return `${basePath}?${qs.toString()}`
+}
+
+export function listSalesOrders(
+  page = 0,
+  size = 20,
+  statuses?: string[],
+): Promise<Page<SalesOrderResponse>> {
+  return apiGet(listWithStatusQuery("/sales-order", page, size, statuses), SalesOrderPageSchema)
+}
+
+export function getSalesOrderStats(): Promise<StatusStats> {
+  return apiGet("/sales-order/stats", StatusStatsSchema)
 }
 
 export function getSalesOrder(code: string): Promise<SalesOrderResponse> {
-  return apiGet(`/sales-order/code/${code}`, SalesOrderResponseSchema)
+  return apiGet(`/sales-order/code/${encodeURIComponent(code)}`, SalesOrderResponseSchema)
+}
+
+export function createSalesOrder(body: CreateSalesOrderRequest): Promise<SalesOrderResponse> {
+  return apiPost("/sales-order", SalesOrderResponseSchema, body)
 }
 
 export function confirmSalesOrder(code: string): Promise<SalesOrderResponse> {
-  return apiPut(`/sales-order/code/${code}/confirm`, SalesOrderResponseSchema)
+  return apiPut(`/sales-order/code/${encodeURIComponent(code)}/confirm`, SalesOrderResponseSchema)
 }
 
 export function cancelSalesOrder(code: string): Promise<SalesOrderResponse> {
-  return apiPut(`/sales-order/code/${code}/cancel`, SalesOrderResponseSchema)
+  return apiPut(`/sales-order/code/${encodeURIComponent(code)}/cancel`, SalesOrderResponseSchema)
 }
 
 export function listFulfillmentOrders(
   page = 0,
   size = 20,
+  statuses?: string[],
 ): Promise<Page<FulfillmentOrderResponse>> {
-  return apiGet(`/fulfillment-order?page=${page}&size=${size}`, FulfillmentOrderPageSchema)
+  return apiGet(
+    listWithStatusQuery("/fulfillment-order", page, size, statuses),
+    FulfillmentOrderPageSchema,
+  )
+}
+
+export function getFulfillmentOrderStats(): Promise<StatusStats> {
+  return apiGet("/fulfillment-order/stats", StatusStatsSchema)
 }
 
 export function getFulfillmentOrder(code: string): Promise<FulfillmentOrderResponse> {
-  return apiGet(`/fulfillment-order/code/${code}`, FulfillmentOrderResponseSchema)
+  return apiGet(
+    `/fulfillment-order/code/${encodeURIComponent(code)}`,
+    FulfillmentOrderResponseSchema,
+  )
+}
+
+export function listFulfillmentsBySalesOrder(
+  salesOrderCode: string,
+): Promise<FulfillmentOrderResponse[]> {
+  return apiGet(
+    `/fulfillment-order/by-order/${encodeURIComponent(salesOrderCode)}`,
+    FulfillmentOrderListSchema,
+  )
 }
 
 export function createFulfillmentOrder(body: {
@@ -49,19 +97,42 @@ export function createFulfillmentOrder(body: {
 }
 
 export function pickFulfillmentOrder(code: string): Promise<FulfillmentOrderResponse> {
-  return apiPut(`/fulfillment-order/code/${code}/pick`, FulfillmentOrderResponseSchema)
+  return apiPut(
+    `/fulfillment-order/code/${encodeURIComponent(code)}/pick`,
+    FulfillmentOrderResponseSchema,
+  )
 }
 
 export function cancelFulfillmentOrder(code: string): Promise<FulfillmentOrderResponse> {
-  return apiPut(`/fulfillment-order/code/${code}/cancel`, FulfillmentOrderResponseSchema)
+  return apiPut(
+    `/fulfillment-order/code/${encodeURIComponent(code)}/cancel`,
+    FulfillmentOrderResponseSchema,
+  )
 }
 
-export function listPackages(page = 0, size = 20): Promise<Page<PackageResponse>> {
-  return apiGet(`/package?page=${page}&size=${size}`, PackagePageSchema)
+export function listPackages(
+  page = 0,
+  size = 20,
+  statuses?: string[],
+): Promise<Page<PackageResponse>> {
+  return apiGet(listWithStatusQuery("/package", page, size, statuses), PackagePageSchema)
+}
+
+export function getPackageStats(): Promise<StatusStats> {
+  return apiGet("/package/stats", StatusStatsSchema)
 }
 
 export function getPackage(code: string): Promise<PackageResponse> {
-  return apiGet(`/package/code/${code}`, PackageResponseSchema)
+  return apiGet(`/package/code/${encodeURIComponent(code)}`, PackageResponseSchema)
+}
+
+export function listPackagesByFulfillment(
+  fulfillmentOrderCode: string,
+): Promise<PackageResponse[]> {
+  return apiGet(
+    `/package/by-fulfillment/${encodeURIComponent(fulfillmentOrderCode)}`,
+    PackageListSchema,
+  )
 }
 
 export function createPackage(body: {
@@ -73,11 +144,13 @@ export function createPackage(body: {
 }
 
 export function weighPackage(code: string, weight: number): Promise<PackageResponse> {
-  return apiPut(`/package/code/${code}/weigh`, PackageResponseSchema, { weight })
+  return apiPut(`/package/code/${encodeURIComponent(code)}/weigh`, PackageResponseSchema, {
+    weight,
+  })
 }
 
 export function packPackage(code: string): Promise<PackageResponse> {
-  return apiPut(`/package/code/${code}/pack`, PackageResponseSchema)
+  return apiPut(`/package/code/${encodeURIComponent(code)}/pack`, PackageResponseSchema)
 }
 
 export function handoverPackage(
@@ -89,5 +162,5 @@ export function handoverPackage(
     logisticsAttributes?: string[]
   },
 ): Promise<PackageResponse> {
-  return apiPut(`/package/code/${code}/handover`, PackageResponseSchema, body)
+  return apiPut(`/package/code/${encodeURIComponent(code)}/handover`, PackageResponseSchema, body)
 }

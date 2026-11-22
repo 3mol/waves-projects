@@ -1,77 +1,144 @@
-import { DataTable } from "@/components/data-table/data-table"
-import { StatusBadge } from "@/components/status-badge/status-badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { useSalesOrderList } from "@/lib/queries/use-order"
+import { Button } from "@/components/ui/button"
+import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
+import { SalesOrderCreateDialog } from "@/features/orders/sales-order-create-dialog"
+import { useSalesOrderList, useSalesOrderStats } from "@/lib/queries/use-order"
 import { SalesOrderStatusLabels, SalesPlatformLabels } from "@/lib/schemas/common"
 import type { SalesOrderResponse } from "@/lib/schemas/order"
 import { formatMoney } from "@/lib/utils"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import type { ColumnDef } from "@tanstack/react-table"
+import { useState } from "react"
 
 export const Route = createFileRoute("/_authed/orders/sales-orders/")({
   component: SalesOrderListPage,
 })
 
-const columns: ColumnDef<SalesOrderResponse>[] = [
-  {
-    accessorKey: "salesOrderCode",
-    header: "销售单号",
-    cell: ({ row }) => <span className="font-mono">{row.original.salesOrderCode}</span>,
-  },
-  {
-    accessorKey: "platformOrderNo",
-    header: "平台订单号",
-    cell: ({ row }) => <span className="font-mono">{row.original.platformOrderNo || "—"}</span>,
-  },
-  {
-    accessorKey: "salesPlatform",
-    header: "销售平台",
-    cell: ({ row }) => SalesPlatformLabels[row.original.salesPlatform],
-  },
-  {
-    accessorKey: "status",
-    header: "状态",
-    cell: ({ row }) => (
-      <StatusBadge value={row.original.status} labelMap={SalesOrderStatusLabels} />
-    ),
-  },
-  {
-    accessorKey: "totalAmount",
-    header: "总金额",
-    cell: ({ row }) => formatMoney(row.original.totalAmount),
-  },
-  {
-    id: "items",
-    header: "明细数",
-    cell: ({ row }) => row.original.items.length,
-  },
+const STATUS_FILTERS: { label: string; statuses?: string[] }[] = [
+  { label: "全部" },
+  { label: "待确认", statuses: ["PENDING"] },
+  { label: "待履约", statuses: ["CONFIRMED"] },
+  { label: "履约中", statuses: ["FULFILLING"] },
+  { label: "已发货/完成", statuses: ["SHIPPED", "COMPLETED"] },
+  { label: "已取消", statuses: ["CANCELLED"] },
 ]
 
 function SalesOrderListPage() {
-  const { content, total, pagination, isLoading, error } = useSalesOrderList()
+  const [activeFilter, setActiveFilter] = useState(0)
+  const [createOpen, setCreateOpen] = useState(false)
+
+  const activeStatuses = STATUS_FILTERS[activeFilter]?.statuses
+  const { content, pagination, setPage, isLoading, error } = useSalesOrderList(activeStatuses)
+  const stats = useSalesOrderStats()
   const navigate = useNavigate()
 
+  function handleFilterChange(idx: number) {
+    setActiveFilter(idx)
+    setPage(0)
+  }
+
+  const s = stats.data
+  const byStatus = s?.byStatus ?? {}
+  const kpis = [
+    { emoji: "🛒", label: "销售单总数", value: s?.total ?? 0, tone: "" },
+    {
+      emoji: "⏳",
+      label: "待确认 / 待履约",
+      value: (byStatus.PENDING ?? 0) + (byStatus.CONFIRMED ?? 0),
+      tone: "text-b2-accent",
+    },
+    {
+      emoji: "📦",
+      label: "履约中 / 已发货",
+      value: (byStatus.FULFILLING ?? 0) + (byStatus.SHIPPED ?? 0),
+      tone: "text-amber-600",
+    },
+    {
+      emoji: "✅",
+      label: "已完成 / 已取消",
+      value: (byStatus.COMPLETED ?? 0) + (byStatus.CANCELLED ?? 0),
+      tone: "text-emerald-600",
+    },
+  ]
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>销售订单（{total} 条）</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <DataTable
-          columns={columns}
-          data={content}
-          isLoading={isLoading}
-          error={error as Error | null}
-          skeletonCols={6}
-          onRowClick={(row) =>
-            navigate({
-              to: "/orders/sales-orders/$code",
-              params: { code: row.salesOrderCode },
-            })
-          }
-          pagination={pagination}
-        />
-      </CardContent>
-    </Card>
+    <div className="space-y-5">
+      <B2PageHeader
+        title="销售订单"
+        actions={
+          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+            新建销售订单
+          </Button>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {kpis.map((k) => (
+          <KpiCard
+            key={k.label}
+            emoji={k.emoji}
+            label={k.label}
+            value={k.value}
+            tone={k.tone}
+            loading={stats.isLoading}
+          />
+        ))}
+      </div>
+
+      <FilterChips
+        items={STATUS_FILTERS.map((f) => f.label)}
+        active={activeFilter}
+        onChange={handleFilterChange}
+      />
+
+      <B2Table<SalesOrderResponse>
+        columns={[
+          {
+            key: "code",
+            header: "销售单号",
+            cell: (so) => <span className="font-mono text-xs">{so.salesOrderCode}</span>,
+          },
+          {
+            key: "platformOrderNo",
+            header: "平台订单号",
+            cell: (so) => <span className="font-mono text-xs">{so.platformOrderNo || "—"}</span>,
+          },
+          {
+            key: "salesPlatform",
+            header: "销售平台",
+            cell: (so) => SalesPlatformLabels[so.salesPlatform],
+          },
+          {
+            key: "totalAmount",
+            header: "总金额",
+            className: "text-right",
+            cell: (so) => <span className="font-mono">{formatMoney(so.totalAmount)}</span>,
+          },
+          {
+            key: "items",
+            header: "明细数",
+            className: "text-right",
+            cell: (so) => <span className="font-mono">{so.items.length}</span>,
+          },
+          {
+            key: "status",
+            header: "状态",
+            cell: (so) => <B2Badge status={so.status} labels={SalesOrderStatusLabels} />,
+          },
+        ]}
+        data={content ?? []}
+        loading={isLoading}
+        error={error as Error | null}
+        pagination={pagination}
+        rowKey={(so) => so.salesOrderCode}
+        onRowClick={(so) =>
+          navigate({
+            to: "/orders/sales-orders/$code",
+            params: { code: so.salesOrderCode },
+          })
+        }
+        emptyText="暂无销售订单"
+      />
+
+      <SalesOrderCreateDialog open={createOpen} onOpenChange={setCreateOpen} />
+    </div>
   )
 }

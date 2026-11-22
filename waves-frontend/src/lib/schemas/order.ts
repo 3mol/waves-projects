@@ -34,6 +34,19 @@ export type SalesOrderResponse = z.infer<typeof SalesOrderResponseSchema>
 
 export const SalesOrderPageSchema = pageSchema(SalesOrderResponseSchema)
 
+export interface SalesOrderItemRequest {
+  platformSku: string
+  quantity: number
+  unitPrice: number
+}
+
+export interface CreateSalesOrderRequest {
+  salesOrderCode: string
+  platformOrderNo?: string
+  salesPlatform: z.infer<typeof SalesPlatformSchema>
+  items: SalesOrderItemRequest[]
+}
+
 // 履约单
 export const FulfillmentItemSchema = z
   .object({
@@ -73,6 +86,7 @@ export const FulfillmentOrderResponseSchema = z
   .strict()
 export type FulfillmentOrderResponse = z.infer<typeof FulfillmentOrderResponseSchema>
 export const FulfillmentOrderPageSchema = pageSchema(FulfillmentOrderResponseSchema)
+export const FulfillmentOrderListSchema = z.array(FulfillmentOrderResponseSchema)
 
 // 包裹
 export const PackageResponseSchema = z
@@ -95,3 +109,4 @@ export const PackageResponseSchema = z
   .strict()
 export type PackageResponse = z.infer<typeof PackageResponseSchema>
 export const PackagePageSchema = pageSchema(PackageResponseSchema)
+export const PackageListSchema = z.array(PackageResponseSchema)
