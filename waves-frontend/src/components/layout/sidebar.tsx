@@ -59,6 +59,7 @@ const navGroups: NavGroup[] = [
     children: [
       { label: "采购单", to: "/purchase/purchase-orders" },
       { label: "收货单", to: "/purchase/receive-orders" },
+      { label: "采购退货", to: "/purchase/returns" },
       { label: "供应商", to: "/purchase/suppliers" },
     ],
   },
