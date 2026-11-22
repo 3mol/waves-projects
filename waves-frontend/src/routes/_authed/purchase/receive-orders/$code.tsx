@@ -1,22 +1,24 @@
-import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ActionButton,
+  B2Badge,
+  B2Breadcrumb,
+  B2DetailHeader,
+  B2DetailSkeleton,
+  B2ErrorCard,
+  B2Table,
+  InfoCard,
+  SectionTitle,
+} from "@/features/common/b2"
+import { DocRef } from "@/features/common/doc-ref"
+import { PurchaseReturnDialog } from "@/features/purchase/purchase-return-dialog"
 import { ApiError } from "@/lib/api/client"
 import { confirmReceiveOrder } from "@/lib/api/purchase"
-import { useReceiveOrder } from "@/lib/queries/use-purchase"
+import { usePurchaseOrder, useReceiveOrder } from "@/lib/queries/use-purchase"
 import { ReceiveOrderStatusLabels } from "@/lib/schemas/common"
+import type { ReceiveOrderResponse } from "@/lib/schemas/purchase"
 import { useQueryClient } from "@tanstack/react-query"
-import { Link, createFileRoute } from "@tanstack/react-router"
-import { ArrowLeft } from "lucide-react"
+import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -29,13 +31,26 @@ function ReceiveOrderDetailPage() {
   const { data, isLoading, error } = useReceiveOrder(code)
   const queryClient = useQueryClient()
   const [pending, setPending] = useState(false)
+  const [returnOpen, setReturnOpen] = useState(false)
+
+  const linkedPoCodes = Array.from(new Set((data?.items ?? []).map((it) => it.purchaseOrderCode)))
+  const singlePoCode = linkedPoCodes.length === 1 ? linkedPoCodes[0] : undefined
+  const { data: linkedPo } = usePurchaseOrder(
+    data?.status === "CONFIRMED" ? singlePoCode : undefined,
+  )
 
   async function handleConfirm() {
     setPending(true)
     try {
       await confirmReceiveOrder(code)
-      toast.success("已确认")
-      await queryClient.invalidateQueries({ queryKey: ["receive-order"] })
+      toast.success("收货已确认并入库")
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["receive-order"] }),
+        queryClient.invalidateQueries({ queryKey: ["purchase-order"] }),
+        queryClient.invalidateQueries({ queryKey: ["inbound-order"] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory"] }),
+        queryClient.invalidateQueries({ queryKey: ["settlement-item"] }),
+      ])
     } catch (e) {
       toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
     } finally {
@@ -43,88 +58,84 @@ function ReceiveOrderDetailPage() {
     }
   }
 
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-6 w-1/3" />
-        </CardHeader>
-        <CardContent>
-          {Array.from({ length: 4 }).map((_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 骨架屏静态占位行，无稳定 id，索引作 key 安全
-            <Skeleton key={i} className="mb-3 h-5 w-full" />
-          ))}
-        </CardContent>
-      </Card>
-    )
-  }
+  if (isLoading) return <B2DetailSkeleton cards={4} />
+  if (error || !data) return <B2ErrorCard message={(error as Error | null)?.message} />
 
-  if (error || !data) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>收货单详情</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
-        </CardContent>
-      </Card>
-    )
-  }
+  type ReceiveItemRow = ReceiveOrderResponse["items"][number]
 
   return (
-    <div className="flex flex-col gap-4">
-      <Button asChild variant="ghost" size="sm" className="w-fit">
-        <Link to="/purchase/receive-orders">
-          <ArrowLeft className="size-4" />
-          返回列表
-        </Link>
-      </Button>
-      <Card>
-        <CardHeader className="flex-row items-start justify-between space-y-0">
-          <div className="space-y-1">
-            <CardTitle>{data.receiveOrderCode}</CardTitle>
-            <CardDescription className="flex items-center gap-3">
-              <span className="font-mono">供应商：{data.supplierCode}</span>
-              <span className="font-mono">仓库：{data.warehouseCode}</span>
-              <StatusBadge value={data.status} labelMap={ReceiveOrderStatusLabels} />
-            </CardDescription>
-          </div>
-          {data.status === "DRAFT" && (
-            <Button size="sm" disabled={pending} onClick={handleConfirm}>
-              {pending ? "确认中…" : "确认收货"}
-            </Button>
+    <div className="space-y-5">
+      <B2Breadcrumb backTo="/purchase/receive-orders" domainLabel="收货单" code={code} />
+
+      <B2DetailHeader
+        code={data.receiveOrderCode}
+        badge={<B2Badge status={data.status} labels={ReceiveOrderStatusLabels} />}
+        subtitle={`供应商：${data.supplierCode} · 仓库：${data.warehouseCode}`}
+        actions={
+          <>
+            {data.status === "DRAFT" && (
+              <ActionButton label="确认收货" pending={pending} onClick={handleConfirm} />
+            )}
+            {data.status === "CONFIRMED" && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-lg"
+                onClick={() => setReturnOpen(true)}
+              >
+                发起退货
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <InfoCard label="供应商编码">{data.supplierCode}</InfoCard>
+        <InfoCard label="收货仓库">{data.warehouseCode}</InfoCard>
+        <InfoCard label="状态">
+          <B2Badge status={data.status} labels={ReceiveOrderStatusLabels} />
+        </InfoCard>
+        <InfoCard label="关联入库单">
+          {data.status === "CONFIRMED" ? (
+            <DocRef type="inbound-order" code={`IB-${data.receiveOrderCode}`} />
+          ) : (
+            "—"
           )}
-        </CardHeader>
-        <CardContent>
-          <h3 className="mb-2 font-medium">收货明细（{data.items.length}）</h3>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>采购单号</TableHead>
-                <TableHead>SKU</TableHead>
-                <TableHead className="text-right">收货数</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.items.map((it, i) => (
-                <TableRow key={`${it.purchaseOrderCode}-${it.skuCode}-${i}`}>
-                  <TableCell className="font-mono">{it.purchaseOrderCode}</TableCell>
-                  <TableCell className="font-mono">{it.skuCode}</TableCell>
-                  <TableCell className="text-right">{it.quantity}</TableCell>
-                </TableRow>
-              ))}
-              {data.items.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={3} className="text-muted-foreground py-4 text-center">
-                    暂无明细
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+        </InfoCard>
+      </div>
+
+      <SectionTitle note={`${data.items.length} 项`}>收货明细</SectionTitle>
+      <B2Table<ReceiveItemRow>
+        columns={[
+          {
+            key: "purchaseOrderCode",
+            header: "采购单号",
+            cell: (it) => <DocRef type="purchase-order" code={it.purchaseOrderCode} />,
+          },
+          {
+            key: "skuCode",
+            header: "SKU",
+            cell: (it) => <DocRef type="sku" code={it.skuCode} />,
+          },
+          {
+            key: "quantity",
+            header: "收货数量",
+            className: "text-right",
+            cell: (it) => <span className="font-mono">{it.quantity}</span>,
+          },
+        ]}
+        data={data.items}
+        rowKey={(it) => `${it.purchaseOrderCode}-${it.skuCode}`}
+        emptyText="暂无明细"
+      />
+
+      <PurchaseReturnDialog
+        open={returnOpen}
+        onOpenChange={setReturnOpen}
+        defaultPo={linkedPo ?? undefined}
+        defaultSupplierCode={data.supplierCode}
+      />
     </div>
   )
 }

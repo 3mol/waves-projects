@@ -1,11 +1,13 @@
 package cc.miaooo.waves.order.repository.jpa
 
+import cc.miaooo.waves.common.enum.SalesOrderStatus
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.order.entity.SalesOrder
 import cc.miaooo.waves.order.repository.SalesOrderRepository
 import org.springframework.context.annotation.Profile
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.Page
+import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
@@ -20,6 +22,8 @@ import org.springframework.stereotype.Repository
 interface JpaSalesOrderRepositoryInner : JpaRepository<SalesOrder, Long> {
     fun findBySalesOrderCode(code: String): SalesOrder?
     fun existsBySalesOrderCode(code: String): Boolean
+    fun findByStatusIn(statuses: List<SalesOrderStatus>, pageable: Pageable): Page<SalesOrder>
+    fun countByStatus(status: SalesOrderStatus): Long
 }
 
 /**
@@ -50,6 +54,16 @@ class JpaSalesOrderRepositoryAdapter(
     override fun findByCode(code: String): SalesOrder? = inner.findBySalesOrderCode(code)
 
     override fun existsByCode(code: String): Boolean = inner.existsBySalesOrderCode(code)
+
+    override fun findByStatusIn(
+        statuses: List<SalesOrderStatus>,
+        pageable: Pageable,
+    ): Page<SalesOrder> {
+        if (statuses.isEmpty()) return PageImpl(emptyList(), pageable, 0L)
+        return inner.findByStatusIn(statuses, pageable)
+    }
+
+    override fun countByStatus(status: SalesOrderStatus): Long = inner.countByStatus(status)
 
     /**
      * 原子创建（#23）：先查已存在则返回之；否则插入。

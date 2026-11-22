@@ -5,6 +5,7 @@ import type {
   TaskCategory,
   TaskResponse,
   TaskRow,
+  TaskStatus,
   TemplateDescriptor,
   TemplateSummary,
 } from "@/lib/schemas/task"
@@ -94,9 +95,14 @@ export function getTaskRows(taskCode: string): Promise<TaskRow[]> {
   )
 }
 
-export function listTasks(category?: TaskCategory): Promise<TaskResponse[]> {
-  const qs = category ? `?category=${category}` : ""
-  return fetch(`/api/task${qs}`).then((r) => parseDto(r, TaskResponseSchema.array()))
+export function listTasks(category?: TaskCategory, status?: TaskStatus): Promise<TaskResponse[]> {
+  const params = new URLSearchParams()
+  if (category) params.set("category", category)
+  if (status) params.set("status", status)
+  const qs = params.toString()
+  return fetch(`/api/task${qs ? `?${qs}` : ""}`).then((r) =>
+    parseDto(r, TaskResponseSchema.array()),
+  )
 }
 
 export function cancelTask(taskCode: string): Promise<TaskResponse> {

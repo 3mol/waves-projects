@@ -2,6 +2,7 @@ package cc.miaooo.waves.inventory.controller
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.enum.WarehouseType
 import cc.miaooo.waves.inventory.dto.CreateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.UpdateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.WarehouseResponse
@@ -36,7 +37,8 @@ class WarehouseController(private val warehouseService: WarehouseService) {
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
+        @RequestParam(required = false) type: WarehouseType?,
     ): ResponseDto<PageResponse<WarehouseResponse>> {
-        return ResponseDto.success(warehouseService.list(PageRequest.of(page, size)))
+        return ResponseDto.success(warehouseService.list(PageRequest.of(page, size), type))
     }
 }

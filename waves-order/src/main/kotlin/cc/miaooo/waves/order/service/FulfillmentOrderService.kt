@@ -1,6 +1,7 @@
 package cc.miaooo.waves.order.service
 
 import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.StatusStatsResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.enum.FulfillmentStatus
@@ -147,8 +148,27 @@ class FulfillmentOrderService(
         return toResponse(f)
     }
 
-    fun list(pageable: Pageable): PageResponse<FulfillmentOrderResponse> =
-        fulfillmentOrderRepository.findAll(pageable).toResponse(::toResponse)
+    fun list(
+        pageable: Pageable,
+        statuses: List<FulfillmentStatus>? = null,
+    ): PageResponse<FulfillmentOrderResponse> {
+        val page = if (statuses.isNullOrEmpty()) {
+            fulfillmentOrderRepository.findAll(pageable)
+        } else {
+            fulfillmentOrderRepository.findByStatusIn(statuses, pageable)
+        }
+        return page.toResponse(::toResponse)
+    }
+
+    fun stats(): StatusStatsResponse {
+        val byStatus = FulfillmentStatus.entries.associate {
+            it.name to fulfillmentOrderRepository.countByStatus(it)
+        }
+        return StatusStatsResponse(
+            total = byStatus.values.sum(),
+            byStatus = byStatus,
+        )
+    }
 
     fun findBySalesOrderCode(salesOrderCode: String): List<FulfillmentOrder> {
         return fulfillmentOrderRepository.listBySalesOrderCode(salesOrderCode)

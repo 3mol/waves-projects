@@ -9,6 +9,7 @@ import cc.miaooo.waves.common.enum.ReceiveOrderStatus
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.StatusStatsResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.client.InventoryFeignClient
@@ -82,8 +83,27 @@ class ReceiveOrderService(
         return toResponse(ro)
     }
 
-    fun list(pageable: Pageable): PageResponse<ReceiveOrderResponse> =
-        receiveOrderRepository.findAll(pageable).toResponse(::toResponse)
+    fun list(
+        pageable: Pageable,
+        statuses: List<ReceiveOrderStatus>? = null,
+    ): PageResponse<ReceiveOrderResponse> {
+        val page = if (statuses.isNullOrEmpty()) {
+            receiveOrderRepository.findAll(pageable)
+        } else {
+            receiveOrderRepository.findByStatusIn(statuses, pageable)
+        }
+        return page.toResponse(::toResponse)
+    }
+
+    fun stats(): StatusStatsResponse {
+        val byStatus = ReceiveOrderStatus.entries.associate {
+            it.name to receiveOrderRepository.countByStatus(it)
+        }
+        return StatusStatsResponse(
+            total = byStatus.values.sum(),
+            byStatus = byStatus,
+        )
+    }
 
     fun confirm(code: String): ReceiveOrderResponse {
         val ro = findByCode(code)

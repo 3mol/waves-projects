@@ -2,6 +2,8 @@ package cc.miaooo.waves.order.controller
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.dto.StatusStatsResponse
+import cc.miaooo.waves.common.enum.FulfillmentStatus
 import cc.miaooo.waves.order.dto.CreateFulfillmentOrderRequest
 import cc.miaooo.waves.order.dto.FulfillmentOrderResponse
 import cc.miaooo.waves.order.service.FulfillmentOrderService
@@ -24,6 +26,10 @@ class FulfillmentOrderController(private val fulfillmentOrderService: Fulfillmen
     fun create(@Valid @RequestBody request: CreateFulfillmentOrderRequest): ResponseDto<FulfillmentOrderResponse> =
         ResponseDto.success(fulfillmentOrderService.create(request))
 
+    @GetMapping("/stats")
+    fun stats(): ResponseDto<StatusStatsResponse> =
+        ResponseDto.success(fulfillmentOrderService.stats())
+
     @GetMapping("/code/{fulfillmentOrderCode}")
     fun getByCode(@PathVariable fulfillmentOrderCode: String): ResponseDto<FulfillmentOrderResponse> =
         ResponseDto.success(fulfillmentOrderService.getByCode(fulfillmentOrderCode))
@@ -32,8 +38,9 @@ class FulfillmentOrderController(private val fulfillmentOrderService: Fulfillmen
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
+        @RequestParam(name = "status", required = false) statuses: List<FulfillmentStatus>?,
     ): ResponseDto<PageResponse<FulfillmentOrderResponse>> =
-        ResponseDto.success(fulfillmentOrderService.list(PageRequest.of(page, size)))
+        ResponseDto.success(fulfillmentOrderService.list(PageRequest.of(page, size), statuses))
 
     @GetMapping("/by-order/{salesOrderCode}")
     fun listBySalesOrder(@PathVariable salesOrderCode: String): ResponseDto<List<FulfillmentOrderResponse>> =

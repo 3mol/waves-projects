@@ -1,8 +1,12 @@
 package cc.miaooo.waves.order.repository
 
+import cc.miaooo.waves.common.enum.SalesOrderStatus
 import cc.miaooo.waves.common.repository.InMemoryRepository
 import cc.miaooo.waves.order.entity.SalesOrder
 import org.springframework.context.annotation.Profile
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.PageImpl
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Repository
 
 @Repository
@@ -20,6 +24,22 @@ class InMemorySalesOrderRepository : InMemoryRepository<SalesOrder>(), SalesOrde
      * check-then-act 窗口里，并发同码请求可双双通过检查各自落库。
      * 注意 save 须在锁内调用（虚调用），子类对 save 的覆盖（如测试桩）同样被串行化。
      */
+    override fun findByStatusIn(
+        statuses: List<SalesOrderStatus>,
+        pageable: Pageable,
+    ): Page<SalesOrder> {
+        if (statuses.isEmpty()) return PageImpl(emptyList(), pageable, 0L)
+        val matched = store.values.filter { it.status in statuses }
+            .sortedByDescending { it.id }
+        val from = pageable.offset.toInt().coerceAtMost(matched.size)
+        val to = (from + pageable.pageSize).coerceAtMost(matched.size)
+        val content = if (from >= to) emptyList() else matched.subList(from, to)
+        return PageImpl(content, pageable, matched.size.toLong())
+    }
+
+    override fun countByStatus(status: SalesOrderStatus): Long =
+        store.values.count { it.status == status }.toLong()
+
     override fun saveIfAbsent(entity: SalesOrder): SalesOrder = synchronized(store) {
         store.values.find { it.salesOrderCode == entity.salesOrderCode } ?: save(entity)
     }

@@ -1,5 +1,6 @@
 package cc.miaooo.waves.settlement.repository.jpa
 
+import cc.miaooo.waves.common.enum.SettlementOrderStatus
 import cc.miaooo.waves.settlement.entity.SettlementOrder
 import cc.miaooo.waves.settlement.repository.SettlementOrderRepository
 import org.springframework.context.annotation.Profile
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Repository
 interface JpaSettlementOrderRepositoryInner : JpaRepository<SettlementOrder, Long> {
     fun findBySettlementOrderCode(code: String): SettlementOrder?
     fun existsBySettlementOrderCode(code: String): Boolean
+    fun countByStatus(status: SettlementOrderStatus): Long
 }
 
 @Repository
@@ -36,4 +38,6 @@ class JpaSettlementOrderRepositoryAdapter(
     override fun findByCode(code: String): SettlementOrder? = inner.findBySettlementOrderCode(code)
 
     override fun existsByCode(code: String): Boolean = inner.existsBySettlementOrderCode(code)
+
+    override fun countByStatus(status: SettlementOrderStatus): Long = inner.countByStatus(status)
 }

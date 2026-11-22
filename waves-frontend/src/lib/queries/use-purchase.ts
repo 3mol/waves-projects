@@ -1,17 +1,41 @@
 import {
+  getPurchaseAnalysisBySku,
+  getPurchaseAnalysisBySupplier,
+  getPurchaseAnalysisSummary,
   getPurchaseOrder,
+  getPurchaseOrderStats,
+  getPurchaseReturn,
+  getPurchaseReturnStats,
   getReceiveOrder,
+  getReceiveOrderStats,
   listPurchaseOrders,
+  listPurchaseReturns,
   listReceiveOrders,
   listSuppliers,
 } from "@/lib/api/purchase"
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
 import { useQuery } from "@tanstack/react-query"
 
-export function usePurchaseOrderList() {
+export function usePurchaseOrderList(statuses?: string[]) {
   return usePagedQuery({
-    queryKey: "purchase-order",
-    fetcher: (page, size) => listPurchaseOrders(page, size),
+    queryKey: ["purchase-order", "list", statuses ?? []],
+    fetcher: (page, size) => listPurchaseOrders(page, size, statuses),
+  })
+}
+
+export function usePurchaseOrderStats() {
+  return useQuery({
+    queryKey: ["purchase-order", "stats"],
+    queryFn: () => getPurchaseOrderStats(),
+  })
+}
+
+export function usePurchaseOrderOptions(statuses?: string[], enabled = true) {
+  return useQuery({
+    queryKey: ["purchase-order", "options", statuses ?? []],
+    queryFn: () => listPurchaseOrders(0, 200, statuses),
+    select: (p) => p.content,
+    enabled,
   })
 }
 
@@ -23,24 +47,86 @@ export function usePurchaseOrder(code: string | undefined) {
   })
 }
 
-export function useReceiveOrderList() {
+export function useReceiveOrderList(statuses?: string[]) {
   return usePagedQuery({
-    queryKey: "receive-order",
-    fetcher: (page, size) => listReceiveOrders(page, size),
+    queryKey: ["receive-order", "list", statuses ?? []],
+    fetcher: (page, size) => listReceiveOrders(page, size, statuses),
+  })
+}
+
+export function useReceiveOrderStats() {
+  return useQuery({
+    queryKey: ["receive-order", "stats"],
+    queryFn: () => getReceiveOrderStats(),
   })
 }
 
 export function useReceiveOrder(code: string) {
   return useQuery({
-    queryKey: ["receive-order", code],
+    queryKey: ["receive-order", "detail", code],
     queryFn: () => getReceiveOrder(code),
+    enabled: !!code,
+  })
+}
+
+export function usePurchaseReturnList(statuses?: string[]) {
+  return usePagedQuery({
+    queryKey: ["purchase-return", "list", statuses ?? []],
+    fetcher: (page, size) => listPurchaseReturns(page, size, statuses),
+  })
+}
+
+export function usePurchaseReturnStats() {
+  return useQuery({
+    queryKey: ["purchase-return", "stats"],
+    queryFn: () => getPurchaseReturnStats(),
+  })
+}
+
+export function usePurchaseReturn(code: string | undefined) {
+  return useQuery({
+    queryKey: ["purchase-return", "detail", code],
+    queryFn: () => getPurchaseReturn(code as string),
     enabled: !!code,
   })
 }
 
 export function useSupplierList() {
   return usePagedQuery({
-    queryKey: "supplier",
+    queryKey: ["supplier", "list"],
     fetcher: (page, size) => listSuppliers(page, size),
+  })
+}
+
+export function useSupplierOptions(enabled = true) {
+  return useQuery({
+    queryKey: ["supplier", "options"],
+    queryFn: () => listSuppliers(0, 200),
+    select: (p) => p.content,
+    enabled,
+  })
+}
+
+export function usePurchaseAnalysisSummary(enabled = true) {
+  return useQuery({
+    queryKey: ["purchase-analysis", "summary"],
+    queryFn: () => getPurchaseAnalysisSummary(),
+    enabled,
+  })
+}
+
+export function usePurchaseAnalysisBySupplier(enabled = true) {
+  return useQuery({
+    queryKey: ["purchase-analysis", "by-supplier"],
+    queryFn: () => getPurchaseAnalysisBySupplier(),
+    enabled,
+  })
+}
+
+export function usePurchaseAnalysisBySku(enabled = true) {
+  return useQuery({
+    queryKey: ["purchase-analysis", "by-sku"],
+    queryFn: () => getPurchaseAnalysisBySku(),
+    enabled,
   })
 }

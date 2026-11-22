@@ -6,7 +6,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router"
 const DEFAULT_FIRST_PAGE = 0
 const DEFAULT_PAGE_SIZE = 20
 
-interface DataTablePagination {
+interface PagedQueryPagination {
   page: number
   size: number
   total: number
@@ -15,7 +15,7 @@ interface DataTablePagination {
 }
 
 interface UsePagedQueryOptions<TData> {
-  queryKey: string
+  queryKey: string | readonly unknown[]
   fetcher: (page: number, size: number) => Promise<Page<TData>>
   initialSize?: number
   enabled?: boolean
@@ -29,7 +29,7 @@ interface UsePagedQueryResult<TData> {
   size: number
   isLoading: boolean
   error: unknown
-  pagination: DataTablePagination | undefined
+  pagination: PagedQueryPagination | undefined
   setPage: (page: number) => void
   setSize: (size: number) => void
 }
@@ -72,8 +72,10 @@ export function usePagedQuery<TData>({
     setSearch({ page: DEFAULT_FIRST_PAGE, size: nextSize })
   }
 
+  const baseKey = Array.isArray(queryKey) ? queryKey : [queryKey]
+
   const query = useQuery({
-    queryKey: [queryKey, { page, size }],
+    queryKey: [...baseKey, { page, size }],
     queryFn: () => fetcher(page, size),
     enabled,
     // 翻页 / 改每页条数时保留上一页数据，表格不闪骨架屏
@@ -82,7 +84,7 @@ export function usePagedQuery<TData>({
   })
 
   const data = query.data
-  const pagination: DataTablePagination | undefined = data
+  const pagination: PagedQueryPagination | undefined = data
     ? {
         page,
         size,

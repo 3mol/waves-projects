@@ -10,6 +10,7 @@ import cc.miaooo.waves.common.enum.ReceiveOrderStatus
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.StatusStatsResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.exception.BusinessException
@@ -110,8 +111,27 @@ class PurchaseReturnService(
         return toResponse(pr)
     }
 
-    fun list(pageable: Pageable): PageResponse<PurchaseReturnResponse> =
-        purchaseReturnRepository.findAll(pageable).toResponse(::toResponse)
+    fun list(
+        pageable: Pageable,
+        statuses: List<PurchaseReturnStatus>? = null,
+    ): PageResponse<PurchaseReturnResponse> {
+        val page = if (statuses.isNullOrEmpty()) {
+            purchaseReturnRepository.findAll(pageable)
+        } else {
+            purchaseReturnRepository.findByStatusIn(statuses, pageable)
+        }
+        return page.toResponse(::toResponse)
+    }
+
+    fun stats(): StatusStatsResponse {
+        val byStatus = PurchaseReturnStatus.entries.associate {
+            it.name to purchaseReturnRepository.countByStatus(it)
+        }
+        return StatusStatsResponse(
+            total = byStatus.values.sum(),
+            byStatus = byStatus,
+        )
+    }
 
     fun submit(code: String): PurchaseReturnResponse {
         val pr = findByCode(code)

@@ -2,6 +2,8 @@ package cc.miaooo.waves.logistics.controller
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.dto.StatusStatsResponse
+import cc.miaooo.waves.common.enum.ShipmentStatus
 import cc.miaooo.waves.logistics.dto.CreateShipmentEventRequest
 import cc.miaooo.waves.logistics.dto.CreateShipmentRequest
 import cc.miaooo.waves.logistics.dto.ExceptionRequest
@@ -27,6 +29,10 @@ class ShipmentController(private val shipmentService: ShipmentService) {
     fun create(@Valid @RequestBody request: CreateShipmentRequest): ResponseDto<ShipmentResponse> =
         ResponseDto.success(shipmentService.create(request))
 
+    @GetMapping("/stats")
+    fun stats(): ResponseDto<StatusStatsResponse> =
+        ResponseDto.success(shipmentService.stats())
+
     @GetMapping("/code/{shipmentCode}")
     fun getByCode(@PathVariable shipmentCode: String): ResponseDto<ShipmentResponse> =
         ResponseDto.success(shipmentService.getByCode(shipmentCode))
@@ -35,8 +41,9 @@ class ShipmentController(private val shipmentService: ShipmentService) {
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
+        @RequestParam(name = "status", required = false) statuses: List<ShipmentStatus>?,
     ): ResponseDto<PageResponse<ShipmentResponse>> =
-        ResponseDto.success(shipmentService.list(PageRequest.of(page, size)))
+        ResponseDto.success(shipmentService.list(PageRequest.of(page, size), statuses))
 
     @GetMapping("/by-package/{packageCode}")
     fun listByPackage(@PathVariable packageCode: String): ResponseDto<List<ShipmentResponse>> =

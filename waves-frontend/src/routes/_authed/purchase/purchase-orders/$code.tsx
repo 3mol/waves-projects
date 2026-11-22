@@ -1,15 +1,20 @@
-import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ActionButton,
+  B2Badge,
+  B2Breadcrumb,
+  B2DetailHeader,
+  B2DetailSkeleton,
+  B2ErrorCard,
+  B2Table,
+  ConfirmActionButton,
+  InfoCard,
+  SectionTitle,
+} from "@/features/common/b2"
+import { DocRef } from "@/features/common/doc-ref"
+import { PurchaseOrderDialog } from "@/features/purchase/purchase-order-dialog"
+import { PurchaseReturnDialog } from "@/features/purchase/purchase-return-dialog"
+import { ReceiveOrderDialog } from "@/features/purchase/receive-order-dialog"
 import { ApiError } from "@/lib/api/client"
 import {
   cancelPurchaseOrder,
@@ -19,10 +24,10 @@ import {
 } from "@/lib/api/purchase"
 import { usePurchaseOrder } from "@/lib/queries/use-purchase"
 import { PurchaseOrderStatusLabels } from "@/lib/schemas/common"
+import type { PurchaseOrderItem } from "@/lib/schemas/purchase"
 import { formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
-import { Link, createFileRoute } from "@tanstack/react-router"
-import { ArrowLeft } from "lucide-react"
+import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -34,14 +39,21 @@ function PurchaseOrderDetailPage() {
   const { code } = Route.useParams()
   const { data, isLoading, error } = usePurchaseOrder(code)
   const queryClient = useQueryClient()
+
   const [pending, setPending] = useState<string | null>(null)
+  const [editOpen, setEditOpen] = useState(false)
+  const [receiveOpen, setReceiveOpen] = useState(false)
+  const [returnOpen, setReturnOpen] = useState(false)
 
   async function run(action: string, fn: () => Promise<unknown>) {
     setPending(action)
     try {
       await fn()
       toast.success(`已${action}`)
-      await queryClient.invalidateQueries({ queryKey: ["purchase-order"] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["purchase-order"] }),
+        queryClient.invalidateQueries({ queryKey: ["purchase-analysis"] }),
+      ])
     } catch (e) {
       toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
     } finally {
@@ -49,127 +61,157 @@ function PurchaseOrderDetailPage() {
     }
   }
 
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-6 w-1/3" />
-        </CardHeader>
-        <CardContent>
-          {Array.from({ length: 4 }).map((_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 骨架屏静态占位行，无稳定 id，索引作 key 安全
-            <Skeleton key={i} className="mb-3 h-5 w-full" />
-          ))}
-        </CardContent>
-      </Card>
-    )
-  }
+  if (isLoading) return <B2DetailSkeleton cards={4} />
+  if (error || !data) return <B2ErrorCard message={(error as Error | null)?.message} />
 
-  if (error || !data) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>采购单详情</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
-        </CardContent>
-      </Card>
-    )
-  }
+  const canReceive = data.status === "SHIPPED" || data.status === "PARTIAL_RECEIVED"
+  const canReturn = data.status === "PARTIAL_RECEIVED" || data.status === "FULLY_RECEIVED"
 
   return (
-    <div className="flex flex-col gap-4">
-      <Button asChild variant="ghost" size="sm" className="w-fit">
-        <Link to="/purchase/purchase-orders">
-          <ArrowLeft className="size-4" />
-          返回列表
-        </Link>
-      </Button>
-      <Card>
-        <CardHeader className="flex-row items-start justify-between space-y-0">
-          <div className="space-y-1">
-            <CardTitle>{data.purchaseOrderCode}</CardTitle>
-            <CardDescription className="flex items-center gap-3">
-              <span className="font-mono">供应商：{data.supplierCode}</span>
-              <StatusBadge value={data.status} labelMap={PurchaseOrderStatusLabels} />
-            </CardDescription>
-          </div>
-          <div className="flex gap-2">
+    <div className="space-y-5">
+      <B2Breadcrumb backTo="/purchase/purchase-orders" domainLabel="采购单" code={code} />
+
+      <B2DetailHeader
+        code={data.purchaseOrderCode}
+        badge={<B2Badge status={data.status} labels={PurchaseOrderStatusLabels} />}
+        subtitle={`供应商：${data.supplierCode}`}
+        actions={
+          <>
             {data.status === "DRAFT" && (
-              <Button
-                size="sm"
-                disabled={pending !== null}
-                onClick={() => run("提交", () => submitPurchaseOrder(code))}
-              >
-                {pending === "提交" ? "提交中…" : "提交"}
-              </Button>
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-lg"
+                  disabled={pending !== null}
+                  onClick={() => setEditOpen(true)}
+                >
+                  编辑
+                </Button>
+                <ActionButton
+                  label="提交"
+                  pending={pending === "提交"}
+                  disabled={pending !== null}
+                  onClick={() => run("提交", () => submitPurchaseOrder(code))}
+                />
+              </>
             )}
             {data.status === "SUBMITTED" && (
-              <Button
-                size="sm"
+              <ActionButton
+                label="确认"
+                pending={pending === "确认"}
                 disabled={pending !== null}
                 onClick={() => run("确认", () => confirmPurchaseOrder(code))}
-              >
-                {pending === "确认" ? "确认中…" : "确认"}
-              </Button>
+              />
             )}
             {data.status === "CONFIRMED" && (
-              <Button
-                size="sm"
+              <ActionButton
+                label="发运"
+                pending={pending === "发运"}
                 disabled={pending !== null}
                 onClick={() => run("发运", () => shipPurchaseOrder(code))}
+              />
+            )}
+            {(data.status === "DRAFT" || data.status === "SUBMITTED") && (
+              <ConfirmActionButton
+                label="作废"
+                pending={pending === "作废"}
+                disabled={pending !== null}
+                confirmTitle={`确认作废采购单 ${data.purchaseOrderCode}？`}
+                confirmDescription="作废后采购单将进入已取消状态且不可恢复。"
+                onConfirm={() => run("作废", () => cancelPurchaseOrder(code))}
+              />
+            )}
+            {canReceive && (
+              <Button
+                size="sm"
+                className="rounded-lg"
+                disabled={pending !== null}
+                onClick={() => setReceiveOpen(true)}
               >
-                {pending === "发运" ? "发运中…" : "发运"}
+                创建收货单
               </Button>
             )}
-            {data.status === "DRAFT" || data.status === "SUBMITTED" ? (
+            {canReturn && (
               <Button
                 size="sm"
                 variant="outline"
+                className="rounded-lg"
                 disabled={pending !== null}
-                onClick={() => run("作废", () => cancelPurchaseOrder(code))}
+                onClick={() => setReturnOpen(true)}
               >
-                {pending === "作废" ? "作废中…" : "作废"}
+                发起退货
               </Button>
-            ) : null}
-          </div>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-[140px_1fr] gap-y-3 text-sm">
-            <dt className="text-muted-foreground">总金额</dt>
-            <dd>{formatMoney(data.totalAmount)}</dd>
-            <dt className="text-muted-foreground">明细数</dt>
-            <dd>{data.items.length} 项</dd>
-          </dl>
+            )}
+          </>
+        }
+      />
 
-          <h3 className="mt-6 mb-2 font-medium">采购明细</h3>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>SKU</TableHead>
-                <TableHead className="text-right">数量</TableHead>
-                <TableHead className="text-right">已收</TableHead>
-                <TableHead className="text-right">单价</TableHead>
-                <TableHead className="text-right">小计</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.items.map((it) => (
-                <TableRow key={it.skuCode}>
-                  <TableCell className="font-mono">{it.skuCode}</TableCell>
-                  <TableCell className="text-right">{it.quantity}</TableCell>
-                  <TableCell className="text-right">{it.receivedQuantity}</TableCell>
-                  <TableCell className="text-right">{formatMoney(it.unitPrice)}</TableCell>
-                  <TableCell className="text-right">
-                    {formatMoney(Number(it.unitPrice) * it.quantity)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <InfoCard label="供应商编码">{data.supplierCode}</InfoCard>
+        <InfoCard label="状态">
+          <B2Badge status={data.status} labels={PurchaseOrderStatusLabels} />
+        </InfoCard>
+        <InfoCard label="总金额">{formatMoney(data.totalAmount)}</InfoCard>
+        <InfoCard label="明细数">{data.items.length} 项</InfoCard>
+      </div>
+
+      <SectionTitle note={`${data.items.length} 项`}>采购明细</SectionTitle>
+      <B2Table<PurchaseOrderItem>
+        columns={[
+          {
+            key: "skuCode",
+            header: "SKU",
+            cell: (it) => <DocRef type="sku" code={it.skuCode} />,
+          },
+          {
+            key: "quantity",
+            header: "采购数量",
+            className: "text-right",
+            cell: (it) => <span className="font-mono">{it.quantity}</span>,
+          },
+          {
+            key: "receivedQuantity",
+            header: "已收数量",
+            className: "text-right",
+            cell: (it) => <span className="font-mono">{it.receivedQuantity}</span>,
+          },
+          {
+            key: "remaining",
+            header: "待收数量",
+            className: "text-right",
+            cell: (it) => {
+              const rem = Math.max(0, it.quantity - it.receivedQuantity)
+              return (
+                <span className={`font-mono ${rem > 0 ? "text-amber-700 font-medium" : ""}`}>
+                  {rem}
+                </span>
+              )
+            },
+          },
+          {
+            key: "unitPrice",
+            header: "单价",
+            className: "text-right",
+            cell: (it) => <span className="font-mono">{formatMoney(it.unitPrice)}</span>,
+          },
+          {
+            key: "subtotal",
+            header: "小计",
+            className: "text-right",
+            cell: (it) => (
+              <span className="font-mono">{formatMoney(Number(it.unitPrice) * it.quantity)}</span>
+            ),
+          },
+        ]}
+        data={data.items}
+        rowKey={(it) => it.skuCode}
+        emptyText="暂无采购明细"
+      />
+
+      {editOpen && <PurchaseOrderDialog open onOpenChange={setEditOpen} initial={data} />}
+      <ReceiveOrderDialog open={receiveOpen} onOpenChange={setReceiveOpen} defaultPo={data} />
+      <PurchaseReturnDialog open={returnOpen} onOpenChange={setReturnOpen} defaultPo={data} />
     </div>
   )
 }

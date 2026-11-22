@@ -2,6 +2,7 @@ package cc.miaooo.waves.inventory.service
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
+import cc.miaooo.waves.common.enum.WarehouseType
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.dto.CreateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.UpdateWarehouseRequest
@@ -59,8 +60,14 @@ class WarehouseService(private val warehouseRepository: WarehouseRepository) {
         return toResponse(w)
     }
 
-    fun list(pageable: Pageable): PageResponse<WarehouseResponse> =
-        warehouseRepository.findAll(pageable).toResponse(::toResponse)
+    fun list(pageable: Pageable, type: WarehouseType? = null): PageResponse<WarehouseResponse> {
+        val page = if (type == null) {
+            warehouseRepository.findAll(pageable)
+        } else {
+            warehouseRepository.findByType(type, pageable)
+        }
+        return page.toResponse(::toResponse)
+    }
 
     fun findByCode(code: String): Warehouse? = warehouseRepository.findByCode(code)
 

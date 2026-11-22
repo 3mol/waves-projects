@@ -60,7 +60,7 @@ export function MultiCombobox({
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover modal open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -93,7 +93,7 @@ export function MultiCombobox({
           </div>
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[14rem] p-0">
         <div className="border-b">
           <div className="flex items-center gap-2 px-3">
             <SearchIcon className="text-muted-foreground size-4" />
@@ -105,7 +105,7 @@ export function MultiCombobox({
             />
           </div>
         </div>
-        <div className="max-h-60 overflow-y-auto p-1">
+        <div className="max-h-[min(18rem,calc(var(--radix-popover-content-available-height)-3.5rem))] overflow-y-auto p-1">
           {filtered.length === 0 ? (
             <div className="text-muted-foreground px-3 py-6 text-center text-sm">{emptyText}</div>
           ) : (

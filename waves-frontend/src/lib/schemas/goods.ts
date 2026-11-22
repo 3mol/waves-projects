@@ -2,6 +2,7 @@ import { z } from "zod"
 import {
   type AttributeValueType,
   AttributeValueTypeSchema,
+  type SalesStatus,
   SalesStatusSchema,
   SkuTypeSchema,
   pageSchema,
@@ -37,6 +38,7 @@ export const GoodsResponseSchema = z
 export type GoodsResponse = z.infer<typeof GoodsResponseSchema>
 
 export const GoodsPageSchema = pageSchema(GoodsResponseSchema)
+export const GoodsListSchema = z.array(GoodsResponseSchema)
 
 export const CategoryResponseSchema = z
   .object({
@@ -114,6 +116,21 @@ export type UpdateSpuRequest = {
   extraAttributeCodes: string[]
 }
 
+export type CreateGoodsRequest = {
+  platformSku: string
+  relatedSkuCode?: string | null
+  salesId: string
+  name: string
+  salesStatus?: SalesStatus
+  salesPlatform: string
+  productAttributeGroupCodes?: string[]
+  extraProductAttributeCodes?: string[]
+  productAttributes?: AttributeRequest[]
+  platformAttributeGroupCodes?: string[]
+  extraPlatformAttributeCodes?: string[]
+  platformAttributes?: AttributeRequest[]
+}
+
 // SKU
 export const BundleComponentResponseSchema = z
   .object({
@@ -140,10 +157,25 @@ export const SkuResponseSchema = z
   .strict()
 export type SkuResponse = z.infer<typeof SkuResponseSchema>
 export const SkuPageSchema = pageSchema(SkuResponseSchema)
+export const SkuListSchema = z.array(SkuResponseSchema)
+export const SkuSummaryListSchema = z.array(SkuSummaryResponseSchema)
 
 export type AttributeRequest = {
   code: string
   value: string
+}
+
+export type BundleComponentRequest = {
+  componentSkuId: number
+  quantity: number
+}
+
+export type CreateBundleSkuRequest = {
+  spuCode: string
+  skuCode: string
+  name: string
+  price: number
+  components: BundleComponentRequest[]
 }
 
 export type UpdateSkuRequest = {

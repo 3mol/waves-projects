@@ -1,70 +1,108 @@
-import { DataTable } from "@/components/data-table/data-table"
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import { SupplierDialog } from "@/features/purchase/supplier-dialog"
 import { useSupplierList } from "@/lib/queries/use-purchase"
 import type { SupplierResponse } from "@/lib/schemas/purchase"
 import { createFileRoute } from "@tanstack/react-router"
-import type { ColumnDef } from "@tanstack/react-table"
+import { useState } from "react"
 
 export const Route = createFileRoute("/_authed/purchase/suppliers/")({
   component: SupplierListPage,
 })
 
-const columns: ColumnDef<SupplierResponse>[] = [
-  {
-    accessorKey: "code",
-    header: "供应商编码",
-    cell: ({ row }) => <span className="font-mono">{row.original.code}</span>,
-  },
-  {
-    accessorKey: "name",
-    header: "名称",
-  },
-  {
-    accessorKey: "contactName",
-    header: "联系人",
-    cell: ({ row }) => row.original.contactName || "—",
-  },
-  {
-    accessorKey: "contactPhone",
-    header: "电话",
-    cell: ({ row }) => row.original.contactPhone || "—",
-  },
-  {
-    accessorKey: "address",
-    header: "地址",
-    cell: ({ row }) => row.original.address || "—",
-  },
-  {
-    accessorKey: "status",
-    header: "状态",
-    cell: ({ row }) =>
-      row.original.status === 1 ? (
-        <Badge variant="outline">启用</Badge>
-      ) : (
-        <Badge variant="secondary">停用</Badge>
-      ),
-  },
-]
+const STATUS_LABELS: Record<string, string> = {
+  ENABLED: "启用",
+  DISABLED: "停用",
+}
 
 function SupplierListPage() {
-  const { content, total, pagination, isLoading, error } = useSupplierList()
+  const { content, pagination, isLoading, error } = useSupplierList()
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editTarget, setEditTarget] = useState<SupplierResponse | null>(null)
+
+  function openCreate() {
+    setEditTarget(null)
+    setDialogOpen(true)
+  }
+
+  function openEdit(s: SupplierResponse) {
+    setEditTarget(s)
+    setDialogOpen(true)
+  }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>供应商（{total} 条）</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <DataTable
-          columns={columns}
-          data={content}
-          isLoading={isLoading}
-          error={error as Error | null}
-          skeletonCols={6}
-          pagination={pagination}
-        />
-      </CardContent>
-    </Card>
+    <div className="space-y-5">
+      <B2PageHeader
+        title="供应商"
+        actions={
+          <Button size="sm" className="rounded-lg" onClick={openCreate}>
+            新建供应商
+          </Button>
+        }
+      />
+
+      <B2Table<SupplierResponse>
+        columns={[
+          {
+            key: "code",
+            header: "供应商编码",
+            cell: (s) => <span className="font-mono text-xs">{s.code}</span>,
+          },
+          {
+            key: "name",
+            header: "名称",
+            cell: (s) => <span className="font-medium">{s.name}</span>,
+          },
+          {
+            key: "contactName",
+            header: "联系人",
+            cell: (s) => s.contactName || "—",
+          },
+          {
+            key: "contactPhone",
+            header: "电话",
+            cell: (s) => <span className="font-mono text-xs">{s.contactPhone || "—"}</span>,
+          },
+          {
+            key: "address",
+            header: "地址",
+            cell: (s) => <span className="text-muted-foreground text-xs">{s.address || "—"}</span>,
+          },
+          {
+            key: "status",
+            header: "状态",
+            cell: (s) => (
+              <B2Badge status={s.status === 1 ? "ENABLED" : "DISABLED"} labels={STATUS_LABELS} />
+            ),
+          },
+          {
+            key: "actions",
+            header: "",
+            className: "text-right w-20",
+            cell: (s) => (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 rounded-md px-2 text-xs"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  openEdit(s)
+                }}
+              >
+                编辑
+              </Button>
+            ),
+          },
+        ]}
+        data={content ?? []}
+        loading={isLoading}
+        error={error as Error | null}
+        pagination={pagination}
+        rowKey={(s) => s.code}
+        emptyText="暂无供应商"
+      />
+
+      <SupplierDialog open={dialogOpen} onOpenChange={setDialogOpen} initial={editTarget} />
+    </div>
   )
 }

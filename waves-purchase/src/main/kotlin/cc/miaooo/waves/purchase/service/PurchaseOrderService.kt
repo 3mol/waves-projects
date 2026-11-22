@@ -2,6 +2,7 @@ package cc.miaooo.waves.purchase.service
 
 import cc.miaooo.waves.common.enum.PurchaseOrderStatus
 import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.StatusStatsResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.exception.BusinessException
@@ -96,8 +97,27 @@ class PurchaseOrderService(
         return toResponse(po)
     }
 
-    fun list(pageable: Pageable): PageResponse<PurchaseOrderResponse> =
-        purchaseOrderRepository.findAll(pageable).toResponse(::toResponse)
+    fun list(
+        pageable: Pageable,
+        statuses: List<PurchaseOrderStatus>? = null,
+    ): PageResponse<PurchaseOrderResponse> {
+        val page = if (statuses.isNullOrEmpty()) {
+            purchaseOrderRepository.findAll(pageable)
+        } else {
+            purchaseOrderRepository.findByStatusIn(statuses, pageable)
+        }
+        return page.toResponse(::toResponse)
+    }
+
+    fun stats(): StatusStatsResponse {
+        val byStatus = PurchaseOrderStatus.entries.associate {
+            it.name to purchaseOrderRepository.countByStatus(it)
+        }
+        return StatusStatsResponse(
+            total = byStatus.values.sum(),
+            byStatus = byStatus,
+        )
+    }
 
     fun submit(code: String): PurchaseOrderResponse {
         val po = findByCode(code)
