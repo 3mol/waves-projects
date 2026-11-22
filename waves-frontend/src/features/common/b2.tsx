@@ -56,6 +56,7 @@ const B2_TONES: Record<string, string> = {
   CREATED: "text-muted-foreground bg-muted/60 border",
   OFF_SALE: "text-muted-foreground bg-muted/60 border",
   ADJUSTMENT: "text-muted-foreground bg-muted/60 border",
+  TEXT: "text-muted-foreground bg-muted/60 border",
   // confirmed / 进行中系：蓝图蓝
   CONFIRMED: "text-blue-700 bg-blue-50",
   SUBMITTED: "text-blue-700 bg-blue-50",
@@ -70,6 +71,8 @@ const B2_TONES: Record<string, string> = {
   ORDER_OUTBOUND: "text-blue-700 bg-blue-50",
   TRANSFER_OUT: "text-blue-700 bg-blue-50",
   ORDER_UNLOCK: "text-blue-700 bg-blue-50",
+  SINGLE: "text-blue-700 bg-blue-50",
+  NUMBER: "text-blue-700 bg-blue-50",
   // 待运输 / 运输中 / 部分状态系：琥珀
   WAIT_TRANSPORT: "text-amber-700 bg-amber-50",
   DISPATCHING: "text-amber-700 bg-amber-50",
@@ -86,6 +89,8 @@ const B2_TONES: Record<string, string> = {
   ORDER_LOCK: "text-amber-700 bg-amber-50",
   TRANSFER_IN_TRANSIT: "text-amber-700 bg-amber-50",
   QUALITY_HOLD: "text-amber-700 bg-amber-50",
+  BUNDLE: "text-amber-700 bg-amber-50",
+  ENUM: "text-amber-700 bg-amber-50",
   // 完成 / 在售 / 启用：绿
   COMPLETED: "text-emerald-700 bg-emerald-50",
   FINISHED: "text-emerald-700 bg-emerald-50",

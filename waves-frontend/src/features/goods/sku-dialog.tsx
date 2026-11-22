@@ -22,6 +22,7 @@ interface SkuDialogProps {
   spuOptions: ComboboxOption[]
   defaultSpuCode?: string
   lockSpu?: boolean
+  lockCode?: boolean
   onSubmit: (values: {
     spuCode: string
     skuCode: string
@@ -46,6 +47,7 @@ export function SkuDialog({
   spuOptions,
   defaultSpuCode,
   lockSpu,
+  lockCode,
   onSubmit,
   submitLabel = "保存",
   defaultValues,
@@ -58,7 +60,7 @@ export function SkuDialog({
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
-  const { data: spu } = useSpu(spuCode || undefined)
+  const { data: spu, isLoading: spuLoading } = useSpu(spuCode || undefined)
 
   useEffect(() => {
     if (open) {
@@ -73,9 +75,13 @@ export function SkuDialog({
     }
   }, [open, defaultSpuCode, defaultValues])
 
+  const parsedPrice = Number(price)
+  const priceValid = price.trim() !== "" && Number.isFinite(parsedPrice) && parsedPrice >= 0
+  const valid = Boolean(spuCode && skuCode.trim() && name.trim() && priceValid && !spuLoading)
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!spuCode || !skuCode.trim() || !name.trim() || !price) return
+    if (!valid) return
     setSubmitting(true)
     setSubmitError(null)
     try {
@@ -85,9 +91,9 @@ export function SkuDialog({
       }))
       await onSubmit({
         spuCode,
-        skuCode,
-        name,
-        price: Number(price),
+        skuCode: skuCode.trim(),
+        name: name.trim(),
+        price: parsedPrice,
         attributes,
       })
       onOpenChange(false)
@@ -97,8 +103,6 @@ export function SkuDialog({
       setSubmitting(false)
     }
   }
-
-  const valid = spuCode && skuCode.trim() && name.trim() && price
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -110,7 +114,14 @@ export function SkuDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <Field id="skuCode" label="SKU 编码" required value={skuCode} onChange={setSkuCode} />
+            <Field
+              id="skuCode"
+              label="SKU 编码"
+              required
+              disabled={lockCode}
+              value={skuCode}
+              onChange={setSkuCode}
+            />
             <Field id="name" label="SKU 名称" required value={name} onChange={setName} />
           </div>
 
@@ -136,6 +147,10 @@ export function SkuDialog({
             value={price}
             onChange={setPrice}
           />
+
+          {spuCode && spuLoading && (
+            <p className="text-muted-foreground text-xs">正在加载 SPU 属性配置…</p>
+          )}
 
           {spu && spu.resolvedAttributes.length > 0 && (
             <div className="space-y-2">

@@ -5,11 +5,14 @@ import {
   getSkuByCode,
   getSpuByCode,
   getSpuById,
+  listAllSkus,
   listAttributeDefs,
   listAttributeGroups,
   listCategories,
   listGoods,
+  listGoodsBySku,
   listSkus,
+  listSkusBySpu,
   listSpus,
 } from "@/lib/api/goods"
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
@@ -30,6 +33,14 @@ export function useGoods(id: number | string | undefined) {
   })
 }
 
+export function useGoodsBySku(skuCode: string | undefined) {
+  return useQuery({
+    queryKey: ["goods", "by-sku", skuCode],
+    queryFn: () => listGoodsBySku(skuCode as string),
+    enabled: !!skuCode,
+  })
+}
+
 export function useCategoryList() {
   return usePagedQuery({
     queryKey: "category",
@@ -37,10 +48,26 @@ export function useCategoryList() {
   })
 }
 
+export function useCategoryOptions() {
+  return useQuery({
+    queryKey: ["category", "options"],
+    queryFn: () => listCategories(0, 200),
+    select: (p) => p.content,
+  })
+}
+
 export function useSpuList() {
   return usePagedQuery({
     queryKey: "spu",
     fetcher: (page, size) => listSpus(page, size),
+  })
+}
+
+export function useSpuOptions() {
+  return useQuery({
+    queryKey: ["spu", "options"],
+    queryFn: () => listSpus(0, 200),
+    select: (p) => p.content,
   })
 }
 
@@ -67,6 +94,21 @@ export function useSkuList() {
   })
 }
 
+export function useAllSkus() {
+  return useQuery({
+    queryKey: ["sku", "all"],
+    queryFn: () => listAllSkus(),
+  })
+}
+
+export function useSkusBySpu(spuCode: string | undefined) {
+  return useQuery({
+    queryKey: ["sku", "by-spu", spuCode],
+    queryFn: () => listSkusBySpu(spuCode as string),
+    enabled: !!spuCode,
+  })
+}
+
 export function useSku(code: string | undefined) {
   return useQuery({
     queryKey: ["sku", "detail", code],
@@ -82,6 +124,14 @@ export function useAttributeDefList() {
   })
 }
 
+export function useAttributeDefOptions() {
+  return useQuery({
+    queryKey: ["attr-def", "options"],
+    queryFn: () => listAttributeDefs(0, 200),
+    select: (p) => p.content,
+  })
+}
+
 export function useAttributeDef(code: string | undefined) {
   return useQuery({
     queryKey: ["attr-def", "detail", code],
@@ -94,6 +144,14 @@ export function useAttributeGroupList() {
   return usePagedQuery({
     queryKey: "attr-group",
     fetcher: (page, size) => listAttributeGroups(page, size),
+  })
+}
+
+export function useAttributeGroupOptions() {
+  return useQuery({
+    queryKey: ["attr-group", "options"],
+    queryFn: () => listAttributeGroups(0, 200),
+    select: (p) => p.content,
   })
 }
 

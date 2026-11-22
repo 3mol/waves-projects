@@ -1,206 +1,391 @@
-import { Field } from "@/components/form/field"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { EditDialog, type EditDialogFieldSpec } from "@/features/common/edit-dialog"
-import { updateSpuByCode } from "@/lib/api/goods"
-import { useAttributeGroupList, useSpu } from "@/lib/queries/use-goods"
-import { formatDateTime } from "@/lib/utils"
+import {
+  ActionButton,
+  B2Badge,
+  B2Breadcrumb,
+  B2DetailHeader,
+  B2DetailSkeleton,
+  B2ErrorCard,
+  B2Table,
+  InfoCard,
+  SectionTitle,
+} from "@/features/common/b2"
+import { DocRef } from "@/features/common/doc-ref"
+import { BundleSkuDialog } from "@/features/goods/bundle-sku-dialog"
+import { SkuDialog } from "@/features/goods/sku-dialog"
+import { SpuDialog } from "@/features/goods/spu-dialog"
+import { ApiError } from "@/lib/api/client"
+import { createSingleSku, updateSpuByCode, updateSpuStatus } from "@/lib/api/goods"
+import {
+  useAttributeDefOptions,
+  useAttributeGroupOptions,
+  useCategoryOptions,
+  useSkusBySpu,
+  useSpu,
+  useSpuOptions,
+} from "@/lib/queries/use-goods"
+import { AttributeValueTypeLabels, SkuTypeLabels } from "@/lib/schemas/common"
+import type { ResolvedAttributeResponse, SkuSummaryResponse } from "@/lib/schemas/goods"
+import { formatDateTime, formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
-import { Link, createFileRoute } from "@tanstack/react-router"
-import { useState } from "react"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/goods/spus/$code")({
   component: SpuDetailPage,
 })
 
-const editFields: EditDialogFieldSpec[] = [
-  { name: "name", label: "产品名称", required: true },
-  { name: "description", label: "描述" },
-  { name: "categoryCode", label: "分类编码", required: true },
-  { name: "brand", label: "品牌", required: true },
-  { name: "images", label: "图片（逗号分隔）" },
-  { name: "attributeGroupCodes", label: "属性组编码（逗号分隔）" },
-  { name: "extraAttributeCodes", label: "额外属性编码（逗号分隔）" },
-]
+const STATUS_LABELS: Record<string, string> = {
+  ENABLED: "启用",
+  DISABLED: "停用",
+}
 
 function SpuDetailPage() {
   const { code } = Route.useParams()
   const { data: spu, isLoading, error } = useSpu(code)
-  const { content: attributeGroups } = useAttributeGroupList()
+  const { data: skus, isLoading: skusLoading, error: skusError } = useSkusBySpu(code)
+  const { data: categories } = useCategoryOptions()
+  const { data: attributeGroups } = useAttributeGroupOptions()
+  const { data: attributeDefs } = useAttributeDefOptions()
+  const { data: allSpus } = useSpuOptions()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+
   const [editOpen, setEditOpen] = useState(false)
+  const [singleSkuOpen, setSingleSkuOpen] = useState(false)
+  const [bundleSkuOpen, setBundleSkuOpen] = useState(false)
+  const [statusPending, setStatusPending] = useState(false)
 
-  async function handleUpdate(values: Record<string, unknown>) {
-    if (!spu) return
-    const splitCodes = (raw: unknown) =>
-      String(raw ?? "")
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean)
-    await updateSpuByCode(spu.spuCode, {
-      name: String(values.name),
-      description: String(values.description ?? ""),
-      categoryCode: String(values.categoryCode),
-      brand: String(values.brand),
-      images: String(values.images ?? ""),
-      attributeGroupCodes: splitCodes(values.attributeGroupCodes),
-      extraAttributeCodes: splitCodes(values.extraAttributeCodes),
-    })
-    toast.success("SPU 已更新")
-    setEditOpen(false)
-    await queryClient.invalidateQueries({ queryKey: ["spu"] })
-  }
+  const categoryOptions = useMemo(
+    () => (categories ?? []).map((c) => ({ value: c.code, label: c.name })),
+    [categories],
+  )
+  const attributeGroupOptions = useMemo(
+    () => (attributeGroups ?? []).map((g) => ({ value: g.groupCode, label: g.name })),
+    [attributeGroups],
+  )
+  const attributeDefOptions = useMemo(
+    () => (attributeDefs ?? []).map((a) => ({ value: a.code, label: a.name })),
+    [attributeDefs],
+  )
+  const spuOptions = useMemo(
+    () => (allSpus ?? []).map((s) => ({ value: s.spuCode, label: s.name })),
+    [allSpus],
+  )
 
-  if (isLoading) {
-    return (
-      <Card>
-        <CardContent className="p-6">加载中…</CardContent>
-      </Card>
-    )
-  }
-
-  if (error || !spu) {
-    return (
-      <Card>
-        <CardContent className="p-6 text-destructive">
-          加载失败：{error instanceof Error ? error.message : "未知错误"}
-        </CardContent>
-      </Card>
-    )
-  }
-
-  return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader className="flex-row items-center justify-between space-y-0">
-          <CardTitle>SPU 详情：{spu.name}</CardTitle>
-          <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
-            编辑
-          </Button>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-2 gap-3 text-sm">
-            <InfoRow label="SPU 编码" value={<span className="font-mono">{spu.spuCode}</span>} />
-            <InfoRow label="分类" value={`${spu.categoryName} (${spu.categoryCode})`} />
-            <InfoRow label="品牌" value={spu.brand} />
-            <InfoRow label="状态" value={spu.status === 1 ? "启用" : "停用"} />
-            <InfoRow label="创建时间" value={formatDateTime(spu.createdAt)} />
-            <InfoRow label="更新时间" value={formatDateTime(spu.updatedAt)} />
-          </dl>
-          {spu.description && (
-            <div className="mt-3 text-sm">
-              <span className="text-muted-foreground">描述：</span>
-              {spu.description}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>属性绑定</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div>
-            <div className="text-muted-foreground mb-1.5 text-xs">属性组</div>
-            {spu.attributeGroupCodes.length === 0 ? (
-              <span className="text-muted-foreground text-sm">未绑定属性组</span>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {spu.attributeGroupCodes.map((c) => {
-                  const g = attributeGroups?.find((it) => it.groupCode === c)
-                  return (
-                    <Badge key={c} variant="outline">
-                      {g?.name ?? c}
-                    </Badge>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-          <div>
-            <div className="text-muted-foreground mb-1.5 text-xs">额外属性</div>
-            {spu.extraAttributeCodes.length === 0 ? (
-              <span className="text-muted-foreground text-sm">未绑定额外属性</span>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {spu.extraAttributeCodes.map((c) => (
-                  <Badge key={c} variant="outline">
-                    {c}
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </div>
-          <div>
-            <div className="text-muted-foreground mb-1.5 text-xs">
-              解析后的属性（用于 SKU 变体）
-            </div>
-            {spu.resolvedAttributes.length === 0 ? (
-              <span className="text-muted-foreground text-sm">无</span>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {spu.resolvedAttributes.map((a) => (
-                  <Badge key={a.code} variant="secondary">
-                    {a.name}
-                    {a.required ? "*" : ""}
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>相关 SKU</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Link to="/goods/skus" className="text-primary text-sm hover:underline">
-            查看全部 SKU →
-          </Link>
-        </CardContent>
-      </Card>
-
-      {editOpen && (
-        <EditDialog
-          open
-          onOpenChange={setEditOpen}
-          title={`编辑 SPU ${spu.spuCode}`}
-          defaultValues={{
+  const editDefaults = useMemo(
+    () =>
+      spu
+        ? {
+            spuCode: spu.spuCode,
             name: spu.name,
             description: spu.description,
             categoryCode: spu.categoryCode,
             brand: spu.brand,
             images: spu.images,
-            attributeGroupCodes: spu.attributeGroupCodes.join(", "),
-            extraAttributeCodes: spu.extraAttributeCodes.join(", "),
-          }}
-          fields={editFields}
-          onSubmit={handleUpdate}
-          renderField={(f, value, onChange) => (
-            <Field
-              id={f.name}
-              label={f.label}
-              required={f.required}
-              value={value}
-              onChange={onChange}
-            />
+            attributeGroupCodes: spu.attributeGroupCodes,
+            extraAttributeCodes: spu.extraAttributeCodes,
+          }
+        : undefined,
+    [spu],
+  )
+
+  async function handleUpdate(v: {
+    spuCode: string
+    name: string
+    description: string
+    categoryCode: string
+    brand: string
+    images: string
+    attributeGroupCodes: string[]
+    extraAttributeCodes: string[]
+  }) {
+    if (!spu) return
+    await updateSpuByCode(spu.spuCode, {
+      name: v.name,
+      description: v.description,
+      categoryCode: v.categoryCode,
+      brand: v.brand,
+      images: v.images,
+      attributeGroupCodes: v.attributeGroupCodes,
+      extraAttributeCodes: v.extraAttributeCodes,
+    })
+    toast.success("SPU 已更新")
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["spu"] }),
+      queryClient.invalidateQueries({ queryKey: ["sku"] }),
+    ])
+  }
+
+  async function handleToggleStatus() {
+    if (!spu || spu.id == null) return
+    const nextStatus = spu.status === 1 ? 0 : 1
+    setStatusPending(true)
+    try {
+      await updateSpuStatus(spu.id, nextStatus)
+      toast.success(`SPU 已${nextStatus === 1 ? "启用" : "停用"}`)
+      await queryClient.invalidateQueries({ queryKey: ["spu"] })
+    } catch (e) {
+      toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
+    } finally {
+      setStatusPending(false)
+    }
+  }
+
+  async function handleCreateSingleSku(v: {
+    spuCode: string
+    skuCode: string
+    name: string
+    price: number
+    attributes: { code: string; value: string }[]
+  }) {
+    await createSingleSku(v)
+    toast.success("单品 SKU 已创建")
+    await queryClient.invalidateQueries({ queryKey: ["sku"] })
+  }
+
+  if (isLoading) return <B2DetailSkeleton cards={6} />
+  if (error || !spu) {
+    return <B2ErrorCard message={(error as Error | null)?.message} />
+  }
+
+  return (
+    <div className="space-y-5">
+      <B2Breadcrumb backTo="/goods/spus" domainLabel="SPU" code={spu.spuCode} />
+
+      <B2DetailHeader
+        code={spu.spuCode}
+        badge={
+          <B2Badge status={spu.status === 1 ? "ENABLED" : "DISABLED"} labels={STATUS_LABELS} />
+        }
+        subtitle={spu.name}
+        actions={
+          <>
+            <Button
+              size="sm"
+              className="rounded-lg"
+              disabled={statusPending}
+              onClick={() => setSingleSkuOpen(true)}
+            >
+              新建单品 SKU
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-lg"
+              disabled={statusPending}
+              onClick={() => setBundleSkuOpen(true)}
+            >
+              新建组合 SKU
+            </Button>
+            {spu.id != null && (
+              <ActionButton
+                label={spu.status === 1 ? "停用" : "启用"}
+                variant="outline"
+                pending={statusPending}
+                onClick={handleToggleStatus}
+              />
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-lg"
+              disabled={statusPending}
+              onClick={() => setEditOpen(true)}
+            >
+              编辑
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+        <InfoCard label="产品名称">{spu.name}</InfoCard>
+        <InfoCard label="分类">
+          {spu.categoryName ? `${spu.categoryName} (${spu.categoryCode})` : spu.categoryCode}
+        </InfoCard>
+        <InfoCard label="品牌">{spu.brand || "—"}</InfoCard>
+        <InfoCard label="状态">
+          <B2Badge status={spu.status === 1 ? "ENABLED" : "DISABLED"} labels={STATUS_LABELS} />
+        </InfoCard>
+        <InfoCard label="创建时间">{formatDateTime(spu.createdAt)}</InfoCard>
+        <InfoCard label="更新时间">{formatDateTime(spu.updatedAt)}</InfoCard>
+        {spu.description && <InfoCard label="描述">{spu.description}</InfoCard>}
+        {spu.images && <InfoCard label="图片">{spu.images}</InfoCard>}
+      </div>
+
+      <SectionTitle
+        note={`属性组 ${spu.attributeGroupCodes.length} · 额外属性 ${spu.extraAttributeCodes.length}`}
+      >
+        属性绑定与解析
+      </SectionTitle>
+      <div className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
+        <div>
+          <div className="text-muted-foreground mb-1.5 text-xs font-medium">属性组</div>
+          {spu.attributeGroupCodes.length === 0 ? (
+            <span className="text-muted-foreground text-sm">未绑定属性组</span>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {spu.attributeGroupCodes.map((c) => {
+                const g = attributeGroups?.find((it) => it.groupCode === c)
+                return (
+                  <span key={c} className="bg-muted/60 rounded-md border px-2 py-0.5 text-xs">
+                    {g?.name ?? c}
+                    <span className="text-muted-foreground ml-1 font-mono">{c}</span>
+                  </span>
+                )
+              })}
+            </div>
           )}
+        </div>
+        <div>
+          <div className="text-muted-foreground mb-1.5 text-xs font-medium">额外属性</div>
+          {spu.extraAttributeCodes.length === 0 ? (
+            <span className="text-muted-foreground text-sm">未绑定额外属性</span>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {spu.extraAttributeCodes.map((c) => {
+                const d = attributeDefs?.find((it) => it.code === c)
+                return (
+                  <span key={c} className="bg-muted/60 rounded-md border px-2 py-0.5 text-xs">
+                    {d?.name ?? c}
+                    <span className="text-muted-foreground ml-1 font-mono">{c}</span>
+                  </span>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <B2Table<ResolvedAttributeResponse>
+        columns={[
+          {
+            key: "code",
+            header: "属性编码",
+            cell: (a) => <span className="font-mono text-xs">{a.code}</span>,
+          },
+          {
+            key: "name",
+            header: "属性名称",
+            cell: (a) => a.name,
+          },
+          {
+            key: "valueType",
+            header: "值类型",
+            cell: (a) => <B2Badge status={a.valueType} labels={AttributeValueTypeLabels} />,
+          },
+          {
+            key: "unit",
+            header: "单位",
+            cell: (a) => a.unit || "—",
+          },
+          {
+            key: "options",
+            header: "枚举选项",
+            cell: (a) =>
+              a.options.length > 0 ? (
+                <div className="flex flex-wrap gap-1">
+                  {a.options.map((opt) => (
+                    <span key={opt} className="bg-muted/60 rounded border px-1.5 py-0.5 text-xs">
+                      {opt}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                "—"
+              ),
+          },
+          {
+            key: "required",
+            header: "必填",
+            cell: (a) => (a.required ? "必填" : "可选"),
+          },
+        ]}
+        data={spu.resolvedAttributes}
+        rowKey={(a) => a.code}
+        emptyText="未绑定任何变体属性"
+      />
+
+      <SectionTitle note={`${skus?.length ?? 0} 个`}>关联 SKU</SectionTitle>
+      <B2Table<SkuSummaryResponse>
+        columns={[
+          {
+            key: "skuCode",
+            header: "SKU 编码",
+            cell: (s) => <DocRef type="sku" code={s.skuCode} />,
+          },
+          {
+            key: "name",
+            header: "名称",
+            cell: (s) => <span className="font-medium">{s.name}</span>,
+          },
+          {
+            key: "type",
+            header: "类型",
+            cell: (s) => <B2Badge status={s.type} labels={SkuTypeLabels} />,
+          },
+          {
+            key: "price",
+            header: "价格",
+            className: "text-right",
+            cell: (s) => <span className="font-mono">{formatMoney(s.price)}</span>,
+          },
+          {
+            key: "status",
+            header: "状态",
+            cell: (s) => (
+              <B2Badge status={s.status === 1 ? "ENABLED" : "DISABLED"} labels={STATUS_LABELS} />
+            ),
+          },
+        ]}
+        data={skus ?? []}
+        loading={skusLoading}
+        error={skusError as Error | null}
+        rowKey={(s) => s.skuCode}
+        onRowClick={(s) => navigate({ to: "/goods/skus/$code", params: { code: s.skuCode } })}
+        emptyText="该 SPU 暂未创建 SKU"
+      />
+
+      {editOpen && (
+        <SpuDialog
+          open
+          onOpenChange={setEditOpen}
+          title={`编辑 SPU · ${spu.spuCode}`}
+          description="修改 SPU 基础信息及属性组/额外属性绑定（编码创建后不可变更）"
+          categoryOptions={categoryOptions}
+          attributeGroupOptions={attributeGroupOptions}
+          attributeDefOptions={attributeDefOptions}
+          defaultValues={editDefaults}
+          lockCode
+          onSubmit={handleUpdate}
+          submitLabel="保存修改"
         />
       )}
-    </div>
-  )
-}
 
-function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="text-sm">{value}</dd>
+      {singleSkuOpen && (
+        <SkuDialog
+          open
+          onOpenChange={setSingleSkuOpen}
+          title={`新建单品 SKU · ${spu.spuCode}`}
+          spuOptions={spuOptions}
+          defaultSpuCode={spu.spuCode}
+          lockSpu
+          onSubmit={handleCreateSingleSku}
+          submitLabel="创建"
+        />
+      )}
+
+      {bundleSkuOpen && (
+        <BundleSkuDialog
+          open
+          onOpenChange={setBundleSkuOpen}
+          spuOptions={spuOptions}
+          defaultSpuCode={spu.spuCode}
+          lockSpu
+        />
+      )}
     </div>
   )
 }
