@@ -1,6 +1,7 @@
 package cc.miaooo.waves.order.service
 
 import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.StatusStatsResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.enum.CounterpartyType
@@ -105,8 +106,27 @@ class SalesOrderService(
         return toResponse(order)
     }
 
-    fun list(pageable: Pageable): PageResponse<SalesOrderResponse> =
-        salesOrderRepository.findAll(pageable).toResponse(::toResponse)
+    fun list(
+        pageable: Pageable,
+        statuses: List<SalesOrderStatus>? = null,
+    ): PageResponse<SalesOrderResponse> {
+        val page = if (statuses.isNullOrEmpty()) {
+            salesOrderRepository.findAll(pageable)
+        } else {
+            salesOrderRepository.findByStatusIn(statuses, pageable)
+        }
+        return page.toResponse(::toResponse)
+    }
+
+    fun stats(): StatusStatsResponse {
+        val byStatus = SalesOrderStatus.entries.associate {
+            it.name to salesOrderRepository.countByStatus(it)
+        }
+        return StatusStatsResponse(
+            total = byStatus.values.sum(),
+            byStatus = byStatus,
+        )
+    }
 
     fun confirm(code: String): SalesOrderResponse {
         val order = findByCode(code)
