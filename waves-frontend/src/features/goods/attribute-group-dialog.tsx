@@ -117,7 +117,7 @@ export function AttributeGroupDialog({
           {items.length > 0 && (
             <div className="space-y-1.5">
               <span className="text-sm font-medium">必填项</span>
-              <div className="space-y-1.5 rounded-md border p-3">
+              <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-md border p-3">
                 {items.map((it) => {
                   const opt = attributeOptions.find((o) => o.value === it.attributeCode)
                   return (
