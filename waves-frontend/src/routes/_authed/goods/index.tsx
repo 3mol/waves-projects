@@ -1,151 +1,95 @@
-import { SalesStatusBadge } from "@/components/status-badge/sales-status-badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import type { ApiError } from "@/lib/api/client"
+import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import { DocRef } from "@/features/common/doc-ref"
+import { GoodsCreateDialog } from "@/features/goods/goods-dialog"
 import { useGoodsList } from "@/lib/queries/use-goods"
-import { PAGE_SIZE_OPTIONS } from "@/lib/schemas/common"
+import { SalesPlatformLabels, SalesStatusLabels } from "@/lib/schemas/common"
+import type { GoodsResponse } from "@/lib/schemas/goods"
 import { formatDateTime } from "@/lib/utils"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
+import { useState } from "react"
 
 export const Route = createFileRoute("/_authed/goods/")({
   component: GoodsListPage,
 })
 
 function GoodsListPage() {
-  const { content, total, page, size, setPage, setSize, isLoading, error } = useGoodsList()
+  const { content, pagination, isLoading, error } = useGoodsList()
   const navigate = useNavigate()
-
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>商品列表</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {Array.from({ length: 5 }).map((_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 骨架屏静态占位行，无稳定 id，索引作 key 安全
-            <Skeleton key={i} className="mb-2 h-9 w-full" />
-          ))}
-        </CardContent>
-      </Card>
-    )
-  }
-
-  if (error) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>商品列表</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-destructive text-sm">加载失败：{(error as ApiError).message}</p>
-          <Button variant="outline" size="sm" className="mt-3" onClick={() => location.reload()}>
-            重试
-          </Button>
-        </CardContent>
-      </Card>
-    )
-  }
-
-  const totalPages = Math.max(1, Math.ceil(total / size))
+  const [createOpen, setCreateOpen] = useState(false)
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>商品列表（{total} 条）</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>平台 SKU</TableHead>
-              <TableHead>商品名称</TableHead>
-              <TableHead>销售平台</TableHead>
-              <TableHead>销售状态</TableHead>
-              <TableHead>关联 SKU</TableHead>
-              <TableHead>创建时间</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {content?.map((g) => (
-              <TableRow
-                key={g.id}
-                className="cursor-pointer"
-                onClick={() => navigate({ to: "/goods/$id", params: { id: String(g.id) } })}
-              >
-                <TableCell className="font-mono">{g.platformSku}</TableCell>
-                <TableCell>{g.name}</TableCell>
-                <TableCell>{g.salesPlatform}</TableCell>
-                <TableCell>
-                  <SalesStatusBadge status={g.salesStatus} />
-                </TableCell>
-                <TableCell className="font-mono">{g.relatedSkuCode ?? "—"}</TableCell>
-                <TableCell>{formatDateTime(g.createdAt)}</TableCell>
-              </TableRow>
-            ))}
-            {content && content.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground py-8 text-center">
-                  暂无商品
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+    <div className="space-y-5">
+      <B2PageHeader
+        title="平台商品"
+        actions={
+          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+            新建商品
+          </Button>
+        }
+      />
 
-        <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-sm">
-          <div className="text-muted-foreground">共 {total} 条</div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <span className="text-muted-foreground">每页</span>
-              <select
-                className="border-input bg-background h-8 rounded-md border px-2 text-sm"
-                value={size}
-                onChange={(e) => setSize(Number(e.target.value))}
-              >
-                {PAGE_SIZE_OPTIONS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-8"
-                disabled={page <= 0}
-                onClick={() => setPage(page - 1)}
-              >
-                <ChevronLeftIcon className="size-4" />
-              </Button>
-              <span className="text-muted-foreground px-2">
-                第 {page + 1} / {totalPages} 页
-              </span>
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-8"
-                disabled={page >= totalPages - 1}
-                onClick={() => setPage(page + 1)}
-              >
-                <ChevronRightIcon className="size-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+      <B2Table<GoodsResponse>
+        columns={[
+          {
+            key: "platformSku",
+            header: "平台 SKU",
+            cell: (g) => <span className="font-mono text-xs">{g.platformSku}</span>,
+          },
+          {
+            key: "name",
+            header: "商品名称",
+            cell: (g) => <span className="font-medium">{g.name}</span>,
+          },
+          {
+            key: "salesPlatform",
+            header: "销售平台",
+            cell: (g) => SalesPlatformLabels[g.salesPlatform] ?? g.salesPlatform,
+          },
+          {
+            key: "salesStatus",
+            header: "销售状态",
+            cell: (g) => <B2Badge status={g.salesStatus} labels={SalesStatusLabels} />,
+          },
+          {
+            key: "relatedSku",
+            header: "关联 SKU",
+            cell: (g) =>
+              g.relatedSkuCode ? (
+                <div className="flex items-center gap-1.5">
+                  <DocRef type="sku" code={g.relatedSkuCode} />
+                  {g.relatedSkuName && (
+                    <span className="text-muted-foreground max-w-44 truncate text-xs">
+                      {g.relatedSkuName}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              ),
+          },
+          {
+            key: "createdAt",
+            header: "创建时间",
+            cell: (g) => (
+              <span className="text-muted-foreground text-xs">{formatDateTime(g.createdAt)}</span>
+            ),
+          },
+        ]}
+        data={content ?? []}
+        loading={isLoading}
+        error={error as Error | null}
+        pagination={pagination}
+        rowKey={(g) => String(g.id ?? g.platformSku)}
+        onRowClick={(g) => {
+          if (g.id != null) {
+            navigate({ to: "/goods/$id", params: { id: String(g.id) } })
+          }
+        }}
+        emptyText="暂无平台商品"
+      />
+
+      <GoodsCreateDialog open={createOpen} onOpenChange={setCreateOpen} />
+    </div>
   )
 }
