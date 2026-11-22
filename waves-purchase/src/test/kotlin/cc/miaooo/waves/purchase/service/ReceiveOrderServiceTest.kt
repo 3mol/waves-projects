@@ -27,6 +27,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
+import org.springframework.data.domain.PageRequest
 import java.math.BigDecimal
 
 @ExtendWith(MockitoExtension::class)
@@ -165,6 +166,28 @@ class ReceiveOrderServiceTest {
         }
 
         assertThat(ex.code).isEqualTo(BusinessException.RO_WAREHOUSE_NOT_FOUND)
+    }
+
+    @Test
+    fun `stats and status filter reflect draft and confirmed receive orders`() {
+        givenShippedPo("PO-4", "SKU-4", 10)
+        stubInboundOk("IB-RO-5")
+        createRo("RO-5", "PO-4", "SKU-4", 4)
+        createRo("RO-6", "PO-4", "SKU-4", 3)
+        service.confirm("RO-5")
+
+        val stats = service.stats()
+        assertThat(stats.total).isEqualTo(2)
+        assertThat(stats.byStatus[ReceiveOrderStatus.CONFIRMED.name]).isEqualTo(1)
+        assertThat(stats.byStatus[ReceiveOrderStatus.DRAFT.name]).isEqualTo(1)
+
+        val drafts = service.list(PageRequest.of(0, 10), listOf(ReceiveOrderStatus.DRAFT))
+        assertThat(drafts.total).isEqualTo(1)
+        assertThat(drafts.content.single().receiveOrderCode).isEqualTo("RO-6")
+
+        val confirmed = service.list(PageRequest.of(0, 10), listOf(ReceiveOrderStatus.CONFIRMED))
+        assertThat(confirmed.total).isEqualTo(1)
+        assertThat(confirmed.content.single().receiveOrderCode).isEqualTo("RO-5")
     }
 
     private fun anyInboundRequest(): CreateInboundOrderRequest =
