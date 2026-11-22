@@ -71,6 +71,7 @@ const navGroups: NavGroup[] = [
       { label: "销售订单", to: "/orders/sales-orders" },
       { label: "履约订单", to: "/orders/fulfillment-orders" },
       { label: "包裹", to: "/orders/packages" },
+      { label: "平台同步", to: "/orders/sync" },
     ],
   },
   {

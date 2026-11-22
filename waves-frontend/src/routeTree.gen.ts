@@ -30,6 +30,7 @@ import { Route as AuthedPurchaseSuppliersIndexRouteImport } from './routes/_auth
 import { Route as AuthedPurchaseReturnsIndexRouteImport } from './routes/_authed/purchase/returns/index'
 import { Route as AuthedPurchaseReceiveOrdersIndexRouteImport } from './routes/_authed/purchase/receive-orders/index'
 import { Route as AuthedPurchasePurchaseOrdersIndexRouteImport } from './routes/_authed/purchase/purchase-orders/index'
+import { Route as AuthedOrdersSyncIndexRouteImport } from './routes/_authed/orders/sync/index'
 import { Route as AuthedOrdersSalesOrdersIndexRouteImport } from './routes/_authed/orders/sales-orders/index'
 import { Route as AuthedOrdersPackagesIndexRouteImport } from './routes/_authed/orders/packages/index'
 import { Route as AuthedOrdersFulfillmentOrdersIndexRouteImport } from './routes/_authed/orders/fulfillment-orders/index'
@@ -177,6 +178,11 @@ const AuthedPurchasePurchaseOrdersIndexRoute =
     path: '/purchase/purchase-orders/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedOrdersSyncIndexRoute = AuthedOrdersSyncIndexRouteImport.update({
+  id: '/orders/sync/',
+  path: '/orders/sync/',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedOrdersSalesOrdersIndexRoute =
   AuthedOrdersSalesOrdersIndexRouteImport.update({
     id: '/orders/sales-orders/',
@@ -409,6 +415,7 @@ export interface FileRoutesByFullPath {
   '/orders/fulfillment-orders/': typeof AuthedOrdersFulfillmentOrdersIndexRoute
   '/orders/packages/': typeof AuthedOrdersPackagesIndexRoute
   '/orders/sales-orders/': typeof AuthedOrdersSalesOrdersIndexRoute
+  '/orders/sync/': typeof AuthedOrdersSyncIndexRoute
   '/purchase/purchase-orders/': typeof AuthedPurchasePurchaseOrdersIndexRoute
   '/purchase/receive-orders/': typeof AuthedPurchaseReceiveOrdersIndexRoute
   '/purchase/returns/': typeof AuthedPurchaseReturnsIndexRoute
@@ -463,6 +470,7 @@ export interface FileRoutesByTo {
   '/orders/fulfillment-orders': typeof AuthedOrdersFulfillmentOrdersIndexRoute
   '/orders/packages': typeof AuthedOrdersPackagesIndexRoute
   '/orders/sales-orders': typeof AuthedOrdersSalesOrdersIndexRoute
+  '/orders/sync': typeof AuthedOrdersSyncIndexRoute
   '/purchase/purchase-orders': typeof AuthedPurchasePurchaseOrdersIndexRoute
   '/purchase/receive-orders': typeof AuthedPurchaseReceiveOrdersIndexRoute
   '/purchase/returns': typeof AuthedPurchaseReturnsIndexRoute
@@ -519,6 +527,7 @@ export interface FileRoutesById {
   '/_authed/orders/fulfillment-orders/': typeof AuthedOrdersFulfillmentOrdersIndexRoute
   '/_authed/orders/packages/': typeof AuthedOrdersPackagesIndexRoute
   '/_authed/orders/sales-orders/': typeof AuthedOrdersSalesOrdersIndexRoute
+  '/_authed/orders/sync/': typeof AuthedOrdersSyncIndexRoute
   '/_authed/purchase/purchase-orders/': typeof AuthedPurchasePurchaseOrdersIndexRoute
   '/_authed/purchase/receive-orders/': typeof AuthedPurchaseReceiveOrdersIndexRoute
   '/_authed/purchase/returns/': typeof AuthedPurchaseReturnsIndexRoute
@@ -575,6 +584,7 @@ export interface FileRouteTypes {
     | '/orders/fulfillment-orders/'
     | '/orders/packages/'
     | '/orders/sales-orders/'
+    | '/orders/sync/'
     | '/purchase/purchase-orders/'
     | '/purchase/receive-orders/'
     | '/purchase/returns/'
@@ -629,6 +639,7 @@ export interface FileRouteTypes {
     | '/orders/fulfillment-orders'
     | '/orders/packages'
     | '/orders/sales-orders'
+    | '/orders/sync'
     | '/purchase/purchase-orders'
     | '/purchase/receive-orders'
     | '/purchase/returns'
@@ -684,6 +695,7 @@ export interface FileRouteTypes {
     | '/_authed/orders/fulfillment-orders/'
     | '/_authed/orders/packages/'
     | '/_authed/orders/sales-orders/'
+    | '/_authed/orders/sync/'
     | '/_authed/purchase/purchase-orders/'
     | '/_authed/purchase/receive-orders/'
     | '/_authed/purchase/returns/'
@@ -848,6 +860,13 @@ declare module '@tanstack/react-router' {
       path: '/purchase/purchase-orders'
       fullPath: '/purchase/purchase-orders/'
       preLoaderRoute: typeof AuthedPurchasePurchaseOrdersIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/orders/sync/': {
+      id: '/_authed/orders/sync/'
+      path: '/orders/sync'
+      fullPath: '/orders/sync/'
+      preLoaderRoute: typeof AuthedOrdersSyncIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/orders/sales-orders/': {
@@ -1119,6 +1138,7 @@ interface AuthedRouteChildren {
   AuthedOrdersFulfillmentOrdersIndexRoute: typeof AuthedOrdersFulfillmentOrdersIndexRoute
   AuthedOrdersPackagesIndexRoute: typeof AuthedOrdersPackagesIndexRoute
   AuthedOrdersSalesOrdersIndexRoute: typeof AuthedOrdersSalesOrdersIndexRoute
+  AuthedOrdersSyncIndexRoute: typeof AuthedOrdersSyncIndexRoute
   AuthedPurchasePurchaseOrdersIndexRoute: typeof AuthedPurchasePurchaseOrdersIndexRoute
   AuthedPurchaseReceiveOrdersIndexRoute: typeof AuthedPurchaseReceiveOrdersIndexRoute
   AuthedPurchaseReturnsIndexRoute: typeof AuthedPurchaseReturnsIndexRoute
@@ -1183,6 +1203,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
     AuthedOrdersFulfillmentOrdersIndexRoute,
   AuthedOrdersPackagesIndexRoute: AuthedOrdersPackagesIndexRoute,
   AuthedOrdersSalesOrdersIndexRoute: AuthedOrdersSalesOrdersIndexRoute,
+  AuthedOrdersSyncIndexRoute: AuthedOrdersSyncIndexRoute,
   AuthedPurchasePurchaseOrdersIndexRoute:
     AuthedPurchasePurchaseOrdersIndexRoute,
   AuthedPurchaseReceiveOrdersIndexRoute: AuthedPurchaseReceiveOrdersIndexRoute,

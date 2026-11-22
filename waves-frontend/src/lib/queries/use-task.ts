@@ -6,7 +6,7 @@ import {
   listTemplates,
   searchDatasource,
 } from "@/lib/api/task"
-import type { TaskCategory, TemplateColumn } from "@/lib/schemas/task"
+import type { TaskCategory, TaskStatus, TemplateColumn } from "@/lib/schemas/task"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMutation } from "@tanstack/react-query"
 
@@ -25,10 +25,12 @@ export function useTemplate(type: string | undefined) {
   })
 }
 
-export function useTaskList(category?: TaskCategory) {
+export function useTaskList(category?: TaskCategory, status?: TaskStatus) {
   return useQuery({
-    queryKey: ["task", "list", category ?? "ALL"],
-    queryFn: () => listTasks(category),
+    queryKey: status
+      ? ["task", "list", category ?? "ALL", status]
+      : ["task", "list", category ?? "ALL"],
+    queryFn: () => listTasks(category, status),
     // 有非终态任务时轮询，让进度条动起来
     refetchInterval: (query) =>
       query.state.data?.some((t) => t.status === "PENDING" || t.status === "RUNNING")
