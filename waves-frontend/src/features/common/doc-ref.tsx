@@ -25,6 +25,10 @@ export const DOC_ROUTES: Record<string, DocRouteDef> = {
   "outbound-order": { route: "/inventory/outbound-orders/$code", label: "出库单" },
   "inbound-order": { route: "/inventory/inbound-orders/$code", label: "入库单" },
   shipment: { route: "/logistics/shipments/$code", label: "运单" },
+  "multi-package-shipment": {
+    route: "/logistics/multi-package-shipments/$code",
+    label: "多包裹货件",
+  },
   "sales-order": { route: "/orders/sales-orders/$code", label: "销售订单" },
   "fulfillment-order": { route: "/orders/fulfillment-orders/$code", label: "履约订单" },
   package: { route: "/orders/packages/$code", label: "包裹" },
@@ -70,6 +74,8 @@ export function resolveSourceDocType(
     case "PURCHASE_RECEIVE":
     case "RECEIVE_ORDER":
       return "receive-order"
+    case "PURCHASE_INBOUND":
+      return "inbound-order"
     case "PURCHASE_ORDER":
       return "purchase-order"
     case "PURCHASE_RETURN":
@@ -84,10 +90,12 @@ export function resolveSourceDocType(
       return "outbound-order"
     case "SHIPMENT":
       return "shipment"
+    case "SHIPMENT_FREIGHT":
+      return sourceCode?.startsWith("MPS") ? "multi-package-shipment" : "shipment"
     case "TRANSFER": {
       if (!sourceCode) return null
       if (sourceCode.startsWith("TF-")) return "transfer-fulfillment"
-      if (sourceCode.startsWith("MPS")) return "shipment"
+      if (sourceCode.startsWith("MPS")) return "multi-package-shipment"
       if (sourceCode.startsWith("TO-")) return "transfer-order"
       return null
     }

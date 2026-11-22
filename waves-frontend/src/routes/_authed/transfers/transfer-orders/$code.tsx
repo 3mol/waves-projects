@@ -192,7 +192,7 @@ function TransferOrderDetailPage() {
                   <B2Badge status={b.status} labels={BoxStatusLabels} />
                 </TableCell>
                 <TableCell className="px-4 py-3">
-                  <DocRef type="shipment" code={b.shipmentCode} />
+                  <DocRef type="multi-package-shipment" code={b.shipmentCode} />
                 </TableCell>
                 <TableCell className="px-4 py-3">
                   <DocRef type="inbound-order" code={b.inboundOrderCode} />
@@ -252,7 +252,9 @@ function TransferOrderDetailPage() {
 
 /** 流水来源引用：按前缀识别单据类型（MPS→运单 / OB-→出库 / IB-→入库），其余纯文本。 */
 function FlowSourceRef({ sourceRef }: { sourceRef: string }) {
-  if (sourceRef.startsWith("MPS")) return <DocRef type="shipment" code={sourceRef} />
+  if (sourceRef.startsWith("MPS")) {
+    return <DocRef type="multi-package-shipment" code={sourceRef} />
+  }
   if (sourceRef.startsWith("OB-")) return <DocRef type="outbound-order" code={sourceRef} />
   if (sourceRef.startsWith("IB-")) return <DocRef type="inbound-order" code={sourceRef} />
   return <span>{sourceRef}</span>

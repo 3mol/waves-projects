@@ -89,6 +89,7 @@ const navGroups: NavGroup[] = [
     prefix: "/logistics",
     children: [
       { label: "运单", to: "/logistics/shipments" },
+      { label: "多包裹货件", to: "/logistics/multi-package-shipments" },
       { label: "物流渠道", to: "/logistics/channels" },
       { label: "运费模板", to: "/logistics/freight-templates" },
     ],

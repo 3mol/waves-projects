@@ -29,8 +29,14 @@ describe("resolveSourceDocType", () => {
   it("TRANSFER 按编码前缀识别调拨单/履约/运单", () => {
     expect(resolveSourceDocType("TRANSFER", "TO-001")).toBe("transfer-order")
     expect(resolveSourceDocType("TRANSFER", "TF-001")).toBe("transfer-fulfillment")
-    expect(resolveSourceDocType("TRANSFER", "MPS-001")).toBe("shipment")
+    expect(resolveSourceDocType("TRANSFER", "MPS-001")).toBe("multi-package-shipment")
     expect(resolveSourceDocType("TRANSFER", "OTHER")).toBeNull()
+  })
+
+  it("结算明细来源映射准确识别入库单、运单与多包裹货件", () => {
+    expect(resolveSourceDocType("PURCHASE_INBOUND", "IB-RO-001")).toBe("inbound-order")
+    expect(resolveSourceDocType("SHIPMENT_FREIGHT", "SHP-001")).toBe("shipment")
+    expect(resolveSourceDocType("SHIPMENT_FREIGHT", "MPS-001")).toBe("multi-package-shipment")
   })
 
   it("手工或未知类型安全返回 null", () => {
