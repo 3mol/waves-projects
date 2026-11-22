@@ -1,5 +1,6 @@
 package cc.miaooo.waves.inventory.repository.jpa
 
+import cc.miaooo.waves.common.enum.WarehouseType
 import cc.miaooo.waves.inventory.entity.Warehouse
 import cc.miaooo.waves.inventory.repository.WarehouseRepository
 import org.springframework.context.annotation.Profile
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Repository
 interface JpaWarehouseRepositoryInner : JpaRepository<Warehouse, Long> {
     fun findByCode(code: String): Warehouse?
     fun existsByCode(code: String): Boolean
+    fun findByType(type: WarehouseType, pageable: Pageable): Page<Warehouse>
 }
 
 @Repository
@@ -31,4 +33,7 @@ class JpaWarehouseRepositoryAdapter(
     }
     override fun findByCode(code: String): Warehouse? = inner.findByCode(code)
     override fun existsByCode(code: String): Boolean = inner.existsByCode(code)
+
+    override fun findByType(type: WarehouseType, pageable: Pageable): Page<Warehouse> =
+        inner.findByType(type, pageable)
 }

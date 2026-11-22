@@ -1,5 +1,6 @@
 package cc.miaooo.waves.inventory.repository.jpa
 
+import cc.miaooo.waves.common.enum.OutboundOrderStatus
 import cc.miaooo.waves.inventory.entity.OutboundOrder
 import cc.miaooo.waves.inventory.repository.OutboundOrderRepository
 import org.springframework.context.annotation.Profile
@@ -11,6 +12,8 @@ import org.springframework.stereotype.Repository
 interface JpaOutboundOrderRepositoryInner : JpaRepository<OutboundOrder, Long> {
     fun findByOutboundOrderCode(code: String): OutboundOrder?
     fun existsByOutboundOrderCode(code: String): Boolean
+    fun findByStatusIn(statuses: List<OutboundOrderStatus>, pageable: Pageable): Page<OutboundOrder>
+    fun countByStatus(status: OutboundOrderStatus): Long
 }
 
 @Repository
@@ -31,4 +34,11 @@ class JpaOutboundOrderRepositoryAdapter(
     }
     override fun findByCode(code: String): OutboundOrder? = inner.findByOutboundOrderCode(code)
     override fun existsByCode(code: String): Boolean = inner.existsByOutboundOrderCode(code)
+
+    override fun findByStatusIn(
+        statuses: List<OutboundOrderStatus>,
+        pageable: Pageable,
+    ): Page<OutboundOrder> = inner.findByStatusIn(statuses, pageable)
+
+    override fun countByStatus(status: OutboundOrderStatus): Long = inner.countByStatus(status)
 }

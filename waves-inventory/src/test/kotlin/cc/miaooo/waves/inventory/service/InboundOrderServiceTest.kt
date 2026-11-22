@@ -1,6 +1,7 @@
 package cc.miaooo.waves.inventory.service
 
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.enum.InboundOrderStatus
 import cc.miaooo.waves.common.enum.InboundSourceType
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.client.GoodsFeignClient
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
+import org.springframework.data.domain.PageRequest
 
 @ExtendWith(MockitoExtension::class)
 class InboundOrderServiceTest {
@@ -85,5 +87,39 @@ class InboundOrderServiceTest {
 
         assertThat(ex.code).isEqualTo(BusinessException.GOODS_NOT_FOUND)
         assertThat(ex.message).contains("SKU-9")
+    }
+
+    @Test
+    fun `list filters by statuses and stats aggregates counts including manual extra`() {
+        stubSkus("SKU-1")
+        service.create(request("IB-M1", "SKU-1" to 2))
+        service.create(request("IB-M2", "SKU-1" to 3))
+        service.confirm("IB-M2")
+        service.create(
+            CreateInboundOrderRequest(
+                inboundOrderCode = "IB-PR1",
+                warehouseCode = "WH-1",
+                sourceType = InboundSourceType.PURCHASE_RECEIVE,
+                sourceCode = "RO-1",
+                items = listOf(InboundOrderItemRequest("SKU-1", 4)),
+            )
+        )
+
+        val all = service.list(PageRequest.of(0, 20), null)
+        assertThat(all.total).isEqualTo(3)
+
+        val processing = service.list(PageRequest.of(0, 20), listOf(InboundOrderStatus.PROCESSING))
+        assertThat(processing.content.map { it.inboundOrderCode }).containsExactlyInAnyOrder("IB-M1", "IB-PR1")
+
+        val multi = service.list(
+            PageRequest.of(0, 20),
+            listOf(InboundOrderStatus.PROCESSING, InboundOrderStatus.CONFIRMED),
+        )
+        assertThat(multi.total).isEqualTo(3)
+
+        val stats = service.stats()
+        assertThat(stats.total).isEqualTo(3)
+        assertThat(stats.byStatus).containsEntry("PROCESSING", 2L).containsEntry("CONFIRMED", 1L)
+        assertThat(stats.extra).containsEntry("manual", 2L)
     }
 }

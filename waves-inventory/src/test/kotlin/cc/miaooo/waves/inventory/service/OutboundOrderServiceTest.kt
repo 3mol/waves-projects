@@ -22,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
+import org.springframework.data.domain.PageRequest
 
 @ExtendWith(MockitoExtension::class)
 class OutboundOrderServiceTest {
@@ -186,5 +187,27 @@ class OutboundOrderServiceTest {
         assertThat(stock("SKU-1")!!.availableQty).isEqualTo(5)
         assertThat(stock("SKU-2")!!.lockedQty).isEqualTo(5)
         assertThat(outboundOrderRepository.findByCode("OB-4")!!.status).isEqualTo(OutboundOrderStatus.PROCESSING)
+    }
+
+    @Test
+    fun `list filters by statuses and stats aggregates counts`() {
+        stubSkus("SKU-1")
+        givenAvailable("SKU-1", 20)
+        service.create(request("OB-P", "SKU-1" to 2))
+        service.create(request("OB-C", "SKU-1" to 3))
+        service.confirm("OB-C")
+        service.create(request("OB-X", "SKU-1" to 4))
+        service.cancel("OB-X")
+
+        assertThat(service.list(PageRequest.of(0, 20), null).total).isEqualTo(3)
+        val confirmed = service.list(PageRequest.of(0, 20), listOf(OutboundOrderStatus.CONFIRMED))
+        assertThat(confirmed.content.map { it.outboundOrderCode }).containsExactly("OB-C")
+
+        val stats = service.stats()
+        assertThat(stats.total).isEqualTo(3)
+        assertThat(stats.byStatus)
+            .containsEntry("PROCESSING", 1L)
+            .containsEntry("CONFIRMED", 1L)
+            .containsEntry("CANCELLED", 1L)
     }
 }
