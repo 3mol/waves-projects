@@ -69,6 +69,7 @@ const B2_TONES: Record<string, string> = {
   CONFIRMED: "text-blue-700 bg-blue-50",
   SUBMITTED: "text-blue-700 bg-blue-50",
   PERFORMING: "text-blue-700 bg-blue-50",
+  RUNNING: "text-blue-700 bg-blue-50",
   PROCESSING: "text-blue-700 bg-blue-50",
   WAREHOUSE_PROCESSING: "text-blue-700 bg-blue-50",
   FULFILLING: "text-blue-700 bg-blue-50",
@@ -101,6 +102,7 @@ const B2_TONES: Record<string, string> = {
   QUALITY_HOLD: "text-amber-700 bg-amber-50",
   BUNDLE: "text-amber-700 bg-amber-50",
   ENUM: "text-amber-700 bg-amber-50",
+  PARTIAL_SUCCESS: "text-amber-700 bg-amber-50",
   // 完成 / 在售 / 启用：绿
   COMPLETED: "text-emerald-700 bg-emerald-50",
   FINISHED: "text-emerald-700 bg-emerald-50",
@@ -122,7 +124,6 @@ const B2_TONES: Record<string, string> = {
   // 取消 / 失败 / 异常 / 停用：红
   CANCELLED: "text-red-700 bg-red-50",
   FAILED: "text-red-700 bg-red-50",
-  PARTIAL_SUCCESS: "text-red-700 bg-red-50",
   EXCEPTION: "text-red-700 bg-red-50",
   DISABLED: "text-red-700 bg-red-50",
   INACTIVE: "text-red-700 bg-red-50",
@@ -380,7 +381,7 @@ export function FilterChips({
   onChange: (i: number) => void
 }) {
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       {items.map((label, i) => (
         <button
           key={label}

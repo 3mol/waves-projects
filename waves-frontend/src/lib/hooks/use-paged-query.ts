@@ -6,7 +6,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router"
 const DEFAULT_FIRST_PAGE = 0
 const DEFAULT_PAGE_SIZE = 20
 
-interface DataTablePagination {
+interface PagedQueryPagination {
   page: number
   size: number
   total: number
@@ -29,7 +29,7 @@ interface UsePagedQueryResult<TData> {
   size: number
   isLoading: boolean
   error: unknown
-  pagination: DataTablePagination | undefined
+  pagination: PagedQueryPagination | undefined
   setPage: (page: number) => void
   setSize: (size: number) => void
 }
@@ -84,7 +84,7 @@ export function usePagedQuery<TData>({
   })
 
   const data = query.data
-  const pagination: DataTablePagination | undefined = data
+  const pagination: PagedQueryPagination | undefined = data
     ? {
         page,
         size,
