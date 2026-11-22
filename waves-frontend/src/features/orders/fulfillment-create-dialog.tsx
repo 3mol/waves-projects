@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import {
   Table,
   TableBody,
@@ -31,6 +32,7 @@ interface FulfillmentCreateDialogProps {
   onOpenChange: (open: boolean) => void
   salesOrderCode: string
   salesOrderItems: SalesOrderItem[]
+  alreadyFulfilledBySku?: Record<string, number>
   warehouseOptions: ComboboxOption[]
   onSubmit: (values: {
     fulfillmentOrderCode: string
@@ -40,11 +42,18 @@ interface FulfillmentCreateDialogProps {
   }) => Promise<void>
 }
 
+function defaultFoCode(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `FO-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+}
+
 export function FulfillmentCreateDialog({
   open,
   onOpenChange,
   salesOrderCode,
   salesOrderItems,
+  alreadyFulfilledBySku,
   warehouseOptions,
   onSubmit,
 }: FulfillmentCreateDialogProps) {
@@ -54,29 +63,42 @@ export function FulfillmentCreateDialog({
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
+  const aggregatedItems = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const it of salesOrderItems) {
+      if (!it.productSku) continue
+      map.set(it.productSku, (map.get(it.productSku) ?? 0) + it.quantity)
+    }
+    return [...map.entries()].map(([skuCode, orderedQty]) => ({ skuCode, orderedQty }))
+  }, [salesOrderItems])
+
+  const remainingBySku = useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const it of aggregatedItems) {
+      map[it.skuCode] = Math.max(0, it.orderedQty - (alreadyFulfilledBySku?.[it.skuCode] ?? 0))
+    }
+    return map
+  }, [aggregatedItems, alreadyFulfilledBySku])
+
   useEffect(() => {
     if (open) {
-      setCode("")
+      setCode(defaultFoCode())
       setWarehouseCode("")
-      setQuantities(Object.fromEntries(salesOrderItems.map((it) => [it.productSku, it.quantity])))
+      setQuantities({ ...remainingBySku })
       setSubmitError(null)
     }
-  }, [open, salesOrderItems])
+  }, [open, remainingBySku])
 
   const items = useMemo(() => {
-    const seen = new Set<string>()
     const result: { skuCode: string; quantity: number }[] = []
-    for (const it of salesOrderItems) {
-      const sku = it.productSku
-      if (!sku || seen.has(sku)) continue
-      seen.add(sku)
-      const qty = quantities[sku]
-      if (qty && qty > 0) result.push({ skuCode: sku, quantity: qty })
+    for (const it of aggregatedItems) {
+      const qty = quantities[it.skuCode]
+      if (qty && qty > 0) result.push({ skuCode: it.skuCode, quantity: qty })
     }
     return result
-  }, [salesOrderItems, quantities])
+  }, [aggregatedItems, quantities])
 
-  const valid = code.trim() && warehouseCode && items.length > 0
+  const valid = code.trim() !== "" && warehouseCode !== "" && items.length > 0
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -109,7 +131,7 @@ export function FulfillmentCreateDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field
               id="fulfillmentOrderCode"
               label="履约单编码"
@@ -117,63 +139,77 @@ export function FulfillmentCreateDialog({
               value={code}
               onChange={setCode}
             />
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="text-sm font-medium">发货仓库 *</span>
-            <Combobox
-              options={warehouseOptions}
-              value={warehouseCode}
-              onChange={setWarehouseCode}
-              placeholder="选择仓库"
-              emptyText="无仓库（请先创建）"
-            />
+            <div className="space-y-1.5">
+              <span className="text-sm font-medium">发货仓库 *</span>
+              <Combobox
+                options={warehouseOptions}
+                value={warehouseCode}
+                onChange={setWarehouseCode}
+                placeholder="选择仓库"
+                emptyText="暂无可用仓库（请先在「仓库管理」启用）"
+              />
+            </div>
           </div>
 
           <div className="space-y-1.5">
             <span className="text-sm font-medium">履约明细</span>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>SKU</TableHead>
-                  <TableHead className="text-right">订单数量</TableHead>
-                  <TableHead className="text-right">本次履约</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={3} className="text-muted-foreground py-4 text-center">
-                      无可履约明细（SO 明细的 productSku 为空）
-                    </TableCell>
+            <div className="overflow-hidden rounded-lg border">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-muted/50 hover:bg-muted/50">
+                    <TableHead>产品 SKU</TableHead>
+                    <TableHead className="text-right">订单数量</TableHead>
+                    <TableHead className="text-right">待履约数</TableHead>
+                    <TableHead className="w-28 text-right">本次履约</TableHead>
                   </TableRow>
-                )}
-                {salesOrderItems.map((it) => (
-                  <TableRow key={it.productSku || it.platformSku}>
-                    <TableCell className="font-mono">{it.productSku || "—"}</TableCell>
-                    <TableCell className="text-right">{it.quantity}</TableCell>
-                    <TableCell className="text-right">
-                      <input
-                        type="number"
-                        min={0}
-                        max={it.quantity}
-                        value={quantities[it.productSku] ?? 0}
-                        onChange={(e) =>
-                          setQuantities((prev) => ({
-                            ...prev,
-                            [it.productSku]: Math.max(0, Number(e.target.value) || 0),
-                          }))
-                        }
-                        className="w-20 rounded-md border px-2 py-1 text-right text-sm"
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {aggregatedItems.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-muted-foreground py-4 text-center">
+                        无可履约明细（SO 明细的 productSku 为空）
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {aggregatedItems.map((it) => {
+                    const remaining = remainingBySku[it.skuCode] ?? 0
+                    return (
+                      <TableRow key={it.skuCode}>
+                        <TableCell className="font-mono text-xs">{it.skuCode}</TableCell>
+                        <TableCell className="text-right font-mono">{it.orderedQty}</TableCell>
+                        <TableCell className="text-right font-mono">{remaining}</TableCell>
+                        <TableCell className="text-right">
+                          <Input
+                            type="number"
+                            min={0}
+                            max={remaining}
+                            disabled={remaining === 0}
+                            value={quantities[it.skuCode] ?? 0}
+                            onChange={(e) =>
+                              setQuantities((prev) => ({
+                                ...prev,
+                                [it.skuCode]: Math.min(
+                                  remaining,
+                                  Math.max(0, Number(e.target.value) || 0),
+                                ),
+                              }))
+                            }
+                            className="h-8 text-right font-mono"
+                          />
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </div>
           </div>
 
-          {submitError && <p className="text-destructive text-sm">{submitError}</p>}
+          {submitError && (
+            <div className="border-destructive/30 bg-destructive/5 text-destructive rounded-lg border px-3 py-2 text-sm">
+              {submitError}
+            </div>
+          )}
 
           <DialogFooter>
             <Button

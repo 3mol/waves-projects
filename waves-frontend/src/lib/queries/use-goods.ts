@@ -11,6 +11,7 @@ import {
   listCategories,
   listGoods,
   listGoodsBySku,
+  listOnSaleGoods,
   listSkus,
   listSkusBySpu,
   listSpus,
@@ -38,6 +39,14 @@ export function useGoodsBySku(skuCode: string | undefined) {
     queryKey: ["goods", "by-sku", skuCode],
     queryFn: () => listGoodsBySku(skuCode as string),
     enabled: !!skuCode,
+  })
+}
+
+export function useOnSaleGoods(enabled = true) {
+  return useQuery({
+    queryKey: ["goods", "on-sale"],
+    queryFn: () => listOnSaleGoods(),
+    enabled,
   })
 }
 

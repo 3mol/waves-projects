@@ -1,25 +1,30 @@
-import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ActionButton,
+  B2Badge,
+  B2Breadcrumb,
+  B2DetailHeader,
+  B2DetailSkeleton,
+  B2ErrorCard,
+  B2Table,
+  InfoCard,
+  SectionTitle,
+} from "@/features/common/b2"
+import { DocRef } from "@/features/common/doc-ref"
 import { FulfillmentCreateDialog } from "@/features/orders/fulfillment-create-dialog"
 import { ApiError } from "@/lib/api/client"
 import { cancelSalesOrder, confirmSalesOrder, createFulfillmentOrder } from "@/lib/api/order"
-import { useWarehouseList } from "@/lib/queries/use-inventory"
-import { useSalesOrder } from "@/lib/queries/use-order"
-import { SalesOrderStatusLabels, SalesPlatformLabels } from "@/lib/schemas/common"
+import { useWarehouseOptions } from "@/lib/queries/use-inventory"
+import { useFulfillmentsBySalesOrder, useSalesOrder } from "@/lib/queries/use-order"
+import {
+  FulfillmentStatusLabels,
+  SalesOrderStatusLabels,
+  SalesPlatformLabels,
+} from "@/lib/schemas/common"
+import type { FulfillmentOrderResponse, SalesOrderItem } from "@/lib/schemas/order"
 import { formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
-import { ArrowLeft } from "lucide-react"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
@@ -30,23 +35,66 @@ export const Route = createFileRoute("/_authed/orders/sales-orders/$code")({
 function SalesOrderDetailPage() {
   const { code } = Route.useParams()
   const { data, isLoading, error } = useSalesOrder(code)
-  const { content: warehouses } = useWarehouseList()
+  const { data: fulfillments } = useFulfillmentsBySalesOrder(code)
+  const [foCreateOpen, setFoCreateOpen] = useState(false)
+  const { data: warehousePage } = useWarehouseOptions(foCreateOpen)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [pending, setPending] = useState<string | null>(null)
-  const [foCreateOpen, setFoCreateOpen] = useState(false)
 
   const warehouseOptions = useMemo(
-    () => (warehouses ?? []).map((w) => ({ value: w.code, label: w.name })),
-    [warehouses],
+    () =>
+      (warehousePage?.content ?? [])
+        .filter((w) => w.status === 1)
+        .map((w) => ({ value: w.code, label: w.name })),
+    [warehousePage],
   )
+
+  const alreadyFulfilledBySku = useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const f of fulfillments ?? []) {
+      if (f.status === "CANCELLED") continue
+      for (const it of f.items) {
+        map[it.skuCode] = (map[it.skuCode] ?? 0) + it.quantity
+      }
+    }
+    return map
+  }, [fulfillments])
+
+  const hasRemainingFulfillment = useMemo(() => {
+    if (!data) return false
+    const orderedBySku = new Map<string, number>()
+    for (const it of data.items) {
+      if (!it.productSku) continue
+      orderedBySku.set(it.productSku, (orderedBySku.get(it.productSku) ?? 0) + it.quantity)
+    }
+    for (const [sku, qty] of orderedBySku.entries()) {
+      if (qty > (alreadyFulfilledBySku[sku] ?? 0)) return true
+    }
+    return false
+  }, [data, alreadyFulfilledBySku])
+
+  const hasShippedFulfillment = useMemo(
+    () => (fulfillments ?? []).some((f) => f.status === "SHIPPED"),
+    [fulfillments],
+  )
+
+  async function invalidateRelated() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["sales-order"] }),
+      queryClient.invalidateQueries({ queryKey: ["fulfillment-order"] }),
+      queryClient.invalidateQueries({ queryKey: ["outbound-order"] }),
+      queryClient.invalidateQueries({ queryKey: ["inventory"] }),
+      queryClient.invalidateQueries({ queryKey: ["package"] }),
+    ])
+  }
 
   async function run(action: string, fn: () => Promise<unknown>) {
     setPending(action)
     try {
       await fn()
       toast.success(`已${action}`)
-      await queryClient.invalidateQueries({ queryKey: ["sales-order"] })
+      await invalidateRelated()
     } catch (e) {
       toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
     } finally {
@@ -62,124 +110,155 @@ function SalesOrderDetailPage() {
   }) {
     const fo = await createFulfillmentOrder(values)
     toast.success("履约单已创建")
-    await queryClient.invalidateQueries({ queryKey: ["sales-order"] })
-    await queryClient.invalidateQueries({ queryKey: ["fulfillment-order"] })
+    await invalidateRelated()
     navigate({
       to: "/orders/fulfillment-orders/$code",
       params: { code: fo.fulfillmentOrderCode },
     })
   }
 
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-6 w-1/3" />
-        </CardHeader>
-        <CardContent>
-          {Array.from({ length: 4 }).map((_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 骨架屏静态占位行，无稳定 id，索引作 key 安全
-            <Skeleton key={i} className="mb-3 h-5 w-full" />
-          ))}
-        </CardContent>
-      </Card>
-    )
-  }
+  if (isLoading) return <B2DetailSkeleton cards={4} />
+  if (error || !data) return <B2ErrorCard message={(error as Error | null)?.message} />
 
-  if (error || !data) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>销售订单详情</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
-        </CardContent>
-      </Card>
-    )
-  }
+  const canCreateFulfillment =
+    (data.status === "CONFIRMED" || data.status === "FULFILLING") && hasRemainingFulfillment
+  const canCancel =
+    data.status === "PENDING" ||
+    ((data.status === "CONFIRMED" || data.status === "FULFILLING") && !hasShippedFulfillment)
 
   return (
-    <div className="flex flex-col gap-4">
-      <Button asChild variant="ghost" size="sm" className="w-fit">
-        <Link to="/orders/sales-orders">
-          <ArrowLeft className="size-4" />
-          返回列表
-        </Link>
-      </Button>
-      <Card>
-        <CardHeader className="flex-row items-start justify-between space-y-0">
-          <div className="space-y-1">
-            <CardTitle>{data.salesOrderCode}</CardTitle>
-            <CardDescription className="flex items-center gap-3">
-              <span>平台：{SalesPlatformLabels[data.salesPlatform]}</span>
-              <StatusBadge value={data.status} labelMap={SalesOrderStatusLabels} />
-            </CardDescription>
-          </div>
-          <div className="flex gap-2">
+    <div className="space-y-5">
+      <B2Breadcrumb backTo="/orders/sales-orders" domainLabel="销售订单" code={code} />
+
+      <B2DetailHeader
+        code={data.salesOrderCode}
+        badge={<B2Badge status={data.status} labels={SalesOrderStatusLabels} />}
+        subtitle={`平台：${SalesPlatformLabels[data.salesPlatform]}`}
+        actions={
+          <>
             {data.status === "PENDING" && (
-              <Button
-                size="sm"
+              <ActionButton
+                label="确认"
+                pending={pending === "确认"}
                 disabled={pending !== null}
                 onClick={() => run("确认", () => confirmSalesOrder(code))}
-              >
-                {pending === "确认" ? "确认中…" : "确认"}
-              </Button>
+              />
             )}
-            {data.status === "CONFIRMED" && (
-              <Button size="sm" onClick={() => setFoCreateOpen(true)}>
+            {canCreateFulfillment && (
+              <Button
+                size="sm"
+                className="rounded-lg"
+                disabled={pending !== null}
+                onClick={() => setFoCreateOpen(true)}
+              >
                 生成履约单
               </Button>
             )}
-            {data.status === "PENDING" && (
-              <Button
-                size="sm"
+            {canCancel && (
+              <ActionButton
+                label="取消"
                 variant="outline"
+                pending={pending === "取消"}
                 disabled={pending !== null}
                 onClick={() => run("取消", () => cancelSalesOrder(code))}
-              >
-                {pending === "取消" ? "取消中…" : "取消"}
-              </Button>
+              />
             )}
-          </div>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-[140px_1fr] gap-y-3 text-sm">
-            <dt className="text-muted-foreground">平台订单号</dt>
-            <dd className="font-mono">{data.platformOrderNo || "—"}</dd>
-            <dt className="text-muted-foreground">总金额</dt>
-            <dd>{formatMoney(data.totalAmount)}</dd>
-            <dt className="text-muted-foreground">明细数</dt>
-            <dd>{data.items.length} 项</dd>
-          </dl>
+          </>
+        }
+      />
 
-          <h3 className="mt-6 mb-2 font-medium">订单明细</h3>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>平台 SKU</TableHead>
-                <TableHead>产品 SKU（实发）</TableHead>
-                <TableHead className="text-right">数量</TableHead>
-                <TableHead className="text-right">单价</TableHead>
-                <TableHead className="text-right">小计</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.items.map((it) => (
-                <TableRow key={it.platformSku}>
-                  <TableCell className="font-mono">{it.platformSku}</TableCell>
-                  <TableCell className="font-mono">{it.productSku}</TableCell>
-                  <TableCell className="text-right">{it.quantity}</TableCell>
-                  <TableCell className="text-right">{formatMoney(it.unitPrice)}</TableCell>
-                  <TableCell className="text-right">
-                    {formatMoney(Number(it.unitPrice) * it.quantity)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <InfoCard label="平台订单号">{data.platformOrderNo || "—"}</InfoCard>
+        <InfoCard label="销售平台">{SalesPlatformLabels[data.salesPlatform]}</InfoCard>
+        <InfoCard label="总金额">{formatMoney(data.totalAmount)}</InfoCard>
+        <InfoCard label="明细数">{data.items.length} 项</InfoCard>
+      </div>
+
+      <SectionTitle note={`${data.items.length} 项`}>订单明细</SectionTitle>
+      <B2Table<SalesOrderItem>
+        columns={[
+          {
+            key: "platformSku",
+            header: "平台 SKU",
+            cell: (it) => <span className="font-mono text-xs">{it.platformSku}</span>,
+          },
+          {
+            key: "productSku",
+            header: "产品 SKU（实发）",
+            cell: (it) => <DocRef type="sku" code={it.productSku} />,
+          },
+          {
+            key: "quantity",
+            header: "数量",
+            className: "text-right",
+            cell: (it) => <span className="font-mono">{it.quantity}</span>,
+          },
+          {
+            key: "unitPrice",
+            header: "单价",
+            className: "text-right",
+            cell: (it) => <span className="font-mono">{formatMoney(it.unitPrice)}</span>,
+          },
+          {
+            key: "subtotal",
+            header: "小计",
+            className: "text-right",
+            cell: (it) => (
+              <span className="font-mono">{formatMoney(Number(it.unitPrice) * it.quantity)}</span>
+            ),
+          },
+        ]}
+        data={data.items}
+        rowKey={(it) => it.platformSku}
+        emptyText="暂无订单明细"
+      />
+
+      <SectionTitle note={`${(fulfillments ?? []).length} 单`}>关联履约单</SectionTitle>
+      <B2Table<FulfillmentOrderResponse>
+        columns={[
+          {
+            key: "fulfillmentOrderCode",
+            header: "履约单号",
+            cell: (f) => <DocRef type="fulfillment-order" code={f.fulfillmentOrderCode} />,
+          },
+          {
+            key: "warehouseCode",
+            header: "发货仓库",
+            cell: (f) => <span className="font-mono text-xs">{f.warehouseCode}</span>,
+          },
+          {
+            key: "outboundOrderCode",
+            header: "出库单号",
+            cell: (f) => <DocRef type="outbound-order" code={f.outboundOrderCode} />,
+          },
+          {
+            key: "items",
+            header: "SKU 数",
+            className: "text-right",
+            cell: (f) => <span className="font-mono">{f.items.length}</span>,
+          },
+          {
+            key: "packages",
+            header: "包裹数",
+            className: "text-right",
+            cell: (f) => <span className="font-mono">{f.packages.length}</span>,
+          },
+          {
+            key: "status",
+            header: "状态",
+            cell: (f) => <B2Badge status={f.status} labels={FulfillmentStatusLabels} />,
+          },
+        ]}
+        data={fulfillments ?? []}
+        rowKey={(f) => f.fulfillmentOrderCode}
+        onRowClick={(f) =>
+          navigate({
+            to: "/orders/fulfillment-orders/$code",
+            params: { code: f.fulfillmentOrderCode },
+          })
+        }
+        emptyText="暂无关联履约单"
+      />
 
       {foCreateOpen && (
         <FulfillmentCreateDialog
@@ -187,6 +266,7 @@ function SalesOrderDetailPage() {
           onOpenChange={setFoCreateOpen}
           salesOrderCode={data.salesOrderCode}
           salesOrderItems={data.items}
+          alreadyFulfilledBySku={alreadyFulfilledBySku}
           warehouseOptions={warehouseOptions}
           onSubmit={handleCreateFulfillment}
         />

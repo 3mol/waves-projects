@@ -29,6 +29,16 @@ export function useLogisticsChannelList() {
   })
 }
 
+/** 弹窗/选择器拉取全量物流渠道选项，不受列表分页影响。 */
+export function useLogisticsChannelOptions(enabled = true) {
+  return useQuery({
+    queryKey: ["logistics-channel", "options"],
+    queryFn: () => listLogisticsChannels(0, 100),
+    select: (p) => p.content,
+    enabled,
+  })
+}
+
 export function useFreightTemplateList() {
   return usePagedQuery({
     queryKey: "freight-template",

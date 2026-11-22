@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import {
   Table,
   TableBody,
@@ -42,6 +43,12 @@ interface PackageCreateDialogProps {
   }) => Promise<void>
 }
 
+function defaultPkgCode(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `PKG-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+}
+
 export function PackageCreateDialog({
   open,
   onOpenChange,
@@ -66,7 +73,7 @@ export function PackageCreateDialog({
 
   useEffect(() => {
     if (open) {
-      setCode("")
+      setCode(defaultPkgCode())
       setQuantities(Object.fromEntries(Object.entries(remainingBySku)))
       setSubmitError(null)
     }
@@ -81,7 +88,7 @@ export function PackageCreateDialog({
     return result
   }, [fulfillmentItems, quantities])
 
-  const valid = code.trim() && items.length > 0
+  const valid = code.trim() !== "" && items.length > 0
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -108,7 +115,8 @@ export function PackageCreateDialog({
         <DialogHeader>
           <DialogTitle>创建包裹</DialogTitle>
           <DialogDescription>
-            将履约明细装箱。全部包裹打包后履约单自动变为 PACKED；全部交接后自动 SHIPPED。
+            将履约明细装箱（履约单：{fulfillmentOrderCode}）。全部包裹打包后履约单变为
+            PACKED，全部交接后变为 SHIPPED。
           </DialogDescription>
         </DialogHeader>
 
@@ -117,53 +125,63 @@ export function PackageCreateDialog({
 
           <div className="space-y-1.5">
             <span className="text-sm font-medium">包裹明细</span>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>SKU</TableHead>
-                  <TableHead className="text-right">履约数</TableHead>
-                  <TableHead className="text-right">剩余未装</TableHead>
-                  <TableHead className="text-right">本次装入</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {fulfillmentItems.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-muted-foreground py-4 text-center">
-                      无明细
-                    </TableCell>
+            <div className="overflow-hidden rounded-lg border">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-muted/50 hover:bg-muted/50">
+                    <TableHead>SKU</TableHead>
+                    <TableHead className="text-right">履约数</TableHead>
+                    <TableHead className="text-right">剩余未装</TableHead>
+                    <TableHead className="w-28 text-right">本次装入</TableHead>
                   </TableRow>
-                )}
-                {fulfillmentItems.map((it) => {
-                  const remaining = remainingBySku[it.skuCode] ?? 0
-                  return (
-                    <TableRow key={it.skuCode}>
-                      <TableCell className="font-mono">{it.skuCode}</TableCell>
-                      <TableCell className="text-right">{it.quantity}</TableCell>
-                      <TableCell className="text-right">{remaining}</TableCell>
-                      <TableCell className="text-right">
-                        <input
-                          type="number"
-                          min={0}
-                          max={remaining}
-                          value={quantities[it.skuCode] ?? 0}
-                          onChange={(e) =>
-                            setQuantities((prev) => ({
-                              ...prev,
-                              [it.skuCode]: Math.max(0, Number(e.target.value) || 0),
-                            }))
-                          }
-                          className="w-20 rounded-md border px-2 py-1 text-right text-sm"
-                        />
+                </TableHeader>
+                <TableBody>
+                  {fulfillmentItems.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-muted-foreground py-4 text-center">
+                        无明细
                       </TableCell>
                     </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+                  )}
+                  {fulfillmentItems.map((it) => {
+                    const remaining = remainingBySku[it.skuCode] ?? 0
+                    return (
+                      <TableRow key={it.skuCode}>
+                        <TableCell className="font-mono text-xs">{it.skuCode}</TableCell>
+                        <TableCell className="text-right font-mono">{it.quantity}</TableCell>
+                        <TableCell className="text-right font-mono">{remaining}</TableCell>
+                        <TableCell className="text-right">
+                          <Input
+                            type="number"
+                            min={0}
+                            max={remaining}
+                            disabled={remaining === 0}
+                            value={quantities[it.skuCode] ?? 0}
+                            onChange={(e) =>
+                              setQuantities((prev) => ({
+                                ...prev,
+                                [it.skuCode]: Math.min(
+                                  remaining,
+                                  Math.max(0, Number(e.target.value) || 0),
+                                ),
+                              }))
+                            }
+                            className="h-8 text-right font-mono"
+                          />
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </div>
           </div>
 
-          {submitError && <p className="text-destructive text-sm">{submitError}</p>}
+          {submitError && (
+            <div className="border-destructive/30 bg-destructive/5 text-destructive rounded-lg border px-3 py-2 text-sm">
+              {submitError}
+            </div>
+          )}
 
           <DialogFooter>
             <Button

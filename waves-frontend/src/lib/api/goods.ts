@@ -37,6 +37,10 @@ export function listGoods(page = 0, size = 20): Promise<Page<GoodsResponse>> {
   return apiGet(`/goods?page=${page}&size=${size}`, GoodsPageSchema)
 }
 
+export function listOnSaleGoods(): Promise<GoodsResponse[]> {
+  return apiGet("/goods/on-sale", GoodsListSchema)
+}
+
 export function getGoods(id: number | string): Promise<GoodsResponse> {
   return apiGet(`/goods/${id}`, GoodsResponseSchema)
 }
