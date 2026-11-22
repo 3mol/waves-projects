@@ -2,6 +2,8 @@ package cc.miaooo.waves.inventory.controller
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.dto.StatusStatsResponse
+import cc.miaooo.waves.common.enum.OutboundOrderStatus
 import cc.miaooo.waves.inventory.dto.ConfirmPartialRequest
 import cc.miaooo.waves.inventory.dto.CreateOutboundOrderRequest
 import cc.miaooo.waves.inventory.dto.OutboundOrderResponse
@@ -19,6 +21,11 @@ class OutboundOrderController(private val outboundOrderService: OutboundOrderSer
         return ResponseDto.success(outboundOrderService.create(request))
     }
 
+    @GetMapping("/stats")
+    fun stats(): ResponseDto<StatusStatsResponse> {
+        return ResponseDto.success(outboundOrderService.stats())
+    }
+
     @GetMapping("/code/{outboundOrderCode}")
     fun getByCode(@PathVariable outboundOrderCode: String): ResponseDto<OutboundOrderResponse> {
         return ResponseDto.success(outboundOrderService.getByCode(outboundOrderCode))
@@ -28,8 +35,9 @@ class OutboundOrderController(private val outboundOrderService: OutboundOrderSer
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
+        @RequestParam(name = "status", required = false) statuses: List<OutboundOrderStatus>?,
     ): ResponseDto<PageResponse<OutboundOrderResponse>> {
-        return ResponseDto.success(outboundOrderService.list(PageRequest.of(page, size)))
+        return ResponseDto.success(outboundOrderService.list(PageRequest.of(page, size), statuses))
     }
 
     @PutMapping("/code/{outboundOrderCode}/confirm")
