@@ -290,7 +290,7 @@ function FulfillmentDetailPage() {
                 </TableCell>
                 <TableCell className="px-4 py-3 text-right font-mono">{b.weight ?? "—"}</TableCell>
                 <TableCell className="px-4 py-3">
-                  <DocRef type="shipment" code={b.shipmentCode} />
+                  <DocRef type="multi-package-shipment" code={b.shipmentCode} />
                 </TableCell>
                 <TableCell className="px-4 py-3">
                   <DocRef type="inbound-order" code={b.inboundOrderCode} />
@@ -353,7 +353,7 @@ function FulfillmentDetailPage() {
                 {data.inboundLinks.map((l) => (
                   <TableRow key={`${l.shipmentCode}-${l.inboundOrderCode}`}>
                     <TableCell className="px-4 py-3">
-                      <DocRef type="shipment" code={l.shipmentCode} />
+                      <DocRef type="multi-package-shipment" code={l.shipmentCode} />
                     </TableCell>
                     <TableCell className="px-4 py-3">
                       <DocRef type="inbound-order" code={l.inboundOrderCode} />
@@ -389,7 +389,7 @@ function FulfillmentDetailPage() {
                 {data.allocations.map((a, i) => (
                   <TableRow key={`${a.shipmentCode}-${a.transferOrderCode}-${a.skuCode}-${i}`}>
                     <TableCell className="px-4 py-3">
-                      <DocRef type="shipment" code={a.shipmentCode} />
+                      <DocRef type="multi-package-shipment" code={a.shipmentCode} />
                     </TableCell>
                     <TableCell className="px-4 py-3">
                       <DocRef type="transfer-order" code={a.transferOrderCode} />

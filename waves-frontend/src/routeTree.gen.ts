@@ -34,6 +34,7 @@ import { Route as AuthedOrdersSalesOrdersIndexRouteImport } from './routes/_auth
 import { Route as AuthedOrdersPackagesIndexRouteImport } from './routes/_authed/orders/packages/index'
 import { Route as AuthedOrdersFulfillmentOrdersIndexRouteImport } from './routes/_authed/orders/fulfillment-orders/index'
 import { Route as AuthedLogisticsShipmentsIndexRouteImport } from './routes/_authed/logistics/shipments/index'
+import { Route as AuthedLogisticsMultiPackageShipmentsIndexRouteImport } from './routes/_authed/logistics/multi-package-shipments/index'
 import { Route as AuthedLogisticsFreightTemplatesIndexRouteImport } from './routes/_authed/logistics/freight-templates/index'
 import { Route as AuthedLogisticsChannelsIndexRouteImport } from './routes/_authed/logistics/channels/index'
 import { Route as AuthedInventoryWarehousesIndexRouteImport } from './routes/_authed/inventory/warehouses/index'
@@ -56,6 +57,7 @@ import { Route as AuthedOrdersSalesOrdersCodeRouteImport } from './routes/_authe
 import { Route as AuthedOrdersPackagesCodeRouteImport } from './routes/_authed/orders/packages/$code'
 import { Route as AuthedOrdersFulfillmentOrdersCodeRouteImport } from './routes/_authed/orders/fulfillment-orders/$code'
 import { Route as AuthedLogisticsShipmentsCodeRouteImport } from './routes/_authed/logistics/shipments/$code'
+import { Route as AuthedLogisticsMultiPackageShipmentsCodeRouteImport } from './routes/_authed/logistics/multi-package-shipments/$code'
 import { Route as AuthedInventoryOutboundOrdersCodeRouteImport } from './routes/_authed/inventory/outbound-orders/$code'
 import { Route as AuthedInventoryInboundOrdersCodeRouteImport } from './routes/_authed/inventory/inbound-orders/$code'
 import { Route as AuthedGoodsSpusCodeRouteImport } from './routes/_authed/goods/spus/$code'
@@ -199,6 +201,12 @@ const AuthedLogisticsShipmentsIndexRoute =
     path: '/logistics/shipments/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedLogisticsMultiPackageShipmentsIndexRoute =
+  AuthedLogisticsMultiPackageShipmentsIndexRouteImport.update({
+    id: '/logistics/multi-package-shipments/',
+    path: '/logistics/multi-package-shipments/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedLogisticsFreightTemplatesIndexRoute =
   AuthedLogisticsFreightTemplatesIndexRouteImport.update({
     id: '/logistics/freight-templates/',
@@ -329,6 +337,12 @@ const AuthedLogisticsShipmentsCodeRoute =
     path: '/logistics/shipments/$code',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedLogisticsMultiPackageShipmentsCodeRoute =
+  AuthedLogisticsMultiPackageShipmentsCodeRouteImport.update({
+    id: '/logistics/multi-package-shipments/$code',
+    path: '/logistics/multi-package-shipments/$code',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedInventoryOutboundOrdersCodeRoute =
   AuthedInventoryOutboundOrdersCodeRouteImport.update({
     id: '/inventory/outbound-orders/$code',
@@ -367,6 +381,7 @@ export interface FileRoutesByFullPath {
   '/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
   '/inventory/inbound-orders/$code': typeof AuthedInventoryInboundOrdersCodeRoute
   '/inventory/outbound-orders/$code': typeof AuthedInventoryOutboundOrdersCodeRoute
+  '/logistics/multi-package-shipments/$code': typeof AuthedLogisticsMultiPackageShipmentsCodeRoute
   '/logistics/shipments/$code': typeof AuthedLogisticsShipmentsCodeRoute
   '/orders/fulfillment-orders/$code': typeof AuthedOrdersFulfillmentOrdersCodeRoute
   '/orders/packages/$code': typeof AuthedOrdersPackagesCodeRoute
@@ -389,6 +404,7 @@ export interface FileRoutesByFullPath {
   '/inventory/warehouses/': typeof AuthedInventoryWarehousesIndexRoute
   '/logistics/channels/': typeof AuthedLogisticsChannelsIndexRoute
   '/logistics/freight-templates/': typeof AuthedLogisticsFreightTemplatesIndexRoute
+  '/logistics/multi-package-shipments/': typeof AuthedLogisticsMultiPackageShipmentsIndexRoute
   '/logistics/shipments/': typeof AuthedLogisticsShipmentsIndexRoute
   '/orders/fulfillment-orders/': typeof AuthedOrdersFulfillmentOrdersIndexRoute
   '/orders/packages/': typeof AuthedOrdersPackagesIndexRoute
@@ -419,6 +435,7 @@ export interface FileRoutesByTo {
   '/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
   '/inventory/inbound-orders/$code': typeof AuthedInventoryInboundOrdersCodeRoute
   '/inventory/outbound-orders/$code': typeof AuthedInventoryOutboundOrdersCodeRoute
+  '/logistics/multi-package-shipments/$code': typeof AuthedLogisticsMultiPackageShipmentsCodeRoute
   '/logistics/shipments/$code': typeof AuthedLogisticsShipmentsCodeRoute
   '/orders/fulfillment-orders/$code': typeof AuthedOrdersFulfillmentOrdersCodeRoute
   '/orders/packages/$code': typeof AuthedOrdersPackagesCodeRoute
@@ -441,6 +458,7 @@ export interface FileRoutesByTo {
   '/inventory/warehouses': typeof AuthedInventoryWarehousesIndexRoute
   '/logistics/channels': typeof AuthedLogisticsChannelsIndexRoute
   '/logistics/freight-templates': typeof AuthedLogisticsFreightTemplatesIndexRoute
+  '/logistics/multi-package-shipments': typeof AuthedLogisticsMultiPackageShipmentsIndexRoute
   '/logistics/shipments': typeof AuthedLogisticsShipmentsIndexRoute
   '/orders/fulfillment-orders': typeof AuthedOrdersFulfillmentOrdersIndexRoute
   '/orders/packages': typeof AuthedOrdersPackagesIndexRoute
@@ -473,6 +491,7 @@ export interface FileRoutesById {
   '/_authed/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
   '/_authed/inventory/inbound-orders/$code': typeof AuthedInventoryInboundOrdersCodeRoute
   '/_authed/inventory/outbound-orders/$code': typeof AuthedInventoryOutboundOrdersCodeRoute
+  '/_authed/logistics/multi-package-shipments/$code': typeof AuthedLogisticsMultiPackageShipmentsCodeRoute
   '/_authed/logistics/shipments/$code': typeof AuthedLogisticsShipmentsCodeRoute
   '/_authed/orders/fulfillment-orders/$code': typeof AuthedOrdersFulfillmentOrdersCodeRoute
   '/_authed/orders/packages/$code': typeof AuthedOrdersPackagesCodeRoute
@@ -495,6 +514,7 @@ export interface FileRoutesById {
   '/_authed/inventory/warehouses/': typeof AuthedInventoryWarehousesIndexRoute
   '/_authed/logistics/channels/': typeof AuthedLogisticsChannelsIndexRoute
   '/_authed/logistics/freight-templates/': typeof AuthedLogisticsFreightTemplatesIndexRoute
+  '/_authed/logistics/multi-package-shipments/': typeof AuthedLogisticsMultiPackageShipmentsIndexRoute
   '/_authed/logistics/shipments/': typeof AuthedLogisticsShipmentsIndexRoute
   '/_authed/orders/fulfillment-orders/': typeof AuthedOrdersFulfillmentOrdersIndexRoute
   '/_authed/orders/packages/': typeof AuthedOrdersPackagesIndexRoute
@@ -527,6 +547,7 @@ export interface FileRouteTypes {
     | '/goods/spus/$code'
     | '/inventory/inbound-orders/$code'
     | '/inventory/outbound-orders/$code'
+    | '/logistics/multi-package-shipments/$code'
     | '/logistics/shipments/$code'
     | '/orders/fulfillment-orders/$code'
     | '/orders/packages/$code'
@@ -549,6 +570,7 @@ export interface FileRouteTypes {
     | '/inventory/warehouses/'
     | '/logistics/channels/'
     | '/logistics/freight-templates/'
+    | '/logistics/multi-package-shipments/'
     | '/logistics/shipments/'
     | '/orders/fulfillment-orders/'
     | '/orders/packages/'
@@ -579,6 +601,7 @@ export interface FileRouteTypes {
     | '/goods/spus/$code'
     | '/inventory/inbound-orders/$code'
     | '/inventory/outbound-orders/$code'
+    | '/logistics/multi-package-shipments/$code'
     | '/logistics/shipments/$code'
     | '/orders/fulfillment-orders/$code'
     | '/orders/packages/$code'
@@ -601,6 +624,7 @@ export interface FileRouteTypes {
     | '/inventory/warehouses'
     | '/logistics/channels'
     | '/logistics/freight-templates'
+    | '/logistics/multi-package-shipments'
     | '/logistics/shipments'
     | '/orders/fulfillment-orders'
     | '/orders/packages'
@@ -632,6 +656,7 @@ export interface FileRouteTypes {
     | '/_authed/goods/spus/$code'
     | '/_authed/inventory/inbound-orders/$code'
     | '/_authed/inventory/outbound-orders/$code'
+    | '/_authed/logistics/multi-package-shipments/$code'
     | '/_authed/logistics/shipments/$code'
     | '/_authed/orders/fulfillment-orders/$code'
     | '/_authed/orders/packages/$code'
@@ -654,6 +679,7 @@ export interface FileRouteTypes {
     | '/_authed/inventory/warehouses/'
     | '/_authed/logistics/channels/'
     | '/_authed/logistics/freight-templates/'
+    | '/_authed/logistics/multi-package-shipments/'
     | '/_authed/logistics/shipments/'
     | '/_authed/orders/fulfillment-orders/'
     | '/_authed/orders/packages/'
@@ -852,6 +878,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedLogisticsShipmentsIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/logistics/multi-package-shipments/': {
+      id: '/_authed/logistics/multi-package-shipments/'
+      path: '/logistics/multi-package-shipments'
+      fullPath: '/logistics/multi-package-shipments/'
+      preLoaderRoute: typeof AuthedLogisticsMultiPackageShipmentsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/logistics/freight-templates/': {
       id: '/_authed/logistics/freight-templates/'
       path: '/logistics/freight-templates'
@@ -1006,6 +1039,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedLogisticsShipmentsCodeRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/logistics/multi-package-shipments/$code': {
+      id: '/_authed/logistics/multi-package-shipments/$code'
+      path: '/logistics/multi-package-shipments/$code'
+      fullPath: '/logistics/multi-package-shipments/$code'
+      preLoaderRoute: typeof AuthedLogisticsMultiPackageShipmentsCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/inventory/outbound-orders/$code': {
       id: '/_authed/inventory/outbound-orders/$code'
       path: '/inventory/outbound-orders/$code'
@@ -1051,6 +1091,7 @@ interface AuthedRouteChildren {
   AuthedGoodsSpusCodeRoute: typeof AuthedGoodsSpusCodeRoute
   AuthedInventoryInboundOrdersCodeRoute: typeof AuthedInventoryInboundOrdersCodeRoute
   AuthedInventoryOutboundOrdersCodeRoute: typeof AuthedInventoryOutboundOrdersCodeRoute
+  AuthedLogisticsMultiPackageShipmentsCodeRoute: typeof AuthedLogisticsMultiPackageShipmentsCodeRoute
   AuthedLogisticsShipmentsCodeRoute: typeof AuthedLogisticsShipmentsCodeRoute
   AuthedOrdersFulfillmentOrdersCodeRoute: typeof AuthedOrdersFulfillmentOrdersCodeRoute
   AuthedOrdersPackagesCodeRoute: typeof AuthedOrdersPackagesCodeRoute
@@ -1073,6 +1114,7 @@ interface AuthedRouteChildren {
   AuthedInventoryWarehousesIndexRoute: typeof AuthedInventoryWarehousesIndexRoute
   AuthedLogisticsChannelsIndexRoute: typeof AuthedLogisticsChannelsIndexRoute
   AuthedLogisticsFreightTemplatesIndexRoute: typeof AuthedLogisticsFreightTemplatesIndexRoute
+  AuthedLogisticsMultiPackageShipmentsIndexRoute: typeof AuthedLogisticsMultiPackageShipmentsIndexRoute
   AuthedLogisticsShipmentsIndexRoute: typeof AuthedLogisticsShipmentsIndexRoute
   AuthedOrdersFulfillmentOrdersIndexRoute: typeof AuthedOrdersFulfillmentOrdersIndexRoute
   AuthedOrdersPackagesIndexRoute: typeof AuthedOrdersPackagesIndexRoute
@@ -1104,6 +1146,8 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedInventoryInboundOrdersCodeRoute: AuthedInventoryInboundOrdersCodeRoute,
   AuthedInventoryOutboundOrdersCodeRoute:
     AuthedInventoryOutboundOrdersCodeRoute,
+  AuthedLogisticsMultiPackageShipmentsCodeRoute:
+    AuthedLogisticsMultiPackageShipmentsCodeRoute,
   AuthedLogisticsShipmentsCodeRoute: AuthedLogisticsShipmentsCodeRoute,
   AuthedOrdersFulfillmentOrdersCodeRoute:
     AuthedOrdersFulfillmentOrdersCodeRoute,
@@ -1132,6 +1176,8 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedLogisticsChannelsIndexRoute: AuthedLogisticsChannelsIndexRoute,
   AuthedLogisticsFreightTemplatesIndexRoute:
     AuthedLogisticsFreightTemplatesIndexRoute,
+  AuthedLogisticsMultiPackageShipmentsIndexRoute:
+    AuthedLogisticsMultiPackageShipmentsIndexRoute,
   AuthedLogisticsShipmentsIndexRoute: AuthedLogisticsShipmentsIndexRoute,
   AuthedOrdersFulfillmentOrdersIndexRoute:
     AuthedOrdersFulfillmentOrdersIndexRoute,
