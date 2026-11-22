@@ -1,15 +1,25 @@
-import { StatusBadge } from "@/components/status-badge/status-badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ActionButton,
+  B2Badge,
+  B2Breadcrumb,
+  B2DetailHeader,
+  B2DetailSkeleton,
+  B2ErrorCard,
+  B2Table,
+  ConfirmActionButton,
+  InfoCard,
+  SectionTitle,
+} from "@/features/common/b2"
+import { DocRef, resolveSourceDocType } from "@/features/common/doc-ref"
+import { PaymentDialog } from "@/features/settlements/payment-dialog"
+import { ApiError } from "@/lib/api/client"
+import {
+  cancelSettlementOrder,
+  closeSettlementOrder,
+  confirmSettlementOrder,
+  reconcileSettlementOrder,
+} from "@/lib/api/settlement"
 import { useSettlementOrder } from "@/lib/queries/use-settlement"
 import {
   CounterpartyTypeLabels,
@@ -19,9 +29,12 @@ import {
   SettlementOrderStatusLabels,
   SettlementSourceTypeLabels,
 } from "@/lib/schemas/common"
+import type { Payment, SettlementItem } from "@/lib/schemas/settlement"
 import { formatDate, formatDateTime, formatMoney } from "@/lib/utils"
-import { Link, createFileRoute } from "@tanstack/react-router"
-import { ArrowLeft } from "lucide-react"
+import { useQueryClient } from "@tanstack/react-query"
+import { createFileRoute } from "@tanstack/react-router"
+import { useState } from "react"
+import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/settlements/settlement-orders/$code")({
   component: SettlementOrderDetailPage,
@@ -30,145 +43,214 @@ export const Route = createFileRoute("/_authed/settlements/settlement-orders/$co
 function SettlementOrderDetailPage() {
   const { code } = Route.useParams()
   const { data, isLoading, error } = useSettlementOrder(code)
+  const queryClient = useQueryClient()
+  const [pending, setPending] = useState<string | null>(null)
+  const [payOpen, setPayOpen] = useState(false)
 
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-6 w-1/3" />
-        </CardHeader>
-        <CardContent>
-          {Array.from({ length: 4 }).map((_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 骨架屏静态占位行，无稳定 id，索引作 key 安全
-            <Skeleton key={i} className="mb-3 h-5 w-full" />
-          ))}
-        </CardContent>
-      </Card>
-    )
+  async function run(action: string, fn: () => Promise<unknown>) {
+    setPending(action)
+    try {
+      await fn()
+      toast.success(`已${action}`)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["settlement-order"] }),
+        queryClient.invalidateQueries({ queryKey: ["settlement-item"] }),
+        queryClient.invalidateQueries({ queryKey: ["payment"] }),
+      ])
+    } catch (e) {
+      toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
+    } finally {
+      setPending(null)
+    }
   }
 
-  if (error || !data) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>结算单详情</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-destructive text-sm">加载失败：{error?.message ?? "未知错误"}</p>
-        </CardContent>
-      </Card>
-    )
-  }
+  if (isLoading) return <B2DetailSkeleton cards={8} />
+  if (error || !data) return <B2ErrorCard message={(error as Error | null)?.message} />
+
+  const remaining = Math.max(0, Number(data.totalAmount) - Number(data.paidAmount))
+  const canPay = (data.status === "RECONCILED" || data.status === "PARTIALLY_PAID") && remaining > 0
+  const canCancel =
+    (data.status === "DRAFT" || data.status === "CONFIRMED") && data.payments.length === 0
 
   return (
-    <div className="flex flex-col gap-4">
-      <Button asChild variant="ghost" size="sm" className="w-fit">
-        <Link to="/settlements/settlement-orders">
-          <ArrowLeft className="size-4" />
-          返回列表
-        </Link>
-      </Button>
-      <Card>
-        <CardHeader>
-          <CardTitle>{data.settlementOrderCode}</CardTitle>
-          <CardDescription className="flex items-center gap-3">
-            <StatusBadge value={data.direction} labelMap={SettlementDirectionLabels} />
-            <span>
-              {CounterpartyTypeLabels[data.counterpartyType] ?? data.counterpartyType}：
-              {data.counterpartyName || data.counterpartyCode}
-            </span>
-            <StatusBadge value={data.status} labelMap={SettlementOrderStatusLabels} />
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-[140px_1fr] gap-y-3 text-sm">
-            <dt className="text-muted-foreground">账期</dt>
-            <dd>
-              {formatDate(data.periodStart)} ~ {formatDate(data.periodEnd)}
-            </dd>
-            <dt className="text-muted-foreground">总金额</dt>
-            <dd>{formatMoney(data.totalAmount)}</dd>
-            <dt className="text-muted-foreground">已付金额</dt>
-            <dd>{formatMoney(data.paidAmount)}</dd>
-            <dt className="text-muted-foreground">创建时间</dt>
-            <dd>{formatDateTime(data.createdAt)}</dd>
-            <dt className="text-muted-foreground">确认时间</dt>
-            <dd>{formatDateTime(data.confirmedAt)}</dd>
-            <dt className="text-muted-foreground">对账时间</dt>
-            <dd>{formatDateTime(data.reconciledAt)}</dd>
-            <dt className="text-muted-foreground">关闭时间</dt>
-            <dd>{formatDateTime(data.closedAt)}</dd>
-            {data.remark && (
-              <>
-                <dt className="text-muted-foreground">备注</dt>
-                <dd>{data.remark}</dd>
-              </>
+    <div className="space-y-5">
+      <B2Breadcrumb backTo="/settlements/settlement-orders" domainLabel="结算单" code={code} />
+
+      <B2DetailHeader
+        code={data.settlementOrderCode}
+        badge={<B2Badge status={data.status} labels={SettlementOrderStatusLabels} />}
+        subtitle={`${CounterpartyTypeLabels[data.counterpartyType] ?? data.counterpartyType}：${data.counterpartyName || data.counterpartyCode}`}
+        actions={
+          <>
+            {data.status === "DRAFT" && (
+              <ActionButton
+                label="确认"
+                pending={pending === "确认"}
+                disabled={pending !== null}
+                onClick={() => run("确认", () => confirmSettlementOrder(code))}
+              />
             )}
-          </dl>
+            {data.status === "CONFIRMED" && (
+              <ActionButton
+                label="对账"
+                pending={pending === "对账"}
+                disabled={pending !== null}
+                onClick={() => run("对账", () => reconcileSettlementOrder(code))}
+              />
+            )}
+            {canPay && (
+              <Button
+                size="sm"
+                className="rounded-lg"
+                disabled={pending !== null}
+                onClick={() => setPayOpen(true)}
+              >
+                {data.direction === "RECEIVABLE" ? "登记收款" : "登记付款"}
+              </Button>
+            )}
+            {data.status === "PAID" && (
+              <ActionButton
+                label="关闭"
+                pending={pending === "关闭"}
+                disabled={pending !== null}
+                onClick={() => run("关闭", () => closeSettlementOrder(code))}
+              />
+            )}
+            {canCancel && (
+              <ConfirmActionButton
+                label="作废"
+                pending={pending === "作废"}
+                disabled={pending !== null}
+                confirmTitle={`确认作废结算单 ${data.settlementOrderCode}？`}
+                confirmDescription="作废后已关联的结算明细将释放回未出账状态，可被新结算单重新吸纳。"
+                onConfirm={() => run("作废", () => cancelSettlementOrder(code))}
+              />
+            )}
+          </>
+        }
+      />
 
-          <h3 className="mt-6 mb-2 font-medium">结算明细（{data.items.length}）</h3>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>明细号</TableHead>
-                <TableHead>来源</TableHead>
-                <TableHead>来源号</TableHead>
-                <TableHead className="text-right">金额</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.items.map((it) => (
-                <TableRow key={it.itemCode}>
-                  <TableCell className="font-mono">{it.itemCode}</TableCell>
-                  <TableCell>
-                    {SettlementSourceTypeLabels[it.sourceType] ?? it.sourceType}
-                  </TableCell>
-                  <TableCell className="font-mono">{it.sourceCode}</TableCell>
-                  <TableCell className="text-right">{formatMoney(it.amount)}</TableCell>
-                </TableRow>
-              ))}
-              {data.items.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={4} className="text-muted-foreground py-4 text-center">
-                    暂无明细
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <InfoCard label="收付方向">
+          <B2Badge status={data.direction} labels={SettlementDirectionLabels} />
+        </InfoCard>
+        <InfoCard label="对手方编码">{data.counterpartyCode}</InfoCard>
+        <InfoCard label="账期">
+          {formatDate(data.periodStart)} ~ {formatDate(data.periodEnd)}
+        </InfoCard>
+        <InfoCard label="总金额">{formatMoney(data.totalAmount)}</InfoCard>
+        <InfoCard label="已结金额">{formatMoney(data.paidAmount)}</InfoCard>
+        <InfoCard label="未结余额">{formatMoney(remaining)}</InfoCard>
+        <InfoCard label="确认时间">{formatDateTime(data.confirmedAt) || "—"}</InfoCard>
+        <InfoCard label="对账 / 关闭时间">
+          {formatDateTime(data.closedAt) || formatDateTime(data.reconciledAt) || "—"}
+        </InfoCard>
+      </div>
 
-          <h3 className="mt-6 mb-2 font-medium">收付款记录（{data.payments.length}）</h3>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>付款号</TableHead>
-                <TableHead>方向</TableHead>
-                <TableHead>渠道</TableHead>
-                <TableHead className="text-right">金额</TableHead>
-                <TableHead>付款时间</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.payments.map((p) => (
-                <TableRow key={p.paymentCode}>
-                  <TableCell className="font-mono">{p.paymentCode}</TableCell>
-                  <TableCell>{PaymentDirectionLabels[p.direction]}</TableCell>
-                  <TableCell>{PaymentChannelLabels[p.channel]}</TableCell>
-                  <TableCell className="text-right">{formatMoney(p.amount)}</TableCell>
-                  <TableCell>{formatDateTime(p.paidAt)}</TableCell>
-                </TableRow>
-              ))}
-              {data.payments.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-muted-foreground py-4 text-center">
-                    暂无收付款
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      {data.remark && (
+        <div className="bg-b2-paper text-muted-foreground rounded-lg border px-4 py-2.5 text-sm">
+          备注：<span className="text-foreground">{data.remark}</span>
+        </div>
+      )}
+
+      <SectionTitle note={`${data.items.length} 项`}>结算明细</SectionTitle>
+      <B2Table<SettlementItem>
+        columns={[
+          {
+            key: "itemCode",
+            header: "明细号",
+            cell: (it) => <span className="font-mono text-xs">{it.itemCode}</span>,
+          },
+          {
+            key: "sourceType",
+            header: "来源类型",
+            cell: (it) => SettlementSourceTypeLabels[it.sourceType] ?? it.sourceType,
+          },
+          {
+            key: "sourceCode",
+            header: "来源单号",
+            cell: (it) => (
+              <DocRef
+                type={resolveSourceDocType(it.sourceType, it.sourceCode)}
+                code={it.sourceCode}
+              />
+            ),
+          },
+          {
+            key: "quantity",
+            header: "数量",
+            className: "text-right",
+            cell: (it) => (
+              <span className="font-mono">{it.quantity != null ? it.quantity : "—"}</span>
+            ),
+          },
+          {
+            key: "unitPrice",
+            header: "单价",
+            className: "text-right",
+            cell: (it) => (
+              <span className="font-mono">
+                {it.unitPrice != null ? formatMoney(it.unitPrice) : "—"}
+              </span>
+            ),
+          },
+          {
+            key: "amount",
+            header: "金额",
+            className: "text-right",
+            cell: (it) => <span className="font-mono">{formatMoney(it.amount)}</span>,
+          },
+        ]}
+        data={data.items}
+        rowKey={(it) => it.itemCode}
+        emptyText="暂无明细"
+      />
+
+      <SectionTitle note={`${data.payments.length} 笔`}>收付款记录</SectionTitle>
+      <B2Table<Payment>
+        columns={[
+          {
+            key: "paymentCode",
+            header: "收付款单号",
+            cell: (p) => <span className="font-mono text-xs">{p.paymentCode}</span>,
+          },
+          {
+            key: "direction",
+            header: "方向",
+            cell: (p) => <B2Badge status={p.direction} labels={PaymentDirectionLabels} />,
+          },
+          {
+            key: "channel",
+            header: "支付渠道",
+            cell: (p) => PaymentChannelLabels[p.channel] ?? p.channel,
+          },
+          {
+            key: "voucherNo",
+            header: "凭证号",
+            cell: (p) => <span className="font-mono text-xs">{p.voucherNo || "—"}</span>,
+          },
+          {
+            key: "amount",
+            header: "金额",
+            className: "text-right",
+            cell: (p) => <span className="font-mono">{formatMoney(p.amount)}</span>,
+          },
+          {
+            key: "paidAt",
+            header: "付款时间",
+            cell: (p) => (
+              <span className="whitespace-nowrap font-mono text-xs">
+                {formatDateTime(p.paidAt)}
+              </span>
+            ),
+          },
+        ]}
+        data={data.payments}
+        rowKey={(p) => p.paymentCode}
+        emptyText="暂无收付款记录"
+      />
+
+      <PaymentDialog open={payOpen} onOpenChange={setPayOpen} defaultOrder={data} />
     </div>
   )
 }
