@@ -450,7 +450,9 @@ services:
     mem_limit: 128m
     healthcheck:
       # nginx:alpine 自带 busybox wget。
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:80/"]
+      # 用 127.0.0.1 而非 localhost：容器内 localhost 优先解析为 IPv6 ::1，
+      # 而 nginx 只监听 IPv4 80，busybox wget 连 ::1 会 Connection refused（导致永远 unhealthy）
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:80/"]
       interval: 30s
       timeout: 5s
       retries: 3
