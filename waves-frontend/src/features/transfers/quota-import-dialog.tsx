@@ -6,12 +6,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { type EditableRow, EditableRowsTable } from "@/features/tasks/import-rows-table"
+import { GlideImportSheet } from "@/features/tasks/glide-import-sheet"
+import type { EditableRow } from "@/features/tasks/import-rows-table"
 import { importQuotaBatch } from "@/lib/api/transfer"
 import type { TemplateColumn } from "@/lib/schemas/task"
-import { parseImportBuffer } from "@/lib/xlsx"
+import { type SheetColumn, parseImportSheetBuffer } from "@/lib/xlsx"
 import { useQueryClient } from "@tanstack/react-query"
-import { ArrowLeftIcon, FileSpreadsheetIcon, Loader2Icon, UploadIcon } from "lucide-react"
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  FileSpreadsheetIcon,
+  Loader2Icon,
+  UploadIcon,
+} from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -80,6 +87,8 @@ export function QuotaImportDialog({
   const [parsing, setParsing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [rows, setRows] = useState<EditableRow[] | null>(null)
+  const [customColumns, setCustomColumns] = useState<SheetColumn[]>([])
+  const [missingHeaders, setMissingHeaders] = useState<string[]>([])
   const [fileName, setFileName] = useState<string | null>(null)
   const [results, setResults] = useState<GroupResult[] | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -87,6 +96,8 @@ export function QuotaImportDialog({
 
   function reset() {
     setRows(null)
+    setCustomColumns([])
+    setMissingHeaders([])
     setFileName(null)
     setResults(null)
   }
@@ -94,10 +105,17 @@ export function QuotaImportDialog({
   async function parseFile(file: File) {
     setParsing(true)
     try {
-      const parsed = await parseImportBuffer(file, QUOTA_COLUMNS)
-      setRows(parsed.map((r, i) => ({ key: i + 1, values: r })))
+      const sheet = await parseImportSheetBuffer(file, QUOTA_COLUMNS)
+      const parsedRows = sheet.rows.map((r, i) => ({ key: i + 1, values: r }))
+      setRows(
+        parsedRows.length > 0 ? parsedRows : [1, 2, 3, 4, 5].map((k) => ({ key: k, values: {} })),
+      )
+      setCustomColumns(sheet.columns.filter((c) => c.kind === "custom"))
+      setMissingHeaders(sheet.missingHeaders)
       setFileName(file.name)
-      toast.success(`解析完成：${parsed.length} 行额度`)
+      const extraNote =
+        sheet.extraHeaders.length > 0 ? `，保留 ${sheet.extraHeaders.length} 个自定义辅助列` : ""
+      toast.success(`解析完成：${parsedRows.length} 行额度${extraNote}`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "文件解析失败")
     } finally {
@@ -105,14 +123,18 @@ export function QuotaImportDialog({
     }
   }
 
+  const filledRows = (rows ?? []).filter((r) =>
+    QUOTA_COLUMNS.some((c) => (r.values[c.header] ?? "").trim() !== ""),
+  )
+
   /** 按 transferPlanCode 分组提交；importTaskCode 幂等键每次导入唯一（失败重试复用同键防止半重复）。 */
   async function submitAll() {
-    if (!rows || rows.length === 0) return
+    if (filledRows.length === 0) return
     const groups = new Map<
       string,
       { toWarehouseCode: string; skuCode: string; quantity: number }[]
     >()
-    for (const r of rows) {
+    for (const r of filledRows) {
       const planCode = (r.values.transferPlanCode ?? "").trim()
       const toWarehouse = (r.values.toWarehouseCode ?? "").trim()
       const sku = (r.values.skuCode ?? "").trim()
@@ -165,10 +187,6 @@ export function QuotaImportDialog({
     await queryClient.invalidateQueries({ queryKey: ["transfer-plan"] })
   }
 
-  const filledRows = (rows ?? []).filter((r) =>
-    Object.values(r.values).some((v) => v.trim() !== ""),
-  )
-
   return (
     <Dialog
       open={open}
@@ -179,7 +197,7 @@ export function QuotaImportDialog({
         }
       }}
     >
-      <DialogContent className="flex max-h-[90vh] max-w-4xl flex-col overflow-y-auto">
+      <DialogContent className="inset-0 m-auto flex h-fit max-h-[92vh] max-w-5xl translate-x-0 translate-y-0 transform-none flex-col overflow-y-auto">
         <DialogHeader>
           <DialogTitle>导入额度批次</DialogTitle>
           <DialogDescription>
@@ -224,6 +242,7 @@ export function QuotaImportDialog({
             <UploadIcon className="text-muted-foreground size-8" />
             <p className="text-sm font-medium">拖拽 xlsx 到此处，或点击选择</p>
             <Button
+              type="button"
               variant="outline"
               size="sm"
               disabled={parsing}
@@ -234,6 +253,7 @@ export function QuotaImportDialog({
             </Button>
             <p className="text-muted-foreground text-xs">或</p>
             <Button
+              type="button"
               size="sm"
               onClick={() => {
                 setRows([
@@ -241,7 +261,10 @@ export function QuotaImportDialog({
                     key: 1,
                     values: Object.fromEntries(QUOTA_COLUMNS.map((c) => [c.header, c.example])),
                   },
+                  ...[2, 3, 4, 5].map((k) => ({ key: k, values: {} })),
                 ])
+                setCustomColumns([])
+                setMissingHeaders([])
                 setFileName(null)
               }}
             >
@@ -250,21 +273,50 @@ export function QuotaImportDialog({
           </div>
         ) : results === null ? (
           <div className="space-y-3">
-            <div className="text-muted-foreground flex items-center gap-2 text-sm">
-              {fileName ? (
-                <>
-                  <FileSpreadsheetIcon className="size-4" /> {fileName} · {filledRows.length} 行
-                </>
-              ) : (
-                <span>在线录入（首行为示例数据，可修改；支持从 Excel 复制粘贴）</span>
-              )}
+            <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                {fileName ? (
+                  <>
+                    <FileSpreadsheetIcon className="size-4" /> {fileName} · {filledRows.length} 行
+                  </>
+                ) : (
+                  <span>在线录入（首行为示例数据，支持自由添加自定义辅助列与 Excel 粘贴）</span>
+                )}
+              </div>
+              {customColumns.length > 0 ? (
+                <span className="text-primary">
+                  已保留 {customColumns.length} 个自定义辅助列（提交时自动忽略）
+                </span>
+              ) : null}
             </div>
-            <EditableRowsTable columns={QUOTA_COLUMNS} rows={rows} onChange={setRows} />
+            {missingHeaders.length > 0 ? (
+              <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  文件缺少必填列：<strong>{missingHeaders.join("、")}</strong>
+                  。可直接在对应列补填，或通过自定义列表头菜单快速映射。
+                </span>
+              </div>
+            ) : null}
+            <GlideImportSheet
+              templateColumns={QUOTA_COLUMNS}
+              rows={rows}
+              onChange={setRows}
+              customColumns={customColumns}
+              onCustomColumnsChange={setCustomColumns}
+            />
             <div className="flex items-center justify-between">
-              <Button variant="ghost" size="sm" disabled={submitting} onClick={() => reset()}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={submitting}
+                onClick={() => reset()}
+              >
                 <ArrowLeftIcon className="size-4" /> 重新选择
               </Button>
               <Button
+                type="button"
                 size="sm"
                 onClick={submitAll}
                 disabled={submitting || filledRows.length === 0}

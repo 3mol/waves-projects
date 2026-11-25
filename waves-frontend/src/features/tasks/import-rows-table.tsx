@@ -36,16 +36,22 @@ function valueOfRow(
 }
 
 /**
- * 数据源列批量存在性（在线表格/文件预览共用）：
+ * 数据源列批量存在性与名称解析（在线表格/文件预览共用）：
  * 行数据变化后防抖 800ms，整列非空去重值一次存在性查询，
- * 返回 header → 不存在的值集合（调用方据此红框标出）。
+ * 返回 `invalidByColumn`（header → 不存在的值集合）与 `namesByColumn`（header → 编码→展示名映射）。
  * 批量校验失败不打扰录入（失焦单格 exact 与预检查兜底）。
  */
-function useDatasourceExistence(
+export function useDatasourceValidation(
   columns: TemplateColumn[],
   rows: Array<Record<string, unknown> & { values?: Record<string, string> }>,
-): Record<string, Set<string>> {
-  const [invalidByColumn, setInvalidByColumn] = useState<Record<string, Set<string>>>({})
+): {
+  invalidByColumn: Record<string, Set<string>>
+  namesByColumn: Record<string, Map<string, string>>
+} {
+  const [state, setState] = useState<{
+    invalidByColumn: Record<string, Set<string>>
+    namesByColumn: Record<string, Map<string, string>>
+  }>({ invalidByColumn: {}, namesByColumn: {} })
   const datasourceColumns = useMemo(
     () => columns.filter((c) => c.dataType === "DICT" && c.enumValues == null && c.dataSource),
     [columns],
@@ -62,10 +68,15 @@ function useDatasourceExistence(
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 行数据变化以 fingerprintKey 判等去抖，直接依赖 rows 会每次击键都触发请求
   useEffect(() => {
-    if (datasourceColumns.length === 0) return
+    if (datasourceColumns.length === 0) {
+      setState({ invalidByColumn: {}, namesByColumn: {} })
+      return
+    }
+    let cancelled = false
     const columnsToCheck = datasourceColumns
     const timer = setTimeout(async () => {
-      const next: Record<string, Set<string>> = {}
+      const nextInvalid: Record<string, Set<string>> = {}
+      const nextNames: Record<string, Map<string, string>> = {}
       for (const c of columnsToCheck) {
         const values = [
           ...new Set(rows.map((r) => valueOfRow(r, c.header).trim()).filter((v) => v !== "")),
@@ -74,18 +85,35 @@ function useDatasourceExistence(
         try {
           const hits = await checkDatasourceExistence(c.dataSource as string, values)
           const missing = new Set(hits.filter((h) => !h.exists).map((h) => h.value))
-          if (missing.size > 0) next[c.header] = missing
+          if (missing.size > 0) nextInvalid[c.header] = missing
+          const nameMap = new Map<string, string>()
+          for (const h of hits) {
+            if (h.exists && h.name) nameMap.set(h.value, h.name)
+          }
+          if (nameMap.size > 0) nextNames[c.header] = nameMap
         } catch {
           // 批量校验失败静默跳过，不打扰录入
         }
       }
-      setInvalidByColumn(next)
+      if (!cancelled) {
+        setState({ invalidByColumn: nextInvalid, namesByColumn: nextNames })
+      }
     }, 800)
-    return () => clearTimeout(timer)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
     // rows 引用每次编辑都变，靠 fingerprintKey 判等去抖
   }, [fingerprintKey])
 
-  return invalidByColumn
+  return state
+}
+
+function useDatasourceExistence(
+  columns: TemplateColumn[],
+  rows: Array<Record<string, unknown> & { values?: Record<string, string> }>,
+): Record<string, Set<string>> {
+  return useDatasourceValidation(columns, rows).invalidByColumn
 }
 
 /** 分页导航（第 X / Y 页 + 前后翻页），共用小组件。 */
