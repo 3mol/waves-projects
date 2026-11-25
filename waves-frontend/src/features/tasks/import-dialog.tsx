@@ -69,7 +69,9 @@ export function ImportDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="inset-0 m-auto flex h-fit max-h-[92vh] max-w-5xl translate-x-0 translate-y-0 transform-none flex-col overflow-y-auto">
+      {/* translate-none 真正清除 translate 属性（transform-none 清不掉 Tailwind v4 的独立 translate），
+          否则 DialogContent 会成为 fixed 后代的 containing block，Glide 编辑器 portal 以视口为基准的定位整体偏移 */}
+      <DialogContent className="inset-0 m-auto flex h-fit max-h-[92vh] max-w-5xl translate-none flex-col overflow-y-auto">
         <DialogHeader>
           <DialogTitle>导入</DialogTitle>
           <DialogDescription>{descriptionFor(stage)}</DialogDescription>
