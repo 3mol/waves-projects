@@ -261,15 +261,56 @@ function mockFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
   if (path.startsWith("/api/task/template/")) {
     return Promise.resolve(ok(TEMPLATE))
   }
-  if (path.startsWith("/api/task/datasource")) {
-    const kw = decodeURIComponent(path.split("keyword=")[1] ?? "")
+  if (path === "/api/task/datasource-existence" && method === "POST") {
     const spus = [
       { code: "SPU-001", name: "红色卫衣" },
       { code: "SPU-002", name: "蓝色牛仔裤" },
       { code: "SPU-003", name: "白色T恤" },
+      { code: "SPU-004", name: "运动连帽衫" },
+      { code: "SPU-005", name: "羊毛针织衫" },
+      { code: "SPU-006", name: "轻薄冲锋衣" },
     ]
+    let values: string[] = []
+    if (typeof init?.body === "string") {
+      try {
+        const parsed = JSON.parse(init.body) as { values?: string[] }
+        values = parsed.values ?? []
+      } catch {
+        values = []
+      }
+    }
     return Promise.resolve(
-      ok(kw ? spus.filter((s) => s.name.includes(kw) || s.code.includes(kw.toUpperCase())) : spus),
+      ok(
+        values.map((value) => {
+          const hit = spus.find((s) => s.code === value)
+          return { value, exists: hit != null, name: hit?.name ?? null }
+        }),
+      ),
+    )
+  }
+  if (path === "/api/task/datasource" || path.startsWith("/api/task/datasource?")) {
+    const sp = new URL(url, "http://localhost").searchParams
+    const kw = (sp.get("keyword") ?? "").trim()
+    const mode = sp.get("mode") ?? "fuzzy"
+    const spus = [
+      { code: "SPU-001", name: "红色卫衣" },
+      { code: "SPU-002", name: "蓝色牛仔裤" },
+      { code: "SPU-003", name: "白色T恤" },
+      { code: "SPU-004", name: "运动连帽衫" },
+      { code: "SPU-005", name: "羊毛针织衫" },
+      { code: "SPU-006", name: "轻薄冲锋衣" },
+    ]
+    if (mode === "exact") {
+      return Promise.resolve(ok(spus.filter((s) => s.code === kw)))
+    }
+    return Promise.resolve(
+      ok(
+        kw
+          ? spus.filter(
+              (s) => s.name.includes(kw) || s.code.toLowerCase().includes(kw.toLowerCase()),
+            )
+          : spus,
+      ),
     )
   }
   if (
@@ -308,6 +349,7 @@ export const decorators: Decorator[] = [
       <QueryClientProvider client={queryClient}>
         <Story />
         <Toaster />
+        <div id="portal" style={{ position: "fixed", left: 0, top: 0, zIndex: 9999 }} />
       </QueryClientProvider>
     )
   },
