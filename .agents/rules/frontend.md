@@ -8,7 +8,7 @@ globs: "**/waves-frontend/**"
 ## 1. 工程定位与环境
 
 - `waves-frontend/` 是独立 pnpm 工程（非 Maven 模块），覆盖 7 个业务域 + 任务中心（含 Storybook 8 调试台）；技术栈与依赖清单以 `waves-frontend/package.json` 为准（架构见 `docs/frontend-architecture-design.md`）。
-- **版本约束**：本地研发与 CI 使用 **Node.js 22 + pnpm 11**（对齐 `waves-frontend/pnpm-workspace.yaml` 的 `allowBuilds`）；`waves-frontend/Dockerfile` 当前仍为 Node 20 + pnpm 9.15（跨环境变更时注意差异）。
+- **版本约束**：本地研发、CI 与 `waves-frontend/Dockerfile` 统一使用 **Node.js 22 + pnpm 11**（对齐 `waves-frontend/pnpm-workspace.yaml` 的 `allowBuilds`）。
 
 ## 2. 常用命令
 

@@ -40,7 +40,7 @@
 - **后端**：Java 21、Kotlin 2.1.20、Spring Boot 3.4.2、Spring Cloud 2024.0.0（Gateway / OpenFeign）、Maven 3.9（wrapper `3.9.12`）
 - **存储**：默认进程内 `ConcurrentHashMap`（`in-memory`）；`db` profile 为 PostgreSQL 16 + Spring Data JPA + Flyway（8 个持久化服务独立 database，`ddl-auto=validate`）
 - **消息**：Kafka（KRaft 单节点，compose 提供；消费端配置 3 次重试 + DLT 死信兜底）
-- **前端**：React 19、TypeScript 5.7、Vite 6、TanStack Router / Query / Table、Zod、Tailwind CSS v4、Radix UI / shadcn/ui、`@e965/xlsx`、Vitest + Testing Library、Storybook 8、Biome、pnpm 11（本地开发与 CI 为 Node 22 + pnpm 11；Docker 镜像构建阶段当前使用 Node 20 + pnpm 9.15）
+- **前端**：React 19、TypeScript 5.7、Vite 6、TanStack Router / Query / Table、Zod、Tailwind CSS v4、Radix UI / shadcn/ui、`@e965/xlsx`、Vitest + Testing Library、Storybook 8、Biome、pnpm 11（本地开发、CI 与 Docker 构建统一使用 Node 22 + pnpm 11）
 - **监控与 CI**：Actuator + Micrometer / Prometheus + Grafana；GitHub Actions 差异测试 + JaCoCo 覆盖率报告
 
 ## 架构

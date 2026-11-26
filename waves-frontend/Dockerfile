@@ -4,15 +4,15 @@
 # 注意：与后端服务不同，前端构建上下文是子目录。
 
 # ---------- Build stage ----------
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 WORKDIR /app
 
-# 启用 pnpm（锁定到 9.x：与 Node 20 兼容，与 lockfileVersion 9.0 匹配）
-RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+# 启用 pnpm（锁定到 11.9.0：与 CI / 本地研发的 Node 22 + pnpm 11 环境对齐）
+RUN corepack enable && corepack prepare pnpm@11.9.0 --activate
 
 # 先装依赖（命中缓存层）
-# 构建脚本白名单（pnpm.onlyBuiltDependencies）在 package.json 中，随文件一起 COPY。
-COPY package.json pnpm-lock.yaml ./
+# 构建脚本白名单（allowBuilds）位于 pnpm-workspace.yaml 中，随依赖清单一起 COPY。
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 # 再构建
