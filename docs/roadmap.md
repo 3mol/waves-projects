@@ -43,7 +43,6 @@
 - Kafka 尚未引入 Transactional Outbox（极端进程崩溃下仍存在业务写库与消息发送非原子窗口），全仓 DLT 缺少消费重放机制与积压告警。
 - E2E（`waves-test` 7 组测试）与 `db` profile 全栈冒烟仍依赖手工触发，尚未接入 CI 定时或手动 workflow。
 - 单测覆盖仍不均衡：`waves-logistics` 与 `waves-gateway` 仍无单测，`goods` / `purchase` / `inventory` 覆盖仍偏薄；JaCoCo 仅接入 4 个模块（`order-sync` / `settlement` / `task` / `transfer`）且无覆盖率门禁；前端虽有 Vitest 工具/契约测试，但缺组件与交互测试。
-- `waves-frontend/Dockerfile` 构建环境仍为 Node 20 + pnpm 9.15，与 CI / 本地研发的 Node 22 + pnpm 11 存在版本差异。
 - 声明式导入/导出框架当前仅试点 `goods.sku`，配置外部化（#48）尚未落地；`waves-task` 文件存储默认落本地磁盘，未支持多实例共享对象存储。
 - 无服务发现/配置中心；跨服务一致性依赖事件最终一致，没有分布式事务。
 
@@ -67,7 +66,7 @@
 - [ ] `db` profile 自动化冒烟：compose 起全栈跑关键链路验证
 - [ ] E2E 自动化：compose + `waves-test` 接入 nightly 或手动 GitHub workflow
 - [ ] 关键脚本回归：`scripts/happy-path.sh`、`test-product-center.sh`、`transfer-test.sh`（核对调拨 DDD 改造后脚本兼容性）
-- [ ] 对齐容器构建环境：`waves-frontend/Dockerfile` 升级至 Node 22 + pnpm 11（与 CI 一致）
+- [x] 对齐容器构建环境：`waves-frontend/Dockerfile` 升级至 Node 22 + pnpm 11（与 CI 一致）（#60）
 - [ ] 补充运行手册：启动顺序、常见故障、本地 `db` 切换、DLT 死信排查与清理
 
 **出口标准**：main 绿；文档与实现一致；`db` profile 与 E2E 在 CI 可一键复跑；阶段 0 剩余运维脚本/镜像对齐项清零。
