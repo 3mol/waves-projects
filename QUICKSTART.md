@@ -9,8 +9,8 @@
 | JDK | 21 | 后端编译与运行 |
 | Maven | 3.6+，或使用仓库自带 `./mvnw`（wrapper 3.9.12） | 构建后端 |
 | Docker | 24+（含 Compose 插件） | 一键启动全系统 / Kafka / PostgreSQL |
-| Node.js | 20 | 前端 |
-| pnpm | 9 | 前端包管理 |
+| Node.js | 22 | 前端 |
+| pnpm | 11 | 前端包管理 |
 | curl、jq | — | 调用接口与运行测试脚本 |
 | python3 | 3.x | 运行 `test-product-center.sh` 解析 JSON |
 
@@ -116,7 +116,7 @@ docker compose -f docker-compose.kafka.yml up -d
 
 ## 🚀 方式三：前端开发
 
-前置：Node 20 + pnpm 9。开发服务器监听 `127.0.0.1:5173`，`/api` 代理到网关 `:8080`：
+前置：Node 22 + pnpm 11。开发服务器监听 `127.0.0.1:5173`，`/api` 代理到网关 `:8080`：
 
 ```bash
 cd waves-frontend
