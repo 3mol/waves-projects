@@ -6,8 +6,8 @@ Waves 电商系统的后台管理前端。Vite + React 19 + TypeScript SPA。
 
 ## 环境要求
 
-- Node ≥ 20（推荐 22+）
-- pnpm ≥ 9.15（与 CI / Dockerfile 锁定的 9.15.0 一致，首次安装见下文）
+- Node ≥ 22（与 CI / Dockerfile 使用的 Node 22 一致）
+- pnpm 11（与 CI / Dockerfile 锁定的 11.9.0 一致，首次安装见下文）
 
 若系统未装 pnpm，使用官方独立安装：
 
