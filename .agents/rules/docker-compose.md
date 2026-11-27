@@ -15,6 +15,7 @@ description: 构建 Docker 镜像、修改 Dockerfile / Dockerfile.base / docker
 ## 2. 容器编排与运行模式
 
 - **全容器化**：`docker compose up -d` 启动 Kafka + PostgreSQL + Prometheus + Grafana + 10 后端 + 前端；8 个持久化服务默认 `SPRING_PROFILES_ACTIVE=db`，`waves-order-sync` 默认 Mock 拉单，`waves-gateway` 用 `docker` profile。
+- **E2E / `db-smoke` 覆盖**：`docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d ...` 关闭 `waves-order-sync` Mock 拉单，配合 `.github/workflows/e2e.yml` 驱动 `smoke` / `db-smoke` / `integration`。
 - **加固基线**：`docker-compose.yml` 已配置 `condition: service_healthy` 就绪依赖、`restart: unless-stopped` 与容器 `mem_limit`。
 - **混合调试**（仅容器化 Kafka，服务跑宿主机连 `localhost:9092`）：`docker compose -f docker-compose.kafka.yml up -d`
 
