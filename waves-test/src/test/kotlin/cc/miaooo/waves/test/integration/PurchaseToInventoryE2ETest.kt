@@ -1,5 +1,6 @@
 package cc.miaooo.waves.test.integration
 
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.test.common.InventoryResponse
 import cc.miaooo.waves.test.common.InventoryTransactionResponse
 import cc.miaooo.waves.test.common.PurchaseOrderResponse
@@ -7,8 +8,8 @@ import cc.miaooo.waves.test.common.ReceiveOrderResponse
 import cc.miaooo.waves.test.common.ServiceUrls
 import cc.miaooo.waves.test.common.TestClient
 import cc.miaooo.waves.test.common.TestFixture
+import cc.miaooo.waves.test.common.assertErrorCode
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
@@ -54,9 +55,9 @@ class PurchaseToInventoryE2ETest {
         assertThat(inv.availableQty).isEqualTo(80)
 
         // Transaction should be recorded under PURCHASE_INBOUND
-        val txs = inventory.get<Array<InventoryTransactionResponse>>(
+        val txs = inventory.getPage<InventoryTransactionResponse>(
             "/api/inventory/transaction?warehouseCode=$wh&skuCode=$sku"
-        )
+        ).content
         val purchaseInbound = txs.find { it.txType == "PURCHASE_INBOUND" }
         assertThat(purchaseInbound).isNotNull
         assertThat(purchaseInbound!!.quantity).isEqualTo(80)
@@ -136,9 +137,9 @@ class PurchaseToInventoryE2ETest {
         assertThat(inv.availableQty).isEqualTo(130)
 
         // Single PURCHASE_INBOUND transaction with aggregated quantity
-        val txs = inventory.get<Array<InventoryTransactionResponse>>(
+        val txs = inventory.getPage<InventoryTransactionResponse>(
             "/api/inventory/transaction?warehouseCode=$wh&skuCode=$sku"
-        ).filter { it.txType == "PURCHASE_INBOUND" }
+        ).content.filter { it.txType == "PURCHASE_INBOUND" }
         assertThat(txs).hasSize(1)
         assertThat(txs[0].quantity).isEqualTo(130)
     }
@@ -157,10 +158,9 @@ class PurchaseToInventoryE2ETest {
         purchase.put<PurchaseOrderResponse>("/api/purchase-order/code/$po/confirm")
         purchase.put<PurchaseOrderResponse>("/api/purchase-order/code/$po/ship")
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.RECEIVE_QTY_EXCEED) {
             createReceiveOrder(ro, supplier, wh, po, sku, quantity = 999)
-        }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("4008")
+        }
     }
 
     @Test
@@ -173,10 +173,9 @@ class PurchaseToInventoryE2ETest {
         createPurchaseOrder(po, supplier, sku, quantity = 10, unitPrice = 100)
 
         // Cannot confirm a DRAFT PO (must submit first)
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.PO_STATUS_INVALID) {
             purchase.put<PurchaseOrderResponse>("/api/purchase-order/code/$po/confirm")
-        }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("4005")
+        }
     }
 
     private fun createPurchaseOrder(

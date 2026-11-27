@@ -1,5 +1,6 @@
 package cc.miaooo.waves.test.integration
 
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.test.common.FreightResponse
 import cc.miaooo.waves.test.common.FreightTemplateResponse
 import cc.miaooo.waves.test.common.LogisticsChannelResponse
@@ -8,8 +9,8 @@ import cc.miaooo.waves.test.common.ShipmentEventResponse
 import cc.miaooo.waves.test.common.ShipmentResponse
 import cc.miaooo.waves.test.common.TestClient
 import cc.miaooo.waves.test.common.TestFixture
+import cc.miaooo.waves.test.common.assertErrorCode
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
@@ -27,10 +28,10 @@ class LogisticsE2ETest {
 
         val fetched = logistics.get<LogisticsChannelResponse>("/api/logistics-channel/code/$code")
         assertThat(fetched.carrier).isEqualTo("DHL")
-        assertThat(fetched.supportedLogisticsAttributes).containsExactly("普货", "带电")
+        assertThat(fetched.supportedLogisticsAttributes).containsExactlyInAnyOrder("普货", "带电")
         assertThat(fetched.enabled).isTrue()
 
-        val list = logistics.get<Array<LogisticsChannelResponse>>("/api/logistics-channel")
+        val list = logistics.getAllPages<LogisticsChannelResponse>("/api/logistics-channel")
         assertThat(list.map { it.code }).contains(code)
     }
 
@@ -39,7 +40,7 @@ class LogisticsE2ETest {
         val prefix = "LogChDup"
         val code = fixture.createChannel(prefix)
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.CHANNEL_CODE_DUPLICATE) {
             logistics.post<LogisticsChannelResponse>(
                 "/api/logistics-channel",
                 mapOf(
@@ -51,7 +52,7 @@ class LogisticsE2ETest {
                     "enabled" to true
                 )
             )
-        }.isInstanceOf(AssertionError::class.java).hasMessageContaining("6002")
+        }
     }
 
     @Test
@@ -88,12 +89,12 @@ class LogisticsE2ETest {
         val channel = fixture.createChannel(prefix)
         // No template created for this zone
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.FREIGHT_TEMPLATE_NOT_FOUND) {
             logistics.post<FreightResponse>(
                 "/api/freight/calculate",
                 mapOf("channelCode" to channel, "destinationZone" to "未知区域", "weight" to BigDecimal("1.0"))
             )
-        }.isInstanceOf(AssertionError::class.java).hasMessageContaining("6009")
+        }
     }
 
     @Test
@@ -102,11 +103,11 @@ class LogisticsE2ETest {
         val channel = fixture.createChannel(prefix)
         fixture.createFreightTemplate(prefix, channel, zone = "欧洲")
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.FREIGHT_ZONE_DUPLICATE) {
             logistics.post<FreightTemplateResponse>(
                 "/api/freight-template",
                 mapOf(
-                    "code" to "FT-OTHER-$prefix",
+                    "code" to fixture.code("FT-OTHER-$prefix"),
                     "channelCode" to channel,
                     "destinationZone" to "欧洲",
                     "firstWeight" to BigDecimal("1.0"),
@@ -115,7 +116,7 @@ class LogisticsE2ETest {
                     "additionalWeightPrice" to BigDecimal("35")
                 )
             )
-        }.isInstanceOf(AssertionError::class.java).hasMessageContaining("6011")
+        }
     }
 
     @Test
@@ -147,7 +148,7 @@ class LogisticsE2ETest {
         val prefix = "LogShpAttr"
         val channel = fixture.createChannel(prefix, attrs = listOf("普货"))
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.LOGISTICS_ATTR_NOT_SUPPORTED) {
             logistics.post<ShipmentResponse>(
                 "/api/shipment",
                 mapOf(
@@ -160,14 +161,14 @@ class LogisticsE2ETest {
                     "logisticsAttributes" to listOf("危险品")
                 )
             )
-        }.isInstanceOf(AssertionError::class.java).hasMessageContaining("6008")
+        }
     }
 
     @Test
     fun `shipment rejects duplicate package with 6007`() {
         val prefix = "LogShpPkg"
         val channel = fixture.createChannel(prefix)
-        val pkgCode = "PKG-${fixture.code(prefix)}"
+        val pkgCode = fixture.code("PKG-$prefix")
         logistics.post<ShipmentResponse>(
             "/api/shipment",
             mapOf(
@@ -180,7 +181,7 @@ class LogisticsE2ETest {
             )
         )
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.PACKAGE_ALREADY_SHIPPED) {
             logistics.post<ShipmentResponse>(
                 "/api/shipment",
                 mapOf(
@@ -192,7 +193,7 @@ class LogisticsE2ETest {
                     "weight" to BigDecimal("0.4")
                 )
             )
-        }.isInstanceOf(AssertionError::class.java).hasMessageContaining("6007")
+        }
     }
 
     @Test
@@ -238,9 +239,9 @@ class LogisticsE2ETest {
             )
         )
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.SHIPMENT_STATUS_INVALID) {
             logistics.put<ShipmentResponse>("/api/shipment/code/$shipmentCode/pick-up")
-        }.isInstanceOf(AssertionError::class.java).hasMessageContaining("6006")
+        }
     }
 
     @Test
@@ -319,7 +320,7 @@ class LogisticsE2ETest {
     fun `query by package returns matching shipment`() {
         val prefix = "LogShpByPkg"
         val channel = fixture.createChannel(prefix)
-        val pkgCode = "PKG-${fixture.code(prefix)}"
+        val pkgCode = fixture.code("PKG-$prefix")
         val shipmentCode = fixture.code("SHP-$prefix")
         logistics.post<ShipmentResponse>(
             "/api/shipment",
@@ -333,7 +334,7 @@ class LogisticsE2ETest {
             )
         )
 
-        val list = logistics.get<Array<ShipmentResponse>>("/api/shipment/by-package/$pkgCode")
+        val list = logistics.getList<ShipmentResponse>("/api/shipment/by-package/$pkgCode")
         assertThat(list).hasSize(1)
         assertThat(list[0].shipmentCode).isEqualTo(shipmentCode)
     }

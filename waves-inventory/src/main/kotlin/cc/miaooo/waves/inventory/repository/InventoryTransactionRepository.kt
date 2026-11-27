@@ -13,5 +13,11 @@ interface InventoryTransactionRepository {
 
     fun listByWarehouseAndSku(warehouseCode: String?, skuCode: String?): List<InventoryTransaction>
 
+    fun findByWarehouseAndSku(
+        warehouseCode: String?,
+        skuCode: String?,
+        pageable: Pageable,
+    ): Page<InventoryTransaction>
+
     fun findAll(pageable: Pageable): Page<InventoryTransaction>
 }

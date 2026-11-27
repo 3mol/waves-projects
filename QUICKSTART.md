@@ -11,8 +11,7 @@
 | Docker | 24+（含 Compose 插件） | 一键启动全系统 / Kafka / PostgreSQL |
 | Node.js | 22 | 前端 |
 | pnpm | 11 | 前端包管理 |
-| curl、jq | — | 调用接口与运行测试脚本 |
-| python3 | 3.x | 运行 `test-product-center.sh` 解析 JSON |
+| curl、jq | — | 手动调用接口与排障 |
 
 ## 🏗️ 架构速览
 
@@ -154,26 +153,19 @@ curl http://localhost:8080/actuator/gateway/routes
 
 ## ✅ 验证
 
-启动对应服务后，可以先用脚本验证主流程：
+集成测试与冒烟测试统一位于 `waves-test`，默认被 `pom.xml` 的 `excludedGroups` 排除；它们通过真实 HTTP 调用各服务（支持在 `db` profile 下幂等反复运行）：
 
 ```bash
-# 采购 → 入库 → 销售订单 → 履约 → 出库（经网关，需 goods/inventory/logistics/purchase/order + gateway）
-./scripts/happy-path.sh
+# 先启动全栈 compose（docker compose up -d）或本地按序启动服务与 Kafka
 
-# 商品中心 API（直连 8081）
-./test-product-center.sh
+# 1. 网关冒烟（GatewayRoutingE2ETest + GatewayHappyPathE2ETest）
+./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke
 
-# 调拨链路，会自行启动 Kafka 和所需服务
-./transfer-test.sh
-```
-
-`happy-path.sh` 使用固定单据编码（如 `PO-001`、`SO-001`），重复运行前先重启相关业务服务清空 in-memory 数据。
-
-集成测试位于 `waves-test`，默认被排除；它们通过真实 HTTP 调用各服务：
-
-```bash
-# 先启动 goods、inventory、purchase、order、logistics、settlement、transfer 和 Kafka
+# 2. 全量 9 组 E2E 集成测试
 ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration
+
+# 3. 经网关 :8080 统一调用全部业务域
+./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration -Duse.gateway=true
 ```
 
 服务地址可用系统属性覆盖：`-Dgoods.url=... -Dinventory.url=...`（详见 `waves-test/src/test/kotlin/.../ServiceUrls.kt`）。
@@ -217,7 +209,7 @@ curl -s "$GW/api/goods?page=0&size=20"
 }
 ```
 
-完整的采购、入库、履约和出库链路请直接运行 `./scripts/happy-path.sh`；结算链路和事件设计参考 `docs/settlement-module-design.md`、`docs/kafka-domain-event-design.md`。
+完整的采购、入库、履约和出库链路请运行 `./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke`；结算链路和事件设计参考 `docs/settlement-module-design.md`、`docs/kafka-domain-event-design.md`。
 
 ## 🔍 故障排查
 
@@ -244,7 +236,7 @@ docker compose -f docker-compose.kafka.yml ps
 
 ### 4. 数据重复 / 编码已存在
 
-默认 `in-memory` 数据存在 JVM 堆内，重启服务即清空。`happy-path.sh`、`test-product-center.sh` 使用固定编码，重复运行前先重启对应服务。
+默认 `in-memory` 数据存在 JVM 堆内，重启服务即清空；compose 默认启用 `db` profile 持久化到 PostgreSQL，清空数据可执行 `docker compose down -v`。`waves-test` 所有 E2E 用例均通过 `TestFixture.code(...)` 添加 `runId` 后缀，支持在持久化 `db` profile 下连续重复运行。
 
 ### 5. 网关 404 / 503
 
