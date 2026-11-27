@@ -1,5 +1,6 @@
 package cc.miaooo.waves.test.integration
 
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.test.common.PurchaseOrderResponse
 import cc.miaooo.waves.test.common.ReceiveOrderResponse
 import cc.miaooo.waves.test.common.ServiceUrls
@@ -8,8 +9,8 @@ import cc.miaooo.waves.test.common.SettlementOrderResponse
 import cc.miaooo.waves.test.common.ShipmentResponse
 import cc.miaooo.waves.test.common.TestClient
 import cc.miaooo.waves.test.common.TestFixture
+import cc.miaooo.waves.test.common.assertErrorCode
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -167,10 +168,12 @@ class SettlementE2ETest {
         val supplier = fixture.createSupplier(prefix)
 
         // Two separate receives against the same supplier
-        receivePurchaseOrder("${prefix}A", supplier, wh, sku, quantity = 5, unitPrice = BigDecimal("100"))
-        receivePurchaseOrder("${prefix}B", supplier, wh, sku, quantity = 3, unitPrice = BigDecimal("100"))
+        val roA = receivePurchaseOrder("${prefix}A", supplier, wh, sku, quantity = 5, unitPrice = BigDecimal("100"))
+        val roB = receivePurchaseOrder("${prefix}B", supplier, wh, sku, quantity = 3, unitPrice = BigDecimal("100"))
+        awaitSettlementItem("PURCHASE_INBOUND", "IB-$roA")
+        awaitSettlementItem("PURCHASE_INBOUND", "IB-$roB")
 
-        val before = settlement.get<Array<SettlementItemResponse>>("/api/settlement-item?unbilled=true&direction=PAYABLE")
+        val before = settlement.getAllPages<SettlementItemResponse>("/api/settlement-item?unbilled=true&direction=PAYABLE")
             .filter { it.counterpartyCode == supplier }
         assertThat(before).hasSize(2)
 
@@ -190,15 +193,16 @@ class SettlementE2ETest {
         val sku = fixture.createSku(prefix)
         val wh = fixture.createWarehouse(prefix)
         val supplier = fixture.createSupplier(prefix)
-        receivePurchaseOrder(prefix, supplier, wh, sku, quantity = 1, unitPrice = BigDecimal("10"))
+        val ro = receivePurchaseOrder(prefix, supplier, wh, sku, quantity = 1, unitPrice = BigDecimal("10"))
+        awaitSettlementItem("PURCHASE_INBOUND", "IB-$ro")
 
         val periodStart = java.time.LocalDate.now().withDayOfMonth(1)
         val periodEnd = java.time.LocalDate.now()
         fixture.createSettlementOrder(prefix, counterpartyCode = supplier, periodStart = periodStart, periodEnd = periodEnd)
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.SETTLEMENT_PERIOD_DUPLICATE) {
             fixture.createSettlementOrder("${prefix}-2", counterpartyCode = supplier, periodStart = periodStart, periodEnd = periodEnd)
-        }.isInstanceOf(AssertionError::class.java).hasMessageContaining("3008")
+        }
     }
 
     @Test
@@ -207,7 +211,8 @@ class SettlementE2ETest {
         val sku = fixture.createSku(prefix)
         val wh = fixture.createWarehouse(prefix)
         val supplier = fixture.createSupplier(prefix)
-        receivePurchaseOrder(prefix, supplier, wh, sku, quantity = 10, unitPrice = BigDecimal("100"))
+        val ro = receivePurchaseOrder(prefix, supplier, wh, sku, quantity = 10, unitPrice = BigDecimal("100"))
+        awaitSettlementItem("PURCHASE_INBOUND", "IB-$ro")
 
         val code = fixture.createSettlementOrder(prefix, counterpartyCode = supplier)
         val so0 = settlement.get<SettlementOrderResponse>("/api/settlement-order/code/$code")
@@ -242,15 +247,16 @@ class SettlementE2ETest {
         val sku = fixture.createSku(prefix)
         val wh = fixture.createWarehouse(prefix)
         val supplier = fixture.createSupplier(prefix)
-        receivePurchaseOrder(prefix, supplier, wh, sku, quantity = 1, unitPrice = BigDecimal("50"))
+        val ro = receivePurchaseOrder(prefix, supplier, wh, sku, quantity = 1, unitPrice = BigDecimal("50"))
+        awaitSettlementItem("PURCHASE_INBOUND", "IB-$ro")
 
         val code = fixture.createSettlementOrder(prefix, counterpartyCode = supplier)
         settlement.put<SettlementOrderResponse>("/api/settlement-order/code/$code/confirm")
         settlement.put<SettlementOrderResponse>("/api/settlement-order/code/$code/reconcile")
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.PAYMENT_EXCEEDS_TOTAL) {
             fixture.createPayment(prefix, code, BigDecimal("100"))
-        }.isInstanceOf(AssertionError::class.java).hasMessageContaining("3006")
+        }
     }
 
     @Test
@@ -259,7 +265,8 @@ class SettlementE2ETest {
         val sku = fixture.createSku(prefix)
         val wh = fixture.createWarehouse(prefix)
         val supplier = fixture.createSupplier(prefix)
-        receivePurchaseOrder(prefix, supplier, wh, sku, quantity = 2, unitPrice = BigDecimal("50"))
+        val ro = receivePurchaseOrder(prefix, supplier, wh, sku, quantity = 2, unitPrice = BigDecimal("50"))
+        awaitSettlementItem("PURCHASE_INBOUND", "IB-$ro")
 
         val code = fixture.createSettlementOrder(prefix, counterpartyCode = supplier)
         val before = settlement.get<SettlementOrderResponse>("/api/settlement-order/code/$code")
@@ -274,7 +281,7 @@ class SettlementE2ETest {
         assertThat(soAfter.totalAmount).isEqualByComparingTo("0")
 
         // unbilled list should contain the released item
-        val unbilled = settlement.get<Array<SettlementItemResponse>>("/api/settlement-item?unbilled=true&direction=PAYABLE")
+        val unbilled = settlement.getAllPages<SettlementItemResponse>("/api/settlement-item?unbilled=true&direction=PAYABLE")
             .filter { it.counterpartyCode == supplier }
         assertThat(unbilled).hasSize(1)
         assertThat(unbilled[0].settlementOrderCode).isNull()
@@ -286,16 +293,17 @@ class SettlementE2ETest {
         val sku = fixture.createSku(prefix)
         val wh = fixture.createWarehouse(prefix)
         val supplier = fixture.createSupplier(prefix)
-        receivePurchaseOrder(prefix, supplier, wh, sku, quantity = 1, unitPrice = BigDecimal("100"))
+        val ro = receivePurchaseOrder(prefix, supplier, wh, sku, quantity = 1, unitPrice = BigDecimal("100"))
+        awaitSettlementItem("PURCHASE_INBOUND", "IB-$ro")
 
         val code = fixture.createSettlementOrder(prefix, counterpartyCode = supplier)
         settlement.put<SettlementOrderResponse>("/api/settlement-order/code/$code/confirm")
         settlement.put<SettlementOrderResponse>("/api/settlement-order/code/$code/reconcile")
 
         // PAYABLE order, but try to record a RECEIPT
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.PAYMENT_DIRECTION_MISMATCH) {
             fixture.createPayment(prefix, code, BigDecimal("50"), direction = "RECEIPT")
-        }.isInstanceOf(AssertionError::class.java).hasMessageContaining("3009")
+        }
     }
 
     @Test
@@ -304,16 +312,17 @@ class SettlementE2ETest {
         val sku = fixture.createSku(prefix)
         val wh = fixture.createWarehouse(prefix)
         val supplier = fixture.createSupplier(prefix)
-        receivePurchaseOrder(prefix, supplier, wh, sku, quantity = 4, unitPrice = BigDecimal("25"))
+        val ro = receivePurchaseOrder(prefix, supplier, wh, sku, quantity = 4, unitPrice = BigDecimal("25"))
+        awaitSettlementItem("PURCHASE_INBOUND", "IB-$ro")
 
         val code = fixture.createSettlementOrder(prefix, counterpartyCode = supplier)
         settlement.put<SettlementOrderResponse>("/api/settlement-order/code/$code/confirm")
         settlement.put<SettlementOrderResponse>("/api/settlement-order/code/$code/reconcile")
         fixture.createPayment(prefix, code, BigDecimal("50"))
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.SETTLEMENT_STATUS_INVALID) {
             settlement.put<SettlementOrderResponse>("/api/settlement-order/code/$code/cancel")
-        }.isInstanceOf(AssertionError::class.java).hasMessageContaining("3003")
+        }
     }
 
     /** Settlement items now arrive via Kafka — poll the by-source endpoint until the item lands. */

@@ -1,12 +1,14 @@
 package cc.miaooo.waves.test.integration
 
+import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.test.common.ImportQuotaBatchResultResponse
 import cc.miaooo.waves.test.common.InventoryResponse
 import cc.miaooo.waves.test.common.ServiceUrls
 import cc.miaooo.waves.test.common.TestClient
 import cc.miaooo.waves.test.common.TestFixture
 import cc.miaooo.waves.test.common.TransferOrderResponse
+import cc.miaooo.waves.test.common.assertErrorCode
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -37,17 +39,19 @@ class TransferE2ETest {
         val tf = fixture.createFulfillment(prefix, listOf(to))
         val boxes = fixture.packFulfillment(tf, listOf(Triple(prefix, listOf(sku to 10), to)))
         val shipmentCode = fixture.dispatch(tf, boxes, channel)
+        awaitTransferStatus(to, "IN_TRANSIT")
 
         moveMpsToCompleted(shipmentCode, boxes)
         awaitTransferStatus(to, "COMPLETED")
 
-        // 源仓：available=0、locked=0；目标仓：available=10、inTransit=0
+        // 源仓：available=0、locked=0；目标仓：available=10、inTransit=0（库存域异步消费 ShipmentCompleted）
         val srcInv = inventory.get<InventoryResponse>("/api/inventory/$whFrom/$sku")
         assertThat(srcInv.availableQty).isEqualTo(0)
         assertThat(srcInv.lockedQty).isEqualTo(0)
-        val dstInv = inventory.get<InventoryResponse>("/api/inventory/$whTo/$sku")
-        assertThat(dstInv.availableQty).isEqualTo(10)
-        assertThat(dstInv.inTransitQty).isEqualTo(0)
+        awaitUntil("目标仓库存签收入账") {
+            val dstInv = inventory.get<InventoryResponse>("/api/inventory/$whTo/$sku")
+            dstInv.availableQty == 10 && dstInv.inTransitQty == 0
+        }
     }
 
     @Test
@@ -112,6 +116,8 @@ class TransferE2ETest {
         val mpsBoxes = mps["boxes"] as List<Map<String, Any>>
         assertThat(mpsBoxes.map { it["boxCode"] as String }).containsExactlyInAnyOrder(*boxes.toTypedArray())
 
+        awaitTransferStatus(to1, "IN_TRANSIT")
+        awaitTransferStatus(to2, "IN_TRANSIT")
         moveMpsToCompleted(shipmentCode, boxes)
         awaitTransferStatus(to1, "COMPLETED")
         awaitTransferStatus(to2, "COMPLETED")
@@ -125,19 +131,20 @@ class TransferE2ETest {
         val whTo = fixture.createWarehouse("${prefix}B")
         fixture.seedStock(whFrom, sku, 100, prefix)
         // 计划额度只给 5，调拨单要 10
-        val planCode = "TP-${prefix}Q"
+        val planCode = fixture.code("TP-${prefix}Q")
+        val impCode = fixture.code("IMP-${prefix}Q")
+        val to = fixture.code("TO-${prefix}Q")
         transfer.post<Map<String, Any>>("/api/transfer-plan", mapOf("transferPlanCode" to planCode))
         transfer.post<Map<String, Any>>(
             "/api/transfer-plan/code/$planCode/quota-batches",
             mapOf(
-                "importTaskCode" to "IMP-${prefix}Q",
+                "importTaskCode" to impCode,
                 "lines" to listOf(
                     mapOf("toWarehouseCode" to whTo, "skuCode" to sku, "quantity" to 5)
                 )
             )
         )
         transfer.put<Map<String, Any>>("/api/transfer-plan/code/$planCode/submit")
-        val to = "TO-${prefix}Q"
         transfer.post<Map<String, Any>>(
             "/api/transfer-order",
             mapOf(
@@ -149,10 +156,9 @@ class TransferE2ETest {
             )
         )
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.TRANSFER_PLAN_QUOTA_INSUFFICIENT) {
             transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to/confirm")
-        }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("5025")
+        }
         // 未确认：状态仍 DRAFT、未建出库单
         val after = transfer.get<TransferOrderResponse>("/api/transfer-order/code/$to")
         assertThat(after.status).isEqualTo("DRAFT")
@@ -163,40 +169,40 @@ class TransferE2ETest {
     fun `plan batch import - per-item results with half success`() {
         val prefix = "TrImport"
         val whTo = fixture.createWarehouse("${prefix}B")
-        val planOk = "TP-${prefix}1"
+        val planOk = fixture.code("TP-${prefix}1")
+        val planMissing = fixture.code("TP-${prefix}MISSING")
+        val imp1 = fixture.code("IMP-${prefix}1")
+        val imp2 = fixture.code("IMP-${prefix}2")
         transfer.post<Map<String, Any>>("/api/transfer-plan", mapOf("transferPlanCode" to planOk))
-        val resp = transfer.post<Map<String, Any>>(
+        val results = transfer.post<List<ImportQuotaBatchResultResponse>>(
             "/api/transfer-plan/import-batches",
             listOf(
                 mapOf(
                     "transferPlanCode" to planOk,
-                    "importTaskCode" to "IMP-${prefix}1",
+                    "importTaskCode" to imp1,
                     "lines" to listOf(mapOf("toWarehouseCode" to whTo, "skuCode" to "SKU-A", "quantity" to 5))
                 ),
                 mapOf(
-                    "transferPlanCode" to "TP-${prefix}MISSING", // 不存在 → 该条失败
-                    "importTaskCode" to "IMP-${prefix}2",
+                    "transferPlanCode" to planMissing, // 不存在 → 该条失败
+                    "importTaskCode" to imp2,
                     "lines" to listOf(mapOf("toWarehouseCode" to whTo, "skuCode" to "SKU-B", "quantity" to 5))
                 )
             )
         )
-        @Suppress("UNCHECKED_CAST")
-        val results = resp["data"] as List<Map<String, Any>>
         assertThat(results).hasSize(2)
-        assertThat(results[0]["succeeded"]).isEqualTo(true)
-        assertThat(results[1]["succeeded"]).isEqualTo(false)
-        assertThat(results[1]["code"].toString()).isEqualTo("5022")
+        assertThat(results[0].succeeded).isTrue()
+        assertThat(results[1].succeeded).isFalse()
+        assertThat(results[1].code).isEqualTo(BusinessException.TRANSFER_PLAN_NOT_FOUND)
         // 重复 importTaskCode 整批拒绝（幂等）
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.QUOTA_BATCH_IMPORT_DUPLICATE) {
             transfer.post<Map<String, Any>>(
                 "/api/transfer-plan/code/$planOk/quota-batches",
                 mapOf(
-                    "importTaskCode" to "IMP-${prefix}1",
+                    "importTaskCode" to imp1,
                     "lines" to listOf(mapOf("toWarehouseCode" to whTo, "skuCode" to "SKU-C", "quantity" to 1))
                 )
             )
-        }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("5026")
+        }
     }
 
     @Test
@@ -225,10 +231,13 @@ class TransferE2ETest {
         val tf2 = fixture.createFulfillment("${prefix}R", listOf(to))
         val boxes = fixture.packFulfillment(tf2, listOf(Triple("${prefix}R", listOf(sku to 10), to)))
         val shipmentCode = fixture.dispatch(tf2, boxes, channel)
+        awaitTransferStatus(to, "IN_TRANSIT")
         moveMpsToCompleted(shipmentCode, boxes)
         awaitTransferStatus(to, "COMPLETED")
-        val dstInv = inventory.get<InventoryResponse>("/api/inventory/$whTo/$sku")
-        assertThat(dstInv.availableQty).isEqualTo(10)
+        awaitUntil("目标仓库存签收入账") {
+            val dstInv = inventory.get<InventoryResponse>("/api/inventory/$whTo/$sku")
+            dstInv.availableQty == 10 && dstInv.inTransitQty == 0
+        }
     }
 
     @Test
@@ -265,10 +274,9 @@ class TransferE2ETest {
         transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to1/confirm")
         transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to2/confirm")
         // 目的仓不同的调拨单不可合并进同一履约
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.FULFILLMENT_MERGE_POLICY_VIOLATION) {
             fixture.createFulfillment(prefix, listOf(to1, to2))
-        }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("5032")
+        }
     }
 
     @Test
@@ -280,10 +288,9 @@ class TransferE2ETest {
         fixture.seedStock(whFrom, sku, 5, prefix)
         val to = fixture.createTransfer(prefix, whFrom, whTo, items = listOf(sku to 10))
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.INSUFFICIENT_AVAILABLE) {
             transfer.put<TransferOrderResponse>("/api/transfer-order/code/$to/confirm")
-        }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("5004")
+        }
     }
 
     /** 把物流侧的 MPS 从 CREATED 一路推进到 COMPLETED：dispatch → 逐箱 deliver。 */

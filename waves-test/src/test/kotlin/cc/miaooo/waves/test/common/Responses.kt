@@ -2,6 +2,115 @@ package cc.miaooo.waves.test.common
 
 /** Local response DTOs. Only fields the tests actually assert on. */
 
+data class CategoryResponse(
+    val id: Long? = null,
+    val code: String = "",
+    val name: String = ""
+)
+
+data class AttributeDefResponse(
+    val id: Long? = null,
+    val code: String = "",
+    val name: String = "",
+    val valueType: String = "",
+    val unit: String = "",
+    val options: List<String> = emptyList()
+)
+
+data class AttributeGroupItemResponse(
+    val attributeCode: String = "",
+    val attributeName: String = "",
+    val valueType: String = "",
+    val unit: String = "",
+    val options: List<String> = emptyList(),
+    val required: Boolean = false
+)
+
+data class AttributeGroupResponse(
+    val id: Long? = null,
+    val groupCode: String = "",
+    val name: String = "",
+    val items: List<AttributeGroupItemResponse> = emptyList()
+)
+
+data class AttributeTripleResponse(
+    val code: String = "",
+    val name: String = "",
+    val value: String = "",
+    val unit: String = "",
+    val valueType: String = ""
+)
+
+data class ResolvedAttributeResponse(
+    val code: String = "",
+    val name: String = "",
+    val valueType: String = "",
+    val unit: String = "",
+    val options: List<String> = emptyList(),
+    val required: Boolean = false
+)
+
+data class SkuSummaryResponse(
+    val id: Long? = null,
+    val skuCode: String = "",
+    val name: String = "",
+    val type: String = "",
+    val price: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val status: Int = 0
+)
+
+data class SpuResponse(
+    val id: Long? = null,
+    val spuCode: String = "",
+    val name: String = "",
+    val categoryCode: String = "",
+    val brand: String = "",
+    val attributeGroupCodes: List<String> = emptyList(),
+    val resolvedAttributes: List<ResolvedAttributeResponse> = emptyList()
+)
+
+data class SpuDetailResponse(
+    val id: Long? = null,
+    val spuCode: String = "",
+    val name: String = "",
+    val categoryCode: String = "",
+    val brand: String = "",
+    val resolvedAttributes: List<ResolvedAttributeResponse> = emptyList(),
+    val skus: List<SkuSummaryResponse> = emptyList()
+)
+
+data class BundleComponentResponse(
+    val componentSkuId: Long = 0,
+    val componentSkuCode: String = "",
+    val componentSkuName: String = "",
+    val quantity: Int = 0
+)
+
+data class SkuResponse(
+    val id: Long? = null,
+    val spuCode: String = "",
+    val skuCode: String = "",
+    val name: String = "",
+    val type: String = "",
+    val price: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val status: Int = 0,
+    val attributes: List<AttributeTripleResponse> = emptyList(),
+    val components: List<BundleComponentResponse>? = null
+)
+
+data class GoodsResponse(
+    val id: Long? = null,
+    val platformSku: String = "",
+    val relatedSkuCode: String? = null,
+    val relatedSkuName: String? = null,
+    val salesId: String = "",
+    val name: String = "",
+    val salesStatus: String = "",
+    val salesPlatform: String = "",
+    val productAttributes: List<AttributeTripleResponse> = emptyList(),
+    val platformAttributes: List<AttributeTripleResponse> = emptyList()
+)
+
 data class InventoryResponse(
     val id: Long? = null,
     val warehouseCode: String = "",
@@ -69,8 +178,8 @@ data class SalesOrderResponse(
 )
 
 data class SalesOrderItemResponse(
-    val skuCode: String = "",
-    val goodsId: Long? = null,
+    val platformSku: String = "",
+    val productSku: String = "",
     val quantity: Int = 0,
     val unitPrice: java.math.BigDecimal = java.math.BigDecimal.ZERO
 )
@@ -248,4 +357,12 @@ data class TransferBoxItemResponse(
 data class DispatchResponse(
     val shipmentCode: String = "",
     val trackingNo: String = ""
+)
+
+data class ImportQuotaBatchResultResponse(
+    val transferPlanCode: String = "",
+    val importTaskCode: String = "",
+    val succeeded: Boolean = false,
+    val code: Int? = null,
+    val message: String? = null
 )
