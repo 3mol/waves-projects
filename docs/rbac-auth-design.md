@@ -530,13 +530,13 @@ fun confirm(@PathVariable code: String): ResponseDto<PurchaseOrderResponse>
 
 为保持每个 PR 可独立评审、构建和验证，拆分为三个渐进阶段：
 
-### 阶段 A：认证底座 + Redis 会话/踢人 + 前端登录闭环
+### 阶段 A：认证底座 + Redis 会话/踢人 + 前端登录闭环（✅ 已完成）
 - **交付范围**：
-  1. 新建 `waves-auth`（`:8092`）：User / Role / Permission 实体、双 Profile Repository、`V1__init_schema.sql`、BCrypt、`RedisSessionStore` & `InMemorySessionStore`、种子角色与引导账号、`login`/`logout`/`me`/`password`/会话查询与踢下线/内部 `introspect` & `user-authz` 接口；
-  2. `waves-common`：HMAC 签名编解码器、`AuthContextFilter`、`AuthContextHolder`、`8xxx` 错误码与 `X-Waves-Internal-Token`；
-  3. `waves-gateway`：WebFlux 全局认证 Filter（剥离伪造头、Cookie/Bearer 解析、Redis `MGET` + 节流滑动续期、写请求 CSRF 头校验、`/api/auth/**` & `/api/iam/**` 路由）；
-  4. 基础设施起步：`waves-redis` 与 `waves-auth` 接入 `waves-bom`、`affected-modules.py`、`db/init/`、`docker-compose.yml`；
-  5. 前端：`initAuth()`、[`client.ts`](../waves-frontend/src/lib/api/client.ts) 与 [`task.ts`](../waves-frontend/src/lib/api/task.ts) 收口、`/login` 页、[`_authed.tsx`](../waves-frontend/src/routes/_authed.tsx) 守卫、侧边栏当前用户与登出/改密入口。
+  1. [x] 新建 `waves-auth`（`:8092`）：User / Role / Permission 实体、双 Profile Repository、`V1__init_schema.sql`、BCrypt、`RedisSessionStore` & `InMemorySessionStore`、种子角色与引导账号、`login`/`logout`/`me`/`password`/会话查询与踢下线/内部 `introspect` & `user-authz` 接口；
+  2. [x] `waves-common`：HMAC 签名编解码器、`AuthContextFilter`、`AuthContextHolder`、`8xxx` 错误码与 `X-Waves-Internal-Token`；
+  3. [x] `waves-gateway`：WebFlux 全局认证 Filter（剥离伪造头、Cookie/Bearer 解析、Redis `MGET` + 节流滑动续期、写请求 CSRF 头校验、`/api/auth/**` & `/api/iam/**` 路由）；
+  4. [x] 基础设施起步：`waves-redis` 与 `waves-auth` 接入 `waves-bom`、`affected-modules.py`、`db/init/`、`docker-compose.yml`；
+  5. [x] 前端：`initAuth()`、[`client.ts`](../waves-frontend/src/lib/api/client.ts) 与 [`task.ts`](../waves-frontend/src/lib/api/task.ts) 收口、`/login` 页、[`_authed.tsx`](../waves-frontend/src/routes/_authed.tsx) 守卫、侧边栏当前用户与登出/改密入口。
 - **验收标准**：
   - 未登录访问受保护 `/api/**` 返回 HTTP `401`；
   - 账号密码登录成功，页面刷新后会话保持；
@@ -544,25 +544,25 @@ fun confirm(@PathVariable code: String): ResponseDto<PurchaseOrderResponse>
   - `waves-task` 模板与导入结果 `<a download>` 直链在登录后正常下载，未登录返回 `401`；
   - 放行 `/actuator/health` 与 `/actuator/prometheus`。
 
-### 阶段 B：声明式权限枚举 + 自动上报 + 全服务 RBAC + 内部调用闭环
+### 阶段 B：声明式权限枚举 + 自动上报 + 全服务 RBAC + 内部调用闭环（✅ 已完成）
 - **交付范围**：
-  1. `waves-common`：`PermissionSpec`、`@PermissionBinding`、`@PublicEndpoint`、`@RequireRole`、`PermissionInterceptor`（反射缓存）、`PermissionReporter`（启动枚举扫描 + 冲突自检 + 异步退避 HTTP 上报）、`FeignRequestInterceptor`（透传用户上下文 / 签发内部凭证）；
-  2. `waves-auth`：`POST /api/iam/internal/permissions/sync` 幂等 Upsert + 默认内置角色授权逻辑 + `GET /api/iam/permissions` 分组树接口 + 角色权限接口失效缓存联动；
-  3. `waves-task`：`ImportBinding`/`ExportBinding` 绑定业务权限校验、`RestSaveInvoker` & `GenericRestExporter` 附带 `X-Waves-Internal-Token` + `actAs` 过网关、`cancelledBy` 自动填充当前用户；
-  4. 其余业务服务（`goods` / `inventory` / `purchase` / `order` / `order-sync` / `logistics` / `transfer` / `settlement`）：各自编写 `*Permission.kt` 枚举与本地 `@RequirePermission` 并完成 Controller 全量标注，最后开启 `require-annotation-by-default=true`；
-  5. 前端：[`sidebar.tsx`](../waves-frontend/src/components/layout/sidebar.tsx) 菜单按权限过滤、`<PermissionGate>` 按钮级守卫、`/403` 无权页；
-  6. 测试：`waves-test` 适配认证与全部 9 组现有 E2E 回归，并新增 `AuthRbacE2ETest`。
+  1. [x] `waves-common`：`BasePermission`、`@PermissionBinding`、`@PublicEndpoint`、`@AuthenticatedOnly`、`@RequireRole`、`PermissionInterceptor`（反射缓存）、`PermissionReporter`（启动枚举扫描 + 冲突自检 + 异步退避 HTTP 上报）、`WavesFeignAuthInterceptor`（透传用户上下文 / 签发内部凭证）；
+  2. [x] `waves-auth`：`POST /api/iam/internal/permissions/sync` 幂等 Upsert + 默认内置角色授权逻辑 + `GET /api/iam/permissions` 分组树接口 + 角色权限接口失效缓存联动；
+  3. [x] `waves-task`：`ImportBinding`/`ExportBinding` 绑定业务权限校验、`RestSaveInvoker` & `GenericRestExporter` 附带 `X-Waves-Internal-Token` + `actAs` 过网关、`cancelledBy` 自动填充当前用户；
+  4. [x] 其余业务服务（`goods` / `inventory` / `purchase` / `order` / `order-sync` / `logistics` / `transfer` / `settlement`）：各自编写 `*Permission.kt`（实现 `BasePermission`）与本地 `@RequirePermission` 并完成 Controller 全量标注，开启 `require-annotation-by-default=true`；
+  5. [x] 前端：[`sidebar.tsx`](../waves-frontend/src/components/layout/sidebar.tsx) 菜单按权限过滤、`<PermissionGate>` 按钮级守卫、`/403` 无权页；
+  6. [x] 测试：`waves-test` 适配认证与全部 9 组现有 E2E 回归，并新增 `AuthRbacE2ETest`。
 - **验收标准**：
   - 全部服务启动后，`GET /api/iam/permissions` 返回各服务上报的完整权限树与中文名称，不依赖任何服务启动顺序；
   - `VIEWER` 调写接口返回 HTTP `403`，`OPERATOR` 调 `/api/iam/**` 返回 HTTP `403`，`ADMIN` 全量放行；
   - 修改角色权限后无需重登，下一次请求实时生效；
   - 跨服务 Feign 调用、Kafka 事件驱动链路、`waves-order-sync` 定时拉单与 `waves-task` 导入/导出全部跑通无 401/403 误杀。
 
-### 阶段 C：IAM 管理后台 UI + 全仓 CI/容器/文档收口
+### 阶段 C：IAM 管理后台 UI + 全仓 CI/容器/文档收口（✅ 已完成）
 - **交付范围**：
-  1. 前端新增 `/system/users` 与 `/system/roles` 管理页面（用户增改停用、重置密码、分配角色、查看在线会话 & 踢下线；角色管理 + 动态权限勾选树）；
-  2. 同步 `docker-compose.e2e.yml`、`prometheus/prometheus.yml`、`waves-test` `DatabaseFlywaySmokeTest`、`PersistenceVerifySmokeTest`；
-  3. 更新 [`docs/roadmap.md`](roadmap.md)、[`docs/runbook.md`](runbook.md) 与 [`docs/frontend-architecture-design.md`](frontend-architecture-design.md) 中的鉴权状态与运维说明。
+  1. [x] 前端新增 `/system/users` 与 `/system/roles` 管理页面（用户增改停用、解锁、重置密码、分配角色、查看在线会话 & 单端/全端踢下线；角色管理 + 动态权限勾选树）；
+  2. [x] 同步 `docker-compose.e2e.yml`、`.github/workflows/e2e.yml`、`prometheus/prometheus.yml`、`waves-test` `DatabaseFlywaySmokeTest`、`PersistenceVerifySmokeTest`；
+  3. [x] 更新 [`docs/roadmap.md`](roadmap.md)、[`docs/runbook.md`](runbook.md) 与 [`docs/frontend-architecture-design.md`](frontend-architecture-design.md) 中的鉴权状态与运维说明。
 - **验收标准**：
   - 管理员在前端完成「建用户 → 建角色并勾选自动上报的权限树 → 分配角色 → 实时生效验证 → 查看在线会话并踢下线」全链路闭环；
   - 后端差异测试 + 前端 `typecheck && lint && test && build` + `db-smoke` + `integration` E2E 全绿。

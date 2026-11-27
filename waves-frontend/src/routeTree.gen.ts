@@ -25,6 +25,8 @@ import { Route as AuthedGoodsIdRouteImport } from './routes/_authed/goods/$id'
 import { Route as AuthedTransfersTransferPlansIndexRouteImport } from './routes/_authed/transfers/transfer-plans/index'
 import { Route as AuthedTransfersTransferOrdersIndexRouteImport } from './routes/_authed/transfers/transfer-orders/index'
 import { Route as AuthedTransfersFulfillmentsIndexRouteImport } from './routes/_authed/transfers/fulfillments/index'
+import { Route as AuthedSystemUsersIndexRouteImport } from './routes/_authed/system/users/index'
+import { Route as AuthedSystemRolesIndexRouteImport } from './routes/_authed/system/roles/index'
 import { Route as AuthedSettlementsSettlementOrdersIndexRouteImport } from './routes/_authed/settlements/settlement-orders/index'
 import { Route as AuthedSettlementsPaymentsIndexRouteImport } from './routes/_authed/settlements/payments/index'
 import { Route as AuthedSettlementsItemsIndexRouteImport } from './routes/_authed/settlements/items/index'
@@ -148,6 +150,16 @@ const AuthedTransfersFulfillmentsIndexRoute =
     path: '/transfers/fulfillments/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedSystemUsersIndexRoute = AuthedSystemUsersIndexRouteImport.update({
+  id: '/system/users/',
+  path: '/system/users/',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedSystemRolesIndexRoute = AuthedSystemRolesIndexRouteImport.update({
+  id: '/system/roles/',
+  path: '/system/roles/',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedSettlementsSettlementOrdersIndexRoute =
   AuthedSettlementsSettlementOrdersIndexRouteImport.update({
     id: '/settlements/settlement-orders/',
@@ -437,6 +449,8 @@ export interface FileRoutesByFullPath {
   '/settlements/items/': typeof AuthedSettlementsItemsIndexRoute
   '/settlements/payments/': typeof AuthedSettlementsPaymentsIndexRoute
   '/settlements/settlement-orders/': typeof AuthedSettlementsSettlementOrdersIndexRoute
+  '/system/roles/': typeof AuthedSystemRolesIndexRoute
+  '/system/users/': typeof AuthedSystemUsersIndexRoute
   '/transfers/fulfillments/': typeof AuthedTransfersFulfillmentsIndexRoute
   '/transfers/transfer-orders/': typeof AuthedTransfersTransferOrdersIndexRoute
   '/transfers/transfer-plans/': typeof AuthedTransfersTransferPlansIndexRoute
@@ -494,6 +508,8 @@ export interface FileRoutesByTo {
   '/settlements/items': typeof AuthedSettlementsItemsIndexRoute
   '/settlements/payments': typeof AuthedSettlementsPaymentsIndexRoute
   '/settlements/settlement-orders': typeof AuthedSettlementsSettlementOrdersIndexRoute
+  '/system/roles': typeof AuthedSystemRolesIndexRoute
+  '/system/users': typeof AuthedSystemUsersIndexRoute
   '/transfers/fulfillments': typeof AuthedTransfersFulfillmentsIndexRoute
   '/transfers/transfer-orders': typeof AuthedTransfersTransferOrdersIndexRoute
   '/transfers/transfer-plans': typeof AuthedTransfersTransferPlansIndexRoute
@@ -553,6 +569,8 @@ export interface FileRoutesById {
   '/_authed/settlements/items/': typeof AuthedSettlementsItemsIndexRoute
   '/_authed/settlements/payments/': typeof AuthedSettlementsPaymentsIndexRoute
   '/_authed/settlements/settlement-orders/': typeof AuthedSettlementsSettlementOrdersIndexRoute
+  '/_authed/system/roles/': typeof AuthedSystemRolesIndexRoute
+  '/_authed/system/users/': typeof AuthedSystemUsersIndexRoute
   '/_authed/transfers/fulfillments/': typeof AuthedTransfersFulfillmentsIndexRoute
   '/_authed/transfers/transfer-orders/': typeof AuthedTransfersTransferOrdersIndexRoute
   '/_authed/transfers/transfer-plans/': typeof AuthedTransfersTransferPlansIndexRoute
@@ -612,6 +630,8 @@ export interface FileRouteTypes {
     | '/settlements/items/'
     | '/settlements/payments/'
     | '/settlements/settlement-orders/'
+    | '/system/roles/'
+    | '/system/users/'
     | '/transfers/fulfillments/'
     | '/transfers/transfer-orders/'
     | '/transfers/transfer-plans/'
@@ -669,6 +689,8 @@ export interface FileRouteTypes {
     | '/settlements/items'
     | '/settlements/payments'
     | '/settlements/settlement-orders'
+    | '/system/roles'
+    | '/system/users'
     | '/transfers/fulfillments'
     | '/transfers/transfer-orders'
     | '/transfers/transfer-plans'
@@ -727,6 +749,8 @@ export interface FileRouteTypes {
     | '/_authed/settlements/items/'
     | '/_authed/settlements/payments/'
     | '/_authed/settlements/settlement-orders/'
+    | '/_authed/system/roles/'
+    | '/_authed/system/users/'
     | '/_authed/transfers/fulfillments/'
     | '/_authed/transfers/transfer-orders/'
     | '/_authed/transfers/transfer-plans/'
@@ -851,6 +875,20 @@ declare module '@tanstack/react-router' {
       path: '/transfers/fulfillments'
       fullPath: '/transfers/fulfillments/'
       preLoaderRoute: typeof AuthedTransfersFulfillmentsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/system/users/': {
+      id: '/_authed/system/users/'
+      path: '/system/users'
+      fullPath: '/system/users/'
+      preLoaderRoute: typeof AuthedSystemUsersIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/system/roles/': {
+      id: '/_authed/system/roles/'
+      path: '/system/roles'
+      fullPath: '/system/roles/'
+      preLoaderRoute: typeof AuthedSystemRolesIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/settlements/settlement-orders/': {
@@ -1186,6 +1224,8 @@ interface AuthedRouteChildren {
   AuthedSettlementsItemsIndexRoute: typeof AuthedSettlementsItemsIndexRoute
   AuthedSettlementsPaymentsIndexRoute: typeof AuthedSettlementsPaymentsIndexRoute
   AuthedSettlementsSettlementOrdersIndexRoute: typeof AuthedSettlementsSettlementOrdersIndexRoute
+  AuthedSystemRolesIndexRoute: typeof AuthedSystemRolesIndexRoute
+  AuthedSystemUsersIndexRoute: typeof AuthedSystemUsersIndexRoute
   AuthedTransfersFulfillmentsIndexRoute: typeof AuthedTransfersFulfillmentsIndexRoute
   AuthedTransfersTransferOrdersIndexRoute: typeof AuthedTransfersTransferOrdersIndexRoute
   AuthedTransfersTransferPlansIndexRoute: typeof AuthedTransfersTransferPlansIndexRoute
@@ -1253,6 +1293,8 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedSettlementsPaymentsIndexRoute: AuthedSettlementsPaymentsIndexRoute,
   AuthedSettlementsSettlementOrdersIndexRoute:
     AuthedSettlementsSettlementOrdersIndexRoute,
+  AuthedSystemRolesIndexRoute: AuthedSystemRolesIndexRoute,
+  AuthedSystemUsersIndexRoute: AuthedSystemUsersIndexRoute,
   AuthedTransfersFulfillmentsIndexRoute: AuthedTransfersFulfillmentsIndexRoute,
   AuthedTransfersTransferOrdersIndexRoute:
     AuthedTransfersTransferOrdersIndexRoute,

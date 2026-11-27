@@ -1,8 +1,12 @@
-import { filterNavSections, navSections } from "@/components/layout/nav-config"
+import {
+  filterNavSections,
+  findFirstPermittedRoute,
+  navSections,
+} from "@/components/layout/nav-config"
 import { describe, expect, it } from "vitest"
 
-describe("filterNavSections", () => {
-  it("shows all sections to ADMIN and filters permitted menus cleanly for custom roles", () => {
+describe("filterNavSections & findFirstPermittedRoute", () => {
+  it("shows all sections including 权限与账号 to ADMIN and filters cleanly for custom roles", () => {
     const admin = {
       userCode: "U-ADMIN",
       username: "admin",
@@ -12,6 +16,9 @@ describe("filterNavSections", () => {
     }
     const allFiltered = filterNavSections(navSections, admin)
     expect(allFiltered).toHaveLength(navSections.length)
+    const adminSystemSection = allFiltered.find((s) => s.title === "系统工具")
+    expect(adminSystemSection?.groups.map((g) => g.label)).toEqual(["任务", "权限与账号"])
+    expect(findFirstPermittedRoute(admin)).toBe("/goods")
 
     const goodsOnly = {
       userCode: "U-G",
@@ -24,10 +31,35 @@ describe("filterNavSections", () => {
     expect(customFiltered.map((s) => s.title)).toEqual(["商品与订单", "系统工具"])
     expect(customFiltered[0]?.groups.map((g) => g.label)).toEqual(["商品"])
     expect(customFiltered[0]?.groups[0]?.children.map((c) => c.label)).toEqual(["SKU"])
+    expect(customFiltered[1]?.groups.map((g) => g.label)).toEqual(["任务"])
+    expect(findFirstPermittedRoute(goodsOnly)).toBe("/goods/skus")
+
+    const iamUsersOnly = {
+      userCode: "U-IAM",
+      username: "iam_user_mgr",
+      displayName: "用户专员",
+      roles: ["USER_ADMIN"],
+      permissions: ["iam:user:read"],
+    }
+    const iamFiltered = filterNavSections(navSections, iamUsersOnly)
+    expect(iamFiltered.map((s) => s.title)).toEqual(["系统工具"])
+    expect(iamFiltered[0]?.groups.map((g) => g.label)).toEqual(["权限与账号"])
+    expect(iamFiltered[0]?.groups[0]?.children.map((c) => c.to)).toEqual(["/system/users"])
+    expect(findFirstPermittedRoute(iamUsersOnly)).toBe("/system/users")
   })
 
-  it("returns empty list for unauthenticated users and narrows permitted menus by search query", () => {
+  it("returns empty list and /403 fallback for unauthenticated or zero-permission users", () => {
     expect(filterNavSections(navSections, null)).toEqual([])
+    expect(findFirstPermittedRoute(null)).toBe("/403")
+    expect(
+      findFirstPermittedRoute({
+        userCode: "U-NONE",
+        username: "nobody",
+        displayName: "无权限",
+        roles: [],
+        permissions: [],
+      }),
+    ).toBe("/403")
 
     const op = {
       userCode: "U-OP",

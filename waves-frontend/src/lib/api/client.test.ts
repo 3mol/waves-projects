@@ -1,5 +1,7 @@
 import {
   ApiError,
+  DEFAULT_UNAUTHORIZED_MESSAGE,
+  apiFetchRaw,
   apiGet,
   apiPost,
   setForbiddenHandler,
@@ -114,7 +116,7 @@ describe("api client ResponseDto 解包", () => {
     expect((postInit?.headers as Record<string, string>)["X-Requested-With"]).toBe("WavesUI")
   })
 
-  it("HTTP 401 触发未认证回调，HTTP 403 仅触发无权回调而不踢出登录", async () => {
+  it("HTTP 401 透传服务端 message 触发未认证回调，HTTP 403 仅触发无权回调而不踢出登录", async () => {
     const onUnauth = vi.fn()
     const onForbidden = vi.fn()
     setUnauthorizedHandler(onUnauth)
@@ -128,14 +130,52 @@ describe("api client ResponseDto 解包", () => {
     )
     await expect(apiGet("/category/1", CategoryResponseSchema)).rejects.toBeInstanceOf(ApiError)
     expect(onUnauth).toHaveBeenCalledTimes(1)
+    expect(onUnauth).toHaveBeenLastCalledWith("未登录或会话已失效")
     expect(onForbidden).not.toHaveBeenCalled()
+
+    // skipAuthRedirect=true 时不触发全局未认证回调
+    await expect(
+      apiGet("/auth/me", CategoryResponseSchema, { skipAuthRedirect: true }),
+    ).rejects.toBeInstanceOf(ApiError)
+    expect(onUnauth).toHaveBeenCalledTimes(1)
+
+    // 非 JSON 的 401 响应回退默认提示并透传给回调
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        status: 401,
+        json: async () => {
+          throw new Error("not json")
+        },
+      })),
+    )
+    await expect(apiGet("/category/1", CategoryResponseSchema)).rejects.toMatchObject({
+      code: 401,
+      httpStatus: 401,
+      message: DEFAULT_UNAUTHORIZED_MESSAGE,
+    })
+    expect(onUnauth).toHaveBeenCalledTimes(2)
+    expect(onUnauth).toHaveBeenLastCalledWith(DEFAULT_UNAUTHORIZED_MESSAGE)
+
+    // apiFetchRaw 401 也能解析 JSON 中的 message
+    const raw401Payload = { code: 401, message: "会话已被管理员注销", data: null }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        status: 401,
+        clone: () => ({ json: async () => raw401Payload }),
+      })),
+    )
+    await apiFetchRaw("/task/T-1/input")
+    expect(onUnauth).toHaveBeenCalledTimes(3)
+    expect(onUnauth).toHaveBeenLastCalledWith("会话已被管理员注销")
 
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => mockJsonResponse({ code: 403, message: "无权访问", data: null }, 403)),
     )
     await expect(apiGet("/category/1", CategoryResponseSchema)).rejects.toBeInstanceOf(ApiError)
-    expect(onUnauth).toHaveBeenCalledTimes(1)
+    expect(onUnauth).toHaveBeenCalledTimes(3)
     expect(onForbidden).toHaveBeenCalledWith("无权访问")
   })
 })

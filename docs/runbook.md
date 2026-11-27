@@ -10,7 +10,7 @@
 
 | 模式 | 适用场景 | 持久化 | Kafka | 启动入口 |
 |------|----------|--------|-------|----------|
-| **全容器化（`db`，推荐）** | 联调全栈、持久化验证、E2E 回归、前端联调 | PostgreSQL 16 + Flyway（8 个独立库，命名卷持久化） | 容器内 `kafka:29092` | `docker compose up -d`（E2E 叠加 `-f docker-compose.e2e.yml`） |
+| **全容器化（`db`，推荐）** | 联调全栈、持久化验证、E2E 回归、前端联调 | PostgreSQL 16 + Flyway（9 个独立库）+ Redis 7（会话与授权缓存） | 容器内 `kafka:29092` | `docker compose up -d`（E2E 叠加 `-f docker-compose.e2e.yml`） |
 | **混合调试（Kafka 容器 + 宿主机服务）** | 本地 IDE / Maven 单步调试跨聚合、结算、订单同步等异步链路 | 默认 `in-memory`（可选单起 `waves-postgres` 切 `db`） | 容器暴露 `localhost:9092` | `docker compose -f docker-compose.kafka.yml up -d` + 宿主机 `./mvnw` |
 | **纯本地 `in-memory`** | 快速开发、单服务同步 HTTP 接口调试 | JVM 堆内 `ConcurrentHashMap`，重启清空 | 无（异步链路不可用） | 宿主机 `./mvnw -f <svc>/pom.xml spring-boot:run` |
 
@@ -24,17 +24,17 @@
    mkdir -p docker
    cp ~/.m2/settings.xml docker/maven-settings.xml   # 无私服配置时：echo '<settings/>' > docker/maven-settings.xml
 
-   # 构建基础构建镜像 waves-base:local 与全部 11 个服务镜像（切勿使用 docker compose build --parallel）
+   # 构建基础构建镜像 waves-base:local 与全部 12 个服务镜像（11 后端 + 前端；切勿使用 docker compose build --parallel）
    ./scripts/docker-build.sh --all
 
-   # 启动全栈（含 Kafka + PostgreSQL + Prometheus + Grafana + 10 后端 + 前端）
+   # 启动全栈（含 Kafka + PostgreSQL + Redis + Prometheus + Grafana + 11 后端 + 前端）
    docker compose up -d
    docker compose ps
    ```
    - 仅运行后端 E2E/冒烟栈（关闭 `waves-order-sync` 每 5s 定时 Mock 拉单，避免污染数据或产生 DLT 死信）：
      ```bash
      docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait \
-       kafka waves-postgres \
+       kafka waves-postgres waves-redis waves-auth \
        waves-goods waves-inventory waves-logistics waves-transfer \
        waves-order waves-settlement waves-purchase waves-order-sync \
        waves-task waves-gateway
@@ -69,17 +69,23 @@
 
 由于业务服务之间存在 Feign 同步调用与健康检查依赖（`docker-compose.yml` 中已全部配置 `depends_on` + `condition: service_healthy`），本地宿主机按顺序启动时必须遵守以下拓扑：
 
-1. **基础设施**：`kafka`（9092/29092）、`waves-postgres`（5432，启用 `db` 时）
-2. **基础域**：`waves-goods`（8081） → 并行启动 `waves-inventory`（8086）、`waves-logistics`（8088）
-3. **核心业务域**：并行启动 `waves-purchase`（8085）、`waves-order`（8082）、`waves-transfer`（8087）
-4. **下游与网关**：`waves-settlement`（8083） → `waves-gateway`（8080，统一入口）
-5. **按需/支撑与监控**：
+1. **基础设施**：`kafka`（9092/29092）、`waves-postgres`（5432，启用 `db` 时）、`waves-redis`（6379，`db`/Redis 会话模式）
+2. **认证中心**：`waves-auth`（8092，提供登录/会话校验、`BasePermission` 权限同步与 IAM 接口）
+3. **基础域**：`waves-goods`（8081） → 并行启动 `waves-inventory`（8086）、`waves-logistics`（8088）
+4. **核心业务域**：并行启动 `waves-purchase`（8085）、`waves-order`（8082）、`waves-transfer`（8087）
+5. **下游与网关**：`waves-settlement`（8083） → `waves-gateway`（8080，统一入口，依赖 `waves-redis` 与 `waves-auth`）
+6. **按需/支撑与监控**：
    - `waves-task`（8091）：依赖 `waves-goods`，且通用导入/导出通过 `waves.task.save-invoker.base-url`（默认 `http://localhost:8080`，容器内 `http://waves-gateway:8080`）调用网关。
    - `waves-order-sync`（8090）：依赖 `kafka` 与 `waves-goods`。
    - `waves-frontend`（容器 `80` / 本地开发 `pnpm dev` `5173`）：依赖 `waves-gateway`。
-   - `prometheus`（9090） → `grafana`（3000）：采集后端 Actuator `/actuator/prometheus`。
+   - `prometheus`（9090） → `grafana`（3000）：采集 11 个后端 Actuator `/actuator/prometheus`。
 
-> `waves-base`（8084）目前是非可运行共享库占位模块（无 `main` 启动类）；网关已预留 `/api/base/**` 路由至 `localhost:8084`（容器内请求会返回 `502`）。
+> - `waves-base`（8084）目前是非可运行共享库占位模块（无 `main` 启动类）；网关已预留 `/api/base/**` 路由至 `localhost:8084`（容器内请求会返回 `502`）。
+> - **权限上报与启动顺序解耦**：各业务服务启动后会异步退避重试向 `waves-auth`（`waves.auth.auth-service-url`）上报本地 `BasePermission` 枚举；即使业务服务先于 `waves-auth` 启动也能自动补报同步。
+> - **默认内置引导账号**（仅当 `sys_user` 为空时由 `AuthBootstrapInitializer` 初始化；可通过 `WAVES_AUTH_BOOTSTRAP_*_PASSWORD` 覆盖）：
+>   - `admin` / `Admin@123456`（`ADMIN`，全量通配权限 `*`）
+>   - `operator` / `Operator@123456`（`OPERATOR`，自动授予全部非 `iam:` 业务读写权限）
+>   - `viewer` / `Viewer@123456`（`VIEWER`，自动授予全部非 `iam:` 业务 `:read` 只读权限）
 
 ---
 
@@ -98,19 +104,21 @@
 | `waves-logistics` | `waves-logistics` | `8088` | `in-memory` | `db` | `waves_logistics` | `GET http://localhost:8088/actuator/health` |
 | `waves-order-sync` | `waves-order-sync` | `8090` | `in-memory` | 无持久化库（默认开启 Mock） | 无 | `GET http://localhost:8090/actuator/health` |
 | `waves-task` | `waves-task` | `8091` | `in-memory` | `db` | `waves_task` | `GET http://localhost:8091/actuator/health` |
+| `waves-auth` | `waves-auth` | `8092` | `in-memory` | `db` | `waves_auth` | `GET http://localhost:8092/actuator/health` |
 | `waves-frontend` | `waves-frontend` | `80`（开发 `5173`） | — | Nginx SPA + `/api/` 反代 | 无 | `curl -fsS -I http://127.0.0.1:80/` |
-| `waves-postgres` | `waves-postgres` | `5432` | — | PostgreSQL 16 | 8 个业务库 | `docker exec waves-postgres pg_isready -U waves` |
+| `waves-postgres` | `waves-postgres` | `5432` | — | PostgreSQL 16 | 9 个业务与认证库 | `docker exec waves-postgres pg_isready -U waves` |
+| `waves-redis` | `waves-redis` | `6379` | — | Redis 7 AOF | 会话与授权缓存 | `docker exec waves-redis redis-cli ping` |
 | `kafka` | `waves-kafka` | `9092`（宿主）/ `29092`（容器内） | — | KRaft 单节点 | — | `docker exec waves-kafka kafka-broker-api-versions --bootstrap-server kafka:29092 >/dev/null` |
-| `prometheus` | `waves-prometheus` | `9090` | — | 抓取 10 个后端 `/actuator/prometheus` | — | `http://localhost:9090/targets` |
+| `prometheus` | `waves-prometheus` | `9090` | — | 抓取 11 个后端 `/actuator/prometheus` | — | `http://localhost:9090/targets` |
 | `grafana` | `waves-grafana` | `3000` | — | `admin` / `admin` | — | `http://localhost:3000` |
 
-一键检查全部 10 个后端服务健康状态（期望均输出 `{"status":"UP"}`）：
+一键检查全部 11 个后端服务健康状态（期望均输出 `{"status":"UP"}`）：
 
 ```bash
 for svc_port in \
   "gateway:8080" "goods:8081" "order:8082" "settlement:8083" \
   "purchase:8085" "inventory:8086" "transfer:8087" "logistics:8088" \
-  "order-sync:8090" "task:8091"; do
+  "order-sync:8090" "task:8091" "auth:8092"; do
   svc="${svc_port%%:*}"
   port="${svc_port##*:}"
   echo -n "waves-${svc} (:${port}): "
@@ -119,27 +127,28 @@ for svc_port in \
 done
 ```
 
-> **关于 `/actuator/gateway/routes`**：虽然 `waves-gateway/src/main/resources/application.yml` 中 `management.endpoints.web.exposure.include` 包含 `gateway`，但 Spring Cloud Gateway 4.2.0（Spring Boot 3.4.2）的 `GatewayControllerEndpoint` 标注了 `enableByDefault = false`，默认仅暴露 `health`、`info`、`metrics`、`prometheus` 4 个端点，直接请求 `/actuator/gateway/routes` 会返回 `404`。如需临时查看运行时路由表，请在启动参数追加 `--management.endpoint.gateway.access=read_only`（或 `--management.endpoint.gateway.enabled=true`）；日常路由配置以 [`waves-gateway/src/main/resources/application.yml`](../waves-gateway/src/main/resources/application.yml)（33 条路由，容器环境对应 [`application-docker.yml`](../waves-gateway/src/main/resources/application-docker.yml)）为准。
+> **关于 `/actuator/gateway/routes`**：虽然 `waves-gateway/src/main/resources/application.yml` 中 `management.endpoints.web.exposure.include` 包含 `gateway`，但 Spring Cloud Gateway 4.2.0（Spring Boot 3.4.2）的 `GatewayControllerEndpoint` 标注了 `enableByDefault = false`，默认仅暴露 `health`、`info`、`metrics`、`prometheus` 4 个端点，直接请求 `/actuator/gateway/routes` 会返回 `404`。如需临时查看运行时路由表，请在启动参数追加 `--management.endpoint.gateway.access=read_only`（或 `--management.endpoint.gateway.enabled=true`）；日常路由配置以 [`waves-gateway/src/main/resources/application.yml`](../waves-gateway/src/main/resources/application.yml)（35 条路由，容器环境对应 [`application-docker.yml`](../waves-gateway/src/main/resources/application-docker.yml)）为准。
 
 ---
 
 ## 二、本地 `db` Profile 切换指南
 
-### 1. 单起 `waves-postgres` 与 8 库初始化矩阵
+### 1. 单起 `waves-postgres` 与 9 库初始化矩阵
 
-如果只需在宿主机用 `./mvnw spring-boot:run` 调试单个或少数服务并连接 PostgreSQL，可仅启动数据库容器：
+如果只需在宿主机用 `./mvnw spring-boot:run` 调试单个或少数服务并连接 PostgreSQL，可仅启动数据库容器（若同步调试认证中心持久化会话，可一并启动 `waves-redis`）：
 
 ```bash
-docker compose up -d --wait waves-postgres
+docker compose up -d --wait waves-postgres waves-redis
 ```
 
-首次启动（`postgres-data` 数据卷为空）时，PostgreSQL 会自动执行 `db/init/01-create-databases.sql` 与 `db/init/02-create-users.sql`，创建 8 个独立 database、8 个受限应用账号及 `GRANT ALL ON SCHEMA public`（PostgreSQL 15+ 不再默认给 `PUBLIC` 授予 `public` schema 创建权限）：
+首次启动（`postgres-data` 数据卷为空）时，PostgreSQL 会自动执行 `db/init/01-create-databases.sql` 与 `db/init/02-create-users.sql`，创建 9 个独立 database、9 个受限应用账号及 `GRANT ALL ON SCHEMA public`（PostgreSQL 15+ 不再默认给 `PUBLIC` 授予 `public` schema 创建权限）：
 
 - **管理员超级账号**：`waves` / `waves-pwd`（用于全库排查、执行 `psql` 管理与 `DatabaseFlywaySmokeTest` 巡检）。
-- **8 个持久化服务库矩阵**（`waves-gateway`、`waves-order-sync` 无持久化数据库）：
+- **9 个持久化服务库矩阵**（`waves-gateway`、`waves-order-sync` 无持久化数据库）：
 
 | 服务 | Database | 应用账号 | 密码 | Flyway 迁移目录 |
 |---|---|---|---|---|
+| `waves-auth` | `waves_auth` | `waves_auth_app` | `waves_auth_pwd` | `db/migration/waves-auth`（`V1`） |
 | `waves-goods` | `waves_goods` | `waves_goods_app` | `waves_goods_pwd` | `db/migration/waves-goods`（`V1`） |
 | `waves-inventory` | `waves_inventory` | `waves_inventory_app` | `waves_inventory_pwd` | `db/migration/waves-inventory`（`V1`） |
 | `waves-logistics` | `waves_logistics` | `waves_logistics_app` | `waves_logistics_pwd` | `db/migration/waves-logistics`（`V1`） |
@@ -203,7 +212,7 @@ docker exec waves-postgres psql -U waves -d waves_goods \
 
 ### 3. 清库重建与 Flyway `validate` / checksum 冲突处理
 
-- **全量重建 8 个业务库与账号**（清空所有业务表、迁移历史及 Kafka 卷）：
+- **全量重建 9 个服务库与账号**（清空所有业务与认证表、迁移历史及 Kafka/Redis 卷）：
   ```bash
   docker compose down -v
   docker compose up -d --wait waves-postgres
@@ -387,6 +396,9 @@ docker exec -i waves-kafka kafka-console-producer \
 | Kafka 连接超时或 `NotLeaderOrFollower` / 连错端口 | 混淆了宿主机端口 `9092`（`EXTERNAL`，advertised 为 `localhost:9092`）与容器内端口 `29092`（`PLAINTEXT`，advertised 为 `kafka:29092`） | 宿主机进程与 `waves-test` 统一连 `localhost:9092`；容器内服务与 `docker exec waves-kafka` CLI 统一连 `kafka:29092` |
 | 容器中 `waves-task` 预检查 `validate-batch`/`existence-batch` 报 `7006` 降级、行级「已存在」检不出或导入失败 | `waves.task.save-invoker.base-url` 默认是 `http://localhost:8080`，在 `waves-task` 容器内 `localhost` 指自己而非网关 | `docker-compose.yml` 必须配置 `WAVES_TASK_SAVE_INVOKER_BASE_URL: http://waves-gateway:8080`；宿主机单测不启网关时可覆写 `--waves.task.save-invoker.base-url=http://localhost:<targetPort>` |
 | E2E / `db-smoke` 出现多余 `MOCK-*` 销售订单或 `PlatformOrderReceived-dlt` 报错 | `docker-compose.yml` 默认开启 `waves-order-sync` 每 5s Mock 拉单，商品未就绪时即入 DLT | 跑冒烟/E2E 时务必叠加 `docker-compose.e2e.yml`：`docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d ...` |
+| API 返回 `401 Unauthorized`（`8005` / `8006`）或浏览器写请求 `POST`/`PUT`/`DELETE` 返回 `403` | 1) 未登录或会话被踢下线/过期；2) 浏览器发非 GET 请求未带 `X-Requested-With: WavesUI` CSRF 头；3) 直连单个业务服务未带签名 `X-Waves-Auth-Context` | 前端或 E2E 统一通过网关登录（Cookie 或 `Authorization: Bearer <token>`）；直连业务服务开启 `WAVES_AUTH_ENFORCE=true` 时需由 `TestAuth` / `WavesAuthTokenCodec` 签名注入头 |
+| 登录提示账号锁定（`8003`） | 连续 5 次密码错误触发 Redis 15 分钟防爆破锁定 | 等待锁定时间过期，或使用管理员账号进入前端 `/system/users` 点击「解除锁定」（调用 `DELETE /api/iam/users/{userCode}/login-lock`） |
+| `/system/roles` 权限树缺少某服务的权限 | 对应微服务未开启上报、与 `waves-auth` 内网地址不通或 `WAVES_AUTH_INTERNAL_SECRET` 不一致 | 确认各服务注入相同的 `WAVES_AUTH_INTERNAL_SECRET` 与可达的 `WAVES_AUTH_AUTH_SERVICE_URL=http://waves-auth:8092`，检查目标服务启动日志中的 `PermissionReporter` 上报记录 |
 | 宿主机 `5432` / `3000` / `8080` 等端口被其他服务占用导致 `compose up` 失败 | 端口已被宿主机其他容器或进程监听 | 用 `ss -tlnp` 排查占用进程；可使用独立临时 override 文件重映射宿主机端口（容器内部端口不变），跑 `waves-test` 时通过 `-Dpg.port=` / `-Dgateway.url=` 等属性指向新端口 |
 
 ---
@@ -408,7 +420,7 @@ docker exec -i waves-kafka kafka-console-producer \
 
    # 启动全栈后端 E2E 容器（关闭 Mock 拉单）
    docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait --wait-timeout 360 \
-     kafka waves-postgres \
+     kafka waves-postgres waves-redis waves-auth \
      waves-goods waves-inventory waves-logistics waves-transfer \
      waves-order waves-settlement waves-purchase waves-order-sync \
      waves-task waves-gateway
@@ -419,11 +431,11 @@ docker exec -i waves-kafka kafka-console-producer \
      ```bash
      ./mvnw -B -ntp -f waves-test/pom.xml test
      ```
-   - **网关冒烟**（`@Tag("smoke")`，覆盖 `GatewayRoutingE2ETest` + `GatewayHappyPathE2ETest`）：
+   - **网关与 RBAC 冒烟**（`@Tag("smoke")`，覆盖 `GatewayRoutingE2ETest` + `GatewayHappyPathE2ETest` + `AuthRbacE2ETest`）：
      ```bash
      ./mvnw -B -ntp -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke
      ```
-   - **`db` profile 持久化冒烟**（`@Tag("db-smoke")`，覆盖 8 库 Flyway 历史、Kafka DLT 净度与持久化读写）：
+   - **`db` profile 持久化冒烟**（`@Tag("db-smoke")`，覆盖 9 库 Flyway 历史、Kafka DLT 净度与持久化读写）：
      - 一键全过（`-Dsmoke.phase=all` 默认）：
        ```bash
        ./mvnw -B -ntp -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke
@@ -436,13 +448,13 @@ docker exec -i waves-kafka kafka-console-producer \
          -Dsmoke.phase=seed -Dsmoke.seed.code="$SEED"
 
        docker compose -f docker-compose.yml -f docker-compose.e2e.yml restart \
-         waves-goods waves-inventory waves-order waves-gateway
-       # 等待上述 4 个容器均回到 healthy 状态后再执行 verify：
+         waves-auth waves-goods waves-inventory waves-order waves-gateway
+       # 等待上述 5 个容器均回到 healthy 状态后再执行 verify：
        ./mvnw -B -ntp -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke \
          -Dtest=PersistenceVerifySmokeTest,KafkaDltSmokeTest \
          -Dsmoke.phase=verify -Dsmoke.seed.code="$SEED"
        ```
-   - **全量 E2E 集成套件**（`@Tag("integration")`，共 9 组；以及经网关统一路由模式 + 集成后 DLT 净度复核）：
+   - **全量 E2E 集成套件**（`@Tag("integration")`，共 10 组，含 `AuthRbacE2ETest`；以及经网关统一路由模式 + 集成后 DLT 净度复核）：
      ```bash
      # 直连各服务默认端口运行 9 组集成测试
      ./mvnw -B -ntp -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration
@@ -462,7 +474,8 @@ docker exec -i waves-kafka kafka-console-producer \
 |---|---|---|
 | `-Duse.gateway` | `false` | 设为 `true` 时将全部业务域请求路由至 `gateway.url` |
 | `-Dgateway.url` | `http://localhost:8080` | 网关地址 |
-| `-Dgoods.url` / `-Dorder.url` / `-Dsettlement.url` / `-Dpurchase.url` / `-Dinventory.url` / `-Dtransfer.url` / `-Dlogistics.url` / `-Dtask.url` | 对应 `http://localhost:8081` 等 | 单独覆盖单个后端服务基址 |
+| `-Dgoods.url` / `-Dorder.url` / `-Dsettlement.url` / `-Dpurchase.url` / `-Dinventory.url` / `-Dtransfer.url` / `-Dlogistics.url` / `-Dtask.url` / `-Dauth.url` | 对应 `http://localhost:8081` 等（`auth` 为 `:8092`） | 单独覆盖单个后端服务基址 |
+| `-Dtest.auth.enabled` / `-Dtest.auth.username` / `-Dtest.auth.password` / `-Dwaves.auth.internal.secret` | `true` / `admin` / `Admin@123456` / 开发密钥 | `TestAuth` 自动注入网关 Bearer Token 或直连内部签名头 |
 | `-Dpg.host` / `-Dpg.port` / `-Dpg.user` / `-Dpg.password` / `-Dpg.admin.db` | `localhost` / `5432` / `waves` / `waves-pwd` / `waves` | PostgreSQL 连接参数 |
 | `-Dkafka.bootstrap.servers` | `localhost:9092` | `KafkaDltSmokeTest` 连接的 Kafka 地址 |
 | `-Dsmoke.phase` | `all` | `PersistenceVerifySmokeTest` 阶段：`seed` / `verify` / `all` |

@@ -1,4 +1,5 @@
 import { fetchMe } from "@/lib/api/auth"
+import { ApiError, DEFAULT_UNAUTHORIZED_MESSAGE } from "@/lib/api/client"
 import type { AuthUser } from "@/lib/schemas/auth"
 import { useSyncExternalStore } from "react"
 
@@ -13,6 +14,8 @@ let state: AuthState = {
 }
 
 let inflightInit: Promise<AuthUser | null> | null = null
+let lastAuthErrorMessage: string | null = null
+let pendingAuthNotice: string | null = null
 const listeners = new Set<() => void>()
 
 function emit() {
@@ -31,6 +34,8 @@ export function subscribeAuth(listener: () => void): () => void {
 }
 
 export function setAuthUser(user: AuthUser) {
+  lastAuthErrorMessage = null
+  pendingAuthNotice = null
   state = { initialized: true, user }
   emit()
 }
@@ -39,6 +44,20 @@ export function clearAuthUser() {
   state = { initialized: true, user: null }
   inflightInit = null
   emit()
+}
+
+export function getLastAuthError(): string | null {
+  return lastAuthErrorMessage
+}
+
+export function setPendingAuthNotice(message: string) {
+  pendingAuthNotice = message
+}
+
+export function consumePendingAuthNotice(): string | null {
+  const msg = pendingAuthNotice
+  pendingAuthNotice = null
+  return msg
 }
 
 /**
@@ -51,11 +70,17 @@ export async function initAuth(): Promise<AuthUser | null> {
   if (!inflightInit) {
     inflightInit = fetchMe(true)
       .then((user) => {
+        lastAuthErrorMessage = null
         state = { initialized: true, user }
         emit()
         return user
       })
-      .catch(() => {
+      .catch((err) => {
+        if (err instanceof ApiError && err.httpStatus === 401) {
+          lastAuthErrorMessage = err.message || DEFAULT_UNAUTHORIZED_MESSAGE
+        } else {
+          lastAuthErrorMessage = null
+        }
         state = { initialized: true, user: null }
         emit()
         return null
@@ -85,5 +110,7 @@ export function useAuth(): AuthState {
 export function resetAuthForTest() {
   state = { initialized: false, user: null }
   inflightInit = null
+  lastAuthErrorMessage = null
+  pendingAuthNotice = null
   listeners.clear()
 }

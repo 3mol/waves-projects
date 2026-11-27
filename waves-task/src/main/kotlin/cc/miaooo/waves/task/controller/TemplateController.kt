@@ -7,9 +7,11 @@ import cc.miaooo.waves.common.security.WavesAccessDeniedException
 import cc.miaooo.waves.common.security.WavesAuthProperties
 import cc.miaooo.waves.task.security.RequirePermission
 import cc.miaooo.waves.task.security.TaskPermission
+import cc.miaooo.waves.task.security.enforceAnyTemplatePermission
 import cc.miaooo.waves.task.security.enforceTemplatePermission
 import cc.miaooo.waves.task.service.TaskService
 import cc.miaooo.waves.task.sheet.ColumnDef
+import cc.miaooo.waves.task.sheet.ExportBindingRegistry
 import cc.miaooo.waves.task.sheet.ImportBindingRegistry
 import cc.miaooo.waves.task.sheet.RestSaveInvoker
 import cc.miaooo.waves.task.sheet.SheetModelRegistry
@@ -45,24 +47,31 @@ import java.io.ByteArrayOutputStream
 class TemplateController(
     private val modelRegistry: SheetModelRegistry,
     private val importBindingRegistry: ImportBindingRegistry,
+    private val exportBindingRegistry: ExportBindingRegistry,
     private val saveInvoker: RestSaveInvoker,
     private val taskService: TaskService,
     private val authProperties: WavesAuthProperties,
     @Value("\${waves.task.import.max-rows:1000}") private val maxRows: Int,
 ) {
 
-    @RequirePermission(TaskPermission.IMPORT_CREATE)
+    @RequirePermission(TaskPermission.JOB_READ, TaskPermission.IMPORT_CREATE, TaskPermission.EXPORT_CREATE)
     @GetMapping("/template")
     fun list(): ResponseDto<List<TemplateSummary>> =
         ResponseDto.success(
             modelRegistry.all().map { TemplateSummary(it.type, it.name, it.columns.size) },
         )
 
-    @RequirePermission(TaskPermission.IMPORT_CREATE)
+    @RequirePermission(TaskPermission.JOB_READ, TaskPermission.IMPORT_CREATE, TaskPermission.EXPORT_CREATE)
     @GetMapping("/template/{type}")
     fun descriptor(@PathVariable type: String): ResponseDto<TemplateDescriptorDto> {
         val d = modelRegistry.get(type) ?: throw templateNotFound(type)
-        enforceTemplatePermission(authProperties, importBindingRegistry.get(type)?.requiredPermission)
+        enforceAnyTemplatePermission(
+            authProperties,
+            listOfNotNull(
+                importBindingRegistry.get(type)?.requiredPermission,
+                exportBindingRegistry.get(type)?.requiredPermission,
+            ),
+        )
         return ResponseDto.success(TemplateDescriptorDto(d.type, d.name, d.columns.map { TemplateDescriptorDto.ColumnDto.from(it) }))
     }
 

@@ -6,6 +6,7 @@ import {
   ListTodo,
   type LucideIcon,
   Package,
+  ShieldCheck,
   ShoppingCart,
   Truck,
   Wallet,
@@ -165,9 +166,34 @@ export const navSections: NavSection[] = [
         prefix: "/tasks",
         children: [{ label: "任务中心", to: "/tasks", permission: "task:job:read" }],
       },
+      {
+        label: "权限与账号",
+        icon: ShieldCheck,
+        prefix: "/system",
+        children: [
+          { label: "用户管理", to: "/system/users", permission: "iam:user:read" },
+          { label: "角色权限", to: "/system/roles", permission: "iam:role:read" },
+        ],
+      },
     ],
   },
 ]
+
+export function findFirstPermittedRoute(
+  user: AuthUser | null,
+  sections: NavSection[] = navSections,
+): string {
+  for (const section of sections) {
+    for (const group of section.groups) {
+      for (const child of group.children) {
+        if (hasPermission(child.permission, user)) {
+          return child.to
+        }
+      }
+    }
+  }
+  return "/403"
+}
 
 export function filterNavSections(
   sections: NavSection[],

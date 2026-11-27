@@ -1,15 +1,15 @@
 # 前端架构设计文档（waves-frontend）
 
-> **最后核对：2026-11-13**。本文初版写于 2026-06-26（前端立项前），其中已实现的内容已按当前代码核对更新；标注「规划中」的部分尚未实现，计划见 `docs/roadmap.md` 阶段 1/2。**技术栈与依赖清单以 `waves-frontend/package.json` 为准**，本文不维护具体依赖版本。
+> **最后核对：2026-11-27**。本文初版写于 2026-06-26（前端立项前），已随架构演进持续同步；标注「规划中」的远期能力计划见 [`docs/roadmap.md`](roadmap.md)。**技术栈与依赖清单以 `waves-frontend/package.json` 为准**，本文不维护具体依赖版本。
 
 ## Context
 
-当前仓库后端为 **10 个可运行服务**（gateway / goods / order / settlement / purchase / inventory / transfer / logistics / order-sync / task），gateway 路由**以 `waves-gateway/src/main/resources/application.properties` 为准（2026-11-13 核对时共 31 条）**，覆盖商品、库存、采购、订单、履约、物流、结算、调拨等业务域。
+当前仓库后端为 **11 个可运行服务**（gateway / auth / goods / order / settlement / purchase / inventory / transfer / logistics / order-sync / task），gateway 路由**以 `waves-gateway/src/main/resources/application.yml`（Docker 环境为 `application-docker.yml`）为准（共 35 条）**，覆盖商品、库存、采购、订单、履约、物流、结算、调拨、任务中心与 IAM 认证权限管理。
 
-`waves-frontend/` 已按本文落地：7 个业务域（goods / inventory / purchase / orders / logistics / settlements / transfers）的列表/详情页齐全，经网关访问后端；后端全链路验证已统一收敛至 `waves-test`（`smoke` / `db-smoke` / `integration`，详见 [`docs/runbook.md`](runbook.md)）。
+`waves-frontend/` 已按本文落地：7 个业务域（goods / inventory / purchase / orders / logistics / settlements / transfers）+ 任务中心（`/tasks`）+ 系统权限管理（`/system/users`、`/system/roles`）的列表/详情页齐全，统一经网关访问后端并完成单 Token + RBAC 鉴权闭环；后端全链路验证已统一收敛至 `waves-test`（`smoke` / `db-smoke` / `integration`，详见 [`docs/runbook.md`](runbook.md)）。
 
 **目标**：`waves-frontend/` 模块（非 Maven 子模块）承载**后台管理系统**（admin
-panel），覆盖商品、库存、采购、订单、物流、结算、调拨 7 大业务域的日常运营操作。本前端定位为**内部运营工具**
+panel），覆盖商品、库存、采购、订单、物流、结算、调拨 7 大业务域、任务中心及 IAM 账号权限管理。本前端定位为**内部运营工具**
 ，不做 C 端商城、不做 SEO。
 
 **非目标**：
@@ -68,43 +68,50 @@ waves-frontend/                      # 不进 Maven reactor，独立 pnpm 工程
     ├── main.tsx                     # 应用入口
     ├── routeTree.gen.ts             # TanStack Router 自动生成（勿手改）
     ├── routes/
-    │   ├── __root.tsx               # 全局 layout：sider + header + outlet
-    │   ├── index.tsx                # 首页
-    │   ├── _authed.tsx              # 路由组 layout（下划线前缀不进 URL）
-    │   └── _authed/                 # 7 个业务域子目录
+    │   ├── __root.tsx               # 全局 layout + 401/403 全局拦截器绑定
+    │   ├── index.tsx                # 入口页：按当前用户首个有权限菜单分流（无权跳 /403）
+    │   ├── login.tsx                # 公开登录页
+    │   ├── 403.tsx                  # 无权访问页
+    │   ├── _authed.tsx              # 受保护路由组 layout（initAuth 会话恢复，未登录跳 /login）
+    │   └── _authed/                 # 7 个业务域 + 任务中心 + 系统权限管理
     │       ├── goods/               # 平台商品（index + $id）+ categories/ attribute-defs/
     │       │                        #   attribute-groups/ spus/ skus/（各 index + $code）
-    │       ├── inventory/           # 库存查询 + inbound-orders/ outbound-orders/ transactions/
-    │       ├── purchase/            # 概览 + purchase-orders/ receive-orders/ suppliers/
-    │       ├── orders/              # 概览 + sales-orders/ fulfillment-orders/ packages/
-    │       ├── logistics/           # 概览 + channels/ freight-templates/ shipments/
+    │       ├── inventory/           # 库存查询 + warehouses/ inbound-orders/ outbound-orders/ transactions/
+    │       ├── purchase/            # 概览 + purchase-orders/ receive-orders/ returns/ suppliers/
+    │       ├── orders/              # 概览 + sales-orders/ fulfillment-orders/ packages/ sync/
+    │       ├── logistics/           # 概览 + channels/ freight-templates/ shipments/ multi-package-shipments/
     │       ├── settlements/         # 概览 + settlement-orders/ items/ payments/
-    │       └── transfers/           # 概览 + transfer-orders/
+    │       ├── transfers/           # 概览 + transfer-plans/ transfer-orders/ fulfillments/
+    │       ├── tasks/               # 任务中心（批量导入/导出与预检查）
+    │       └── system/              # IAM 管理台：users/（用户与在线会话管理）、roles/（角色与动态权限树）
     ├── lib/
-    │   ├── api/                     # 按领域拆分的 typed API 客户端（fetch 封装，统一解包 ResponseDto）
-    │   ├── queries/                 # 数据请求 hooks
-    │   ├── schemas/                 # Zod schemas（与后端 DTO 对齐）
+    │   ├── api/                     # 按领域拆分的 typed API 客户端（fetch 封装 + CSRF 头 + 401/403 拦截）
+    │   ├── auth/                    # auth-store（useSyncExternalStore + 单飞 initAuth + hasPermission）
+    │   ├── queries/                 # TanStack Query hooks
+    │   ├── schemas/                 # Zod .strict() schemas（与后端 DTO 对齐）
     │   ├── hooks/                   # 通用 hooks
     │   └── utils.ts
-    ├── components/                  # 通用组件（ui / data-table / layout / status-badge 等）
-    └── features/                    # 跨切面 feature 模块
+    ├── components/                  # 通用组件（auth/PermissionGate、ui、layout、data-table 等）
+    └── features/                    # 跨切面 feature 模块（auth、common/b2、iam、tasks 等）
 ```
 
 ---
 
 ## 前端模块 ↔ 后端服务映射
 
-依据 `waves-gateway/src/main/resources/application.properties` 的真实路由：
+依据 [`waves-gateway/src/main/resources/application.yml`](../waves-gateway/src/main/resources/application.yml) 的真实路由：
 
-| 前端路由组          | 后端服务             | 后端端口 | 涉及 gateway 路由                                                                                                 |
-|----------------|------------------|------|---------------------------------------------------------------------------------------------------------------|
-| `/goods`       | waves-goods      | 8081 | `/api/goods`、`/api/spu`、`/api/sku`、`/api/category`、`/api/attr-def`、`/api/attr-group`                          |
-| `/inventory`   | waves-inventory  | 8086 | `/api/warehouse`、`/api/inventory`、`/api/inbound-order`、`/api/outbound-order`                                  |
-| `/purchase`    | waves-purchase   | 8085 | `/api/supplier`、`/api/purchase-order`、`/api/receive-order`、`/api/purchase-return`、`/api/purchase-analysis`    |
-| `/orders`      | waves-order      | 8082 | `/api/sales-order`、`/api/fulfillment-order`、`/api/package`                                                    |
-| `/logistics`   | waves-logistics  | 8088 | `/api/shipment`、`/api/logistics-channel`、`/api/freight-template`、`/api/freight`、`/api/multi-package-shipment` |
-| `/settlements` | waves-settlement | 8083 | `/api/settlement-item`、`/api/settlement-order`、`/api/payment`                                                 |
-| `/transfers`   | waves-transfer   | 8087 | `/api/transfer-order`、`/api/box`                                                                              |
+| 前端路由组 | 后端服务 | 后端端口 | 涉及 gateway 路由 |
+|---|---|---|---|
+| `/login`、`/system` | `waves-auth` | 8092 | `/api/auth/**`、`/api/iam/**` |
+| `/goods` | `waves-goods` | 8081 | `/api/goods`、`/api/spu`、`/api/sku`、`/api/category`、`/api/attr-def`、`/api/attr-group` |
+| `/inventory` | `waves-inventory` | 8086 | `/api/warehouse`、`/api/inventory`、`/api/inbound-order`、`/api/outbound-order` |
+| `/purchase` | `waves-purchase` | 8085 | `/api/supplier`、`/api/purchase-order`、`/api/receive-order`、`/api/purchase-return`、`/api/purchase-analysis` |
+| `/orders` | `waves-order` / `waves-order-sync` | 8082 / 8090 | `/api/sales-order`、`/api/fulfillment-order`、`/api/package`、`/api/order-sync` |
+| `/logistics` | `waves-logistics` | 8088 | `/api/shipment`、`/api/logistics-channel`、`/api/freight-template`、`/api/freight`、`/api/multi-package-shipment` |
+| `/settlements` | `waves-settlement` | 8083 | `/api/settlement-item`、`/api/settlement-order`、`/api/payment` |
+| `/transfers` | `waves-transfer` | 8087 | `/api/transfer-plan`、`/api/transfer-order`、`/api/transfer-fulfillment`、`/api/box` |
+| `/tasks` | `waves-task` | 8091 | `/api/task`、`/api/template` |
 
 ---
 
@@ -245,30 +252,33 @@ schema 由 [zod-from-openapi](https://github.com/astahmer/zod-from-openapi) 生�
 
 ---
 
-## 认证与权限（规划中，见 roadmap 阶段 1）
+## 认证与 RBAC 权限控制（✅ 已落地）
 
-**当前未实现任何鉴权**：后端 gateway 无鉴权（无 `SecurityWebFilterChain`），前端没有登录页（`routes/` 下不存在 `login.tsx`），也没有 `beforeLoad` 路由守卫——所有 API 实际开放。
+系统已接入基于 `waves-auth`（`:8092`）+ Redis 的单 Token 会话认证与动态 RBAC 权限体系（设计详见 [`docs/rbac-auth-design.md`](rbac-auth-design.md)）：
 
-以下为原设计、也是 roadmap 阶段 1 的计划内容，落地时按此实施：
-
-- 网关统一 JWT/OIDC 校验，Feign 调用透传令牌；前端登录/登出
-- 登录换取 JWT 后，`/api/**` 请求经 `lib/api/client.ts` 自动注入 `Authorization: Bearer <token>`
-- TanStack Router 的 `beforeLoad` 钩子检查登录态，未登录跳 `/login`
-- 路由级权限（admin / operator）通过 `beforeLoad` 校验，权限定义在前端常量
-
-> 后端鉴权落地后，前端无需改动业务代码——仅在 `client.ts` 补充 401 拦截与刷新 token 逻辑。
+- **Cookie 会话 + CSRF 防护**：登录成功后由网关/认证中心下发 `HttpOnly; SameSite=Lax; Path=/api` 的 `WAVES_SESSION` Cookie；前端 [`lib/api/client.ts`](../waves-frontend/src/lib/api/client.ts) 与 [`lib/api/task.ts`](../waves-frontend/src/lib/api/task.ts) 统一通过 `apiFetchRaw` 发送同源凭据（`credentials: "same-origin"`），并对所有非 `GET/HEAD/OPTIONS` 请求自动注入 `X-Requested-With: WavesUI`（与网关心跳防 CSRF 策略对齐）。
+- **全局 401 / 403 拦截**：遇到 `401` 自动清空 [`auth-store.ts`](../waves-frontend/src/lib/auth/auth-store.ts) 并跳转 `/login?redirect=...`；遇到 `403` 通过 `sonner` 提示无权操作且保留当前登录态。
+- **路由与会话恢复**：
+  - `/login`、`/403` 位于 `_authed` 之外；`/` 与 `/login` 回跳均通过 `findFirstPermittedRoute(user)` 将用户导向其首个有权限访问的菜单路由（避免仅拥有部分模块权限的角色登录后落在无权页面）。
+  - `_authed.tsx` 通过单飞 `initAuth()` 调 `GET /api/auth/me` 恢复用户信息、角色与实时权限集合；`/system/users` 与 `/system/roles` 在子路由 `beforeLoad` 校验 `iam:user:read` / `iam:role:read`，无权重定向至 `/403`。
+- **菜单过滤与按钮级守卫**：
+  - [`nav-config.ts`](../waves-frontend/src/components/layout/nav-config.ts) 声明全部菜单项所需权限码，`filterNavSections` 对侧边栏展开/折叠与 `⌘K` 菜单搜索统一生效，并在侧栏底部提供当前用户信息、修改密码弹窗与退出登录按钮。
+  - [`PermissionGate`](../waves-frontend/src/components/auth/permission-gate.tsx) 与 `usePermission()` 用于列表/详情页操作按钮显隐控制；最终授权边界由后端微服务拦截器统一兜底。
+- **IAM 管理控制台**：
+  - `/system/users`：支持关键字/状态筛选分页、新建用户、编辑资料、分配角色、启用/禁用、解除登录防爆破锁定、重置密码（强制全端下线）及查看在线会话并执行单端/全端踢下线。
+  - `/system/roles`：支持角色列表管理（内置角色受保护）、新建自定义角色，并通过 `RolePermissionsSheet` 实时拉取 `GET /api/iam/permissions` 按 `domain → group → permission` 渲染动态可折叠多选权限树，修改权限后在线用户即时生效。
 
 ---
 
-## 测试策略（规划中，见 roadmap 阶段 2）
+## 测试策略
 
-**当前前端尚无测试**（仓库内无 tests 目录）。下表为规划的目标分层，实施排期见 roadmap 阶段 2（前端 Vitest + Testing Library 基线）：
+**已落地 Vitest + Testing Library 基线（并接入 GitHub CI `pnpm test`）**，当前已覆盖 Zod 契约校验（含 `.strict()`）、`client.ts` 401/403 拦截与 CSRF 头注入、`auth-store`、`PermissionGate`、`nav-config` 菜单过滤及动态权限树工具函数；页面深层表单交互与 Playwright 浏览器端 E2E 仍按 `docs/roadmap.md` 阶段 2 规划推进。
 
 | 层次     | 工具                        | 覆盖范围                                                 |
 |--------|---------------------------|------------------------------------------------------|
-| 单元测试   | Vitest + Testing Library  | utils、hooks、Zod schemas、纯函数组件                       |
-| 组件测试   | Vitest + Testing Library  | 表格、表单、对话框等独立组件                                       |
-| E2E 测试 | Playwright                | 关键流程：登录、建商品、锁库存、确认出库、签收、结算（依赖鉴权落地，见 roadmap 阶段 1） |
+| 单元测试   | Vitest + Testing Library  | utils、auth-store、Zod schemas、nav-config、PermissionGate |
+| 组件测试   | Vitest + Testing Library  | 表格、表单、对话框等独立组件（逐步补齐）                                 |
+| E2E 测试 | Playwright（规划中）          | 关键流程：登录、建商品、锁库存、确认出库、签收、结算                            |
 | 视觉回归   | （后续）Storybook + Chromatic | 视觉变更检测                                               |
 
 **E2E 优先级**：与后端 `waves-test` 的集成测试场景一一对应（采购入库、销售履约、订单取消、采购退货、库存质检、库存盘点），形成前后端双层验证网。

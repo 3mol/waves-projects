@@ -48,3 +48,15 @@ internal fun enforceTemplatePermission(authProperties: WavesAuthProperties, requ
         throw WavesAccessDeniedException("无权执行此模板操作: 需要权限 [$requiredPermission]")
     }
 }
+
+internal fun enforceAnyTemplatePermission(
+    authProperties: WavesAuthProperties,
+    requiredPermissions: Collection<String>,
+) {
+    if (!authProperties.enforce) return
+    val perms = requiredPermissions.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    if (perms.isEmpty()) return
+    val principal = AuthContextHolder.get()
+    if (principal != null && perms.any { principal.hasPermission(it) }) return
+    throw WavesAccessDeniedException("无权执行此模板操作: 需要任一权限 $perms")
+}
