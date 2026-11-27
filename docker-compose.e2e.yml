@@ -1,0 +1,14 @@
+# E2E / db-smoke 环境覆盖（配合 docker-compose.yml 使用）：
+#   docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait \
+#     kafka waves-postgres \
+#     waves-goods waves-inventory waves-logistics waves-transfer \
+#     waves-order waves-settlement waves-purchase waves-order-sync \
+#     waves-task waves-gateway
+#
+# 关闭 waves-order-sync 后台 5s 定时 Mock 拉单，避免在 E2E / db-smoke 期间
+# 产生无关销售订单干扰断言或在商品池未就绪时制造 DLT 死信。
+
+services:
+  waves-order-sync:
+    environment:
+      WAVES_SYNC_MOCK_ENABLED: "false"

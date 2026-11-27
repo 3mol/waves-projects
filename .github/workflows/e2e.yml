@@ -1,0 +1,223 @@
+name: E2E & DB Smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Test suite scope: all (smoke + db-smoke + integration) or smoke (smoke + db-smoke)"
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - smoke
+      use_gateway:
+        description: "Route all integration tests through waves-gateway (:8080)"
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    # 每天 UTC 19:00（北京时间次日 03:00）对 main 执行全量 E2E 与 db-smoke 回归
+    - cron: "0 19 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: Compose DB Smoke & E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      COMPOSE_FILES: "-f docker-compose.yml -f docker-compose.e2e.yml"
+      E2E_SERVICES: "kafka waves-postgres waves-goods waves-inventory waves-logistics waves-transfer waves-order waves-settlement waves-purchase waves-order-sync waves-task waves-gateway"
+      RESTART_SERVICES: "waves-goods waves-inventory waves-order waves-gateway"
+      SMOKE_SEED_CODE: "ci-${{ github.run_id }}-${{ github.run_attempt }}"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Ensure fallback docker/maven-settings.xml
+        run: |
+          set -euo pipefail
+          mkdir -p docker
+          if [ ! -f docker/maven-settings.xml ]; then
+            echo '<settings/>' > docker/maven-settings.xml
+          fi
+
+      - name: Build waves-base and backend service images
+        run: ./scripts/docker-build.sh --backend
+
+      - name: Start E2E compose stack and wait for healthy
+        run: |
+          set -euo pipefail
+          docker compose $COMPOSE_FILES up -d --wait --wait-timeout 360 $E2E_SERVICES
+          docker compose $COMPOSE_FILES ps
+
+      - name: Pre-install waves-bom and waves-common
+        run: |
+          set -euo pipefail
+          ./mvnw -B -ntp -f waves-bom/pom.xml install -DskipTests
+          ./mvnw -B -ntp -f waves-common/pom.xml install -DskipTests
+
+      - name: Run smoke suite (gateway routing + happy path)
+        run: |
+          set -euo pipefail
+          rm -rf waves-test/target/surefire-reports
+          rc=0
+          ./mvnw -B -ntp -f waves-test/pom.xml test \
+            -DexcludedGroups= \
+            -Dgroups=smoke || rc=$?
+          mkdir -p e2e-artifacts/surefire/01-smoke
+          cp -r waves-test/target/surefire-reports/. e2e-artifacts/surefire/01-smoke/ 2>/dev/null || true
+          exit "$rc"
+
+      - name: Run db-smoke phase 1 (Flyway 8 DBs + persistence seed)
+        run: |
+          set -euo pipefail
+          rm -rf waves-test/target/surefire-reports
+          rc=0
+          ./mvnw -B -ntp -f waves-test/pom.xml test \
+            -DexcludedGroups= \
+            -Dgroups=db-smoke \
+            -Dtest=DatabaseFlywaySmokeTest,PersistenceVerifySmokeTest \
+            -Dsmoke.phase=seed \
+            -Dsmoke.seed.code="$SMOKE_SEED_CODE" || rc=$?
+          mkdir -p e2e-artifacts/surefire/02-db-smoke-seed
+          cp -r waves-test/target/surefire-reports/. e2e-artifacts/surefire/02-db-smoke-seed/ 2>/dev/null || true
+          exit "$rc"
+
+      - name: Restart core persistence services and wait for healthy
+        run: |
+          set -euo pipefail
+          docker compose $COMPOSE_FILES restart $RESTART_SERVICES
+
+          deadline=$((SECONDS + 180))
+          while true; do
+            pending=()
+            for svc in $RESTART_SERVICES; do
+              cid="$(docker compose $COMPOSE_FILES ps -q "$svc")"
+              if [ -z "$cid" ]; then
+                echo "Missing container ID for restarted service: $svc" >&2
+                exit 1
+              fi
+              state="$(docker inspect -f '{{.State.Status}}' "$cid")"
+              health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid")"
+              if [ "$state" = "exited" ] || [ "$state" = "dead" ]; then
+                echo "Service $svc exited unexpectedly (state=$state)" >&2
+                docker compose $COMPOSE_FILES logs --no-color --tail=80 "$svc" >&2 || true
+                exit 1
+              fi
+              if [ "$state" != "running" ] || [ "$health" != "healthy" ]; then
+                pending+=("${svc}(${state}/${health})")
+              fi
+            done
+
+            if [ "${#pending[@]}" -eq 0 ]; then
+              echo "All restarted services are running and healthy."
+              docker compose $COMPOSE_FILES ps $RESTART_SERVICES
+              break
+            fi
+
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "Timed out waiting for restarted services to become healthy: ${pending[*]}" >&2
+              for svc in $RESTART_SERVICES; do
+                docker compose $COMPOSE_FILES logs --no-color --tail=80 "$svc" >&2 || true
+              done
+              exit 1
+            fi
+
+            echo "Waiting for restarted services: ${pending[*]}"
+            sleep 5
+          done
+
+      - name: Run db-smoke phase 2 (post-restart verify + Kafka DLT cleanliness)
+        run: |
+          set -euo pipefail
+          rm -rf waves-test/target/surefire-reports
+          rc=0
+          ./mvnw -B -ntp -f waves-test/pom.xml test \
+            -DexcludedGroups= \
+            -Dgroups=db-smoke \
+            -Dtest=PersistenceVerifySmokeTest,KafkaDltSmokeTest \
+            -Dsmoke.phase=verify \
+            -Dsmoke.seed.code="$SMOKE_SEED_CODE" || rc=$?
+          mkdir -p e2e-artifacts/surefire/03-db-smoke-verify
+          cp -r waves-test/target/surefire-reports/. e2e-artifacts/surefire/03-db-smoke-verify/ 2>/dev/null || true
+          exit "$rc"
+
+      - name: Run full integration E2E suite (9 suites)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.suite == 'all' }}
+        env:
+          USE_GATEWAY: ${{ inputs.use_gateway }}
+        run: |
+          set -euo pipefail
+          rm -rf waves-test/target/surefire-reports
+          extra_args=()
+          if [ "${USE_GATEWAY:-false}" = "true" ]; then
+            extra_args+=("-Duse.gateway=true")
+          fi
+          rc=0
+          ./mvnw -B -ntp -f waves-test/pom.xml test \
+            -DexcludedGroups= \
+            -Dgroups=integration \
+            "${extra_args[@]}" || rc=$?
+          mkdir -p e2e-artifacts/surefire/04-integration
+          cp -r waves-test/target/surefire-reports/. e2e-artifacts/surefire/04-integration/ 2>/dev/null || true
+          exit "$rc"
+
+      - name: Check Kafka DLT cleanliness after integration suite
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.suite == 'all' }}
+        run: |
+          set -euo pipefail
+          rm -rf waves-test/target/surefire-reports
+          rc=0
+          ./mvnw -B -ntp -f waves-test/pom.xml test \
+            -DexcludedGroups= \
+            -Dgroups=db-smoke \
+            -Dtest=KafkaDltSmokeTest || rc=$?
+          mkdir -p e2e-artifacts/surefire/05-dlt-post-integration
+          cp -r waves-test/target/surefire-reports/. e2e-artifacts/surefire/05-dlt-post-integration/ 2>/dev/null || true
+          exit "$rc"
+
+      - name: Collect container logs
+        if: always()
+        run: |
+          mkdir -p e2e-artifacts/logs
+          docker compose $COMPOSE_FILES ps -a > e2e-artifacts/logs/compose-ps.txt 2>&1 || true
+          for svc in $E2E_SERVICES; do
+            docker compose $COMPOSE_FILES logs --no-color --timestamps "$svc" > "e2e-artifacts/logs/${svc}.log" 2>&1 || true
+          done
+
+      - name: Upload Surefire reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-surefire-reports
+          path: e2e-artifacts/surefire/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload container logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-container-logs
+          path: e2e-artifacts/logs/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Tear down compose stack
+        if: always()
+        run: docker compose $COMPOSE_FILES down -v --remove-orphans

@@ -230,16 +230,17 @@ curl http://localhost:8080/actuator/gateway/routes
    cd waves-frontend && pnpm test
    ```
 
-3. **E2E 集成测试**
-   - `waves-test` 包含 9 组 `@Tag("integration")` 集成测试（商品中心、库存、采购、订单、物流、结算、调拨、网关路由回归与网关 Happy Path，其中网关路由回归与 Happy Path 同时标注 `@Tag("smoke")`），默认被 `pom.xml` 的 `excludedGroups` 排除，需先按依赖顺序启动后端服务及 Kafka：
+3. **E2E 集成测试与 `db` 冒烟**
+   - `waves-test` 包含 9 组 `@Tag("integration")` 集成测试（商品中心、库存、采购、订单、物流、结算、调拨、网关路由回归与网关 Happy Path，其中网关路由回归与 Happy Path 同时标注 `@Tag("smoke")`）以及 3 组 `@Tag("db-smoke")` 持久化冒烟测试（8 库 Flyway 历史校验、Kafka DLT 死信净度检查、跨容器重启持久化读写校验），默认均被 `pom.xml` 的 `excludedGroups` 排除，需先按依赖顺序启动后端服务及 Kafka（compose 模式推荐叠加 `docker-compose.e2e.yml` 关闭 `waves-order-sync` 后台 Mock）：
 
    ```bash
    ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke
+   ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke
    ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration
    ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration -Duse.gateway=true
    ```
 
-   支持 `-Duse.gateway=true` 一键经网关 `:8080` 调用全部业务域，也支持通过 `-Dgoods.url=... -Dinventory.url=...` 覆盖单个服务地址（详见 `waves-test/src/test/kotlin/cc/miaooo/waves/test/common/ServiceUrls.kt`）。
+   支持 `-Duse.gateway=true` 一键经网关 `:8080` 调用全部业务域，也支持通过 `-Dgoods.url=...`、`-Dpg.port=...`、`-Dkafka.bootstrap.servers=...`、`-Dsmoke.phase=seed|verify` 与 `-Dsmoke.seed.code=...` 覆盖连接与持久化分阶段校验参数（详见 `waves-test/src/test/kotlin/cc/miaooo/waves/test/common/ServiceUrls.kt` 与 `SmokeConfig.kt`）。GitHub Actions 已配置 [`.github/workflows/e2e.yml`](.github/workflows/e2e.yml)，支持 `workflow_dispatch` 手动一键复跑与每日 `schedule` 自动触发。
 
 4. **CI 差异测试**
    - PR 与主干 push 会通过 [`.github/scripts/affected-modules.py`](.github/scripts/affected-modules.py) 解析模块依赖图，仅构建并测试受本次变更影响的后端模块或前端工程，并生成 JaCoCo 覆盖率汇总报告。
