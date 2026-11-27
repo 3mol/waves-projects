@@ -4,52 +4,106 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
 /**
- * ServiceUrls 构造逻辑单测（#26）：网关地址首次进入 E2E 的 URL 体系，
- * 这里锁定默认值与「无尾斜杠 + 显式端口」的拼接前提——TestClient 用
- * `"$baseUrl$path"` 字符串拼接，带尾斜杠的 baseUrl 会产生 `//api/...` 双斜杠路径。
+ * ServiceUrls 构造逻辑单测（#26 / #61）：
+ * - 锁定默认值与「无尾斜杠 + 显式端口」的拼接前提（TestClient 直接使用 `"$baseUrl$path"`）
+ * - 验证 `-Duse.gateway=true` 一键把所有域客户端切换为经网关调用
  */
 class ServiceUrlsTest {
 
     @Test
     fun `gateway default url is localhost 8080`() {
-        assertThat(ServiceUrls.GATEWAY).isEqualTo("http://localhost:8080")
+        withSystemProperties(mapOf("use.gateway" to null, "gateway.url" to null)) {
+            assertThat(ServiceUrls.GATEWAY).isEqualTo("http://localhost:8080")
+        }
     }
 
     @Test
     fun `all service base urls are well-formed http addresses without trailing slash`() {
-        val urls = mapOf(
-            "gateway" to ServiceUrls.GATEWAY,
-            "goods" to ServiceUrls.GOODS,
-            "inventory" to ServiceUrls.INVENTORY,
-            "purchase" to ServiceUrls.PURCHASE,
-            "order" to ServiceUrls.ORDER,
-            "logistics" to ServiceUrls.LOGISTICS,
-            "settlement" to ServiceUrls.SETTLEMENT,
-            "transfer" to ServiceUrls.TRANSFER,
-        )
-        urls.forEach { (name, url) ->
-            assertThat(url.startsWith("http://")).overridingErrorMessage("$name url scheme").isTrue()
-            assertThat(url.endsWith("/")).overridingErrorMessage("$name url must not end with '/'").isFalse()
-            val port = url.substringAfterLast(':').toIntOrNull()
-            assertThat(port).overridingErrorMessage("$name port").isNotNull().isBetween(1, 65535)
+        withSystemProperties(
+            mapOf(
+                "use.gateway" to null,
+                "gateway.url" to null,
+                "goods.url" to null,
+                "inventory.url" to null,
+                "purchase.url" to null,
+                "order.url" to null,
+                "logistics.url" to null,
+                "settlement.url" to null,
+                "transfer.url" to null,
+                "task.url" to null,
+            )
+        ) {
+            val urls = mapOf(
+                "gateway" to ServiceUrls.GATEWAY,
+                "goods" to ServiceUrls.GOODS,
+                "inventory" to ServiceUrls.INVENTORY,
+                "purchase" to ServiceUrls.PURCHASE,
+                "order" to ServiceUrls.ORDER,
+                "logistics" to ServiceUrls.LOGISTICS,
+                "settlement" to ServiceUrls.SETTLEMENT,
+                "transfer" to ServiceUrls.TRANSFER,
+                "task" to ServiceUrls.TASK,
+            )
+            urls.forEach { (name, url) ->
+                assertThat(url.startsWith("http://")).overridingErrorMessage("$name url scheme").isTrue()
+                assertThat(url.endsWith("/")).overridingErrorMessage("$name url must not end with '/'").isFalse()
+                val port = url.substringAfterLast(':').toIntOrNull()
+                assertThat(port).overridingErrorMessage("$name port").isNotNull().isBetween(1, 65535)
+            }
+            assertThat(urls.values.toSet()).hasSize(urls.size)
         }
-        // 显式端口彼此独立（goods 8081 / order 8082 / settlement 8083 / ... / gateway 8080）
-        assertThat(urls.values.toSet()).hasSize(urls.size)
     }
 
     @Test
     fun `gateway path joining yields the documented route prefixes`() {
-        // 与 GatewayRoutingE2ETest 的 7 条路由前缀保持一致：
-        // 网关前缀 = 后端 controller @RequestMapping 值（RewritePath 前缀保留语义）
-        val routes = listOf(
-            "/api/sku", "/api/sales-order", "/api/settlement-order",
-            "/api/supplier", "/api/warehouse", "/api/transfer-order", "/api/logistics-channel",
-        )
-        routes.forEach { path ->
-            assertThat(path).startsWith("/api/").doesNotContain("//")
-            assertThat("${ServiceUrls.GATEWAY}$path")
-                .isEqualTo("http://localhost:8080$path")
+        withSystemProperties(mapOf("use.gateway" to null, "gateway.url" to null)) {
+            val routes = listOf(
+                "/api/sku", "/api/sales-order", "/api/settlement-order",
+                "/api/supplier", "/api/warehouse", "/api/transfer-order",
+                "/api/logistics-channel", "/api/task",
+                "/api/transfer-plan", "/api/transfer-fulfillment",
+            )
+            routes.forEach { path ->
+                assertThat(path).startsWith("/api/").doesNotContain("//")
+                assertThat("${ServiceUrls.GATEWAY}$path")
+                    .isEqualTo("http://localhost:8080$path")
+            }
+            assertThat(routes.toSet()).hasSize(routes.size)
         }
-        assertThat(routes.toSet()).hasSize(routes.size)
+    }
+
+    @Test
+    fun `use gateway system property routes all domain urls through gateway without trailing slash`() {
+        withSystemProperties(
+            mapOf(
+                "use.gateway" to "true",
+                "gateway.url" to "http://localhost:18080/",
+            )
+        ) {
+            assertThat(ServiceUrls.USE_GATEWAY).isTrue()
+            assertThat(ServiceUrls.GATEWAY).isEqualTo("http://localhost:18080")
+            assertThat(ServiceUrls.GOODS).isEqualTo("http://localhost:18080")
+            assertThat(ServiceUrls.INVENTORY).isEqualTo("http://localhost:18080")
+            assertThat(ServiceUrls.PURCHASE).isEqualTo("http://localhost:18080")
+            assertThat(ServiceUrls.ORDER).isEqualTo("http://localhost:18080")
+            assertThat(ServiceUrls.LOGISTICS).isEqualTo("http://localhost:18080")
+            assertThat(ServiceUrls.SETTLEMENT).isEqualTo("http://localhost:18080")
+            assertThat(ServiceUrls.TRANSFER).isEqualTo("http://localhost:18080")
+            assertThat(ServiceUrls.TASK).isEqualTo("http://localhost:18080")
+        }
+    }
+
+    private fun withSystemProperties(overrides: Map<String, String?>, block: () -> Unit) {
+        val previous = overrides.keys.associateWith { System.getProperty(it) }
+        try {
+            overrides.forEach { (k, v) ->
+                if (v == null) System.clearProperty(k) else System.setProperty(k, v)
+            }
+            block()
+        } finally {
+            previous.forEach { (k, old) ->
+                if (old == null) System.clearProperty(k) else System.setProperty(k, old)
+            }
+        }
     }
 }

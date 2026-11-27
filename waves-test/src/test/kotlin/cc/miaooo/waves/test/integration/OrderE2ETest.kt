@@ -1,5 +1,6 @@
 package cc.miaooo.waves.test.integration
 
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.test.common.FulfillmentOrderResponse
 import cc.miaooo.waves.test.common.InventoryResponse
 import cc.miaooo.waves.test.common.PackageResponse
@@ -7,8 +8,8 @@ import cc.miaooo.waves.test.common.SalesOrderResponse
 import cc.miaooo.waves.test.common.ServiceUrls
 import cc.miaooo.waves.test.common.TestClient
 import cc.miaooo.waves.test.common.TestFixture
+import cc.miaooo.waves.test.common.assertErrorCode
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
@@ -23,12 +24,14 @@ class OrderE2ETest {
     fun `create sales order confirms and lists items`() {
         val prefix = "OrdCreate"
         val sku = fixture.createSku(prefix)
-        val so = fixture.createSalesOrder(prefix, listOf(Triple(sku, 2, 5999)))
+        val platformSku = fixture.createOnSaleGoods(prefix, sku)
+        val so = fixture.createSalesOrder(prefix, listOf(Triple(platformSku, 2, 5999)))
 
         val created = order.get<SalesOrderResponse>("/api/sales-order/code/$so")
         assertThat(created.status).isEqualTo("PENDING")
         assertThat(created.items).hasSize(1)
-        assertThat(created.items[0].skuCode).isEqualTo(sku)
+        assertThat(created.items[0].platformSku).isEqualTo(platformSku)
+        assertThat(created.items[0].productSku).isEqualTo(sku)
         assertThat(created.items[0].quantity).isEqualTo(2)
 
         val confirmed = order.put<SalesOrderResponse>("/api/sales-order/code/$so/confirm")
@@ -36,12 +39,24 @@ class OrderE2ETest {
     }
 
     @Test
+    fun `sales order with mismatched salesPlatform fails with 2012`() {
+        val prefix = "OrdPlatMismatch"
+        val sku = fixture.createSku(prefix)
+        val platformSku = fixture.createOnSaleGoods(prefix, sku, salesPlatform = "AMAZON")
+
+        assertErrorCode(BusinessException.SALES_ORDER_PLATFORM_MISMATCH) {
+            fixture.createSalesOrder(prefix, listOf(Triple(platformSku, 1, 100)), salesPlatform = "INDEPENDENT")
+        }
+    }
+
+    @Test
     fun `fulfillment order locks inventory and advances sales order to FULFILLING`() {
         val prefix = "OrdLock"
         val sku = fixture.createSku(prefix)
+        val platformSku = fixture.createOnSaleGoods(prefix, sku)
         val wh = fixture.createWarehouse(prefix)
         fixture.seedStock(wh, sku, 100, prefix)
-        val so = fixture.createSalesOrder(prefix, listOf(Triple(sku, 10, 100)))
+        val so = fixture.createSalesOrder(prefix, listOf(Triple(platformSku, 10, 100)))
 
         order.put<SalesOrderResponse>("/api/sales-order/code/$so/confirm")
 
@@ -73,9 +88,10 @@ class OrderE2ETest {
     fun `cancelling fulfillment releases locked stock and reverts sales order to CONFIRMED`() {
         val prefix = "OrdFoCancel"
         val sku = fixture.createSku(prefix)
+        val platformSku = fixture.createOnSaleGoods(prefix, sku)
         val wh = fixture.createWarehouse(prefix)
         fixture.seedStock(wh, sku, 50, prefix)
-        val so = fixture.createSalesOrder(prefix, listOf(Triple(sku, 5, 100)))
+        val so = fixture.createSalesOrder(prefix, listOf(Triple(platformSku, 5, 100)))
 
         order.put<SalesOrderResponse>("/api/sales-order/code/$so/confirm")
         val fo = fixture.code("FO-$prefix")
@@ -111,9 +127,10 @@ class OrderE2ETest {
     fun `cancelling sales order cascades to non-shipped fulfillments and releases stock`() {
         val prefix = "OrdSoCancel"
         val sku = fixture.createSku(prefix)
+        val platformSku = fixture.createOnSaleGoods(prefix, sku)
         val wh = fixture.createWarehouse(prefix)
         fixture.seedStock(wh, sku, 100, prefix)
-        val so = fixture.createSalesOrder(prefix, listOf(Triple(sku, 20, 100)))
+        val so = fixture.createSalesOrder(prefix, listOf(Triple(platformSku, 20, 100)))
 
         order.put<SalesOrderResponse>("/api/sales-order/code/$so/confirm")
         val fo = fixture.code("FO-$prefix")
@@ -142,13 +159,14 @@ class OrderE2ETest {
     fun `insufficient available stock rejects fulfillment with inventory code 5004`() {
         val prefix = "OrdInsufficient"
         val sku = fixture.createSku(prefix)
+        val platformSku = fixture.createOnSaleGoods(prefix, sku)
         val wh = fixture.createWarehouse(prefix)
         fixture.seedStock(wh, sku, 5, prefix)
-        val so = fixture.createSalesOrder(prefix, listOf(Triple(sku, 999, 100)))
+        val so = fixture.createSalesOrder(prefix, listOf(Triple(platformSku, 999, 100)))
 
         order.put<SalesOrderResponse>("/api/sales-order/code/$so/confirm")
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.INSUFFICIENT_AVAILABLE) {
             order.post<FulfillmentOrderResponse>(
                 "/api/fulfillment-order",
                 mapOf(
@@ -158,21 +176,21 @@ class OrderE2ETest {
                     "items" to listOf(mapOf("skuCode" to sku, "quantity" to 999))
                 )
             )
-        }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("5004")
+        }
     }
 
     @Test
     fun `fulfillment qty exceeding order qty fails with code 2009`() {
         val prefix = "OrdQtyExceed"
         val sku = fixture.createSku(prefix)
+        val platformSku = fixture.createOnSaleGoods(prefix, sku)
         val wh = fixture.createWarehouse(prefix)
         fixture.seedStock(wh, sku, 100, prefix)
-        val so = fixture.createSalesOrder(prefix, listOf(Triple(sku, 5, 100)))
+        val so = fixture.createSalesOrder(prefix, listOf(Triple(platformSku, 5, 100)))
 
         order.put<SalesOrderResponse>("/api/sales-order/code/$so/confirm")
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.FULFILLMENT_QTY_EXCEED) {
             order.post<FulfillmentOrderResponse>(
                 "/api/fulfillment-order",
                 mapOf(
@@ -182,19 +200,19 @@ class OrderE2ETest {
                     "items" to listOf(mapOf("skuCode" to sku, "quantity" to 10))
                 )
             )
-        }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("2009")
+        }
     }
 
     @Test
     fun `multi-warehouse split fulfills same order`() {
         val prefix = "OrdMultiWh"
         val sku = fixture.createSku(prefix)
+        val platformSku = fixture.createOnSaleGoods(prefix, sku)
         val wh1 = fixture.createWarehouse("$prefix-1")
         val wh2 = fixture.createWarehouse("$prefix-2")
         fixture.seedStock(wh1, sku, 50, "$prefix-1")
         fixture.seedStock(wh2, sku, 50, "$prefix-2")
-        val so = fixture.createSalesOrder(prefix, listOf(Triple(sku, 10, 100)))
+        val so = fixture.createSalesOrder(prefix, listOf(Triple(platformSku, 10, 100)))
 
         order.put<SalesOrderResponse>("/api/sales-order/code/$so/confirm")
 
@@ -228,7 +246,7 @@ class OrderE2ETest {
         val soAfter = order.get<SalesOrderResponse>("/api/sales-order/code/$so")
         assertThat(soAfter.status).isEqualTo("FULFILLING")
 
-        val fulfillments = order.get<Array<FulfillmentOrderResponse>>("/api/fulfillment-order/by-order/$so")
+        val fulfillments = order.getList<FulfillmentOrderResponse>("/api/fulfillment-order/by-order/$so")
         assertThat(fulfillments).hasSize(2)
     }
 
@@ -236,9 +254,10 @@ class OrderE2ETest {
     fun `cannot cancel packed fulfillment with code 2006`() {
         val prefix = "OrdPackedCancel"
         val sku = fixture.createSku(prefix)
+        val platformSku = fixture.createOnSaleGoods(prefix, sku)
         val wh = fixture.createWarehouse(prefix)
         fixture.seedStock(wh, sku, 100, prefix)
-        val so = fixture.createSalesOrder(prefix, listOf(Triple(sku, 5, 100)))
+        val so = fixture.createSalesOrder(prefix, listOf(Triple(platformSku, 5, 100)))
 
         order.put<SalesOrderResponse>("/api/sales-order/code/$so/confirm")
         val fo = fixture.code("FO-$prefix")
@@ -267,19 +286,19 @@ class OrderE2ETest {
         val foAfter = order.get<FulfillmentOrderResponse>("/api/fulfillment-order/code/$fo")
         assertThat(foAfter.status).isEqualTo("PACKED")
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.FULFILLMENT_STATUS_INVALID) {
             order.put<FulfillmentOrderResponse>("/api/fulfillment-order/code/$fo/cancel")
-        }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("2006")
+        }
     }
 
     @Test
     fun `pick advances PENDING fulfillment to PICKING`() {
         val prefix = "OrdPick"
         val sku = fixture.createSku(prefix)
+        val platformSku = fixture.createOnSaleGoods(prefix, sku)
         val wh = fixture.createWarehouse(prefix)
         fixture.seedStock(wh, sku, 50, prefix)
-        val so = fixture.createSalesOrder(prefix, listOf(Triple(sku, 3, 100)))
+        val so = fixture.createSalesOrder(prefix, listOf(Triple(platformSku, 3, 100)))
 
         order.put<SalesOrderResponse>("/api/sales-order/code/$so/confirm")
         val fo = fixture.code("FO-$prefix")
@@ -301,13 +320,13 @@ class OrderE2ETest {
     fun `confirming non-PENDING sales order fails with code 2003`() {
         val prefix = "OrdBadConfirm"
         val sku = fixture.createSku(prefix)
-        val so = fixture.createSalesOrder(prefix, listOf(Triple(sku, 1, 100)))
+        val platformSku = fixture.createOnSaleGoods(prefix, sku)
+        val so = fixture.createSalesOrder(prefix, listOf(Triple(platformSku, 1, 100)))
 
         order.put<SalesOrderResponse>("/api/sales-order/code/$so/confirm")
         // Already CONFIRMED — confirm again should fail
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.SALES_ORDER_STATUS_INVALID) {
             order.put<SalesOrderResponse>("/api/sales-order/code/$so/confirm")
-        }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("2003")
+        }
     }
 }
