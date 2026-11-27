@@ -1,6 +1,6 @@
 # Waves 产品路线图
 
-> 最后更新：2026-11-26
+> 最后更新：2026-11-27
 >
 > 当前原则：**先稳定，再生产化，按需演进平台体验，最后大规模业务增量**。全仓 21 项审计缺陷（#10–#30）已全部清零，调拨域 DDD 三聚合与声明式导入/导出框架 Phase A 已落地；下一主线聚焦阶段 0 自动化验证收口与阶段 1 生产化，基础数据治理、财务成本核算及大型新业务域（统计看板、真实平台对接）统一纳入阶段 3 后置推进。
 
@@ -48,12 +48,12 @@
 
 ## 二、当前判断
 
-1. **稳态收口优先**：全仓 21 项审计缺陷（#10–#30，总览 #31 已关闭）已修完，`db` 冒烟、E2E 进 CI、脚本退役与容器镜像一致性均已收口，仅余阶段 0 运行手册补齐后即可转入阶段 1 生产化。
+1. **稳态收口优先**：全仓 21 项审计缺陷（#10–#30，总览 #31 已关闭）与阶段 0 全部收尾事项（`db` 冒烟、E2E 进 CI、脚本退役、容器镜像一致性及运维运行手册 `docs/runbook.md`）已全部完成，可正式转入阶段 1 生产化。
 2. **生产化优先**：鉴权、全链路可观测、Outbox/DLT 运维闭环先于新业务域开发，避免在裸奔基线上堆砌新模块。
 3. **测试分层补齐**：先让 E2E 与脚本回归自动化阻断主链路退化；随后补齐 0 单测与薄弱模块，并逐步引入 JaCoCo 与前端组件测试门禁。
 4. **业务增量渐进推进**：优先复用已落地的导入/导出框架（扩展更多域、Phase B 外部化）与 B2 设计体系；基础数据（数据字典、仓库国家二字码）、财务成本核算（采购成本、仓库存货成本）及大型新业务域（`waves-stats`、真实平台对接）等生产化收口后再排。
 
-## 三、阶段 0：稳定基线（收尾中）
+## 三、阶段 0：稳定基线（已完成）
 
 - [x] 修复 main CI：clients 迁移后的 workflow 路径（#7）
 - [x] CI 差异测试与模块清单单一事实源（#9 / #25 / #38）
@@ -67,9 +67,9 @@
 - [x] E2E 自动化：compose（含 `docker-compose.e2e.yml`）+ `waves-test`（`smoke` / `db-smoke` / `integration`）接入 nightly 与手动 GitHub workflow `.github/workflows/e2e.yml`（#62）
 - [x] 关键脚本回归与退役：旧 `.sh` 测试脚本（`scripts/happy-path.sh`、`test-product-center.sh`、`transfer-test.sh`）已退役，全部能力统一收敛至 `waves-test`（#61）
 - [x] 对齐容器构建环境：`waves-frontend/Dockerfile` 升级至 Node 22 + pnpm 11（与 CI 一致）（#60）
-- [ ] 补充运行手册：启动顺序、常见故障、本地 `db` 切换、DLT 死信排查与清理
+- [x] 补充运行手册：启动顺序、常见故障、本地 `db` 切换、DLT 死信排查与清理（[`docs/runbook.md`](runbook.md)，#63）
 
-**出口标准**：main 绿；文档与实现一致；`db` profile 与 E2E 在 CI 可一键复跑；阶段 0 剩余运维脚本/镜像对齐项清零。
+**出口标准（已达成）**：main 绿；文档与实现一致；`db` profile 与 E2E 在 CI 可一键复跑；阶段 0 剩余运维脚本/镜像对齐项清零。
 
 ## 四、阶段 1：生产化（下一步）
 
@@ -194,6 +194,7 @@ flowchart TB
 | 主题 | 文档 |
 |------|------|
 | 项目总览与快速开始 | [`README.md`](../README.md)、[`QUICKSTART.md`](../QUICKSTART.md)、[`PROJECT_SUMMARY.md`](../PROJECT_SUMMARY.md) |
+| 运维与排障 | [`runbook.md`](runbook.md) |
 | 商品中心 | [`product-center-design.md`](product-center-design.md) |
 | 库存 | [`inventory-module-design.md`](inventory-module-design.md) |
 | 采购 | [`purchase-module-design.md`](purchase-module-design.md) |
@@ -211,6 +212,7 @@ flowchart TB
 
 ## 十一、最近变更
 
+- **2026-11-27**：完成阶段 0 第 1–4 步全部收尾事项（#60–#63）：新增运维与排障单一事实源 [`docs/runbook.md`](runbook.md)，修正 `docker-compose.yml` 过时注释，同步 `README.md` / `QUICKSTART.md` / `PROJECT_SUMMARY.md` / `.agents/rules/` / `AGENTS.md` 并清理已退役 `.sh` 测试脚本指引，阶段 0 出口标准达成。
 - **2026-11-26**：更新路线图阶段 3 规划，新增【基础数据】（数据字典设计拟启用 `waves-base`、仓库新增 ISO 3166-1 二字国家编码）与【财务】（采购单与采购成本、仓库存货成本计算）路线项及模块衔接关系。
 - **2026-11-21**：优化并更新 [`README.md`](../README.md) 与本路线图，对齐 11 月中下旬全部架构与功能演进。
 - **2026-11-20**：调拨计划与调拨履约前端全套页面与 B2 风格落地，补全 `/stats` 与服务端状态筛选，修复调拨单契约与流水 JPA 映射（PR #52）。

@@ -294,11 +294,11 @@ providers:
 
 5. **压一下看曲线有没有动**（端到端验证）：
    ```bash
-   ./scripts/happy-path.sh                  # 跑一轮 happy path
+   ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke   # 跑一轮网关冒烟与 happy path
    for i in $(seq 1 20); do
      curl -s http://localhost:8080/api/goods >/dev/null
    done
    ```
    回到 Grafana HTTP 仪表盘，应看到 `waves-goods` 的 QPS、p95 延迟、Tomcat busy 线程都有数据。
 
-6. **故障演练（可选）**：在 waves-order 制造一个慢调用（临时改某个 controller 加 `Thread.sleep(2000)`），重建 waves-order 镜像，跑 happy-path，观察 HTTP 仪表盘的 p99 是否上涨 → 验证监控真的能反映问题。
+6. **故障演练（可选）**：在 waves-order 制造一个慢调用（临时改某个 controller 加 `Thread.sleep(2000)`），重建 waves-order 镜像，跑 `waves-test` `smoke`，观察 HTTP 仪表盘的 p99 是否上涨 → 验证监控真的能反映问题。

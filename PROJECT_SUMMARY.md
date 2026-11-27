@@ -223,33 +223,26 @@ Waves 是一个基于 **Spring Boot + Kotlin** 的电商后台系统：后端按
 
 ### 单元测试
 
-部分模块包含 Kotlin/JUnit 单元测试（eventing / inventory / order / order-sync / purchase / settlement / task / transfer），common / goods / logistics / gateway 等模块暂无，核心覆盖仍有限——补齐计划见 [`docs/roadmap.md`](docs/roadmap.md) 阶段 2。有单测的模块例如：
+`waves-common`、`waves-eventing`、`clients/*-client`、`waves-goods`、`waves-inventory`、`waves-purchase`、`waves-order`、`waves-settlement`、`waves-transfer`、`waves-task`、`waves-order-sync` 与 `waves-test`（底座单测）均已配置 Kotlin/JUnit 单元或契约测试，`waves-logistics` 与 `waves-gateway` 待补充（见 [`docs/roadmap.md`](docs/roadmap.md) 阶段 2）。有单测的模块例如：
 
 ```bash
 ./mvnw -f waves-transfer/pom.xml test
 ./mvnw -f waves-task/pom.xml test
+./mvnw -f waves-test/pom.xml test
 ```
 
-### 集成测试
+### 集成测试与 `db` 冒烟
 
-`waves-test` 通过 HTTP 调用真实服务，覆盖库存、采购、订单、物流、结算、调拨链路（商品作为基础数据）。默认被排除，需要显式启用：
+`waves-test` 已统一收敛原 `.sh` 测试脚本的端到端验证能力，通过真实 HTTP 调用各服务（9 组 `@Tag("integration")` 套件，含 2 组 `@Tag("smoke")` 网关冒烟与 3 组 `@Tag("db-smoke")` 持久化/Flyway/DLT 冒烟）。默认被 `excludedGroups` 排除，需先启动 compose（推荐叠加 `docker-compose.e2e.yml` 关闭 Mock 定时拉单）或按序启动服务与 Kafka：
 
 ```bash
-# 先启动 goods、inventory、purchase、order、logistics、settlement、transfer 和 Kafka
+./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke
+./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke
 ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration
+./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration -Duse.gateway=true
 ```
 
-服务地址可用 `-Dgoods.url=...` 等系统属性覆盖。
-
-### 脚本验证
-
-```bash
-./scripts/happy-path.sh          # 采购 → 入库 → 销售订单 → 履约 → 出库（经网关）
-./test-product-center.sh         # 商品中心 API（直连 8081）
-./transfer-test.sh               # 调拨链路，会自行启动 Kafka 和所需服务
-```
-
-in-memory 模式下重复运行前需要重启业务服务清空数据；集成测试用时间戳 + 随机后缀生成单据编码，避免撞码。
+服务地址与数据库连接可用 `-Dgoods.url=...`、`-Dpg.port=...`、`-Dkafka.bootstrap.servers=...` 等系统属性覆盖（详见 [`docs/runbook.md`](docs/runbook.md)）。`waves-test` 使用唯一后缀生成单据编码，支持在 `db` profile 下连续重复运行。
 
 ## 🚀 构建与部署
 
@@ -301,7 +294,7 @@ compose 入口：
 3. **事件解耦**：结算、库存联动、调拨签收等跨域流程通过 Kafka 领域事件完成。
 4. **持久化可切换**：默认 in-memory 便于开发测试，`db` profile 提供 PostgreSQL + JPA + Flyway 的落地方案。
 5. **统一响应与错误码**：所有接口返回 `ResponseDto<T>`（分页为 `PageResponse`），错误码按域分段：1xxx 商品、2xxx 订单、3xxx 结算、4xxx 采购、5xxx 库存/调拨、6xxx 物流。
-6. **可验证**：HTTP 集成测试、端到端脚本和健康检查可用；单元测试只有部分模块具备，goods / logistics 等核心模块暂无（见 [`docs/roadmap.md`](docs/roadmap.md) 阶段 2）。
+6. **可验证**：`waves-test` 提供单元底座、`smoke` / `db-smoke` 与 9 组 E2E 集成测试及健康检查；`waves-logistics` 与 `waves-gateway` 单测待补齐（见 [`docs/roadmap.md`](docs/roadmap.md) 阶段 2）。
 7. **前后端分离**：前端独立构建，只通过网关访问后端。
 
 ### 当前限制
@@ -341,7 +334,7 @@ waves-projects/
 ├── waves-frontend/                # React 管理端（独立 pnpm 工程）
 ├── db/                            # PostgreSQL 初始化与 Flyway 迁移
 ├── docs/                          # 架构与模块设计文档
-├── scripts/                       # 构建与端到端脚本
+├── scripts/                       # Docker 构建脚本（docker-build.sh）
 ├── docker-compose.yml             # 全系统编排
 ├── docker-compose.kafka.yml       # 仅 Kafka（混合调试）
 ├── Dockerfile.base                # 共享构建镜像
@@ -355,6 +348,7 @@ waves-projects/
 | 主题 | 文档 |
 |------|------|
 | 路线图 | [`docs/roadmap.md`](docs/roadmap.md) |
+| 运维与排障 | [`docs/runbook.md`](docs/runbook.md) |
 | 商品中心 | [`docs/product-center-design.md`](docs/product-center-design.md) |
 | 库存 | [`docs/inventory-module-design.md`](docs/inventory-module-design.md) |
 | 采购 | [`docs/purchase-module-design.md`](docs/purchase-module-design.md) |
