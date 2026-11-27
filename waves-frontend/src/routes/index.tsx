@@ -1,7 +1,13 @@
+import { findFirstPermittedRoute } from "@/components/layout/nav-config"
+import { initAuth } from "@/lib/auth/auth-store"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 
 export const Route = createFileRoute("/")({
-  beforeLoad: () => {
-    throw redirect({ to: "/goods" })
+  beforeLoad: async () => {
+    const user = await initAuth()
+    if (!user) {
+      throw redirect({ to: "/login" })
+    }
+    throw redirect({ href: findFirstPermittedRoute(user) })
   },
 })

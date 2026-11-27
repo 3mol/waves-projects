@@ -108,6 +108,64 @@ class TaskSecurityWebTest {
     }
 
     @Test
+    fun `viewer can read template list and readable template descriptor while import endpoints remain forbidden`() {
+        val viewerHeader = WavesAuthTokenCodec.sign(
+            AuthPrincipal(
+                type = PrincipalType.USER,
+                userCode = "U-VIEWER",
+                username = "viewer",
+                roles = setOf("VIEWER"),
+                permissions = setOf("task:job:read", "goods:sku:read"),
+            ),
+            authProperties.internalSecret,
+        )
+        mockMvc.perform(get("/api/task/template").header(AuthHeaders.HEADER_AUTH_CONTEXT, viewerHeader))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(200))
+
+        mockMvc.perform(
+            get("/api/task/template/importer.goods.sku")
+                .header(AuthHeaders.HEADER_AUTH_CONTEXT, viewerHeader),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(200))
+
+        mockMvc.perform(
+            get("/api/task/template/importer.goods.sku/file")
+                .header(AuthHeaders.HEADER_AUTH_CONTEXT, viewerHeader),
+        )
+            .andExpect(status().isForbidden)
+
+        val body = """{"type":"importer.goods.sku","rows":[{"skuCode":"S-1","name":"测试","spuCode":"SPU-1","price":"10"}]}"""
+        mockMvc.perform(
+            post("/api/task/import-rows")
+                .header(AuthHeaders.HEADER_AUTH_CONTEXT, viewerHeader)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body),
+        )
+            .andExpect(status().isForbidden)
+
+        val jobReadOnlyHeader = WavesAuthTokenCodec.sign(
+            AuthPrincipal(
+                type = PrincipalType.USER,
+                userCode = "U-JOB-ONLY",
+                username = "jobonly",
+                roles = setOf("CUSTOM"),
+                permissions = setOf("task:job:read"),
+            ),
+            authProperties.internalSecret,
+        )
+        mockMvc.perform(get("/api/task/template").header(AuthHeaders.HEADER_AUTH_CONTEXT, jobReadOnlyHeader))
+            .andExpect(status().isOk)
+
+        mockMvc.perform(
+            get("/api/task/template/importer.goods.sku")
+                .header(AuthHeaders.HEADER_AUTH_CONTEXT, jobReadOnlyHeader),
+        )
+            .andExpect(status().isForbidden)
+    }
+
+    @Test
     fun `RestSaveInvoker signs X-Waves-Internal-Token on outbound requests`() {
         val capturedToken = AtomicReference<String?>()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)

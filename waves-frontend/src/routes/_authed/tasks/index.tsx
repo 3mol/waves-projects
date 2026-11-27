@@ -265,8 +265,8 @@ function TaskCenterPage() {
         emptyText="暂无任务"
       />
 
-      <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
-      <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
+      {importOpen ? <ImportDialog open onOpenChange={setImportOpen} /> : null}
+      {exportOpen ? <ExportDialog open onOpenChange={setExportOpen} /> : null}
 
       {/* 导入文件预览：审计溯源——看到的就是当时上传的文件内容 */}
       <Dialog open={previewTask !== null} onOpenChange={(o) => !o && setPreviewTask(null)}>

@@ -1,4 +1,4 @@
-import { setForbiddenHandler, setUnauthorizedHandler } from "@/lib/api/client"
+import { ApiError, setForbiddenHandler, setUnauthorizedHandler } from "@/lib/api/client"
 import { clearAuthUser } from "@/lib/auth/auth-store"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { RouterProvider, createRouter } from "@tanstack/react-router"
@@ -12,7 +12,12 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 60_000,
-      retry: 1,
+      retry: (failureCount, error) => {
+        if (error instanceof ApiError && (error.httpStatus === 401 || error.httpStatus === 403)) {
+          return false
+        }
+        return failureCount < 1
+      },
       refetchOnWindowFocus: false,
     },
   },
@@ -32,12 +37,15 @@ declare module "@tanstack/react-router" {
 
 let redirectingToLogin = false
 
-setUnauthorizedHandler(() => {
+setUnauthorizedHandler((message) => {
   clearAuthUser()
   queryClient.clear()
   const current = router.state.location.href
   if (!router.state.location.pathname.startsWith("/login") && !redirectingToLogin) {
     redirectingToLogin = true
+    toast.error(message || "未登录或会话已失效", {
+      id: "auth-unauthorized",
+    })
     void router
       .navigate({
         to: "/login",

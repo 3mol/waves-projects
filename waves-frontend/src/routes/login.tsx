@@ -1,3 +1,4 @@
+import { findFirstPermittedRoute } from "@/components/layout/nav-config"
 import { WavesLogo } from "@/components/layout/sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -5,20 +6,21 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { login } from "@/lib/api/auth"
 import { ApiError } from "@/lib/api/client"
-import { initAuth, setAuthUser } from "@/lib/auth/auth-store"
-import { LoginFormSchema } from "@/lib/schemas/auth"
+import { consumePendingAuthNotice, initAuth, setAuthUser } from "@/lib/auth/auth-store"
+import { type AuthUser, LoginFormSchema } from "@/lib/schemas/auth"
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
 import { Eye, EyeOff, Lock, User } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { toast } from "sonner"
 import { z } from "zod"
 
 const loginSearchSchema = z.object({
   redirect: z.string().optional().catch(undefined),
 })
 
-function sanitizeRedirect(raw?: string): string {
+function sanitizeRedirect(raw: string | undefined, user: AuthUser): string {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/login")) {
-    return "/goods"
+    return findFirstPermittedRoute(user)
   }
   return raw
 }
@@ -28,7 +30,7 @@ export const Route = createFileRoute("/login")({
   beforeLoad: async ({ search }) => {
     const user = await initAuth()
     if (user) {
-      const target = sanitizeRedirect(search.redirect)
+      const target = sanitizeRedirect(search.redirect, user)
       throw redirect({ href: target })
     }
   },
@@ -44,6 +46,13 @@ function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
+  useEffect(() => {
+    const notice = consumePendingAuthNotice()
+    if (notice) {
+      toast.error(notice, { id: "auth-unauthorized" })
+    }
+  }, [])
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setErrorMsg(null)
@@ -57,7 +66,7 @@ function LoginPage() {
     try {
       const res = await login(parsed.data.username, parsed.data.password)
       setAuthUser(res.user)
-      const target = sanitizeRedirect(rawRedirect)
+      const target = sanitizeRedirect(rawRedirect, res.user)
       await navigate({ href: target, replace: true })
     } catch (err) {
       if (err instanceof ApiError) {

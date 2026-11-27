@@ -1,12 +1,16 @@
 import * as authApi from "@/lib/api/auth"
+import { ApiError } from "@/lib/api/client"
 import {
   clearAuthUser,
+  consumePendingAuthNotice,
   getAuthState,
+  getLastAuthError,
   hasPermission,
   hasRole,
   initAuth,
   resetAuthForTest,
   setAuthUser,
+  setPendingAuthNotice,
 } from "@/lib/auth/auth-store"
 import type { AuthUser } from "@/lib/schemas/auth"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -42,6 +46,19 @@ describe("auth-store 会话与权限辅助", () => {
     expect(u2).toEqual(operatorUser)
     expect(getAuthState().initialized).toBe(true)
     expect(getAuthState().user).toEqual(operatorUser)
+    expect(getLastAuthError()).toBeNull()
+  })
+
+  it("initAuth 遇到 401 时记录错误文案并支持一次性登录提示消费", async () => {
+    vi.spyOn(authApi, "fetchMe").mockRejectedValue(new ApiError(401, "未登录或会话已失效", 401))
+
+    const user = await initAuth()
+    expect(user).toBeNull()
+    expect(getLastAuthError()).toBe("未登录或会话已失效")
+
+    setPendingAuthNotice(getLastAuthError() ?? "未登录或会话已失效")
+    expect(consumePendingAuthNotice()).toBe("未登录或会话已失效")
+    expect(consumePendingAuthNotice()).toBeNull()
   })
 
   it("setAuthUser 与 clearAuthUser 正确维护状态", () => {

@@ -1,6 +1,8 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Sidebar } from "@/components/layout/sidebar"
 import { ImportProgressDock } from "@/features/tasks/import-progress-dock"
-import { initAuth } from "@/lib/auth/auth-store"
+import { DEFAULT_UNAUTHORIZED_MESSAGE } from "@/lib/api/client"
+import { getLastAuthError, initAuth, setPendingAuthNotice } from "@/lib/auth/auth-store"
 import { paginationSearchSchema } from "@/lib/search"
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router"
 
@@ -11,6 +13,7 @@ export const Route = createFileRoute("/_authed")({
   beforeLoad: async ({ location }) => {
     const user = await initAuth()
     if (!user) {
+      setPendingAuthNotice(getLastAuthError() || DEFAULT_UNAUTHORIZED_MESSAGE)
       throw redirect({
         to: "/login",
         search: { redirect: location.href },
@@ -27,7 +30,9 @@ export const Route = createFileRoute("/_authed")({
         </div>
       </main>
       {/* 全局导入进度 Dock：有进行中的导入任务时右下角出现 */}
-      <ImportProgressDock />
+      <PermissionGate permission="task:job:read">
+        <ImportProgressDock />
+      </PermissionGate>
     </div>
   ),
 })
