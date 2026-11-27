@@ -1,5 +1,6 @@
 package cc.miaooo.waves.test.integration
 
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.test.common.InboundOrderResponse
 import cc.miaooo.waves.test.common.InventoryResponse
 import cc.miaooo.waves.test.common.InventoryTransactionResponse
@@ -7,8 +8,8 @@ import cc.miaooo.waves.test.common.OutboundOrderResponse
 import cc.miaooo.waves.test.common.ServiceUrls
 import cc.miaooo.waves.test.common.TestClient
 import cc.miaooo.waves.test.common.TestFixture
+import cc.miaooo.waves.test.common.assertErrorCode
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
@@ -43,9 +44,9 @@ class InventoryOperationsE2ETest {
         assertThat(inv.lockedQty).isEqualTo(0)
         assertThat(inv.unavailableQty).isEqualTo(0)
 
-        val txs = inventory.get<Array<InventoryTransactionResponse>>(
+        val txs = inventory.getPage<InventoryTransactionResponse>(
             "/api/inventory/transaction?warehouseCode=$wh&skuCode=$sku"
-        )
+        ).content
         assertThat(txs).hasSize(1)
         assertThat(txs[0].txType).isEqualTo("ADJUSTMENT")
         assertThat(txs[0].quantity).isEqualTo(100)
@@ -124,7 +125,7 @@ class InventoryOperationsE2ETest {
         fixture.seedStock(wh, sku, 10, prefix)
         val ob = fixture.code("OB-$prefix")
 
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.INSUFFICIENT_AVAILABLE) {
             inventory.post<OutboundOrderResponse>(
                 "/api/outbound-order",
                 mapOf(
@@ -135,8 +136,7 @@ class InventoryOperationsE2ETest {
                     "items" to listOf(mapOf("skuCode" to sku, "quantity" to 999))
                 )
             )
-        }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("5004")
+        }
     }
 
     @Test
@@ -189,7 +189,7 @@ class InventoryOperationsE2ETest {
         assertThat(after.availableQty).isEqualTo(40)
 
         // Adjustment that would drive balance below zero must fail.
-        assertThatThrownBy {
+        assertErrorCode(BusinessException.ADJUSTMENT_FAILED) {
             inventory.post<Unit>(
                 "/api/inventory/adjustment",
                 mapOf(
@@ -198,7 +198,6 @@ class InventoryOperationsE2ETest {
                     "referenceType" to "STOCKTAKE"
                 )
             )
-        }.isInstanceOf(AssertionError::class.java)
-            .hasMessageContaining("5011")
+        }
     }
 }

@@ -65,7 +65,7 @@
 - [x] 核验并收口关闭审计总览 Issue #31
 - [ ] `db` profile 自动化冒烟：compose 起全栈跑关键链路验证
 - [ ] E2E 自动化：compose + `waves-test` 接入 nightly 或手动 GitHub workflow
-- [ ] 关键脚本回归：`scripts/happy-path.sh`、`test-product-center.sh`、`transfer-test.sh`（核对调拨 DDD 改造后脚本兼容性）
+- [x] 关键脚本回归与退役：旧 `.sh` 测试脚本（`scripts/happy-path.sh`、`test-product-center.sh`、`transfer-test.sh`）已退役，全部能力统一收敛至 `waves-test`（#61）
 - [x] 对齐容器构建环境：`waves-frontend/Dockerfile` 升级至 Node 22 + pnpm 11（与 CI 一致）（#60）
 - [ ] 补充运行手册：启动顺序、常见故障、本地 `db` 切换、DLT 死信排查与清理
 

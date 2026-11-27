@@ -5,9 +5,11 @@ import cc.miaooo.waves.common.dto.SkuQty
 import cc.miaooo.waves.common.event.DomainEvent
 import cc.miaooo.waves.common.event.EventPublisher
 import cc.miaooo.waves.common.event.TransferFulfillmentCreated
+import cc.miaooo.waves.common.event.TransferFulfillmentTransported
 import cc.miaooo.waves.common.event.TransferOrderCancelled
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.client.InventoryFeignClient
+import cc.miaooo.waves.inventory.client.dto.ConfirmPartialRequest
 import cc.miaooo.waves.inventory.client.dto.CreateOutboundOrderRequest
 import cc.miaooo.waves.inventory.client.dto.OutboundOrderClientResponse
 import cc.miaooo.waves.inventory.client.dto.WarehouseClientResponse
@@ -15,6 +17,7 @@ import cc.miaooo.waves.logistics.client.LogisticsFeignClient
 import cc.miaooo.waves.logistics.client.dto.CreateMultiPackageShipmentRequest
 import cc.miaooo.waves.logistics.client.dto.MultiPackageShipmentClientResponse
 import cc.miaooo.waves.transfer.consumer.TransferDomainEventConsumer
+import cc.miaooo.waves.transfer.consumer.TransferEventCommandExecutor
 import cc.miaooo.waves.transfer.dto.AddFulfillmentBoxRequest
 import cc.miaooo.waves.transfer.dto.CreateFulfillmentRequest
 import cc.miaooo.waves.transfer.dto.CreateTransferOrderRequest
@@ -33,7 +36,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.mockito.junit.jupiter.MockitoExtension
 import java.math.BigDecimal
@@ -89,7 +95,8 @@ class TransferFulfillmentServiceTest {
         fulfillmentService = TransferFulfillmentService(
             fulfillmentRepo, orderRepo, locks, inventoryFeignClient, logisticsFeignClient, publisher,
         )
-        consumer = TransferDomainEventConsumer(planRepo, orderRepo, fulfillmentRepo, locks, publisher)
+        val commandExecutor = TransferEventCommandExecutor(planRepo, orderRepo, fulfillmentRepo, inventoryFeignClient, publisher)
+        consumer = TransferDomainEventConsumer(orderRepo, locks, commandExecutor)
     }
 
     private fun stubWarehouseExists() {
@@ -102,6 +109,15 @@ class TransferFulfillmentServiceTest {
     private fun stubOutboundCreate() {
         `when`(inventoryFeignClient.createOutboundOrder(any(CreateOutboundOrderRequest::class.java) ?: dummyOutbound()))
             .thenReturn(ResponseDto.success(OutboundOrderClientResponse()))
+    }
+
+    private fun stubOutboundConfirmPartial() {
+        `when`(
+            inventoryFeignClient.confirmPartialOutboundOrder(
+                anyString(),
+                any(ConfirmPartialRequest::class.java) ?: ConfirmPartialRequest(emptyList()),
+            )
+        ).thenReturn(ResponseDto.success(OutboundOrderClientResponse()))
     }
 
     private fun stubInboundCreate() {
@@ -177,13 +193,22 @@ class TransferFulfillmentServiceTest {
         assertEquals("WAIT_TRANSPORT", orderService.getByCode("TO-1").status.name)
 
         stubInboundCreate()
+        stubOutboundConfirmPartial()
         stubMps("MPS-1")
         val dispatch = fulfillmentService.dispatch("TF-1", DispatchFulfillmentRequest(listOf("BOX-1", "BOX-2"), "DHL"))
         assertEquals("MPS-1", dispatch.shipmentCode)
+        val transportedEvents = publisher.events.filterIsInstance<TransferFulfillmentTransported>()
         drainEventsToOrders()
         val order = orderService.getByCode("TO-1")
         assertEquals("IN_TRANSIT", order.status.name)
         assertEquals(10, order.items.single().dispatchedQuantity)
+        verify(inventoryFeignClient, times(1))
+            .confirmPartialOutboundOrder("OB-TO-TO-1", ConfirmPartialRequest(listOf(SkuQty("SKU-1", 10))))
+
+        // 幂等重投 TransferFulfillmentTransported：不重复扣减出库单
+        transportedEvents.forEach { consumer.onFulfillmentTransported(it) }
+        verify(inventoryFeignClient, times(1))
+            .confirmPartialOutboundOrder("OB-TO-TO-1", ConfirmPartialRequest(listOf(SkuQty("SKU-1", 10))))
 
         // ShipmentCompleted → 履约 applyBoxesDelivered → Delivered → 调拨单 COMPLETED
         fulfillmentService.applyShipmentCompleted(listOf("BOX-1", "BOX-2"))
@@ -248,6 +273,7 @@ class TransferFulfillmentServiceTest {
         fulfillmentService.completePacking("TF-1")
         drainEventsToOrders()
         stubInboundCreate()
+        stubOutboundConfirmPartial()
         stubMps("MPS-1")
         fulfillmentService.dispatch("TF-1", DispatchFulfillmentRequest(listOf("BOX-1"), "DHL"))
         drainEventsToOrders()
@@ -256,6 +282,10 @@ class TransferFulfillmentServiceTest {
         assertEquals(6, o1.items.single().dispatchedQuantity)
         assertEquals(2, o2.items.single().dispatchedQuantity)
         assertEquals("IN_TRANSIT", o1.status.name)
+        verify(inventoryFeignClient)
+            .confirmPartialOutboundOrder("OB-TO-TO-1", ConfirmPartialRequest(listOf(SkuQty("SKU-1", 6))))
+        verify(inventoryFeignClient)
+            .confirmPartialOutboundOrder("OB-TO-TO-2", ConfirmPartialRequest(listOf(SkuQty("SKU-1", 2))))
     }
 
     @Test
@@ -331,6 +361,7 @@ class TransferFulfillmentServiceTest {
         fulfillmentService.completePacking("TF-1")
         drainEventsToOrders()
         stubInboundCreate()
+        stubOutboundConfirmPartial()
         stubMps("MPS-1")
         fulfillmentService.dispatch("TF-1", DispatchFulfillmentRequest(listOf("BOX-1"), "DHL"))
         drainEventsToOrders()
@@ -348,6 +379,10 @@ class TransferFulfillmentServiceTest {
         drainEventsToOrders()
         assertEquals("IN_TRANSIT", fulfillmentService.getByCode("TF-1").status)
         assertEquals(10, orderService.getByCode("TO-1").items.single().dispatchedQuantity)
+        verify(inventoryFeignClient)
+            .confirmPartialOutboundOrder("OB-TO-TO-1", ConfirmPartialRequest(listOf(SkuQty("SKU-1", 4))))
+        verify(inventoryFeignClient)
+            .confirmPartialOutboundOrder("OB-TO-TO-1", ConfirmPartialRequest(listOf(SkuQty("SKU-1", 6))))
     }
 
     @Test
@@ -402,6 +437,7 @@ class TransferFulfillmentServiceTest {
         fulfillmentService.completePacking("TF-1")
         drainEventsToOrders()
         stubInboundCreate()
+        stubOutboundConfirmPartial()
         stubMps("MPS-1")
         fulfillmentService.dispatch("TF-1", DispatchFulfillmentRequest(listOf("BOX-1"), "DHL"))
         drainEventsToOrders()
@@ -432,6 +468,7 @@ class TransferFulfillmentServiceTest {
         fulfillmentService.completePacking("TF-1")
         drainEventsToOrders()
         stubInboundCreate()
+        stubOutboundConfirmPartial()
         val captor = org.mockito.ArgumentCaptor.forClass(CreateMultiPackageShipmentRequest::class.java)
         `when`(logisticsFeignClient.createMultiPackageShipment(any(CreateMultiPackageShipmentRequest::class.java) ?: dummyMps()))
             .thenReturn(ResponseDto.success(MultiPackageShipmentClientResponse(shipmentCode = "MPS-1", trackingNo = "T")))

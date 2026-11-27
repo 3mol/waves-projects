@@ -1,22 +1,53 @@
 package cc.miaooo.waves.test.common
 
+import org.awaitility.Awaitility.await
 import java.math.BigDecimal
+import java.time.Duration
 
-/** Service base URLs. Override via system property if running non-default ports. */
+/**
+ * Service base URLs. Override via system property if running non-default ports,
+ * or set `-Duse.gateway=true` to route all domain calls through [GATEWAY].
+ */
 object ServiceUrls {
-    val GATEWAY: String = System.getProperty("gateway.url", "http://localhost:8080")
-    val GOODS: String = System.getProperty("goods.url", "http://localhost:8081")
-    val INVENTORY: String = System.getProperty("inventory.url", "http://localhost:8086")
-    val PURCHASE: String = System.getProperty("purchase.url", "http://localhost:8085")
-    val ORDER: String = System.getProperty("order.url", "http://localhost:8082")
-    val LOGISTICS: String = System.getProperty("logistics.url", "http://localhost:8088")
-    val SETTLEMENT: String = System.getProperty("settlement.url", "http://localhost:8083")
-    val TRANSFER: String = System.getProperty("transfer.url", "http://localhost:8087")
+    val USE_GATEWAY: Boolean
+        get() = System.getProperty("use.gateway", "false").equals("true", ignoreCase = true)
+
+    val GATEWAY: String
+        get() = System.getProperty("gateway.url", "http://localhost:8080").trimEnd('/')
+
+    val GOODS: String
+        get() = resolve("goods.url", "http://localhost:8081")
+
+    val INVENTORY: String
+        get() = resolve("inventory.url", "http://localhost:8086")
+
+    val PURCHASE: String
+        get() = resolve("purchase.url", "http://localhost:8085")
+
+    val ORDER: String
+        get() = resolve("order.url", "http://localhost:8082")
+
+    val LOGISTICS: String
+        get() = resolve("logistics.url", "http://localhost:8088")
+
+    val SETTLEMENT: String
+        get() = resolve("settlement.url", "http://localhost:8083")
+
+    val TRANSFER: String
+        get() = resolve("transfer.url", "http://localhost:8087")
+
+    val TASK: String
+        get() = resolve("task.url", "http://localhost:8091")
+
+    private fun resolve(prop: String, default: String): String =
+        if (USE_GATEWAY) GATEWAY else System.getProperty(prop, default).trimEnd('/')
 }
 
-/** Shared fixture factory. Each helper uses a unique prefix so tests are independent.
+/**
+ * Shared fixture factory. Each helper uses a unique prefix so tests are independent.
  * Codes are namespaced by a run-id suffix so re-running tests against persistent
- * in-memory services doesn't collide on uniqueness constraints. */
+ * services doesn't collide on uniqueness constraints.
+ */
 class TestFixture(
     private val goods: TestClient = TestClient(ServiceUrls.GOODS),
     private val inventory: TestClient = TestClient(ServiceUrls.INVENTORY),
@@ -67,6 +98,38 @@ class TestFixture(
         return skuCode
     }
 
+    /**
+     * Create a platform Goods listing, link it to [relatedSkuCode], and transition it to ON_SALE.
+     * Returns the generated `platformSku`.
+     */
+    fun createOnSaleGoods(
+        prefix: String,
+        relatedSkuCode: String,
+        salesPlatform: String = "INDEPENDENT",
+    ): String {
+        val platformSku = "PSKU-${code(prefix)}"
+        val salesId = "SID-${code(prefix)}"
+        val created = goods.post<GoodsResponse>(
+            "/api/goods",
+            mapOf(
+                "platformSku" to platformSku,
+                "salesId" to salesId,
+                "name" to "测试商品-$prefix",
+                "salesPlatform" to salesPlatform,
+            )
+        )
+        val goodsId = requireNotNull(created.id) { "GoodsResponse.id must not be null for $platformSku" }
+        goods.put<GoodsResponse>(
+            "/api/goods/$goodsId/link-sku",
+            mapOf("relatedSkuCode" to relatedSkuCode)
+        )
+        goods.put<GoodsResponse>(
+            "/api/goods/$goodsId/status",
+            mapOf("salesStatus" to "ON_SALE")
+        )
+        return platformSku
+    }
+
     fun createWarehouse(prefix: String, name: String = prefix): String {
         val whCode = "WH-${code(prefix)}"
         inventory.post<Map<String, Any>>(
@@ -110,18 +173,22 @@ class TestFixture(
     }
 
     /**
-     * Create a sales order (PENDING). Returns the sales-order code.
+     * Create a sales order (PENDING) using `platformSku` items. Returns the sales-order code.
      */
-    fun createSalesOrder(prefix: String, items: List<Triple<String, Int, Int>>): String {
+    fun createSalesOrder(
+        prefix: String,
+        items: List<Triple<String, Int, Int>>,
+        salesPlatform: String = "INDEPENDENT",
+    ): String {
         val soCode = code("SO-$prefix")
         order.post<Map<String, Any>>(
             "/api/sales-order",
             mapOf(
                 "salesOrderCode" to soCode,
-                "platformOrderNo" to "TEST-$prefix",
-                "salesPlatform" to "INDEPENDENT",
-                "items" to items.map { (sku, qty, price) ->
-                    mapOf("skuCode" to sku, "quantity" to qty, "unitPrice" to BigDecimal(price))
+                "platformOrderNo" to "TEST-${code(prefix)}",
+                "salesPlatform" to salesPlatform,
+                "items" to items.map { (platformSku, qty, price) ->
+                    mapOf("platformSku" to platformSku, "quantity" to qty, "unitPrice" to BigDecimal(price))
                 }
             )
         )
@@ -260,9 +327,6 @@ class TestFixture(
     }
 
     /**
-     * Add a box to a transfer order. Returns the box code.
-     */
-    /**
      * Create a transfer fulfillment from confirmed orders (same destination warehouse). Returns the fulfillment code.
      */
     fun createFulfillment(prefix: String, memberOrderCodes: List<String>): String {
@@ -274,15 +338,36 @@ class TestFixture(
                 "memberOrderCodes" to memberOrderCodes
             )
         )
+        // 成员单挂接由 TransferFulfillmentCreated Kafka 事件异步回写，避免后续下发抢跑
+        await()
+            .atMost(Duration.ofSeconds(15))
+            .pollInterval(Duration.ofMillis(100))
+            .until {
+                memberOrderCodes.all { orderCode ->
+                    transfer.get<TransferOrderResponse>("/api/transfer-order/code/$orderCode").fulfillmentCode == tfCode
+                }
+            }
         return tfCode
     }
 
-    /** 履约链：下发 → 装箱 → 装箱完成。返回箱号列表。 */
+    /** 履约链：下发 → 等成员单 WAREHOUSE_PROCESSING → 装箱 → 装箱完成 → 等成员单 WAIT_TRANSPORT。返回箱号列表。 */
     fun packFulfillment(
         fulfillmentCode: String,
         boxes: List<Triple<String, List<Pair<String, Int>>, String?>>
     ): List<String> {
-        transfer.put<Map<String, Any>>("/api/transfer-fulfillment/code/$fulfillmentCode/dispatch-to-warehouse")
+        val dispatched = transfer.put<Map<String, Any>>("/api/transfer-fulfillment/code/$fulfillmentCode/dispatch-to-warehouse")
+        @Suppress("UNCHECKED_CAST")
+        val memberOrderCodes = (dispatched["memberOrderCodes"] as? List<String>).orEmpty()
+        if (memberOrderCodes.isNotEmpty()) {
+            await()
+                .atMost(Duration.ofSeconds(15))
+                .pollInterval(Duration.ofMillis(100))
+                .until {
+                    memberOrderCodes.all { orderCode ->
+                        transfer.get<TransferOrderResponse>("/api/transfer-order/code/$orderCode").status == "WAREHOUSE_PROCESSING"
+                    }
+                }
+        }
         val boxCodes = boxes.map { (prefix, items, packFor) ->
             val boxCode = "BOX-${code(prefix)}"
             transfer.post<Map<String, Any>>(
@@ -296,6 +381,16 @@ class TestFixture(
             boxCode
         }
         transfer.put<Map<String, Any>>("/api/transfer-fulfillment/code/$fulfillmentCode/complete-packing")
+        if (memberOrderCodes.isNotEmpty()) {
+            await()
+                .atMost(Duration.ofSeconds(15))
+                .pollInterval(Duration.ofMillis(100))
+                .until {
+                    memberOrderCodes.all { orderCode ->
+                        transfer.get<TransferOrderResponse>("/api/transfer-order/code/$orderCode").status == "WAIT_TRANSPORT"
+                    }
+                }
+        }
         return boxCodes
     }
 
@@ -320,5 +415,18 @@ class TestFixture(
             )
         )
         return resp["shipmentCode"] as String
+    }
+
+    companion object {
+        fun viaGateway(gateway: TestClient = TestClient(ServiceUrls.GATEWAY)): TestFixture =
+            TestFixture(
+                goods = gateway,
+                inventory = gateway,
+                purchase = gateway,
+                order = gateway,
+                logistics = gateway,
+                settlement = gateway,
+                transfer = gateway,
+            )
     }
 }

@@ -310,10 +310,10 @@ class TransferOrder private constructor() : AggregateRoot() {
 
     // ———— 数量回写（事件/旧交运路径驱动；幂等判重 = 流水 (kind, sourceRef) 唯一键） ————
 
-    fun applyDispatched(shipmentCode: String, lines: List<SkuQty>, allDispatched: Boolean) {
+    fun applyDispatched(shipmentCode: String, lines: List<SkuQty>, allDispatched: Boolean): Boolean {
         // ① 幂等判重：任一行 (sku, DISPATCHED, shipmentCode) 已存在则整单跳过
         if (lines.any { line -> itemOfOrNull(line.skuCode)?.flows?.any { it.kind == QuantityFlowKind.DISPATCHED && it.sourceRef == shipmentCode } == true }) {
-            return
+            return false
         }
         // ② 状态守卫（CONFIRMED 仅旧交运路径；#44 履约路径必经 WAIT_TRANSPORT 后移除）
         if (status !in setOf(
@@ -333,6 +333,7 @@ class TransferOrder private constructor() : AggregateRoot() {
             item.flows += flow
         }
         status = if (allDispatched) TransferStatus.IN_TRANSIT else TransferStatus.DISPATCHING
+        return true
     }
 
     fun applyDelivered(shipmentCode: String, lines: List<SkuQty>, allDelivered: Boolean): Boolean {

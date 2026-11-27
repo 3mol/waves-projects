@@ -27,6 +27,16 @@ interface JpaInventoryTransactionRepositoryInner : JpaRepository<InventoryTransa
     ): List<InventoryTransaction>
 
     fun findAllByOrderByIdDesc(pageable: Pageable): Page<InventoryTransaction>
+
+    fun findByWarehouseCodeOrderByIdDesc(warehouseCode: String, pageable: Pageable): Page<InventoryTransaction>
+
+    fun findBySkuCodeOrderByIdDesc(skuCode: String, pageable: Pageable): Page<InventoryTransaction>
+
+    fun findByWarehouseCodeAndSkuCodeOrderByIdDesc(
+        warehouseCode: String,
+        skuCode: String,
+        pageable: Pageable,
+    ): Page<InventoryTransaction>
 }
 
 @Repository
@@ -41,6 +51,21 @@ class JpaInventoryTransactionRepositoryAdapter(
         warehouseCode: String?,
         skuCode: String?,
     ): List<InventoryTransaction> = inner.search(warehouseCode, skuCode)
+
+    override fun findByWarehouseAndSku(
+        warehouseCode: String?,
+        skuCode: String?,
+        pageable: Pageable,
+    ): Page<InventoryTransaction> {
+        val wh = warehouseCode?.takeIf { it.isNotBlank() }
+        val sku = skuCode?.takeIf { it.isNotBlank() }
+        return when {
+            wh != null && sku != null -> inner.findByWarehouseCodeAndSkuCodeOrderByIdDesc(wh, sku, pageable)
+            wh != null -> inner.findByWarehouseCodeOrderByIdDesc(wh, pageable)
+            sku != null -> inner.findBySkuCodeOrderByIdDesc(sku, pageable)
+            else -> inner.findAllByOrderByIdDesc(pageable)
+        }
+    }
 
     override fun findAll(pageable: Pageable): Page<InventoryTransaction> =
         inner.findAllByOrderByIdDesc(pageable)
