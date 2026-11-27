@@ -26,6 +26,14 @@ services:
       CLUSTER_ID: MkU3OEVGRkIyMzVERTNGNDk=
     volumes:
       - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      # 容器内引导地址用 KRaft 内部 PLAINTEXT 端口（advertised 为 kafka:29092，
+      # 容器内可自解析），不要用 EXTERNAL 9092（advertised 是宿主 localhost）。
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server kafka:29092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
 
 volumes:
   kafka-data:

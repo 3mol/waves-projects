@@ -35,12 +35,14 @@ description: 构建或启动后端 Maven 服务、调整 client 契约依赖、�
 - **已有单元/契约测试**：`waves-common`、`waves-eventing`、`clients/*-client`（4 个契约测试）、`waves-goods`、`waves-inventory`、`waves-purchase`、`waves-order`（含并发测试）、`waves-settlement`、`waves-transfer`、`waves-task`、`waves-order-sync`。
 - **暂无单元测试**：`waves-logistics`、`waves-gateway`（`goods` / `purchase` / `inventory` 覆盖仍偏薄）。
 - **单模块单测**（排除集成组）：`./mvnw -f waves-transfer/pom.xml test` 或 `./mvnw -f waves-goods/pom.xml install -DexcludedGroups=integration`
-- **E2E 集成测试**（`waves-test`，7 组 `@Tag("integration")` 含 `GatewayRoutingE2ETest`）：先按序启动服务与 Kafka 后运行：
+- **E2E 集成测试**（`waves-test`，9 组 `@Tag("integration")` 含 `ProductCenterE2ETest`、`GatewayRoutingE2ETest` 与 `GatewayHappyPathE2ETest`；后两者同时带 `@Tag("smoke")`）：先按序启动服务与 Kafka 后运行：
   ```bash
+  ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke
   ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration
+  ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration -Duse.gateway=true
   ```
-  服务地址可通过 `-Dgoods.url=...` 等系统属性覆盖（定义见 `waves-test/src/test/kotlin/cc/miaooo/waves/test/common/ServiceUrls.kt`）。
-- **端到端脚本**：`./scripts/happy-path.sh`（固定编码重跑前先重启 `in-memory` 服务）、`./test-product-center.sh`、`./transfer-test.sh`。
+  服务地址可通过 `-Duse.gateway=true` 一键切至网关，或通过 `-Dgoods.url=...` 等系统属性覆盖（定义见 `waves-test/src/test/kotlin/cc/miaooo/waves/test/common/ServiceUrls.kt`）。
+- **底座单测**：`./mvnw -f waves-test/pom.xml test`（运行 `TestClientTest` 与 `ServiceUrlsTest`，无需启动服务；旧 `.sh` 测试脚本已退役）。
 
 ## 4. CI 差异测试
 
