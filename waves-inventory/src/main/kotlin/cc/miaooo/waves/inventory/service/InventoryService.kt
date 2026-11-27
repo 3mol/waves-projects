@@ -37,6 +37,17 @@ class InventoryService(
     fun listTransactions(warehouseCode: String?, skuCode: String?): List<InventoryTransaction> =
         transactionRepository.listByWarehouseAndSku(warehouseCode, skuCode)
 
+    fun listTransactions(
+        warehouseCode: String?,
+        skuCode: String?,
+        pageable: Pageable,
+    ): Page<InventoryTransaction> =
+        transactionRepository.findByWarehouseAndSku(
+            warehouseCode?.takeIf { it.isNotBlank() },
+            skuCode?.takeIf { it.isNotBlank() },
+            pageable,
+        )
+
     fun listTransactions(pageable: Pageable): Page<InventoryTransaction> =
         transactionRepository.findAll(pageable)
 

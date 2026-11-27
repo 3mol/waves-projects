@@ -23,19 +23,28 @@ class InMemoryInventoryTransactionRepository : InventoryTransactionRepository {
     }
 
     override fun listByWarehouseAndSku(warehouseCode: String?, skuCode: String?): List<InventoryTransaction> {
+        val wh = warehouseCode?.takeIf { it.isNotBlank() }
+        val sku = skuCode?.takeIf { it.isNotBlank() }
         return store.values
             .filter { tx ->
-                (warehouseCode == null || tx.warehouseCode == warehouseCode) &&
-                    (skuCode == null || tx.skuCode == skuCode)
+                (wh == null || tx.warehouseCode == wh) &&
+                    (sku == null || tx.skuCode == sku)
             }
             .sortedByDescending { it.id }
     }
 
-    override fun findAll(pageable: Pageable): Page<InventoryTransaction> {
-        val all = store.values.sortedByDescending { it.id }
-        val from = pageable.offset.toInt().coerceAtMost(all.size)
-        val to = (from + pageable.pageSize).coerceAtMost(all.size)
-        val content = if (from >= to) emptyList() else all.subList(from, to)
-        return PageImpl(content, pageable, all.size.toLong())
+    override fun findByWarehouseAndSku(
+        warehouseCode: String?,
+        skuCode: String?,
+        pageable: Pageable,
+    ): Page<InventoryTransaction> {
+        val filtered = listByWarehouseAndSku(warehouseCode, skuCode)
+        val from = pageable.offset.toInt().coerceAtMost(filtered.size)
+        val to = (from + pageable.pageSize).coerceAtMost(filtered.size)
+        val content = if (from >= to) emptyList() else filtered.subList(from, to)
+        return PageImpl(content, pageable, filtered.size.toLong())
     }
+
+    override fun findAll(pageable: Pageable): Page<InventoryTransaction> =
+        findByWarehouseAndSku(null, null, pageable)
 }
