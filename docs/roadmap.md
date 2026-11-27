@@ -41,14 +41,14 @@
 - 网关无鉴权，前端无登录页，所有 API 实际开放。
 - 有 Prometheus 基础指标，但缺全链路 `traceId` / OpenTelemetry 追踪、结构化日志聚合与告警规则。
 - Kafka 尚未引入 Transactional Outbox（极端进程崩溃下仍存在业务写库与消息发送非原子窗口），全仓 DLT 缺少消费重放机制与积压告警。
-- E2E（`waves-test` 7 组测试）与 `db` profile 全栈冒烟仍依赖手工触发，尚未接入 CI 定时或手动 workflow。
+- E2E（`waves-test` 9 组集成测试）与 `db` profile 冒烟已通过 `.github/workflows/e2e.yml` 接入 nightly 与手动 `workflow_dispatch`，但暂未作为每个 PR 的阻断门禁（仅在夜间/手动全栈运行）。
 - 单测覆盖仍不均衡：`waves-logistics` 与 `waves-gateway` 仍无单测，`goods` / `purchase` / `inventory` 覆盖仍偏薄；JaCoCo 仅接入 4 个模块（`order-sync` / `settlement` / `task` / `transfer`）且无覆盖率门禁；前端虽有 Vitest 工具/契约测试，但缺组件与交互测试。
 - 声明式导入/导出框架当前仅试点 `goods.sku`，配置外部化（#48）尚未落地；`waves-task` 文件存储默认落本地磁盘，未支持多实例共享对象存储。
 - 无服务发现/配置中心；跨服务一致性依赖事件最终一致，没有分布式事务。
 
 ## 二、当前判断
 
-1. **稳态收口优先**：全仓 21 项审计缺陷（#10–#30，总览 #31 已关闭）已修完，当前先把阶段 0 剩余的 `db` 冒烟、E2E 进 CI、脚本与容器镜像一致性收口。
+1. **稳态收口优先**：全仓 21 项审计缺陷（#10–#30，总览 #31 已关闭）已修完，`db` 冒烟、E2E 进 CI、脚本退役与容器镜像一致性均已收口，仅余阶段 0 运行手册补齐后即可转入阶段 1 生产化。
 2. **生产化优先**：鉴权、全链路可观测、Outbox/DLT 运维闭环先于新业务域开发，避免在裸奔基线上堆砌新模块。
 3. **测试分层补齐**：先让 E2E 与脚本回归自动化阻断主链路退化；随后补齐 0 单测与薄弱模块，并逐步引入 JaCoCo 与前端组件测试门禁。
 4. **业务增量渐进推进**：优先复用已落地的导入/导出框架（扩展更多域、Phase B 外部化）与 B2 设计体系；基础数据（数据字典、仓库国家二字码）、财务成本核算（采购成本、仓库存货成本）及大型新业务域（`waves-stats`、真实平台对接）等生产化收口后再排。
@@ -63,8 +63,8 @@
 - [x] 声明式导入/导出框架 Phase A、预检查一体化与前端任务中心（#47 / #49–#51）
 - [x] 网关路由配置 YAML 化（PR #51）与 README / 路线图对齐（2026-11-21）
 - [x] 核验并收口关闭审计总览 Issue #31
-- [ ] `db` profile 自动化冒烟：compose 起全栈跑关键链路验证
-- [ ] E2E 自动化：compose + `waves-test` 接入 nightly 或手动 GitHub workflow
+- [x] `db` profile 自动化冒烟：`waves-test` `@Tag("db-smoke")` 覆盖 8 库 Flyway 迁移历史、Kafka DLT 净度与重启持久化复读校验（#62）
+- [x] E2E 自动化：compose（含 `docker-compose.e2e.yml`）+ `waves-test`（`smoke` / `db-smoke` / `integration`）接入 nightly 与手动 GitHub workflow `.github/workflows/e2e.yml`（#62）
 - [x] 关键脚本回归与退役：旧 `.sh` 测试脚本（`scripts/happy-path.sh`、`test-product-center.sh`、`transfer-test.sh`）已退役，全部能力统一收敛至 `waves-test`（#61）
 - [x] 对齐容器构建环境：`waves-frontend/Dockerfile` 升级至 Node 22 + pnpm 11（与 CI 一致）（#60）
 - [ ] 补充运行手册：启动顺序、常见故障、本地 `db` 切换、DLT 死信排查与清理

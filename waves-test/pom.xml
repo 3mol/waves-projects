@@ -56,6 +56,16 @@
             <artifactId>awaitility</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-clients</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -91,8 +101,8 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.2</version>
                 <configuration>
-                    <!-- Integration tests need running services. Excluded by default.
-                         Override with -DexcludedGroups= -Dgroups=integration to run them. -->
+                    <!-- Integration and db-smoke tests need running services/infra. Excluded by default.
+                         Override with -DexcludedGroups= -Dgroups=smoke|db-smoke|integration to run them. -->
                     <excludedGroups>${excludedGroups}</excludedGroups>
                     <groups>${groups}</groups>
                 </configuration>
@@ -101,7 +111,7 @@
     </build>
 
     <properties>
-        <excludedGroups>integration</excludedGroups>
+        <excludedGroups>integration,db-smoke</excludedGroups>
         <groups></groups>
     </properties>
 

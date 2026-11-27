@@ -156,19 +156,33 @@ curl http://localhost:8080/actuator/gateway/routes
 集成测试与冒烟测试统一位于 `waves-test`，默认被 `pom.xml` 的 `excludedGroups` 排除；它们通过真实 HTTP 调用各服务（支持在 `db` profile 下幂等反复运行）：
 
 ```bash
-# 先启动全栈 compose（docker compose up -d）或本地按序启动服务与 Kafka
+# 先启动全栈 compose（E2E / 冒烟推荐叠加 docker-compose.e2e.yml 关闭 Mock 定时拉单）或本地按序启动服务与 Kafka
+docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait \
+  kafka waves-postgres waves-goods waves-inventory waves-logistics waves-transfer \
+  waves-order waves-settlement waves-purchase waves-order-sync waves-task waves-gateway
 
 # 1. 网关冒烟（GatewayRoutingE2ETest + GatewayHappyPathE2ETest）
 ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke
 
-# 2. 全量 9 组 E2E 集成测试
+# 2. db profile 冒烟（Flyway 8 库历史 + Kafka DLT 净度 + 持久化读写）
+./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke
+
+# 2b. 跨容器重启持久化两段式复读校验（与 .github/workflows/e2e.yml 一致）
+./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke \
+  -Dtest=DatabaseFlywaySmokeTest,PersistenceVerifySmokeTest -Dsmoke.phase=seed -Dsmoke.seed.code=local-1
+docker compose -f docker-compose.yml -f docker-compose.e2e.yml restart \
+  waves-goods waves-inventory waves-order waves-gateway
+./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke \
+  -Dtest=PersistenceVerifySmokeTest,KafkaDltSmokeTest -Dsmoke.phase=verify -Dsmoke.seed.code=local-1
+
+# 3. 全量 9 组 E2E 集成测试
 ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration
 
-# 3. 经网关 :8080 统一调用全部业务域
+# 4. 经网关 :8080 统一调用全部业务域
 ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration -Duse.gateway=true
 ```
 
-服务地址可用系统属性覆盖：`-Dgoods.url=... -Dinventory.url=...`（详见 `waves-test/src/test/kotlin/.../ServiceUrls.kt`）。
+服务地址与数据库连接可用系统属性覆盖：`-Dgoods.url=... -Dpg.port=... -Dkafka.bootstrap.servers=...`（详见 `waves-test/src/test/kotlin/.../ServiceUrls.kt` 与 `SmokeConfig.kt`）。
 
 ### 手动调用示例
 
