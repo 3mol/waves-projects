@@ -100,7 +100,7 @@ class InventoryController(private val inventoryService: InventoryService) {
         @RequestParam(required = false) warehouseCode: String?,
         @RequestParam(required = false) skuCode: String?
     ): ResponseDto<PageResponse<InventoryTransactionResponse>> {
-        val result = inventoryService.listTransactions(PageRequest.of(page, size))
+        val result = inventoryService.listTransactions(warehouseCode, skuCode, PageRequest.of(page, size))
         return ResponseDto.success(result.toResponse { it.toResponse() })
     }
 
