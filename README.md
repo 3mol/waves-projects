@@ -32,7 +32,7 @@
 | `waves-eventing` | 共享库 | Kafka 事件发布（发送结果可观测）/消费自动配置 |
 | `clients/` | 契约聚合 | `waves-goods-client`、`waves-inventory-client`、`waves-logistics-client`、`waves-settlement-client`，统一解包与 404 语义 |
 | `waves-base` | 共享库 | 基础占位模块，无启动类（端口 8084 仅作路由占位） |
-| `waves-test` | 测试模块 | 通过真实 HTTP 调用各服务的 E2E 集成测试（7 组测试，含网关路由回归） |
+| `waves-test` | 测试模块 | 基于 Spring `RestClient` 与 JUnit 5 的 E2E 集成测试（9 组 `@Tag("integration")` 套件，含 2 组 `@Tag("smoke")` 网关冒烟与路由回归） |
 | `waves-frontend` | 前端工程 | React 管理端（7 个业务域 + 任务中心，含 Storybook 调试台），独立 pnpm 工程（非 Maven 模块） |
 
 ## 技术栈
@@ -205,22 +205,22 @@ pnpm dev
 curl http://localhost:8080/actuator/gateway/routes
 ```
 
-端到端冒烟验证脚本（需先启动对应服务；`transfer-test.sh` 会自动拉起所需环境）：
+端到端冒烟与全量集成回归统一收敛在 `waves-test`（旧 `.sh` 测试脚本已退役）：
 
 ```bash
-./scripts/happy-path.sh          # 采购 → 入库 → 销售订单 → 履约 → 出库（经网关）
-./test-product-center.sh         # 商品中心 API（直连 8081）
-./transfer-test.sh               # 调拨全链路验证
+./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke        # 网关路由 + Happy Path 冒烟
+./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration  # 全量 9 组 E2E 集成测试
 ```
 
 ## 测试
 
 1. **后端单元测试与契约测试**
-   - `waves-common`、`waves-eventing`、`clients/*-client`、`waves-goods`、`waves-inventory`、`waves-purchase`、`waves-order`、`waves-settlement`、`waves-transfer`、`waves-task`、`waves-order-sync` 均已配有单元测试或契约测试（`waves-logistics` 与 `waves-gateway` 待补充）：
+   - `waves-common`、`waves-eventing`、`clients/*-client`、`waves-goods`、`waves-inventory`、`waves-purchase`、`waves-order`、`waves-settlement`、`waves-transfer`、`waves-task`、`waves-order-sync`、`waves-test` 均已配有单元测试或契约测试（`waves-logistics` 与 `waves-gateway` 待补充）：
 
    ```bash
    ./mvnw -f waves-transfer/pom.xml test
    ./mvnw -f waves-task/pom.xml install -DexcludedGroups=integration
+   ./mvnw -f waves-test/pom.xml test
    ```
 
 2. **前端单元测试**
@@ -231,13 +231,15 @@ curl http://localhost:8080/actuator/gateway/routes
    ```
 
 3. **E2E 集成测试**
-   - `waves-test` 包含 7 组 `@Tag("integration")` 集成测试（库存、采购、订单、物流、结算、调拨与网关路由回归），默认被 `pom.xml` 的 `excludedGroups` 排除，需先按依赖顺序启动后端服务及 Kafka：
+   - `waves-test` 包含 9 组 `@Tag("integration")` 集成测试（商品中心、库存、采购、订单、物流、结算、调拨、网关路由回归与网关 Happy Path，其中网关路由回归与 Happy Path 同时标注 `@Tag("smoke")`），默认被 `pom.xml` 的 `excludedGroups` 排除，需先按依赖顺序启动后端服务及 Kafka：
 
    ```bash
+   ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke
    ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration
+   ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration -Duse.gateway=true
    ```
 
-   服务地址支持通过系统属性覆盖（如 `-Dgoods.url=... -Dinventory.url=...`，详见 `waves-test/src/test/kotlin/cc/miaooo/waves/test/common/ServiceUrls.kt`）。
+   支持 `-Duse.gateway=true` 一键经网关 `:8080` 调用全部业务域，也支持通过 `-Dgoods.url=... -Dinventory.url=...` 覆盖单个服务地址（详见 `waves-test/src/test/kotlin/cc/miaooo/waves/test/common/ServiceUrls.kt`）。
 
 4. **CI 差异测试**
    - PR 与主干 push 会通过 [`.github/scripts/affected-modules.py`](.github/scripts/affected-modules.py) 解析模块依赖图，仅构建并测试受本次变更影响的后端模块或前端工程，并生成 JaCoCo 覆盖率汇总报告。
