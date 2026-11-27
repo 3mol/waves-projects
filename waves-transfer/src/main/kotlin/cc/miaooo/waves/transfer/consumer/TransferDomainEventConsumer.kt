@@ -1,7 +1,6 @@
 package cc.miaooo.waves.transfer.consumer
 
-import cc.miaooo.waves.common.event.DomainEvent
-import cc.miaooo.waves.common.event.EventPublisher
+import cc.miaooo.waves.common.dto.SkuQty
 import cc.miaooo.waves.common.event.TransferFulfillmentCancelled
 import cc.miaooo.waves.common.event.TransferFulfillmentCreated
 import cc.miaooo.waves.common.event.TransferFulfillmentDelivered
@@ -12,28 +11,22 @@ import cc.miaooo.waves.common.event.TransferFulfillmentTransported
 import cc.miaooo.waves.common.event.TransferOrderCancelled
 import cc.miaooo.waves.common.event.TransferOrderConfirmed
 import cc.miaooo.waves.transfer.entity.TransferOrder
-import cc.miaooo.waves.transfer.repository.TransferFulfillmentRepository
 import cc.miaooo.waves.transfer.repository.TransferOrderRepository
-import cc.miaooo.waves.transfer.repository.TransferPlanRepository
 import cc.miaooo.waves.transfer.service.AggregateLockRegistry
-import cc.miaooo.waves.transfer.service.DomainEventPublisherSupport
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.stereotype.Component
-import org.springframework.transaction.annotation.Transactional
 
 /**
  * 自域领域事件消费器（主文档 §5.3：同服务跨聚合联动走 Kafka，单一机制）。
- * 每个 handler 只写一个聚合实例（C1-1）——逐单循环时每单调用自己的事务方法。
+ * 每个 handler 只写一个聚合实例（C1-1）——逐单循环时每单经 [TransferEventCommandExecutor] 调用独立事务方法。
  * 全部幂等：状态守卫 / 编码判重 / 数量流水 (kind, sourceRef) 唯一键。
  */
 @Component
 class TransferDomainEventConsumer(
-    private val transferPlanRepository: TransferPlanRepository,
     private val transferOrderRepository: TransferOrderRepository,
-    private val transferFulfillmentRepository: TransferFulfillmentRepository,
     private val aggregateLockRegistry: AggregateLockRegistry,
-    private val eventPublisher: EventPublisher,
+    private val commandExecutor: TransferEventCommandExecutor,
 ) {
 
     private val log = LoggerFactory.getLogger(TransferDomainEventConsumer::class.java)
@@ -44,17 +37,7 @@ class TransferDomainEventConsumer(
     fun onOrderConfirmed(event: TransferOrderConfirmed) {
         val planCode = event.payload.transferPlanCode
         aggregateLockRegistry.withCodeLock(planCode) {
-            val plan = transferPlanRepository.findByCode(planCode)
-            if (plan == null) {
-                log.warn("TransferOrderConfirmed 消费：计划不存在，跳过: planCode={}", planCode)
-                return@withCodeLock
-            }
-            if (plan.status == cc.miaooo.waves.common.enum.TransferPlanStatus.DRAFT) {
-                log.warn("TransferOrderConfirmed 消费：计划仍为 DRAFT，跳过推进: planCode={}", planCode)
-                return@withCodeLock
-            }
-            plan.startPerforming()
-            transferPlanRepository.save(plan)
+            commandExecutor.startPlanPerforming(planCode)
         }
     }
 
@@ -109,11 +92,12 @@ class TransferDomainEventConsumer(
     @KafkaListener(topics = ["TransferFulfillmentTransported"], groupId = GROUP_ID)
     fun onFulfillmentTransported(event: TransferFulfillmentTransported) {
         event.payload.orders.forEach { orderSnapshot ->
-            runOrderCommand(orderSnapshot.transferOrderCode) {
-                it.applyDispatched(
-                    event.payload.shipmentCode,
-                    orderSnapshot.items.map { s -> cc.miaooo.waves.common.dto.SkuQty(s.skuCode, s.quantity) },
-                    orderSnapshot.allDispatched,
+            aggregateLockRegistry.withCodeLock(orderSnapshot.transferOrderCode) {
+                commandExecutor.applyOrderDispatched(
+                    code = orderSnapshot.transferOrderCode,
+                    shipmentCode = event.payload.shipmentCode,
+                    items = orderSnapshot.items.map { s -> SkuQty(s.skuCode, s.quantity) },
+                    allDispatched = orderSnapshot.allDispatched,
                 )
             }
         }
@@ -125,7 +109,7 @@ class TransferDomainEventConsumer(
             runOrderCommand(orderSnapshot.transferOrderCode) {
                 it.applyDelivered(
                     event.payload.shipmentCode,
-                    orderSnapshot.items.map { s -> cc.miaooo.waves.common.dto.SkuQty(s.skuCode, s.quantity) },
+                    orderSnapshot.items.map { s -> SkuQty(s.skuCode, s.quantity) },
                     orderSnapshot.allDelivered,
                 )
             }
@@ -148,15 +132,7 @@ class TransferDomainEventConsumer(
         val order = transferOrderRepository.findByCode(orderCode) ?: return
         val fulfillmentCode = order.fulfillmentCode ?: return
         aggregateLockRegistry.withCodeLock(fulfillmentCode) {
-            val fulfillment = transferFulfillmentRepository.findByCode(fulfillmentCode) ?: return@withCodeLock
-            val activeMembers = transferOrderRepository
-                .findActiveByFulfillmentCode(fulfillmentCode)
-                .map { it.transferOrderCode }
-                .filter { it != orderCode }
-            if (fulfillment.evaluateCancellation(activeMembers)) {
-                val saved = transferFulfillmentRepository.save(fulfillment)
-                DomainEventPublisherSupport.publishDomainEvents(saved, eventPublisher)
-            }
+            commandExecutor.evaluateFulfillmentCancellation(fulfillmentCode, orderCode)
         }
     }
 
@@ -169,22 +145,9 @@ class TransferDomainEventConsumer(
         }
     }
 
-    @Transactional
-    fun runOrderCommand(code: String, command: (TransferOrder) -> Unit) {
+    private fun runOrderCommand(code: String, command: (TransferOrder) -> Unit) {
         aggregateLockRegistry.withCodeLock(code) {
-            val order = transferOrderRepository.findByCode(code) ?: return@withCodeLock
-            try {
-                command(order)
-                val saved = transferOrderRepository.save(order)
-                DomainEventPublisherSupport.publishDomainEvents(saved as cc.miaooo.waves.common.entity.AggregateRoot, eventPublisher)
-            } catch (e: Exception) {
-                // 状态守卫类失败 = 事件重投/乱序下的已完成动作，幂等跳过；其余上抛重试
-                if (e is cc.miaooo.waves.common.exception.BusinessException) {
-                    log.warn("调拨单事件命令幂等跳过: order={}, {}", code, e.message)
-                } else {
-                    throw e
-                }
-            }
+            commandExecutor.runOrderCommand(code, command)
         }
     }
 
