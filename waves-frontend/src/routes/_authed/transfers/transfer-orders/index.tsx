@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import {
   B2Badge,
@@ -71,9 +72,11 @@ function TransferOrderListPage() {
       <B2PageHeader
         title="调拨单"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
-            新建调拨单
-          </Button>
+          <PermissionGate permission="transfer:order:write">
+            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+              新建调拨单
+            </Button>
+          </PermissionGate>
         }
       />
 

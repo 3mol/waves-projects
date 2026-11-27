@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, type B2Pagination, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
 import { QuotaImportDialog } from "@/features/transfers/quota-import-dialog"
@@ -53,14 +54,16 @@ function TransferPlanListPage() {
       <div className="flex items-end justify-between gap-4 pb-1">
         <h1 className="text-2xl font-bold tracking-tight">调拨计划</h1>
         <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-lg"
-            onClick={() => setQuotaImportOpen(true)}
-          >
-            导入额度
-          </Button>
+          <PermissionGate permission="transfer:plan:write">
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-lg"
+              onClick={() => setQuotaImportOpen(true)}
+            >
+              导入额度
+            </Button>
+          </PermissionGate>
         </div>
       </div>
 

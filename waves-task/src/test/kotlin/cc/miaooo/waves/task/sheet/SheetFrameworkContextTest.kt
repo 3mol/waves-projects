@@ -16,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest
             "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration," +
             "org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration," +
             "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration",
+        "waves.auth.permission-report.enabled=false",
     ]
 )
 class SheetFrameworkContextTest {

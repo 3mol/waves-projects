@@ -9,6 +9,8 @@ import cc.miaooo.waves.inventory.dto.AdjustmentRequest
 import cc.miaooo.waves.inventory.dto.InventoryResponse
 import cc.miaooo.waves.inventory.dto.InventoryTransactionResponse
 import cc.miaooo.waves.inventory.dto.QualityRequest
+import cc.miaooo.waves.inventory.security.InventoryPermission
+import cc.miaooo.waves.inventory.security.RequirePermission
 import cc.miaooo.waves.inventory.service.InventoryService
 import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.*
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/api/inventory")
 class InventoryController(private val inventoryService: InventoryService) {
 
+    @RequirePermission(InventoryPermission.STOCK_READ)
     @GetMapping
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
@@ -26,6 +29,7 @@ class InventoryController(private val inventoryService: InventoryService) {
         return ResponseDto.success(result.toResponse { it.toResponse() })
     }
 
+    @RequirePermission(InventoryPermission.STOCK_READ)
     @GetMapping("/{warehouseCode}/{skuCode}")
     fun get(
         @PathVariable warehouseCode: String,
@@ -41,6 +45,7 @@ class InventoryController(private val inventoryService: InventoryService) {
         return ResponseDto.success(inv.toResponse())
     }
 
+    @RequirePermission(InventoryPermission.STOCK_READ)
     @GetMapping("/by-warehouse/{warehouseCode}")
     fun listByWarehouse(@PathVariable warehouseCode: String): ResponseDto<List<InventoryResponse>> {
         return ResponseDto.success(
@@ -48,11 +53,13 @@ class InventoryController(private val inventoryService: InventoryService) {
         )
     }
 
+    @RequirePermission(InventoryPermission.STOCK_READ)
     @GetMapping("/by-sku/{skuCode}")
     fun listBySku(@PathVariable skuCode: String): ResponseDto<List<InventoryResponse>> {
         return ResponseDto.success(inventoryService.listBySku(skuCode).map { it.toResponse() })
     }
 
+    @RequirePermission(InventoryPermission.STOCK_ADJUST)
     @PostMapping("/quality-hold")
     fun qualityHold(@RequestBody request: QualityRequest): ResponseDto<Unit> {
         inventoryService.qualityHold(
@@ -65,6 +72,7 @@ class InventoryController(private val inventoryService: InventoryService) {
         return ResponseDto.success()
     }
 
+    @RequirePermission(InventoryPermission.STOCK_ADJUST)
     @PostMapping("/quality-release")
     fun qualityRelease(@RequestBody request: QualityRequest): ResponseDto<Unit> {
         inventoryService.qualityRelease(
@@ -77,6 +85,7 @@ class InventoryController(private val inventoryService: InventoryService) {
         return ResponseDto.success()
     }
 
+    @RequirePermission(InventoryPermission.STOCK_ADJUST)
     @PostMapping("/adjustment")
     fun adjustment(@RequestBody request: AdjustmentRequest): ResponseDto<Unit> {
         val qtyType = runCatching { InventoryQtyType.valueOf(request.qtyType) }.getOrElse {
@@ -93,6 +102,7 @@ class InventoryController(private val inventoryService: InventoryService) {
         return ResponseDto.success()
     }
 
+    @RequirePermission(InventoryPermission.STOCK_READ)
     @GetMapping("/transaction")
     fun listTransactions(
         @RequestParam(defaultValue = "0") page: Int,

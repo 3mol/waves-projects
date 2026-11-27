@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -95,17 +96,21 @@ function TaskCenterPage() {
         title="任务中心"
         actions={
           <>
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-lg"
-              onClick={() => setExportOpen(true)}
-            >
-              导出
-            </Button>
-            <Button size="sm" className="rounded-lg" onClick={() => setImportOpen(true)}>
-              导入
-            </Button>
+            <PermissionGate permission="task:export:create">
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-lg"
+                onClick={() => setExportOpen(true)}
+              >
+                导出
+              </Button>
+            </PermissionGate>
+            <PermissionGate permission="task:import:create">
+              <Button size="sm" className="rounded-lg" onClick={() => setImportOpen(true)}>
+                导入
+              </Button>
+            </PermissionGate>
           </>
         }
       />
@@ -237,15 +242,17 @@ function TaskCenterPage() {
                 ) : null}
                 {(t.status === "PENDING" || t.status === "RUNNING") &&
                 t.category !== "BACKGROUND" ? (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    title="取消任务"
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => setCancelTarget(t.taskCode)}
-                  >
-                    <XIcon className="size-4" />
-                  </Button>
+                  <PermissionGate permission="task:job:cancel">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      title="取消任务"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => setCancelTarget(t.taskCode)}
+                    >
+                      <XIcon className="size-4" />
+                    </Button>
+                  </PermissionGate>
                 ) : null}
               </div>
             ),

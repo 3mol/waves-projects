@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
 import { AttributeDefDialog } from "@/features/goods/attribute-def-dialog"
@@ -32,9 +33,11 @@ function AttributeDefListPage() {
       <B2PageHeader
         title="属性定义"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={openCreate}>
-            新建属性
-          </Button>
+          <PermissionGate permission="goods:attr:write">
+            <Button size="sm" className="rounded-lg" onClick={openCreate}>
+              新建属性
+            </Button>
+          </PermissionGate>
         }
       />
 

@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
@@ -93,33 +94,39 @@ function SkuListPage() {
         title="SKU"
         actions={
           <>
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-lg"
-              onClick={() => setImportOpen(true)}
-            >
-              <UploadIcon className="size-4" /> 导入
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-lg"
-              onClick={() => setExportOpen(true)}
-            >
-              <DownloadIcon className="size-4" /> 导出
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-lg"
-              onClick={() => setCreateBundleOpen(true)}
-            >
-              新建组合 SKU
-            </Button>
-            <Button size="sm" className="rounded-lg" onClick={() => setCreateSingleOpen(true)}>
-              新建单品 SKU
-            </Button>
+            <PermissionGate permission={["task:import:create", "goods:sku:write"]} mode="all">
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-lg"
+                onClick={() => setImportOpen(true)}
+              >
+                <UploadIcon className="size-4" /> 导入
+              </Button>
+            </PermissionGate>
+            <PermissionGate permission={["task:export:create", "goods:sku:read"]} mode="all">
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-lg"
+                onClick={() => setExportOpen(true)}
+              >
+                <DownloadIcon className="size-4" /> 导出
+              </Button>
+            </PermissionGate>
+            <PermissionGate permission="goods:sku:write">
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-lg"
+                onClick={() => setCreateBundleOpen(true)}
+              >
+                新建组合 SKU
+              </Button>
+              <Button size="sm" className="rounded-lg" onClick={() => setCreateSingleOpen(true)}>
+                新建单品 SKU
+              </Button>
+            </PermissionGate>
           </>
         }
       />

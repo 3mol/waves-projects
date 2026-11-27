@@ -9,7 +9,9 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthedRouteImport } from './routes/_authed'
+import { Route as R403RouteImport } from './routes/403'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthedTransfersIndexRouteImport } from './routes/_authed/transfers/index'
 import { Route as AuthedTasksIndexRouteImport } from './routes/_authed/tasks/index'
@@ -64,8 +66,18 @@ import { Route as AuthedInventoryInboundOrdersCodeRouteImport } from './routes/_
 import { Route as AuthedGoodsSpusCodeRouteImport } from './routes/_authed/goods/spus/$code'
 import { Route as AuthedGoodsSkusCodeRouteImport } from './routes/_authed/goods/skus/$code'
 
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const R403Route = R403RouteImport.update({
+  id: '/403',
+  path: '/403',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -374,6 +386,8 @@ const AuthedGoodsSkusCodeRoute = AuthedGoodsSkusCodeRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/403': typeof R403Route
+  '/login': typeof LoginRoute
   '/goods/$id': typeof AuthedGoodsIdRoute
   '/goods/': typeof AuthedGoodsIndexRoute
   '/inventory/': typeof AuthedInventoryIndexRoute
@@ -429,6 +443,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/403': typeof R403Route
+  '/login': typeof LoginRoute
   '/goods/$id': typeof AuthedGoodsIdRoute
   '/goods': typeof AuthedGoodsIndexRoute
   '/inventory': typeof AuthedInventoryIndexRoute
@@ -485,7 +501,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/403': typeof R403Route
   '/_authed': typeof AuthedRouteWithChildren
+  '/login': typeof LoginRoute
   '/_authed/goods/$id': typeof AuthedGoodsIdRoute
   '/_authed/goods/': typeof AuthedGoodsIndexRoute
   '/_authed/inventory/': typeof AuthedInventoryIndexRoute
@@ -543,6 +561,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/403'
+    | '/login'
     | '/goods/$id'
     | '/goods/'
     | '/inventory/'
@@ -598,6 +618,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/403'
+    | '/login'
     | '/goods/$id'
     | '/goods'
     | '/inventory'
@@ -653,7 +675,9 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/403'
     | '/_authed'
+    | '/login'
     | '/_authed/goods/$id'
     | '/_authed/goods/'
     | '/_authed/inventory/'
@@ -710,16 +734,32 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  R403Route: typeof R403Route
   AuthedRoute: typeof AuthedRouteWithChildren
+  LoginRoute: typeof LoginRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authed': {
       id: '/_authed'
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/403': {
+      id: '/403'
+      path: '/403'
+      fullPath: '/403'
+      preLoaderRoute: typeof R403RouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -1225,7 +1265,9 @@ const AuthedRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  R403Route: R403Route,
   AuthedRoute: AuthedRouteWithChildren,
+  LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

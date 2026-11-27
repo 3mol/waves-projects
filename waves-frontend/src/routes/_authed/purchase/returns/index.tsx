@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
@@ -62,9 +63,11 @@ function PurchaseReturnListPage() {
       <B2PageHeader
         title="采购退货"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
-            新建退货单
-          </Button>
+          <PermissionGate permission="purchase:return:write">
+            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+              新建退货单
+            </Button>
+          </PermissionGate>
         }
       />
 

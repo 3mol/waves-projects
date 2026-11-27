@@ -52,3 +52,9 @@ GRANT ALL PRIVILEGES ON DATABASE waves_inventory TO waves_inventory_app;
 \c waves_inventory
 GRANT ALL ON SCHEMA public TO waves_inventory_app;
 \c waves
+
+CREATE USER waves_auth_app WITH PASSWORD 'waves_auth_pwd';
+GRANT ALL PRIVILEGES ON DATABASE waves_auth TO waves_auth_app;
+\c waves_auth
+GRANT ALL ON SCHEMA public TO waves_auth_app;
+\c waves

@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2PageHeader, B2Table } from "@/features/common/b2"
 import { FreightCalculateDialog } from "@/features/logistics/freight-calculate-dialog"
@@ -35,9 +36,11 @@ function FreightTemplateListPage() {
             >
               运费试算
             </Button>
-            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
-              新建模板
-            </Button>
+            <PermissionGate permission="logistics:freight:write">
+              <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+                新建模板
+              </Button>
+            </PermissionGate>
           </>
         }
       />

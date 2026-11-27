@@ -16,6 +16,8 @@ data class ImportBinding(
     val endpoint: Endpoint,
     /** 保存前校验接口（导入预检查用）：POST {"items":[save请求体数组]} → data:[{ok,message?}] 与 items 等长同序。 */
     val validateEndpoint: Endpoint? = null,
+    /** 模板级防越权所需业务权限编码（如 "goods:sku:write"）。 */
+    val requiredPermission: String? = null,
 ) {
     data class Endpoint(
         val method: String,   // POST / PUT（首期只用 POST）

@@ -1,146 +1,20 @@
+import { type NavGroup, filterNavSections, navSections } from "@/components/layout/nav-config"
+import { ChangePasswordDialog } from "@/features/auth/change-password-dialog"
+import { logout } from "@/lib/api/auth"
+import { clearAuthUser, useAuth } from "@/lib/auth/auth-store"
 import { cn } from "@/lib/utils"
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
 import {
-  ArrowLeftRight,
-  Boxes,
   ChevronRight,
-  ListTodo,
-  type LucideIcon,
-  Package,
+  KeyRound,
+  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  ShoppingCart,
-  Truck,
-  Wallet,
-  Warehouse,
   X,
 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
-
-interface NavChild {
-  label: string
-  to: string
-}
-
-interface NavGroup {
-  label: string
-  icon: LucideIcon
-  prefix: string
-  children: NavChild[]
-}
-
-interface NavSection {
-  title: string
-  groups: NavGroup[]
-}
-
-const navSections: NavSection[] = [
-  {
-    title: "商品与订单",
-    groups: [
-      {
-        label: "商品",
-        icon: Package,
-        prefix: "/goods",
-        children: [
-          { label: "商品管理", to: "/goods" },
-          { label: "SPU", to: "/goods/spus" },
-          { label: "SKU", to: "/goods/skus" },
-          { label: "类目", to: "/goods/categories" },
-          { label: "属性定义", to: "/goods/attribute-defs" },
-          { label: "属性组", to: "/goods/attribute-groups" },
-        ],
-      },
-      {
-        label: "订单",
-        icon: Boxes,
-        prefix: "/orders",
-        children: [
-          { label: "销售订单", to: "/orders/sales-orders" },
-          { label: "履约订单", to: "/orders/fulfillment-orders" },
-          { label: "包裹", to: "/orders/packages" },
-          { label: "平台同步", to: "/orders/sync" },
-        ],
-      },
-    ],
-  },
-  {
-    title: "仓储与供应链",
-    groups: [
-      {
-        label: "库存",
-        icon: Warehouse,
-        prefix: "/inventory",
-        children: [
-          { label: "库存查询", to: "/inventory" },
-          { label: "仓库管理", to: "/inventory/warehouses" },
-          { label: "入库单", to: "/inventory/inbound-orders" },
-          { label: "出库单", to: "/inventory/outbound-orders" },
-          { label: "库存日志", to: "/inventory/transactions" },
-        ],
-      },
-      {
-        label: "采购",
-        icon: ShoppingCart,
-        prefix: "/purchase",
-        children: [
-          { label: "采购单", to: "/purchase/purchase-orders" },
-          { label: "收货单", to: "/purchase/receive-orders" },
-          { label: "采购退货", to: "/purchase/returns" },
-          { label: "供应商", to: "/purchase/suppliers" },
-        ],
-      },
-      {
-        label: "调拨",
-        icon: ArrowLeftRight,
-        prefix: "/transfers",
-        children: [
-          { label: "调拨计划", to: "/transfers/transfer-plans" },
-          { label: "调拨单", to: "/transfers/transfer-orders" },
-          { label: "调拨履约", to: "/transfers/fulfillments" },
-        ],
-      },
-      {
-        label: "物流",
-        icon: Truck,
-        prefix: "/logistics",
-        children: [
-          { label: "运单", to: "/logistics/shipments" },
-          { label: "多包裹货件", to: "/logistics/multi-package-shipments" },
-          { label: "物流渠道", to: "/logistics/channels" },
-          { label: "运费模板", to: "/logistics/freight-templates" },
-        ],
-      },
-    ],
-  },
-  {
-    title: "财务结算",
-    groups: [
-      {
-        label: "结算",
-        icon: Wallet,
-        prefix: "/settlements",
-        children: [
-          { label: "结算单", to: "/settlements/settlement-orders" },
-          { label: "结算明细", to: "/settlements/items" },
-          { label: "付款记录", to: "/settlements/payments" },
-        ],
-      },
-    ],
-  },
-  {
-    title: "系统工具",
-    groups: [
-      {
-        label: "任务",
-        icon: ListTodo,
-        prefix: "/tasks",
-        children: [{ label: "任务中心", to: "/tasks" }],
-      },
-    ],
-  },
-]
 
 const allNavGroups: NavGroup[] = navSections.flatMap((section) => section.groups)
 
@@ -197,10 +71,25 @@ export function WavesLogo({ size = 32 }: { size?: number }) {
 export function Sidebar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
   const [open, setOpen] = useState<Record<string, boolean>>(() => initialOpenState(pathname))
   const [collapsed, setCollapsed] = useState(false)
   const [query, setQuery] = useState("")
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
+
+  async function handleLogout() {
+    try {
+      await logout()
+    } catch {
+      // 忽略网络错误，确保本地态退出
+    } finally {
+      clearAuthUser()
+      queryClient.clear()
+      await navigate({ to: "/login", replace: true })
+    }
+  }
 
   useEffect(() => {
     setOpen((prev) => {
@@ -230,29 +119,12 @@ export function Sidebar() {
 
   const trimmedQuery = query.trim().toLowerCase()
 
-  const filteredSections = useMemo(() => {
-    if (!trimmedQuery) return navSections
-    return navSections
-      .map((section) => {
-        const groups = section.groups
-          .map((group) => {
-            const groupMatched = group.label.toLowerCase().includes(trimmedQuery)
-            if (groupMatched) return group
-            const children = group.children.filter(
-              (child) =>
-                child.label.toLowerCase().includes(trimmedQuery) ||
-                child.to.toLowerCase().includes(trimmedQuery),
-            )
-            if (children.length > 0) {
-              return { ...group, children }
-            }
-            return null
-          })
-          .filter((g): g is NavGroup => g !== null)
-        return groups.length > 0 ? { ...section, groups } : null
-      })
-      .filter((s): s is NavSection => s !== null)
-  }, [trimmedQuery])
+  const permittedSections = useMemo(() => filterNavSections(navSections, user, ""), [user])
+  const visibleNavGroups = useMemo(
+    () => permittedSections.flatMap((s) => s.groups),
+    [permittedSections],
+  )
+  const filteredSections = useMemo(() => filterNavSections(navSections, user, query), [user, query])
 
   if (collapsed) {
     return (
@@ -267,7 +139,7 @@ export function Sidebar() {
         </button>
         <div className="border-b2-line mb-2 w-8 border-b" />
         <nav className="flex-1 w-full space-y-1.5 overflow-y-auto px-2">
-          {allNavGroups.map((group) => {
+          {visibleNavGroups.map((group) => {
             const groupActive = isGroupMatch(pathname, group.prefix)
             const Icon = group.icon
             const targetTo = group.children[0]?.to ?? group.prefix
@@ -293,7 +165,15 @@ export function Sidebar() {
             )
           })}
         </nav>
-        <div className="border-b2-line w-full border-t px-2 pt-2 flex justify-center">
+        <div className="border-b2-line w-full space-y-1 border-t px-2 pt-2 flex flex-col items-center">
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="退出登录"
+            className="text-b2-muted hover:bg-b2-paper hover:text-destructive flex h-9 w-10 items-center justify-center rounded-lg transition-colors"
+          >
+            <LogOut className="size-4" />
+          </button>
           <button
             type="button"
             onClick={() => setCollapsed(false)}
@@ -303,6 +183,7 @@ export function Sidebar() {
             <PanelLeftOpen className="size-4" />
           </button>
         </div>
+        <ChangePasswordDialog open={passwordDialogOpen} onOpenChange={setPasswordDialogOpen} />
       </aside>
     )
   }
@@ -372,7 +253,7 @@ export function Sidebar() {
       <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-2">
         {filteredSections.length === 0 ? (
           <div className="text-b2-muted px-3 py-6 text-center text-xs">
-            未找到匹配「{query}」的菜单项
+            {trimmedQuery ? `未找到匹配「${query}」的菜单项` : "当前账号暂无可访问菜单"}
           </div>
         ) : (
           filteredSections.map((section) => (
@@ -448,6 +329,46 @@ export function Sidebar() {
           ))
         )}
       </nav>
+
+      {/* 底部当前用户与账号操作 */}
+      <div className="border-b2-line shrink-0 border-t px-3 py-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-b2-ink truncate text-xs font-semibold">
+                {user?.displayName ?? user?.username ?? "未登录"}
+              </span>
+              {user?.roles[0] ? (
+                <span className="bg-b2-accent-soft text-b2-accent shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold">
+                  {user.roles[0]}
+                </span>
+              ) : null}
+            </div>
+            {user?.username ? (
+              <div className="text-b2-muted truncate text-[11px]">@{user.username}</div>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setPasswordDialogOpen(true)}
+              title="修改密码"
+              className="text-b2-muted hover:bg-b2-paper hover:text-b2-ink rounded-lg p-1.5 transition-colors"
+            >
+              <KeyRound className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="退出登录"
+              className="text-b2-muted hover:bg-b2-paper hover:text-destructive rounded-lg p-1.5 transition-colors"
+            >
+              <LogOut className="size-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+      <ChangePasswordDialog open={passwordDialogOpen} onOpenChange={setPasswordDialogOpen} />
     </aside>
   )
 }

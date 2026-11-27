@@ -6,6 +6,8 @@ import cc.miaooo.waves.common.dto.StatusStatsResponse
 import cc.miaooo.waves.common.enum.SalesOrderStatus
 import cc.miaooo.waves.order.dto.CreateSalesOrderRequest
 import cc.miaooo.waves.order.dto.SalesOrderResponse
+import cc.miaooo.waves.order.security.OrderPermission
+import cc.miaooo.waves.order.security.RequirePermission
 import cc.miaooo.waves.order.service.SalesOrderService
 import jakarta.validation.Valid
 import org.springframework.data.domain.PageRequest
@@ -22,18 +24,22 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/sales-order")
 class SalesOrderController(private val salesOrderService: SalesOrderService) {
 
+    @RequirePermission(OrderPermission.SALES_WRITE)
     @PostMapping
     fun create(@Valid @RequestBody request: CreateSalesOrderRequest): ResponseDto<SalesOrderResponse> =
         ResponseDto.success(salesOrderService.create(request))
 
+    @RequirePermission(OrderPermission.SALES_READ)
     @GetMapping("/stats")
     fun stats(): ResponseDto<StatusStatsResponse> =
         ResponseDto.success(salesOrderService.stats())
 
+    @RequirePermission(OrderPermission.SALES_READ)
     @GetMapping("/code/{salesOrderCode}")
     fun getByCode(@PathVariable salesOrderCode: String): ResponseDto<SalesOrderResponse> =
         ResponseDto.success(salesOrderService.getByCode(salesOrderCode))
 
+    @RequirePermission(OrderPermission.SALES_READ)
     @GetMapping
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
@@ -42,10 +48,12 @@ class SalesOrderController(private val salesOrderService: SalesOrderService) {
     ): ResponseDto<PageResponse<SalesOrderResponse>> =
         ResponseDto.success(salesOrderService.list(PageRequest.of(page, size), statuses))
 
+    @RequirePermission(OrderPermission.SALES_CONFIRM)
     @PutMapping("/code/{salesOrderCode}/confirm")
     fun confirm(@PathVariable salesOrderCode: String): ResponseDto<SalesOrderResponse> =
         ResponseDto.success(salesOrderService.confirm(salesOrderCode))
 
+    @RequirePermission(OrderPermission.SALES_WRITE)
     @PutMapping("/code/{salesOrderCode}/cancel")
     fun cancel(@PathVariable salesOrderCode: String): ResponseDto<SalesOrderResponse> =
         ResponseDto.success(salesOrderService.cancel(salesOrderCode))

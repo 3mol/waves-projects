@@ -2,12 +2,19 @@ package cc.miaooo.waves.task.controller
 
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.common.security.AuthContextHolder
+import cc.miaooo.waves.common.security.WavesAccessDeniedException
+import cc.miaooo.waves.common.security.WavesAuthProperties
+import cc.miaooo.waves.task.security.RequirePermission
+import cc.miaooo.waves.task.security.TaskPermission
+import cc.miaooo.waves.task.security.enforceTemplatePermission
+import cc.miaooo.waves.task.service.TaskService
 import cc.miaooo.waves.task.sheet.ColumnDef
+import cc.miaooo.waves.task.sheet.ImportBindingRegistry
 import cc.miaooo.waves.task.sheet.RestSaveInvoker
 import cc.miaooo.waves.task.sheet.SheetModelRegistry
 import cc.miaooo.waves.task.sheet.TemplateDescriptor
 import cc.miaooo.waves.task.sheet.TemplateXlsxWriter
-import cc.miaooo.waves.task.service.TaskService
 import jakarta.validation.constraints.NotBlank
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.core.io.InputStreamResource
@@ -37,26 +44,33 @@ import java.io.ByteArrayOutputStream
 @RequestMapping("/api/task")
 class TemplateController(
     private val modelRegistry: SheetModelRegistry,
+    private val importBindingRegistry: ImportBindingRegistry,
     private val saveInvoker: RestSaveInvoker,
     private val taskService: TaskService,
+    private val authProperties: WavesAuthProperties,
     @Value("\${waves.task.import.max-rows:1000}") private val maxRows: Int,
 ) {
 
+    @RequirePermission(TaskPermission.IMPORT_CREATE)
     @GetMapping("/template")
     fun list(): ResponseDto<List<TemplateSummary>> =
         ResponseDto.success(
-            modelRegistry.all().map { TemplateSummary(it.type, it.name, it.columns.size) }
+            modelRegistry.all().map { TemplateSummary(it.type, it.name, it.columns.size) },
         )
 
+    @RequirePermission(TaskPermission.IMPORT_CREATE)
     @GetMapping("/template/{type}")
     fun descriptor(@PathVariable type: String): ResponseDto<TemplateDescriptorDto> {
         val d = modelRegistry.get(type) ?: throw templateNotFound(type)
+        enforceTemplatePermission(authProperties, importBindingRegistry.get(type)?.requiredPermission)
         return ResponseDto.success(TemplateDescriptorDto(d.type, d.name, d.columns.map { TemplateDescriptorDto.ColumnDto.from(it) }))
     }
 
+    @RequirePermission(TaskPermission.IMPORT_CREATE)
     @GetMapping("/template/{type}/file")
     fun download(@PathVariable type: String): ResponseEntity<InputStreamResource> {
         val d = modelRegistry.get(type) ?: throw templateNotFound(type)
+        enforceTemplatePermission(authProperties, importBindingRegistry.get(type)?.requiredPermission)
         val out = ByteArrayOutputStream()
         TemplateXlsxWriter.write(out, d)
         return ResponseEntity.ok()
@@ -66,6 +80,7 @@ class TemplateController(
     }
 
     /** 页面表格导入：行数据按表头名或属性名给值，服务端转成 xlsx 后走既有任务管线。 */
+    @RequirePermission(TaskPermission.IMPORT_CREATE)
     @PostMapping("/import-rows")
     fun importRows(@RequestBody request: ImportRowsRequest): ResponseDto<cc.miaooo.waves.task.dto.TaskResponse> {
         // 行数闸门：行级明细与预检查的成本上界
@@ -76,6 +91,7 @@ class TemplateController(
             )
         }
         val d = modelRegistry.get(request.type) ?: throw templateNotFound(request.type)
+        enforceTemplatePermission(authProperties, importBindingRegistry.get(request.type)?.requiredPermission)
         val headers = d.importColumns.map { it.header }
         val out = ByteArrayOutputStream()
         cc.miaooo.waves.task.excel.XlsxWriter.write(out, sheetName = "import", headers = headers) { appender ->
@@ -96,6 +112,7 @@ class TemplateController(
      * 数据源搜索代理：path 必须是某个模板声明过的 dataSource（白名单）；
      * mode 透传下游（fuzzy/exact，见 RestSaveInvoker.search 注释）。
      */
+    @RequirePermission(TaskPermission.IMPORT_CREATE)
     @GetMapping("/datasource")
     fun datasource(
         @RequestParam path: String,
@@ -105,22 +122,38 @@ class TemplateController(
         if (path !in modelRegistry.dataSourcePaths()) {
             throw BusinessException(
                 BusinessException.TASK_DATASOURCE_NOT_ALLOWED,
-                "数据源 path 未在任何模板中声明: $path"
+                "数据源 path 未在任何模板中声明: $path",
             )
         }
+        enforceDataSourcePermission(path)
         return ResponseDto.success(saveInvoker.search(path, keyword, mode))
     }
 
     /** 批量存在性代理（在线表格整列校验用）：同样受 path 白名单约束。 */
+    @RequirePermission(TaskPermission.IMPORT_CREATE)
     @PostMapping("/datasource-existence")
     fun datasourceExistence(@RequestBody request: DatasourceExistenceRequest): ResponseDto<List<RestSaveInvoker.ExistenceHit>> {
         if (request.path !in modelRegistry.dataSourcePaths()) {
             throw BusinessException(
                 BusinessException.TASK_DATASOURCE_NOT_ALLOWED,
-                "数据源 path 未在任何模板中声明: ${request.path}"
+                "数据源 path 未在任何模板中声明: ${request.path}",
             )
         }
+        enforceDataSourcePermission(request.path)
         return ResponseDto.success(saveInvoker.existenceBatch(request.path, request.values))
+    }
+
+    private fun enforceDataSourcePermission(path: String) {
+        if (!authProperties.enforce) return
+        val requiredPerms = modelRegistry.all()
+            .filter { desc -> desc.columns.any { it.dataSource == path } }
+            .map { desc -> importBindingRegistry.get(desc.type)?.requiredPermission }
+        if (requiredPerms.isEmpty()) return
+        if (requiredPerms.any { perm -> perm.isNullOrBlank() || AuthContextHolder.get()?.hasPermission(perm) == true }) {
+            return
+        }
+        val needed = requiredPerms.filterNotNull().distinct()
+        throw WavesAccessDeniedException("无权访问此模板数据源: 需要权限 $needed")
     }
 
     data class DatasourceExistenceRequest(
@@ -132,7 +165,7 @@ class TemplateController(
         d.columns.firstOrNull { it.header == header }?.property ?: header
 
     private fun templateNotFound(type: String) = BusinessException(
-        BusinessException.TASK_TEMPLATE_NOT_FOUND, "模板不存在: $type"
+        BusinessException.TASK_TEMPLATE_NOT_FOUND, "模板不存在: $type",
     )
 
     data class TemplateSummary(val type: String, val name: String, val columns: Int)

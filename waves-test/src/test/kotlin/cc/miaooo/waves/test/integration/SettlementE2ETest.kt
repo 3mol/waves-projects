@@ -20,9 +20,9 @@ import java.time.Duration
 @Tag("integration")
 class SettlementE2ETest {
 
-    private val settlement = TestClient(ServiceUrls.SETTLEMENT)
-    private val purchase = TestClient(ServiceUrls.PURCHASE)
-    private val logistics = TestClient(ServiceUrls.LOGISTICS)
+    private val settlement = TestClient.forService(ServiceUrls.SETTLEMENT)
+    private val purchase = TestClient.forService(ServiceUrls.PURCHASE)
+    private val logistics = TestClient.forService(ServiceUrls.LOGISTICS)
     private val fixture = TestFixture()
 
     /** Walk a PO through to RECEIVE confirmation; returns the RO code. */
