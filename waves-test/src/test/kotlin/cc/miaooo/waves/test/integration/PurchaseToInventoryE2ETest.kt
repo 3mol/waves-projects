@@ -17,8 +17,8 @@ import java.math.BigDecimal
 @Tag("integration")
 class PurchaseToInventoryE2ETest {
 
-    private val purchase = TestClient(ServiceUrls.PURCHASE)
-    private val inventory = TestClient(ServiceUrls.INVENTORY)
+    private val purchase = TestClient.forService(ServiceUrls.PURCHASE)
+    private val inventory = TestClient.forService(ServiceUrls.INVENTORY)
     private val fixture = TestFixture()
 
     @Test

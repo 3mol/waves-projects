@@ -5,6 +5,8 @@ import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.logistics.dto.CreateLogisticsChannelRequest
 import cc.miaooo.waves.logistics.dto.LogisticsChannelResponse
 import cc.miaooo.waves.logistics.dto.UpdateLogisticsChannelRequest
+import cc.miaooo.waves.logistics.security.LogisticsPermission
+import cc.miaooo.waves.logistics.security.RequirePermission
 import cc.miaooo.waves.logistics.service.LogisticsChannelService
 import jakarta.validation.Valid
 import org.springframework.data.domain.PageRequest
@@ -21,10 +23,12 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/logistics-channel")
 class LogisticsChannelController(private val channelService: LogisticsChannelService) {
 
+    @RequirePermission(LogisticsPermission.CHANNEL_WRITE)
     @PostMapping
     fun create(@Valid @RequestBody request: CreateLogisticsChannelRequest): ResponseDto<LogisticsChannelResponse> =
         ResponseDto.success(channelService.create(request))
 
+    @RequirePermission(LogisticsPermission.CHANNEL_WRITE)
     @PutMapping("/code/{channelCode}")
     fun update(
         @PathVariable channelCode: String,
@@ -32,10 +36,12 @@ class LogisticsChannelController(private val channelService: LogisticsChannelSer
     ): ResponseDto<LogisticsChannelResponse> =
         ResponseDto.success(channelService.update(channelCode, request))
 
+    @RequirePermission(LogisticsPermission.CHANNEL_READ)
     @GetMapping("/code/{channelCode}")
     fun getByCode(@PathVariable channelCode: String): ResponseDto<LogisticsChannelResponse> =
         ResponseDto.success(channelService.getByCode(channelCode))
 
+    @RequirePermission(LogisticsPermission.CHANNEL_READ)
     @GetMapping
     fun list(
         @RequestParam(defaultValue = "0") page: Int,

@@ -38,11 +38,13 @@ class GoodsSheetConfig {
         endpoint = ImportBinding.Endpoint(method = "POST", path = "/api/sku/single"),
         // 预检查走 goods 的批量校验接口（与保存共用同一套校验实现，规则不漂移）
         validateEndpoint = ImportBinding.Endpoint(method = "POST", path = "/api/sku/validate-batch"),
+        requiredPermission = "goods:sku:write",
     )
 
     @Bean
     fun skuExportBinding(): cc.miaooo.waves.task.sheet.ExportBinding = cc.miaooo.waves.task.sheet.ExportBinding(
         type = "importer.goods.sku",
         listEndpoint = "/api/sku",
+        requiredPermission = "goods:sku:read",
     )
 }

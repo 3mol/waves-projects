@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
@@ -23,9 +24,11 @@ function GoodsListPage() {
       <B2PageHeader
         title="平台商品"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
-            新建商品
-          </Button>
+          <PermissionGate permission="goods:item:write">
+            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+              新建商品
+            </Button>
+          </PermissionGate>
         }
       />
 

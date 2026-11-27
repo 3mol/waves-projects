@@ -28,7 +28,7 @@ import java.math.BigDecimal
 @Tag("integration")
 class GatewayHappyPathE2ETest {
 
-    private val gateway = TestClient(ServiceUrls.GATEWAY)
+    private val gateway = TestClient.forService(ServiceUrls.GATEWAY)
     private val fixture = TestFixture.viaGateway(gateway)
 
     @Test

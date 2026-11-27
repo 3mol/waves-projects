@@ -48,8 +48,8 @@ export function ImportDialog({
   const [type, setType] = useState(defaultType ?? "")
   const [stage, setStage] = useState<Stage>({ kind: "pick" })
 
-  const templates = useTemplateList()
-  const descriptor = useTemplate(type || undefined)
+  const templates = useTemplateList(open)
+  const descriptor = useTemplate(open && type ? type : undefined)
   const queryClient = useQueryClient()
 
   /** 乐观预插任务列表：发起后 Dock 立即出现「等待调度」，≤2s 轮询用服务端真值覆盖。 */

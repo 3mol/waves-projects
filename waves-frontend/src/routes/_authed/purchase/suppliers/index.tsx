@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
 import { SupplierDialog } from "@/features/purchase/supplier-dialog"
@@ -35,9 +36,11 @@ function SupplierListPage() {
       <B2PageHeader
         title="供应商"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={openCreate}>
-            新建供应商
-          </Button>
+          <PermissionGate permission="purchase:supplier:write">
+            <Button size="sm" className="rounded-lg" onClick={openCreate}>
+              新建供应商
+            </Button>
+          </PermissionGate>
         }
       />
 

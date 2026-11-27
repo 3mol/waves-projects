@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit
         "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration," +
         "org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration," +
         "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration",
+    "waves.auth.permission-report.enabled=false",
 ])
 @AutoConfigureMockMvc
 @Tag("task")

@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
@@ -22,9 +23,11 @@ function PaymentListPage() {
       <B2PageHeader
         title="付款记录"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
-            登记收付款
-          </Button>
+          <PermissionGate permission="settlement:payment:write">
+            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+              登记收付款
+            </Button>
+          </PermissionGate>
         }
       />
 

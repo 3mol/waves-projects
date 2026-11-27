@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
 import org.springframework.web.client.RestClient
@@ -58,10 +59,10 @@ class TestClient(
     val baseUrl: String,
     @PublishedApi internal val restClient: RestClient = RestClient.builder().build(),
     @PublishedApi internal val mapper: ObjectMapper = defaultMapper(),
+    private val headersProvider: (() -> Map<String, String>)? = null,
 ) {
 
-    @PublishedApi
-    internal data class RawHttpResponse(
+    data class RawHttpResponse(
         val statusCode: Int,
         val body: String,
     )
@@ -129,6 +130,9 @@ class TestClient(
         return mapper.convertValue(dataNode, object : TypeReference<T>() {})
     }
 
+    fun raw(method: HttpMethod, path: String, body: Any? = null): RawHttpResponse =
+        executeRaw(method, path, body)
+
     fun assertErrorCode(expectedCode: Int, block: TestClient.() -> Any?): TestClientError =
         cc.miaooo.waves.test.common.assertErrorCode(expectedCode) { this.block() }
 
@@ -137,6 +141,7 @@ class TestClient(
         val fullUrl = "$baseUrl$path"
         val uri = UriComponentsBuilder.fromUriString(fullUrl).encode().build().toUri()
         val spec = restClient.method(method).uri(uri).accept(MediaType.APPLICATION_JSON)
+        headersProvider?.invoke()?.forEach { (k, v) -> spec.header(k, v) }
         if (body != null) {
             spec.contentType(MediaType.APPLICATION_JSON).body(mapper.writeValueAsString(body))
         }
@@ -179,5 +184,11 @@ class TestClient(
             .registerModule(JavaTimeModule())
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+
+        fun forService(baseUrl: String): TestClient =
+            TestClient(baseUrl = baseUrl, headersProvider = { TestAuth.headersFor(baseUrl) })
+
+        fun withBearer(baseUrl: String, token: String): TestClient =
+            TestClient(baseUrl = baseUrl, headersProvider = { mapOf(HttpHeaders.AUTHORIZATION to "Bearer $token") })
     }
 }

@@ -30,7 +30,7 @@ import java.math.BigDecimal
 @Tag("db-smoke")
 class PersistenceVerifySmokeTest {
 
-    private val gateway = TestClient(ServiceUrls.GATEWAY)
+    private val gateway = TestClient.forService(ServiceUrls.GATEWAY)
 
     @Test
     fun `documents and inventory persist across service restarts`() {

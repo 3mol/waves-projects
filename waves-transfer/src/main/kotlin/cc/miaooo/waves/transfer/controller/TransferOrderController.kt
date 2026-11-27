@@ -10,6 +10,8 @@ import cc.miaooo.waves.transfer.dto.ReplaceItemsRequest
 import cc.miaooo.waves.transfer.dto.TransferFlowResponse
 import cc.miaooo.waves.transfer.dto.TransferOrderResponse
 import cc.miaooo.waves.transfer.dto.TransferOrderStatsResponse
+import cc.miaooo.waves.transfer.security.RequirePermission
+import cc.miaooo.waves.transfer.security.TransferPermission
 import cc.miaooo.waves.transfer.service.TransferFulfillmentService
 import cc.miaooo.waves.transfer.service.TransferOrderService
 import jakarta.validation.Valid
@@ -31,10 +33,12 @@ class TransferOrderController(
     private val transferFulfillmentService: TransferFulfillmentService,
 ) {
 
+    @RequirePermission(TransferPermission.ORDER_WRITE)
     @PostMapping
     fun create(@Valid @RequestBody request: CreateTransferOrderRequest): ResponseDto<TransferOrderResponse> =
         ResponseDto.success(transferOrderService.create(request))
 
+    @RequirePermission(TransferPermission.ORDER_READ)
     @GetMapping
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
@@ -44,18 +48,22 @@ class TransferOrderController(
         ResponseDto.success(transferOrderService.list(PageRequest.of(page, size), statuses))
 
     /** 统计（页面契约四件套之二，KPI 卡数据源）。字面量路由，声明在 /code/{code} 之前。 */
+    @RequirePermission(TransferPermission.ORDER_READ)
     @GetMapping("/stats")
     fun stats(): ResponseDto<TransferOrderStatsResponse> =
         ResponseDto.success(transferOrderService.stats())
 
+    @RequirePermission(TransferPermission.ORDER_READ)
     @GetMapping("/code/{code}")
     fun getByCode(@PathVariable code: String): ResponseDto<TransferOrderResponse> =
         ResponseDto.success(transferOrderService.getByCode(code))
 
+    @RequirePermission(TransferPermission.ORDER_CONFIRM)
     @PutMapping("/code/{code}/confirm")
     fun confirm(@PathVariable code: String): ResponseDto<TransferOrderResponse> =
         ResponseDto.success(transferOrderService.confirm(code))
 
+    @RequirePermission(TransferPermission.ORDER_WRITE)
     @PutMapping("/code/{code}/cancel")
     fun cancel(
         @PathVariable code: String,
@@ -63,6 +71,7 @@ class TransferOrderController(
     ): ResponseDto<TransferOrderResponse> =
         ResponseDto.success(transferOrderService.cancel(code, request))
 
+    @RequirePermission(TransferPermission.ORDER_WRITE)
     @PutMapping("/code/{code}/items")
     fun replaceItems(
         @PathVariable code: String,
@@ -70,6 +79,7 @@ class TransferOrderController(
     ): ResponseDto<TransferOrderResponse> =
         ResponseDto.success(transferOrderService.replaceItems(code, request))
 
+    @RequirePermission(TransferPermission.ORDER_WRITE)
     @PutMapping("/code/{code}/cancel-items")
     fun cancelItems(
         @PathVariable code: String,
@@ -77,10 +87,12 @@ class TransferOrderController(
     ): ResponseDto<TransferOrderResponse> =
         ResponseDto.success(transferOrderService.cancelItems(code, request))
 
+    @RequirePermission(TransferPermission.ORDER_READ)
     @GetMapping("/code/{code}/flows")
     fun getFlows(@PathVariable code: String): ResponseDto<List<TransferFlowResponse>> =
         ResponseDto.success(transferOrderService.getFlows(code))
 
+    @RequirePermission(TransferPermission.ORDER_READ)
     @GetMapping("/code/{code}/boxes")
     fun listBoxes(@PathVariable code: String): ResponseDto<List<cc.miaooo.waves.transfer.dto.BoxResponse>> {
         // 箱已迁履约聚合：经调拨单 fulfillmentCode 反查（挂接对账视图）
@@ -99,6 +111,7 @@ class BoxController(
     private val transferFulfillmentService: TransferFulfillmentService,
 ) {
 
+    @RequirePermission(TransferPermission.ORDER_READ)
     @GetMapping("/code/{boxCode}")
     fun getByCode(@PathVariable boxCode: String): ResponseDto<cc.miaooo.waves.transfer.dto.BoxResponse> =
         ResponseDto.success(transferFulfillmentService.getBox(boxCode))

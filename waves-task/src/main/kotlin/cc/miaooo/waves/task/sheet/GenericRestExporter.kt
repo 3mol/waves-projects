@@ -1,5 +1,8 @@
 package cc.miaooo.waves.task.sheet
 
+import cc.miaooo.waves.common.security.AuthHeaders
+import cc.miaooo.waves.common.security.WavesAuthProperties
+import cc.miaooo.waves.task.security.signTaskInternalToken
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
@@ -28,6 +31,8 @@ data class ExportBinding(
     val columnSubset: List<String>? = null,
     /** 分页大小（默认 200；测试或小数据量可调小验证分页）。 */
     val pageSize: Int = 200,
+    /** 模板级防越权所需业务权限编码（如 "goods:sku:read"）。 */
+    val requiredPermission: String? = null,
 )
 
 /** 导出绑定注册表：业务方以 @Bean 声明。 */
@@ -50,6 +55,7 @@ class GenericRestExporter(
     private val binding: ExportBinding,
     objectMapper: ObjectMapper,
     private val baseUrl: String,
+    private val authProperties: WavesAuthProperties? = null,
 ) : cc.miaooo.waves.task.handler.Exporter {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -82,7 +88,9 @@ class GenericRestExporter(
             query.forEach { (k, v) -> uriBuilder.queryParam(k, v) }
             uriBuilder.queryParam("page", page).queryParam("size", size)
             val raw = try {
-                client.get().uri(uriBuilder.build().toUri()).retrieve().body(String::class.java)
+                val spec = client.get().uri(uriBuilder.build().toUri())
+                signTaskInternalToken(authProperties)?.let { token -> spec.header(AuthHeaders.HEADER_INTERNAL_TOKEN, token) }
+                spec.retrieve().body(String::class.java)
             } catch (e: Exception) {
                 log.warn("export list fetch failed: path={} page={}", binding.listEndpoint, page, e)
                 throw IllegalStateException("list 接口调用失败: ${binding.listEndpoint}: ${e.message}")

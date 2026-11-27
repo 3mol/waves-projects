@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2ErrorCard, B2PageHeader, B2Table, SectionTitle } from "@/features/common/b2"
 import { useSyncStatus, useTriggerPlatformSync } from "@/lib/queries/use-sync"
@@ -307,25 +308,27 @@ function PlatformSyncCard({
         </div>
       </div>
 
-      <Button
-        size="sm"
-        variant={snapshot ? "default" : "outline"}
-        className="mt-auto w-full rounded-lg"
-        disabled={busy}
-        onClick={onTrigger}
-      >
-        {triggering ? (
-          <>
-            <Loader2Icon className="mr-1.5 size-3.5 animate-spin" />
-            拉单中…
-          </>
-        ) : (
-          <>
-            <PlayIcon className="mr-1.5 size-3.5" />
-            触发一轮拉单
-          </>
-        )}
-      </Button>
+      <PermissionGate permission="order:sync:trigger">
+        <Button
+          size="sm"
+          variant={snapshot ? "default" : "outline"}
+          className="mt-auto w-full rounded-lg"
+          disabled={busy}
+          onClick={onTrigger}
+        >
+          {triggering ? (
+            <>
+              <Loader2Icon className="mr-1.5 size-3.5 animate-spin" />
+              拉单中…
+            </>
+          ) : (
+            <>
+              <PlayIcon className="mr-1.5 size-3.5" />
+              触发一轮拉单
+            </>
+          )}
+        </Button>
+      </PermissionGate>
     </div>
   )
 }

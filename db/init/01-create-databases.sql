@@ -10,3 +10,4 @@ CREATE DATABASE waves_transfer;
 CREATE DATABASE waves_inventory;
 CREATE DATABASE waves_settlement;
 CREATE DATABASE waves_task;
+CREATE DATABASE waves_auth;

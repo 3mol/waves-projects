@@ -126,6 +126,23 @@ class BusinessException(
         const val TASK_PRECHECK_REMOTE_FAILED = 7006
         const val TASK_IMPORT_ROWS_LIMIT_EXCEEDED = 7007
 
+        // auth / iam 域
+        const val AUTH_INVALID_CREDENTIALS = 8001
+        const val AUTH_ACCOUNT_DISABLED = 8002
+        const val AUTH_ACCOUNT_LOCKED = 8003
+        const val AUTH_OLD_PASSWORD_INCORRECT = 8004
+        const val IAM_USER_NOT_FOUND = 8005
+        const val IAM_USERNAME_DUPLICATE = 8006
+        const val IAM_USER_CODE_DUPLICATE = 8007
+        const val IAM_ROLE_NOT_FOUND = 8008
+        const val IAM_ROLE_CODE_DUPLICATE = 8009
+        const val IAM_BUILT_IN_ROLE_IMMUTABLE = 8010
+        const val IAM_ROLE_IN_USE = 8011
+        const val IAM_CANNOT_DISABLE_SELF = 8012
+        const val IAM_PERMISSION_NOT_FOUND = 8013
+        const val IAM_ADMIN_PERMISSIONS_IMMUTABLE = 8014
+        const val IAM_PERMISSION_CONFLICT = 8015
+
         // 通用/并发域（跨服务，#23）：db profile 下 @Version 乐观锁冲突等，
         // 表示「操作因并发冲突未生效，可安全重试」，区别于确定性业务失败
         const val CONCURRENT_CONFLICT = 9001

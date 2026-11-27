@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2PageHeader, type B2Pagination, B2Table } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
@@ -38,27 +39,29 @@ function InventoryListPage() {
       <B2PageHeader
         title="库存查询"
         actions={
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-lg"
-              onClick={() => openOp("quality-hold")}
-            >
-              质检冻结
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-lg"
-              onClick={() => openOp("quality-release")}
-            >
-              质检释放
-            </Button>
-            <Button size="sm" className="rounded-lg" onClick={() => openOp("adjustment")}>
-              库存调整
-            </Button>
-          </>
+          <PermissionGate permission="inventory:stock:adjust">
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-lg"
+                onClick={() => openOp("quality-hold")}
+              >
+                质检冻结
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-lg"
+                onClick={() => openOp("quality-release")}
+              >
+                质检释放
+              </Button>
+              <Button size="sm" className="rounded-lg" onClick={() => openOp("adjustment")}>
+                库存调整
+              </Button>
+            </>
+          </PermissionGate>
         }
       />
 

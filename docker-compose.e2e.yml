@@ -1,6 +1,6 @@
 # E2E / db-smoke 环境覆盖（配合 docker-compose.yml 使用）：
 #   docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait \
-#     kafka waves-postgres \
+#     kafka waves-postgres waves-redis waves-auth \
 #     waves-goods waves-inventory waves-logistics waves-transfer \
 #     waves-order waves-settlement waves-purchase waves-order-sync \
 #     waves-task waves-gateway

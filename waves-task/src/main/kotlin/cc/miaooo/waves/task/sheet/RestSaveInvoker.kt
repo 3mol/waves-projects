@@ -1,9 +1,13 @@
 package cc.miaooo.waves.task.sheet
 
 import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.common.security.AuthHeaders
+import cc.miaooo.waves.common.security.WavesAuthProperties
+import cc.miaooo.waves.task.security.signTaskInternalToken
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
@@ -11,10 +15,13 @@ import org.springframework.web.client.RestClient
 
 /** 统一 HTTP save/查询调用器：通用导入执行与数据源搜索都经它出网（经网关）。 */
 @Component
-open class RestSaveInvoker(
+open class RestSaveInvoker @Autowired constructor(
     private val objectMapper: ObjectMapper,
     @Value("\${waves.task.save-invoker.base-url:http://localhost:8080}") private val baseUrl: String,
+    private val authProperties: WavesAuthProperties? = null,
 ) {
+
+    constructor(objectMapper: ObjectMapper, baseUrl: String) : this(objectMapper, baseUrl, null)
 
     private val log = LoggerFactory.getLogger(javaClass)
     private val client: RestClient = RestClient.create()
@@ -30,11 +37,12 @@ open class RestSaveInvoker(
     open fun invoke(endpoint: ImportBinding.Endpoint, body: Map<String, Any?>): SaveOutcome {
         require(endpoint.method.equals("POST", ignoreCase = true)) { "首期仅支持 POST save：${endpoint.method}" }
         return try {
-            val raw = client.post()
+            val spec = client.post()
                 .uri(baseUrl + endpoint.path)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body)
-                .retrieve()
+            signTaskInternalToken(authProperties)?.let { token -> spec.header(AuthHeaders.HEADER_INTERNAL_TOKEN, token) }
+            val raw = spec.retrieve()
                 .body(String::class.java) ?: return SaveOutcome.Err("save 接口返回空 body: ${endpoint.path}")
             val node: JsonNode = objectMapper.readTree(raw)
             val code = node.path("code").asInt(-1)
@@ -55,9 +63,10 @@ open class RestSaveInvoker(
      */
     open fun search(path: String, keyword: String, mode: String = "fuzzy", size: Int = 10): List<Option> {
         return try {
-            val raw = client.get()
+            val spec = client.get()
                 .uri("$baseUrl${path}?keyword={kw}&mode={mode}&page=0&size={size}", keyword, mode, size)
-                .retrieve()
+            signTaskInternalToken(authProperties)?.let { token -> spec.header(AuthHeaders.HEADER_INTERNAL_TOKEN, token) }
+            val raw = spec.retrieve()
                 .body(String::class.java) ?: return emptyList()
             val data = objectMapper.readTree(raw).path("data")
             val items = when {
@@ -86,11 +95,12 @@ open class RestSaveInvoker(
      */
     open fun existenceBatch(path: String, values: List<String>): List<ExistenceHit> {
         val raw = try {
-            client.post()
+            val spec = client.post()
                 .uri(baseUrl + path)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(mapOf("values" to values))
-                .retrieve()
+            signTaskInternalToken(authProperties)?.let { token -> spec.header(AuthHeaders.HEADER_INTERNAL_TOKEN, token) }
+            spec.retrieve()
                 .body(String::class.java)
                 ?: throw BusinessException(BusinessException.TASK_PRECHECK_REMOTE_FAILED, "存在性接口返回空 body: $path")
         } catch (e: BusinessException) {
@@ -133,11 +143,12 @@ open class RestSaveInvoker(
     open fun validateBatch(endpoint: ImportBinding.Endpoint, bodies: List<Map<String, Any?>>): List<RowCheck> {
         require(endpoint.method.equals("POST", ignoreCase = true)) { "仅支持 POST 校验接口：${endpoint.method}" }
         val raw = try {
-            client.post()
+            val spec = client.post()
                 .uri(baseUrl + endpoint.path)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(mapOf("items" to bodies))
-                .retrieve()
+            signTaskInternalToken(authProperties)?.let { token -> spec.header(AuthHeaders.HEADER_INTERNAL_TOKEN, token) }
+            spec.retrieve()
                 .body(String::class.java)
                 ?: throw BusinessException(BusinessException.TASK_PRECHECK_REMOTE_FAILED, "校验接口返回空 body: ${endpoint.path}")
         } catch (e: BusinessException) {

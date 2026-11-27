@@ -31,6 +31,7 @@ class ServiceUrlsTest {
                 "settlement.url" to null,
                 "transfer.url" to null,
                 "task.url" to null,
+                "auth.url" to null,
             )
         ) {
             val urls = mapOf(
@@ -43,6 +44,7 @@ class ServiceUrlsTest {
                 "settlement" to ServiceUrls.SETTLEMENT,
                 "transfer" to ServiceUrls.TRANSFER,
                 "task" to ServiceUrls.TASK,
+                "auth" to ServiceUrls.AUTH,
             )
             urls.forEach { (name, url) ->
                 assertThat(url.startsWith("http://")).overridingErrorMessage("$name url scheme").isTrue()
@@ -90,6 +92,7 @@ class ServiceUrlsTest {
             assertThat(ServiceUrls.SETTLEMENT).isEqualTo("http://localhost:18080")
             assertThat(ServiceUrls.TRANSFER).isEqualTo("http://localhost:18080")
             assertThat(ServiceUrls.TASK).isEqualTo("http://localhost:18080")
+            assertThat(ServiceUrls.AUTH).isEqualTo("http://localhost:18080")
         }
     }
 

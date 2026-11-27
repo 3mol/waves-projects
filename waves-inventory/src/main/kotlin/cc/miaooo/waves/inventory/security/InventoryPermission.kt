@@ -1,0 +1,31 @@
+package cc.miaooo.waves.inventory.security
+
+import cc.miaooo.waves.common.security.BasePermission
+import cc.miaooo.waves.common.security.LogicalMode
+import cc.miaooo.waves.common.security.PermissionBinding
+
+enum class InventoryPermission(
+    override val code: String,
+    override val displayName: String,
+    override val domain: String = "inventory",
+    override val group: String,
+) : BasePermission {
+    STOCK_READ("inventory:stock:read", "查看库存与流水", group = "库存"),
+    STOCK_ADJUST("inventory:stock:adjust", "调整与质检管控库存", group = "库存"),
+    WAREHOUSE_READ("inventory:warehouse:read", "查看仓库", group = "仓库"),
+    WAREHOUSE_WRITE("inventory:warehouse:write", "管理仓库", group = "仓库"),
+    INBOUND_READ("inventory:inbound:read", "查看入库单", group = "入库单"),
+    INBOUND_WRITE("inventory:inbound:write", "创建入库单", group = "入库单"),
+    INBOUND_CONFIRM("inventory:inbound:confirm", "确认入库单", group = "入库单"),
+    OUTBOUND_READ("inventory:outbound:read", "查看出库单", group = "出库单"),
+    OUTBOUND_WRITE("inventory:outbound:write", "创建与取消出库单", group = "出库单"),
+    OUTBOUND_CONFIRM("inventory:outbound:confirm", "确认出库单", group = "出库单"),
+}
+
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.RUNTIME)
+@PermissionBinding
+annotation class RequirePermission(
+    vararg val value: InventoryPermission,
+    val logical: LogicalMode = LogicalMode.ANY,
+)
