@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
@@ -22,9 +23,11 @@ function LogisticsChannelListPage() {
       <B2PageHeader
         title="物流渠道"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
-            新建渠道
-          </Button>
+          <PermissionGate permission="logistics:channel:write">
+            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+              新建渠道
+            </Button>
+          </PermissionGate>
         }
       />
 

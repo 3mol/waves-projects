@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
         "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration," +
         "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration," +
         "org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration",
+    "waves.auth.permission-report.enabled=false",
 ])
 @AutoConfigureMockMvc
 class GlobalExceptionHandlerWebTest {

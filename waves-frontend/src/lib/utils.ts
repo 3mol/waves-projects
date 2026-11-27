@@ -5,10 +5,10 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—"
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
+export function formatDateTime(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "—"
+  const d = typeof value === "number" ? new Date(value) : new Date(value)
+  if (Number.isNaN(d.getTime())) return String(value)
   return d.toLocaleString("zh-CN", {
     year: "numeric",
     month: "2-digit",

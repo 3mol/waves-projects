@@ -10,10 +10,11 @@ import type { TaskCategory, TaskStatus, TemplateColumn } from "@/lib/schemas/tas
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMutation } from "@tanstack/react-query"
 
-export function useTemplateList() {
+export function useTemplateList(enabled = true) {
   return useQuery({
     queryKey: ["task", "templates"],
     queryFn: listTemplates,
+    enabled,
   })
 }
 
@@ -25,12 +26,13 @@ export function useTemplate(type: string | undefined) {
   })
 }
 
-export function useTaskList(category?: TaskCategory, status?: TaskStatus) {
+export function useTaskList(category?: TaskCategory, status?: TaskStatus, enabled = true) {
   return useQuery({
     queryKey: status
       ? ["task", "list", category ?? "ALL", status]
       : ["task", "list", category ?? "ALL"],
     queryFn: () => listTasks(category, status),
+    enabled,
     // 有非终态任务时轮询，让进度条动起来
     refetchInterval: (query) =>
       query.state.data?.some((t) => t.status === "PENDING" || t.status === "RUNNING")

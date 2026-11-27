@@ -35,6 +35,7 @@ import java.time.Duration
 @TestPropertySource(properties = [
     "spring.kafka.producer.key-serializer=org.apache.kafka.common.serialization.StringSerializer",
     "spring.kafka.producer.value-serializer=org.springframework.kafka.support.serializer.JsonSerializer",
+    "waves.auth.permission-report.enabled=false",
 ])
 @Tag("integration")
 class SettlementEventConsumerTest {

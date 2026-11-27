@@ -8,8 +8,8 @@
 #
 # 用法：
 #   ./scripts/docker-build.sh                # TUI 选择服务
-#   ./scripts/docker-build.sh --all          # 全部 11 个服务
-#   ./scripts/docker-build.sh --backend      # 全部 10 个后端服务（不含前端）
+#   ./scripts/docker-build.sh --all          # 全部 12 个服务
+#   ./scripts/docker-build.sh --backend      # 全部 11 个后端服务（不含前端）
 #   ./scripts/docker-build.sh --frontend     # 仅前端
 #   ./scripts/docker-build.sh waves-goods waves-order  # 指定服务
 #   ./scripts/docker-build.sh --no-base      # 跳过 base 构建（极端情况下节省那 1 秒）
@@ -23,7 +23,7 @@ cd "$REPO_ROOT"
 BACKEND_SERVICES=(
   waves-goods waves-order waves-settlement waves-purchase
   waves-inventory waves-transfer waves-logistics
-  waves-order-sync waves-task waves-gateway
+  waves-order-sync waves-task waves-auth waves-gateway
 )
 ALL_SERVICES=("${BACKEND_SERVICES[@]}" waves-frontend)
 

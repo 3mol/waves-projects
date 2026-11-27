@@ -35,7 +35,10 @@ import org.springframework.transaction.support.DefaultTransactionStatus
         "org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration",
 ])
 @AutoConfigureMockMvc
-@TestPropertySource(properties = ["spring.kafka.listener.auto-startup=false"])
+@TestPropertySource(properties = [
+    "spring.kafka.listener.auto-startup=false",
+    "waves.auth.permission-report.enabled=false",
+])
 class GlobalExceptionHandlerWebTest {
 
     @Autowired

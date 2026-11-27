@@ -1,0 +1,39 @@
+server:
+  port: 8092
+
+spring:
+  application:
+    name: waves-auth
+  profiles:
+    active: in-memory
+
+waves:
+  auth:
+    # 鉴权上下文强制校验（所有非公开/非内部端点均需合法 X-Waves-Auth-Context）
+    enforce: true
+    require-annotation-by-default: true
+    permission-report:
+      enabled: false
+    internal-secret: ${WAVES_AUTH_INTERNAL_SECRET:waves-dev-internal-secret-change-in-prod-32bytes}
+    session:
+      ttl-seconds: 28800
+      max-lifetime-seconds: 604800
+      sliding-renew-threshold-seconds: 1800
+      authz-cache-ttl-seconds: 1800
+      login-fail-max-attempts: 5
+      login-fail-lock-seconds: 900
+      cookie-secure: ${WAVES_AUTH_COOKIE_SECURE:false}
+    bootstrap:
+      # 引导种子账号密码（生产环境务必通过环境变量注入）
+      admin-password: ${WAVES_AUTH_BOOTSTRAP_ADMIN_PASSWORD:Admin@123456}
+      operator-password: ${WAVES_AUTH_BOOTSTRAP_OPERATOR_PASSWORD:Operator@123456}
+      viewer-password: ${WAVES_AUTH_BOOTSTRAP_VIEWER_PASSWORD:Viewer@123456}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: prometheus,metrics,health,info
+  metrics:
+    tags:
+      application: ${spring.application.name}

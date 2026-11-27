@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2PageHeader, B2Table } from "@/features/common/b2"
 import {
@@ -62,9 +63,11 @@ function AttributeGroupListPage() {
       <B2PageHeader
         title="属性组"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
-            新建属性组
-          </Button>
+          <PermissionGate permission="goods:attr:write">
+            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+              新建属性组
+            </Button>
+          </PermissionGate>
         }
       />
 

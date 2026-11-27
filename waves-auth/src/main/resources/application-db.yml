@@ -1,0 +1,32 @@
+# DB + Redis profile：通过 Spring profile "db" 激活。
+spring:
+  datasource:
+    url: jdbc:postgresql://waves-postgres:5432/waves_auth
+    username: waves_auth_app
+    password: waves_auth_pwd
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    # 严禁 ddl-auto=create/update，schema 由 Flyway 独占
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: Asia/Shanghai
+        default_schema: public
+  flyway:
+    # 每服务一个子目录，互不影响
+    enabled: true
+    locations: filesystem:/app/db/migration/waves-auth
+    baseline-on-migrate: true
+    validate-on-migrate: true
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:waves-redis}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+
+waves:
+  auth:
+    session:
+      store: redis

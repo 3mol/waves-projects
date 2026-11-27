@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
 import { PurchaseAnalysisPanel } from "@/features/purchase/purchase-analysis-panel"
@@ -68,9 +69,11 @@ function PurchaseOrderListPage() {
       <B2PageHeader
         title="采购单"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
-            新建采购单
-          </Button>
+          <PermissionGate permission="purchase:order:write">
+            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+              新建采购单
+            </Button>
+          </PermissionGate>
         }
       />
 

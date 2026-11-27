@@ -2,7 +2,7 @@
 
 > 最后更新：2026-11-27
 >
-> 当前原则：**先稳定，再生产化，按需演进平台体验，最后大规模业务增量**。全仓 21 项审计缺陷（#10–#30）已全部清零，调拨域 DDD 三聚合与声明式导入/导出框架 Phase A 已落地；下一主线聚焦阶段 0 自动化验证收口与阶段 1 生产化，基础数据治理、财务成本核算及大型新业务域（统计看板、真实平台对接）统一纳入阶段 3 后置推进。
+> 当前原则：**先稳定，再生产化，按需演进平台体验，最后大规模业务增量**。全仓 21 项审计缺陷（#10–#30）与阶段 0 收尾均已清零；阶段 1.1 **鉴权与 RBAC 权限体系**（`waves-auth` 单 Token + Redis + `BasePermission` 自动上报 + 全服务 RBAC + IAM 管理台）已全面落地；下一主线推进阶段 1 其余生产化事项（全链路可观测、Outbox/DLT 与运维基线），基础数据治理、财务成本核算及大型新业务域统一纳入阶段 3 后置推进。
 
 ## 一、当前状态
 
@@ -10,7 +10,7 @@
 
 | 服务 | 端口 | 业务域 | 状态 |
 |------|------|--------|------|
-| `waves-gateway` | 8080 | API 网关 | 已实现（YAML 维护，33 条路由） |
+| `waves-gateway` | 8080 | API 网关 | 已实现（YAML 维护，35 条路由 + 全局 Redis 会话校验与签名透传） |
 | `waves-goods` | 8081 | 商品中心 | 已实现 |
 | `waves-order` | 8082 | 销售订单 / 履约 / 包裹 | 已实现 |
 | `waves-settlement` | 8083 | 结算 | 已实现 |
@@ -21,6 +21,7 @@
 | `waves-logistics` | 8088 | 物流 | 已实现 |
 | `waves-order-sync` | 8090 | 平台订单同步 | 已实现（Mock + Amazon 占位） |
 | `waves-task` | 8091 | 异步任务 / 导入导出 | 已实现（声明式导入/导出框架 Phase A + 预检查一体化） |
+| `waves-auth` | 8092 | 认证与 RBAC 权限中心 | 已实现（单 Token + Redis 会话/踢下线、`BasePermission` 自动上报、用户/角色管理） |
 
 ### 已打通的能力
 
@@ -30,19 +31,20 @@
   - 跨服务预留（1 类）：`TransferCompleted`（transfer 生产，预留给未来财务成本核算与统计模块消费）。
   - 调拨域内聚合协作（10 类）：`TransferOrderConfirmed`、`TransferOrderCancelled`、`TransferPlanCancelled` 以及 7 类 `TransferFulfillment*` 事件，通过 Kafka 异步推进聚合状态，避免跨聚合事务双写。
   - 事件可靠性基础：发布端发送 Future 失败可观测；消费端 3 次重试 + DLT 死信兜底与 settlement DLT 序列化已修复生效。
-- **持久化与基础设施**：默认 `in-memory`；`db` profile = PostgreSQL 16 + Spring Data JPA + Flyway（8 个持久化服务独立 database），`docker compose` 默认以 `db` 启动且已加固 `service_healthy` 依赖、重启策略与内存上限；单据创建原子化与 DB 行锁/乐观锁映射已加固。
+- **认证与 RBAC 鉴权**：独立 `waves-auth`（`:8092`）+ Redis（`waves-redis`）实现单 Opaque Token 会话（滑动续期、防爆破锁定、在线会话查询与毫秒级踢下线）；网关统一鉴权并 HMAC 签名注入 `X-Waves-Auth-Context`，全服务默认闭环校验 Controller 声明的 `BasePermission` 权限并启动异步上报聚合动态权限树；前端已落地 `/login`、`/403`、菜单/按钮级 `<PermissionGate>` 守卫以及 `/system/users` & `/system/roles` IAM 管理台。
+- **持久化与基础设施**：默认 `in-memory`；`db` profile = PostgreSQL 16 + Spring Data JPA + Flyway（9 个持久化服务独立 database）+ Redis 7（会话与授权缓存），`docker compose` 默认以 `db` 启动且已加固 `service_healthy` 依赖、重启策略与内存上限；单据创建原子化与 DB 行锁/乐观锁映射已加固。
 - **架构与契约一致性**：`GlobalExceptionHandler` 自动配置下沉至 `waves-common`；Feign 契约统一使用 `ResponseDto.unwrapOrThrow` 与标准 404 语义；4 个 `clients/*-client` 均已补齐契约测试。
-- **前端工程**：覆盖 7 个业务域 + 任务中心，独立 pnpm 工程经网关访问后端；调拨计划/调拨单/履约单全套页面与 B2 风格、服务端状态筛选 + `/stats` 接口已落地；SKU 导入/导出已对接任务中心与在线表格预检查；已引入 Vitest 单测基线与 Storybook 8 调试台，CI 已接入 lint / typecheck / test / build。
+- **前端工程**：覆盖 7 个业务域 + 任务中心 + 系统权限管理（`/system/users` & `/system/roles`），独立 pnpm 工程经网关访问后端；调拨计划/调拨单/履约单全套页面与 B2 风格、服务端状态筛选 + `/stats` 接口已落地；SKU 导入/导出已对接任务中心与在线表格预检查；已引入 Vitest 单测基线与 Storybook 8 调试台，CI 已接入 lint / typecheck / test / build。
 - **CI 与监控**：PR/push 触发基于 `.github/scripts/affected-modules.py` 的差异测试（模块清单单一事实源）与 JaCoCo 覆盖率汇总；Actuator + Prometheus + Grafana 已内置 compose。
 
 ### 当前限制
 
 - 默认 `in-memory`，重启即丢数据；生产使用必须切 `db`。
-- 网关无鉴权，前端无登录页，所有 API 实际开放。
+- 开发默认内置 `WAVES_AUTH_INTERNAL_SECRET` 示例密钥，生产部署时需通过环境变量覆盖（不入库）。
 - 有 Prometheus 基础指标，但缺全链路 `traceId` / OpenTelemetry 追踪、结构化日志聚合与告警规则。
 - Kafka 尚未引入 Transactional Outbox（极端进程崩溃下仍存在业务写库与消息发送非原子窗口），全仓 DLT 缺少消费重放机制与积压告警。
-- E2E（`waves-test` 9 组集成测试）与 `db` profile 冒烟已通过 `.github/workflows/e2e.yml` 接入 nightly 与手动 `workflow_dispatch`，但暂未作为每个 PR 的阻断门禁（仅在夜间/手动全栈运行）。
-- 单测覆盖仍不均衡：`waves-logistics` 与 `waves-gateway` 仍无单测，`goods` / `purchase` / `inventory` 覆盖仍偏薄；JaCoCo 仅接入 4 个模块（`order-sync` / `settlement` / `task` / `transfer`）且无覆盖率门禁；前端虽有 Vitest 工具/契约测试，但缺组件与交互测试。
+- E2E（`waves-test` 10 组集成测试）与 `db` profile 冒烟已通过 `.github/workflows/e2e.yml` 接入 nightly 与手动 `workflow_dispatch`，但暂未作为每个 PR 的阻断门禁（仅在夜间/手动全栈运行）。
+- 单测覆盖仍不均衡：`waves-logistics` 仍无单测，`goods` / `purchase` / `inventory` 覆盖仍偏薄；JaCoCo 仅接入 4 个模块（`order-sync` / `settlement` / `task` / `transfer`）且无覆盖率门禁；前端已有 Vitest 工具/契约/权限组件测试，但列表/表单深层交互与浏览器端 E2E 仍待补齐。
 - 声明式导入/导出框架当前仅试点 `goods.sku`，配置外部化（#48）尚未落地；`waves-task` 文件存储默认落本地磁盘，未支持多实例共享对象存储。
 - 无服务发现/配置中心；跨服务一致性依赖事件最终一致，没有分布式事务。
 
@@ -71,13 +73,15 @@
 
 **出口标准（已达成）**：main 绿；文档与实现一致；`db` profile 与 E2E 在 CI 可一键复跑；阶段 0 剩余运维脚本/镜像对齐项清零。
 
-## 四、阶段 1：生产化（下一步）
+## 四、阶段 1：生产化（进行中）
 
-### 1. 鉴权与权限（1–2 周）
+### 1. 鉴权与权限（✅ 已完成）
 
-- 网关统一 JWT / OIDC 校验；Feign 调用与 `waves-task` 通用 REST 调用透传认证令牌。
-- 前端登录/登出、路由守卫与会话刷新；至少区分 `admin` / `operator` 两级角色权限。
-- 验收：未登录 401；越权 403；前端刷新后会话保持。
+- [x] 新建独立认证中心 `waves-auth`（`:8092`，YAML 配置，支持 `in-memory`/`db` 双 Profile）与 Redis 会话存储（单 Opaque Token、滑动续期、防爆破锁定、在线会话踢下线）。
+- [x] 网关统一鉴权（`HttpOnly` Cookie + `X-Requested-With: WavesUI` CSRF 防护 + `Bearer`），校验通过后向后端透传 HMAC 签名的 `X-Waves-Auth-Context`；Feign 调用与 `waves-task` 通用 REST 调用自动签名/透传认证上下文。
+- [x] 全服务基于 `BasePermission` 接口定义子枚举并标注 `@RequirePermission`，启动自动扫描冲突并异步上报 `waves-auth`，默认闭环拦截未标注接口（`require-annotation-by-default=true`）。
+- [x] 前端登录/登出/修改密码、`_authed` 路由守卫、菜单权限过滤、`<PermissionGate>` 按钮守卫、`/403` 页及 `/system/users`、`/system/roles` IAM 管理后台（含动态权限树配置）。
+- 详细方案见 [`docs/rbac-auth-design.md`](rbac-auth-design.md)。
 
 ### 2. 可观测性与事件可靠性（1–2 周）
 
@@ -152,7 +156,13 @@
 
 ```mermaid
 flowchart TB
-    GW["waves-gateway :8080<br/>统一入口（33 条 YAML 路由）"]
+    GW["waves-gateway :8080<br/>统一入口（35 条 YAML 路由 + Redis 鉴权）"]
+
+    subgraph AuthInfra["认证与会话"]
+        AU["waves-auth :8092<br/>登录 / IAM / 动态权限树"]
+        RD["waves-redis :6379<br/>会话与授权缓存"]
+        AU --- RD
+    end
 
     subgraph Core["核心业务域"]
         G["waves-goods :8081<br/>商品中心"]
@@ -169,8 +179,12 @@ flowchart TB
         TK["waves-task :8091<br/>异步任务 / 导入导出"]
     end
 
+    GW -->|"Cookie / Bearer 校验"| RD
+    GW --> AuthInfra
     GW --> Core
     GW --> Support
+    Core -. "启动异步上报 BasePermission" .-> AU
+    Support -. "启动异步上报 BasePermission" .-> AU
 
     P -->|Feign| G
     P -->|"Feign 出入库单"| I
@@ -195,6 +209,7 @@ flowchart TB
 |------|------|
 | 项目总览与快速开始 | [`README.md`](../README.md)、[`QUICKSTART.md`](../QUICKSTART.md)、[`PROJECT_SUMMARY.md`](../PROJECT_SUMMARY.md) |
 | 运维与排障 | [`runbook.md`](runbook.md) |
+| 认证与 RBAC 权限 | [`rbac-auth-design.md`](rbac-auth-design.md) |
 | 商品中心 | [`product-center-design.md`](product-center-design.md) |
 | 库存 | [`inventory-module-design.md`](inventory-module-design.md) |
 | 采购 | [`purchase-module-design.md`](purchase-module-design.md) |
@@ -212,6 +227,7 @@ flowchart TB
 
 ## 十一、最近变更
 
+- **2026-11-27**：完成阶段 1.1 **全链路认证与 RBAC 权限体系**（阶段 A/B/C，[`docs/rbac-auth-design.md`](rbac-auth-design.md)）：新建 `waves-auth`（`:8092`）与 Redis 会话底座、实现 `BasePermission` 自动扫描上报与全服务默认拒绝拦截、补齐网关 Cookie/CSRF/Bearer 鉴权与 `waves-task`/Feign 内部签名透传，并上线前端登录页、权限守卫、`/system/users` 与 `/system/roles` IAM 管理后台及 `AuthRbacE2ETest`。
 - **2026-11-27**：完成阶段 0 第 1–4 步全部收尾事项（#60–#63）：新增运维与排障单一事实源 [`docs/runbook.md`](runbook.md)，修正 `docker-compose.yml` 过时注释，同步 `README.md` / `QUICKSTART.md` / `PROJECT_SUMMARY.md` / `.agents/rules/` / `AGENTS.md` 并清理已退役 `.sh` 测试脚本指引，阶段 0 出口标准达成。
 - **2026-11-26**：更新路线图阶段 3 规划，新增【基础数据】（数据字典设计拟启用 `waves-base`、仓库新增 ISO 3166-1 二字国家编码）与【财务】（采购单与采购成本、仓库存货成本计算）路线项及模块衔接关系。
 - **2026-11-21**：优化并更新 [`README.md`](../README.md) 与本路线图，对齐 11 月中下旬全部架构与功能演进。

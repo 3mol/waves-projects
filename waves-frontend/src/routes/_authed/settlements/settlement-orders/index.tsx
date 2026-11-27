@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
 import { SettlementOrderDialog } from "@/features/settlements/settlement-order-dialog"
@@ -86,9 +87,11 @@ function SettlementOrderListPage() {
       <B2PageHeader
         title="结算单"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
-            新建结算单
-          </Button>
+          <PermissionGate permission="settlement:order:write">
+            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+              新建结算单
+            </Button>
+          </PermissionGate>
         }
       />
 

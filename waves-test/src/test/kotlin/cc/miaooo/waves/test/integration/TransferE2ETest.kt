@@ -20,9 +20,9 @@ import java.time.Duration
 @Tag("integration")
 class TransferE2ETest {
 
-    private val inventory = TestClient(ServiceUrls.INVENTORY)
-    private val logistics = TestClient(ServiceUrls.LOGISTICS)
-    private val transfer = TestClient(ServiceUrls.TRANSFER)
+    private val inventory = TestClient.forService(ServiceUrls.INVENTORY)
+    private val logistics = TestClient.forService(ServiceUrls.LOGISTICS)
+    private val transfer = TestClient.forService(ServiceUrls.TRANSFER)
     private val fixture = TestFixture()
 
     @Test

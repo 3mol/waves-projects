@@ -39,6 +39,9 @@ object ServiceUrls {
     val TASK: String
         get() = resolve("task.url", "http://localhost:8091")
 
+    val AUTH: String
+        get() = resolve("auth.url", "http://localhost:8092")
+
     private fun resolve(prop: String, default: String): String =
         if (USE_GATEWAY) GATEWAY else System.getProperty(prop, default).trimEnd('/')
 }
@@ -49,13 +52,13 @@ object ServiceUrls {
  * services doesn't collide on uniqueness constraints.
  */
 class TestFixture(
-    private val goods: TestClient = TestClient(ServiceUrls.GOODS),
-    private val inventory: TestClient = TestClient(ServiceUrls.INVENTORY),
-    private val purchase: TestClient = TestClient(ServiceUrls.PURCHASE),
-    private val order: TestClient = TestClient(ServiceUrls.ORDER),
-    private val logistics: TestClient = TestClient(ServiceUrls.LOGISTICS),
-    private val settlement: TestClient = TestClient(ServiceUrls.SETTLEMENT),
-    private val transfer: TestClient = TestClient(ServiceUrls.TRANSFER)
+    private val goods: TestClient = TestClient.forService(ServiceUrls.GOODS),
+    private val inventory: TestClient = TestClient.forService(ServiceUrls.INVENTORY),
+    private val purchase: TestClient = TestClient.forService(ServiceUrls.PURCHASE),
+    private val order: TestClient = TestClient.forService(ServiceUrls.ORDER),
+    private val logistics: TestClient = TestClient.forService(ServiceUrls.LOGISTICS),
+    private val settlement: TestClient = TestClient.forService(ServiceUrls.SETTLEMENT),
+    private val transfer: TestClient = TestClient.forService(ServiceUrls.TRANSFER)
 ) {
     private val runId: String = System.currentTimeMillis().toString(36) +
         (1..4).map { ('a'..'z').random() }.joinToString("")
@@ -418,7 +421,7 @@ class TestFixture(
     }
 
     companion object {
-        fun viaGateway(gateway: TestClient = TestClient(ServiceUrls.GATEWAY)): TestFixture =
+        fun viaGateway(gateway: TestClient = TestClient.forService(ServiceUrls.GATEWAY)): TestFixture =
             TestFixture(
                 goods = gateway,
                 inventory = gateway,

@@ -243,8 +243,37 @@ spring:
             - 'Path=/api/transfer-fulfillment/**'
           filters:
             - 'RewritePath=/api/transfer-fulfillment/(?<segment>.*), /api/transfer-fulfillment/${segment}'
+        # auth-service
+        - id: auth-service
+          uri: http://localhost:8092
+          predicates:
+            - 'Path=/api/auth/**'
+          filters:
+            - 'RewritePath=/api/auth/(?<segment>.*), /api/auth/${segment}'
+        # iam-service
+        - id: iam-service
+          uri: http://localhost:8092
+          predicates:
+            - 'Path=/api/iam/**'
+          filters:
+            - 'RewritePath=/api/iam/(?<segment>.*), /api/iam/${segment}'
+
+waves:
+  gateway:
+    auth:
+      enabled: true
+      mode: http
+      auth-service-url: http://localhost:8092
+      internal-secret: ${WAVES_AUTH_INTERNAL_SECRET:waves-dev-internal-secret-change-in-prod-32bytes}
+      context-ttl-seconds: 60
+      session-ttl-seconds: 28800
+      sliding-renew-threshold-seconds: 1800
+      authz-cache-ttl-seconds: 1800
 
 management:
+  health:
+    redis:
+      enabled: false
   endpoints:
     web:
       exposure:

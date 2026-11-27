@@ -47,7 +47,7 @@ services:
       retries: 12
       start_period: 30s
 
-  # ---------- 数据库 ----------
+  # ---------- 数据库与缓存 ----------
   waves-postgres:
     image: postgres:16-alpine
     container_name: waves-postgres
@@ -64,6 +64,24 @@ services:
       test: ["CMD-SHELL", "pg_isready -U waves"]
       interval: 5s
       timeout: 5s
+      retries: 10
+
+  waves-redis:
+    image: redis:7-alpine
+    container_name: waves-redis
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
       retries: 10
 
   # ---------- 监控 ----------
@@ -111,6 +129,10 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_goods
       SPRING_DATASOURCE_USERNAME: waves_goods_app
       SPRING_DATASOURCE_PASSWORD: waves_goods_pwd
+      WAVES_AUTH_ENFORCE: "true"
+      WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
     depends_on:
       kafka:
         condition: service_healthy
@@ -142,6 +164,10 @@ services:
       SPRING_DATASOURCE_PASSWORD: waves_inventory_pwd
       GOODS_SERVICE_URL: http://waves-goods:8081
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      WAVES_AUTH_ENFORCE: "true"
+      WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
     depends_on:
       kafka:
         condition: service_healthy
@@ -174,6 +200,10 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_logistics
       SPRING_DATASOURCE_USERNAME: waves_logistics_app
       SPRING_DATASOURCE_PASSWORD: waves_logistics_pwd
+      WAVES_AUTH_ENFORCE: "true"
+      WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
     depends_on:
       kafka:
         condition: service_healthy
@@ -205,6 +235,10 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_transfer
       SPRING_DATASOURCE_USERNAME: waves_transfer_app
       SPRING_DATASOURCE_PASSWORD: waves_transfer_pwd
+      WAVES_AUTH_ENFORCE: "true"
+      WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
     depends_on:
       kafka:
         condition: service_healthy
@@ -241,6 +275,10 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_order
       SPRING_DATASOURCE_USERNAME: waves_order_app
       SPRING_DATASOURCE_PASSWORD: waves_order_pwd
+      WAVES_AUTH_ENFORCE: "true"
+      WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
     depends_on:
       kafka:
         condition: service_healthy
@@ -276,6 +314,10 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_settlement
       SPRING_DATASOURCE_USERNAME: waves_settlement_app
       SPRING_DATASOURCE_PASSWORD: waves_settlement_pwd
+      WAVES_AUTH_ENFORCE: "true"
+      WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
     depends_on:
       kafka:
         condition: service_healthy
@@ -307,6 +349,10 @@ services:
       GOODS_SERVICE_URL: http://waves-goods:8081
       INVENTORY_SERVICE_URL: http://waves-inventory:8086
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      WAVES_AUTH_ENFORCE: "true"
+      WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
     depends_on:
       kafka:
         condition: service_healthy
@@ -341,6 +387,10 @@ services:
       WAVES_SYNC_MOCK_ENABLED: "true"
       WAVES_SYNC_MOCK_BATCH_SIZE: "1"
       WAVES_SYNC_MOCK_INTERVAL_MS: "5000"
+      WAVES_AUTH_ENFORCE: "true"
+      WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
     depends_on:
       kafka:
         condition: service_healthy
@@ -373,6 +423,10 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_task
       SPRING_DATASOURCE_USERNAME: waves_task_app
       SPRING_DATASOURCE_PASSWORD: waves_task_pwd
+      WAVES_AUTH_ENFORCE: "true"
+      WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
     volumes:
       # 任务产物 xlsx 持久化到命名卷，避免容器重建后丢文件
       - waves-task-data:/app/data
@@ -385,6 +439,38 @@ services:
     mem_limit: 512m
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8091/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # ---------- 认证与权限 ----------
+  waves-auth:
+    build:
+      context: .
+      dockerfile: waves-auth/Dockerfile
+    image: waves-auth:0.0.1-SNAPSHOT
+    container_name: waves-auth
+    ports:
+      - "8092:8092"
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_auth
+      SPRING_DATASOURCE_USERNAME: waves_auth_app
+      SPRING_DATASOURCE_PASSWORD: waves_auth_pwd
+      SPRING_DATA_REDIS_HOST: waves-redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+    depends_on:
+      waves-postgres:
+        condition: service_healthy
+      waves-redis:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8092/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -404,7 +490,14 @@ services:
       # 用 docker profile 激活 application-docker.yml 里的路由 URI 覆盖
       # 不用 env var 是因为 Spring Boot 3.x 对索引 list 的 env var 绑定在大数量路由时会 "left unbound" 失败
       SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATA_REDIS_HOST: waves-redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
     depends_on:
+      waves-redis:
+        condition: service_healthy
+      waves-auth:
+        condition: service_healthy
       waves-goods:
         condition: service_healthy
       waves-order:
@@ -464,3 +557,4 @@ volumes:
   prometheus-data:
   grafana-data:
   postgres-data:
+  redis-data:

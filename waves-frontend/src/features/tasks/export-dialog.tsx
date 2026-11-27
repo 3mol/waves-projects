@@ -25,7 +25,7 @@ export function ExportDialog({
 }) {
   const [type, setType] = useState(defaultType ?? "")
   const [submitting, setSubmitting] = useState(false)
-  const templates = useTemplateList()
+  const templates = useTemplateList(open)
   const queryClient = useQueryClient()
 
   async function submit() {

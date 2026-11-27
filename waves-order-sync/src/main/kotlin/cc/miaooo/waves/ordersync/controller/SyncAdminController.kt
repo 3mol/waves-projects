@@ -5,6 +5,8 @@ import cc.miaooo.waves.common.enum.SalesPlatform
 import cc.miaooo.waves.ordersync.OrderSynchronizer
 import cc.miaooo.waves.ordersync.publishing.PlatformOrderPublisher
 import cc.miaooo.waves.ordersync.scheduler.SyncStats
+import cc.miaooo.waves.ordersync.security.OrderSyncPermission
+import cc.miaooo.waves.ordersync.security.RequirePermission
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -26,6 +28,7 @@ class SyncAdminController(
 ) {
 
     /** 各平台最近一轮的统计快照。 */
+    @RequirePermission(OrderSyncPermission.SYNC_READ)
     @GetMapping("/status")
     fun status(): ResponseDto<Map<SalesPlatform, SyncStats.Snapshot>> =
         ResponseDto.success(stats.snapshot())
@@ -36,6 +39,7 @@ class SyncAdminController(
      *
      * @param platform 路径变量，对应 [SalesPlatform] 枚举名。
      */
+    @RequirePermission(OrderSyncPermission.SYNC_TRIGGER)
     @PostMapping("/trigger/{platform}")
     fun trigger(@PathVariable platform: SalesPlatform): ResponseDto<Int> {
         val sync = synchronizers.firstOrNull { it.platform == platform }

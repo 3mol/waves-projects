@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
 import { SalesOrderCreateDialog } from "@/features/orders/sales-order-create-dialog"
@@ -64,9 +65,11 @@ function SalesOrderListPage() {
       <B2PageHeader
         title="销售订单"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
-            新建销售订单
-          </Button>
+          <PermissionGate permission="order:sales:write">
+            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+              新建销售订单
+            </Button>
+          </PermissionGate>
         }
       />
 

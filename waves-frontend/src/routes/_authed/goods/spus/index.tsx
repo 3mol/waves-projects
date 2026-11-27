@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
 import { SpuDialog } from "@/features/goods/spu-dialog"
@@ -130,9 +131,11 @@ function SpuListPage() {
       <B2PageHeader
         title="SPU"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
-            新建 SPU
-          </Button>
+          <PermissionGate permission="goods:spu:write">
+            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+              新建 SPU
+            </Button>
+          </PermissionGate>
         }
       />
 

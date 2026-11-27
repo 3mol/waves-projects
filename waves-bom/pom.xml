@@ -112,6 +112,11 @@
                 <artifactId>waves-eventing</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>cc.miaooo</groupId>
+                <artifactId>waves-auth</artifactId>
+                <version>${project.version}</version>
+            </dependency>
 
             <!-- Kotlin Dependencies -->
             <dependency>
