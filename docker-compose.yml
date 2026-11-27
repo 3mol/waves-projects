@@ -401,7 +401,7 @@ services:
       - "8080:8080"
     environment:
       TZ: Asia/Shanghai
-      # 用 docker profile 激活 application-docker.properties 里的路由 URI 覆盖
+      # 用 docker profile 激活 application-docker.yml 里的路由 URI 覆盖
       # 不用 env var 是因为 Spring Boot 3.x 对索引 list 的 env var 绑定在大数量路由时会 "left unbound" 失败
       SPRING_PROFILES_ACTIVE: docker
     depends_on:

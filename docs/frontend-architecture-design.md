@@ -6,7 +6,7 @@
 
 当前仓库后端为 **10 个可运行服务**（gateway / goods / order / settlement / purchase / inventory / transfer / logistics / order-sync / task），gateway 路由**以 `waves-gateway/src/main/resources/application.properties` 为准（2026-11-13 核对时共 31 条）**，覆盖商品、库存、采购、订单、履约、物流、结算、调拨等业务域。
 
-`waves-frontend/` 已按本文落地：7 个业务域（goods / inventory / purchase / orders / logistics / settlements / transfers）的列表/详情页齐全，经网关访问后端；链路脚本（`scripts/happy-path.sh`、`test-product-center.sh`、`transfer-test.sh`）用于后端流程验证。
+`waves-frontend/` 已按本文落地：7 个业务域（goods / inventory / purchase / orders / logistics / settlements / transfers）的列表/详情页齐全，经网关访问后端；后端全链路验证已统一收敛至 `waves-test`（`smoke` / `db-smoke` / `integration`，详见 [`docs/runbook.md`](runbook.md)）。
 
 **目标**：`waves-frontend/` 模块（非 Maven 子模块）承载**后台管理系统**（admin
 panel），覆盖商品、库存、采购、订单、物流、结算、调拨 7 大业务域的日常运营操作。本前端定位为**内部运营工具**
