@@ -4,7 +4,7 @@
 
 默认以 `in-memory` 配置运行，无需外部数据库即可快速启动调试；也可切换至 `db` profile 使用 PostgreSQL 16（Spring Data JPA + Flyway）。仓库无根聚合 POM：共享模块按顺序独立构建，4 个 Feign client 由 `clients/pom.xml` 聚合管理。
 
-> 快速导航：[快速开始指南](QUICKSTART.md) · [产品路线图](docs/roadmap.md) · [项目总结](PROJECT_SUMMARY.md)
+> 快速导航：[快速开始指南](QUICKSTART.md) · [运维与排障手册](docs/runbook.md) · [产品路线图](docs/roadmap.md) · [项目总结](PROJECT_SUMMARY.md)
 
 ## 功能域
 
@@ -167,7 +167,7 @@ done
 > ./mvnw -f waves-order-sync/pom.xml spring-boot:run   # 8090（按需）
 > ```
 
-健康检查：`curl http://localhost:8081/actuator/health`（其余服务同）。本地切换 `db` profile 需自行准备 PostgreSQL 实例并覆盖 `spring.datasource.*` 与 `spring.flyway.locations`，首次上手建议优先使用方式一。
+健康检查：`curl http://localhost:8081/actuator/health`（其余服务同）。本地切换 `db` profile 需先单起 `waves-postgres` 并覆盖 `spring.datasource.*` 与 `spring.flyway.locations`（含工作目录说明），具体命令见 [运维与排障手册](docs/runbook.md)；首次上手建议优先使用方式一。
 
 ### 方式三：前端开发
 
@@ -199,7 +199,7 @@ pnpm dev
 | `/api/task` | `waves-task`（8091） |
 | `/api/base` | `waves-base`（8084，共享库占位，无运行实例） |
 
-查看运行时已加载路由：
+查看运行时已加载路由（需先开启 `--management.endpoint.gateway.access=read_only`，默认返回 404，详见 [`docs/runbook.md`](docs/runbook.md)）：
 
 ```bash
 curl http://localhost:8080/actuator/gateway/routes
@@ -266,6 +266,7 @@ curl http://localhost:8080/actuator/gateway/routes
 | 主题 | 文档 |
 |------|------|
 | 产品路线图 | [`docs/roadmap.md`](docs/roadmap.md) |
+| 运维与排障 | [`docs/runbook.md`](docs/runbook.md) |
 | 商品中心 | [`docs/product-center-design.md`](docs/product-center-design.md) |
 | 库存 | [`docs/inventory-module-design.md`](docs/inventory-module-design.md) |
 | 采购 | [`docs/purchase-module-design.md`](docs/purchase-module-design.md) |

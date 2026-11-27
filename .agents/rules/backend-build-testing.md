@@ -28,7 +28,7 @@ description: 构建或启动后端 Maven 服务、调整 client 契约依赖、�
 4. 按需启动：`waves-task`（8091，通用导入/导出默认经网关 `:8080`）、`waves-order-sync`（8090，需先起 Kafka）
 
 - 调拨跨聚合联动、结算事件、调拨签收与订单同步依赖 Kafka：`docker compose -f docker-compose.kafka.yml up -d`
-- 健康检查：`curl http://localhost:8081/actuator/health`（其余服务同）。
+- 健康检查：`curl http://localhost:8081/actuator/health`（其余服务同）。宿主机切换 `db` profile（`spring.flyway.locations` 相对路径注意）与完整端口速查见 [`docs/runbook.md`](../../docs/runbook.md)。
 
 ## 3. 测试现状与命令
 
@@ -42,7 +42,7 @@ description: 构建或启动后端 Maven 服务、调整 client 契约依赖、�
   ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration
   ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration -Duse.gateway=true
   ```
-  服务地址可通过 `-Duse.gateway=true` 一键切至网关，或通过 `-Dgoods.url=...` 等系统属性覆盖（定义见 `ServiceUrls.kt`）；PostgreSQL/Kafka/持久化分段参数见 `SmokeConfig.kt`。CI 自动化编排见 `.github/workflows/e2e.yml`。
+  服务地址可通过 `-Duse.gateway=true` 一键切至网关，或通过 `-Dgoods.url=...` 等系统属性覆盖（定义见 `ServiceUrls.kt`）；PostgreSQL/Kafka/持久化分段参数见 `SmokeConfig.kt`。CI 自动化编排见 `.github/workflows/e2e.yml`，两段式复跑与 DLT 排查清理操作手册见 [`docs/runbook.md`](../../docs/runbook.md)。
 - **底座单测**：`./mvnw -f waves-test/pom.xml test`（默认排除 `integration,db-smoke`，运行 `TestClientTest`、`ServiceUrlsTest`、`SmokeConfigTest`，无需启动服务；旧 `.sh` 测试脚本已退役）。
 
 ## 4. CI 差异测试

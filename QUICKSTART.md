@@ -1,6 +1,6 @@
 # 快速开始指南
 
-本指南用于在本地启动、调用和验证 Waves。完整架构、模块清单和设计文档见 [README.md](./README.md)。
+本指南用于在本地启动、调用和验证 Waves。完整架构、模块清单和设计文档见 [README.md](./README.md)，本地 `db` 切换、DLT 死信排查与完整故障处理见 [docs/runbook.md](./docs/runbook.md)。
 
 ## 📋 前置要求
 
@@ -111,7 +111,7 @@ docker compose -f docker-compose.kafka.yml up -d
 
 健康检查：`curl http://localhost:8081/actuator/health`，其余服务同理。
 
-本地使用 `db` profile 时需自行准备 PostgreSQL，并覆盖 `spring.datasource.*` 与 `spring.flyway.locations`（默认值面向容器内路径），首次上手建议直接用 Docker Compose。
+本地使用 `db` profile 时可单起 `waves-postgres` 并覆盖 `spring.datasource.*` 与 `spring.flyway.locations`（默认值面向容器内路径，注意 `spring-boot:run` 的工作目录），完整命令见 [docs/runbook.md](./docs/runbook.md)；首次上手建议直接用 Docker Compose。
 
 ## 🚀 方式三：前端开发
 
@@ -137,13 +137,13 @@ pnpm dev
 | `/api/supplier`、`/api/purchase-order`、`/api/receive-order`、`/api/purchase-return`、`/api/purchase-analysis` | purchase（8085） |
 | `/api/warehouse`、`/api/inventory`、`/api/inbound-order`、`/api/outbound-order` | inventory（8086） |
 | `/api/logistics-channel`、`/api/freight-template`、`/api/freight`、`/api/shipment`、`/api/multi-package-shipment` | logistics（8088） |
-| `/api/transfer-order`、`/api/box` | transfer（8087） |
+| `/api/transfer-plan`、`/api/transfer-order`、`/api/transfer-fulfillment`、`/api/box` | transfer（8087） |
 | `/api/settlement-order`、`/api/settlement-item`、`/api/payment` | settlement（8083） |
 | `/api/sync` | order-sync（8090） |
 | `/api/task` | task（8091） |
 | `/api/base` | base（8084，库形式，无运行实例） |
 
-查看已加载路由：
+查看已加载路由（需先开启 `--management.endpoint.gateway.access=read_only`，默认返回 404，详见 [docs/runbook.md](./docs/runbook.md)）：
 
 ```bash
 curl http://localhost:8080/actuator/gateway/routes
@@ -227,6 +227,8 @@ curl -s "$GW/api/goods?page=0&size=20"
 
 ## 🔍 故障排查
 
+> 更完整的故障速查表、本地 `db` 切换、`waves-task` 出网地址与 Kafka DLT 死信排查清理请见 [docs/runbook.md](./docs/runbook.md)。
+
 ### 1. 端口被占用
 
 各服务端口见上方架构表。修改对应模块的 `src/main/resources/application.properties` 中的 `server.port`；使用 compose 时还要同步修改 `docker-compose.yml` 的端口映射。
@@ -268,6 +270,7 @@ docker compose logs -f waves-goods    # 容器日志
 
 ## 📝 下一步
 
+- 阅读 [docs/runbook.md](./docs/runbook.md) 掌握启动顺序、本地 `db` 切换、DLT 死信排查清理与全量 E2E 复跑。
 - 阅读 [README.md](./README.md) 了解完整架构、网关路由和开发约定。
 - 阅读 [docs/](./docs) 下的模块设计、持久化和 Kafka 事件设计。
 - 前端结构见 [docs/frontend-architecture-design.md](./docs/frontend-architecture-design.md)。
