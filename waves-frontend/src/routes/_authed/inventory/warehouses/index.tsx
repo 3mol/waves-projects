@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import {
   B2Badge,
@@ -68,9 +69,11 @@ function WarehouseListPage() {
       <B2PageHeader
         title="仓库管理"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={openCreate}>
-            新建仓库
-          </Button>
+          <PermissionGate permission="inventory:warehouse:write">
+            <Button size="sm" className="rounded-lg" onClick={openCreate}>
+              新建仓库
+            </Button>
+          </PermissionGate>
         }
       />
 

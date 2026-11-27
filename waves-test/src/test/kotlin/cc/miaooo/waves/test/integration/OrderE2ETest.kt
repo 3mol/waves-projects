@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test
 @Tag("integration")
 class OrderE2ETest {
 
-    private val order = TestClient(ServiceUrls.ORDER)
-    private val inventory = TestClient(ServiceUrls.INVENTORY)
+    private val order = TestClient.forService(ServiceUrls.ORDER)
+    private val inventory = TestClient.forService(ServiceUrls.INVENTORY)
     private val fixture = TestFixture()
 
     @Test

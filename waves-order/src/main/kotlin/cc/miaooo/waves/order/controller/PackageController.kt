@@ -8,6 +8,8 @@ import cc.miaooo.waves.order.dto.CreatePackageRequest
 import cc.miaooo.waves.order.dto.HandoverRequest
 import cc.miaooo.waves.order.dto.PackageResponse
 import cc.miaooo.waves.order.dto.WeighRequest
+import cc.miaooo.waves.order.security.OrderPermission
+import cc.miaooo.waves.order.security.RequirePermission
 import cc.miaooo.waves.order.service.PackageService
 import jakarta.validation.Valid
 import org.springframework.data.domain.PageRequest
@@ -24,18 +26,22 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/package")
 class PackageController(private val packageService: PackageService) {
 
+    @RequirePermission(OrderPermission.PACKAGE_WRITE)
     @PostMapping
     fun create(@Valid @RequestBody request: CreatePackageRequest): ResponseDto<PackageResponse> =
         ResponseDto.success(packageService.create(request))
 
+    @RequirePermission(OrderPermission.PACKAGE_READ)
     @GetMapping("/stats")
     fun stats(): ResponseDto<StatusStatsResponse> =
         ResponseDto.success(packageService.stats())
 
+    @RequirePermission(OrderPermission.PACKAGE_READ)
     @GetMapping("/code/{packageCode}")
     fun getByCode(@PathVariable packageCode: String): ResponseDto<PackageResponse> =
         ResponseDto.success(packageService.getByCode(packageCode))
 
+    @RequirePermission(OrderPermission.PACKAGE_READ)
     @GetMapping
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
@@ -44,10 +50,12 @@ class PackageController(private val packageService: PackageService) {
     ): ResponseDto<PageResponse<PackageResponse>> =
         ResponseDto.success(packageService.list(PageRequest.of(page, size), statuses))
 
+    @RequirePermission(OrderPermission.PACKAGE_READ)
     @GetMapping("/by-fulfillment/{fulfillmentOrderCode}")
     fun listByFulfillment(@PathVariable fulfillmentOrderCode: String): ResponseDto<List<PackageResponse>> =
         ResponseDto.success(packageService.findByFulfillmentCode(fulfillmentOrderCode).map { packageService.toResponse(it) })
 
+    @RequirePermission(OrderPermission.PACKAGE_WRITE)
     @PutMapping("/code/{packageCode}/weigh")
     fun weigh(
         @PathVariable packageCode: String,
@@ -55,10 +63,12 @@ class PackageController(private val packageService: PackageService) {
     ): ResponseDto<PackageResponse> =
         ResponseDto.success(packageService.weigh(packageCode, request.weight))
 
+    @RequirePermission(OrderPermission.PACKAGE_WRITE)
     @PutMapping("/code/{packageCode}/pack")
     fun pack(@PathVariable packageCode: String): ResponseDto<PackageResponse> =
         ResponseDto.success(packageService.pack(packageCode))
 
+    @RequirePermission(OrderPermission.PACKAGE_HANDOVER)
     @PutMapping("/code/{packageCode}/handover")
     fun handover(
         @PathVariable packageCode: String,

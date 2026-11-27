@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test
 @Tag("integration")
 class GatewayRoutingE2ETest {
 
-    private val gateway = TestClient(ServiceUrls.GATEWAY)
+    private val gateway = TestClient.forService(ServiceUrls.GATEWAY)
 
     @Test
     fun `goods sku list answers through gateway`() {

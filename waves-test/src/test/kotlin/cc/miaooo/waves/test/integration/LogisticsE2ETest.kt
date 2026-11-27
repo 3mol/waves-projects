@@ -18,7 +18,7 @@ import java.math.BigDecimal
 @Tag("integration")
 class LogisticsE2ETest {
 
-    private val logistics = TestClient(ServiceUrls.LOGISTICS)
+    private val logistics = TestClient.forService(ServiceUrls.LOGISTICS)
     private val fixture = TestFixture()
 
     @Test

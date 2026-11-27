@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2PageHeader, B2Table } from "@/features/common/b2"
 import { CategoryDialog } from "@/features/goods/category-dialog"
@@ -31,9 +32,11 @@ function CategoryListPage() {
       <B2PageHeader
         title="类目"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={openCreate}>
-            新建类目
-          </Button>
+          <PermissionGate permission="goods:category:write">
+            <Button size="sm" className="rounded-lg" onClick={openCreate}>
+              新建类目
+            </Button>
+          </PermissionGate>
         }
       />
 

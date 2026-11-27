@@ -26,7 +26,7 @@ import java.math.BigDecimal
 @Tag("integration")
 class ProductCenterE2ETest {
 
-    private val goods = TestClient(ServiceUrls.GOODS)
+    private val goods = TestClient.forService(ServiceUrls.GOODS)
     private val fixture = TestFixture()
 
     @Test

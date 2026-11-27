@@ -12,6 +12,8 @@ import cc.miaooo.waves.transfer.dto.FulfillmentMemberResponse
 import cc.miaooo.waves.transfer.dto.FulfillmentResponse
 import cc.miaooo.waves.transfer.dto.TransferOrderStatsResponse
 import cc.miaooo.waves.transfer.dto.MeasureBoxRequest
+import cc.miaooo.waves.transfer.security.RequirePermission
+import cc.miaooo.waves.transfer.security.TransferPermission
 import cc.miaooo.waves.transfer.service.TransferFulfillmentService
 import jakarta.validation.Valid
 import org.springframework.data.domain.PageRequest
@@ -32,10 +34,12 @@ class TransferFulfillmentController(
     private val transferFulfillmentService: TransferFulfillmentService,
 ) {
 
+    @RequirePermission(TransferPermission.FULFILLMENT_WRITE)
     @PostMapping
     fun create(@Valid @RequestBody request: CreateFulfillmentRequest): ResponseDto<FulfillmentResponse> =
         ResponseDto.success(transferFulfillmentService.create(request))
 
+    @RequirePermission(TransferPermission.FULFILLMENT_READ)
     @GetMapping
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
@@ -45,18 +49,22 @@ class TransferFulfillmentController(
         ResponseDto.success(transferFulfillmentService.list(PageRequest.of(page, size), statuses))
 
     /** 统计（页面契约四件套之二，KPI 卡数据源）。字面量路由，声明在 /code/{code} 之前。 */
+    @RequirePermission(TransferPermission.FULFILLMENT_READ)
     @GetMapping("/stats")
     fun stats(): ResponseDto<TransferOrderStatsResponse> =
         ResponseDto.success(transferFulfillmentService.stats())
 
+    @RequirePermission(TransferPermission.FULFILLMENT_READ)
     @GetMapping("/code/{code}")
     fun getByCode(@PathVariable code: String): ResponseDto<FulfillmentResponse> =
         ResponseDto.success(transferFulfillmentService.getByCode(code))
 
+    @RequirePermission(TransferPermission.FULFILLMENT_READ)
     @GetMapping("/code/{code}/orders")
     fun memberOrders(@PathVariable code: String): ResponseDto<List<FulfillmentMemberResponse>> =
         ResponseDto.success(transferFulfillmentService.memberOrders(code))
 
+    @RequirePermission(TransferPermission.FULFILLMENT_WRITE)
     @PostMapping("/code/{code}/members")
     fun addMember(
         @PathVariable code: String,
@@ -64,10 +72,12 @@ class TransferFulfillmentController(
     ): ResponseDto<FulfillmentResponse> =
         ResponseDto.success(transferFulfillmentService.addMember(code, request.transferOrderCode))
 
+    @RequirePermission(TransferPermission.FULFILLMENT_WRITE)
     @PutMapping("/code/{code}/dispatch-to-warehouse")
     fun dispatchToWarehouse(@PathVariable code: String): ResponseDto<FulfillmentResponse> =
         ResponseDto.success(transferFulfillmentService.dispatchToWarehouse(code))
 
+    @RequirePermission(TransferPermission.FULFILLMENT_WRITE)
     @PostMapping("/code/{code}/boxes")
     fun addBox(
         @PathVariable code: String,
@@ -75,6 +85,7 @@ class TransferFulfillmentController(
     ): ResponseDto<FulfillmentResponse> =
         ResponseDto.success(transferFulfillmentService.addBox(code, request))
 
+    @RequirePermission(TransferPermission.FULFILLMENT_WRITE)
     @DeleteMapping("/code/{code}/boxes/{boxCode}")
     fun removeBox(
         @PathVariable code: String,
@@ -82,6 +93,7 @@ class TransferFulfillmentController(
     ): ResponseDto<FulfillmentResponse> =
         ResponseDto.success(transferFulfillmentService.removeBox(code, boxCode))
 
+    @RequirePermission(TransferPermission.FULFILLMENT_WRITE)
     @PutMapping("/code/{code}/boxes/{boxCode}/measurements")
     fun measureBox(
         @PathVariable code: String,
@@ -90,14 +102,17 @@ class TransferFulfillmentController(
     ): ResponseDto<FulfillmentResponse> =
         ResponseDto.success(transferFulfillmentService.measureBox(code, boxCode, request))
 
+    @RequirePermission(TransferPermission.FULFILLMENT_WRITE)
     @PutMapping("/code/{code}/complete-packing")
     fun completePacking(@PathVariable code: String): ResponseDto<FulfillmentResponse> =
         ResponseDto.success(transferFulfillmentService.completePacking(code))
 
+    @RequirePermission(TransferPermission.FULFILLMENT_WRITE)
     @PutMapping("/code/{code}/repack")
     fun repack(@PathVariable code: String): ResponseDto<FulfillmentResponse> =
         ResponseDto.success(transferFulfillmentService.repack(code))
 
+    @RequirePermission(TransferPermission.FULFILLMENT_DISPATCH)
     @PostMapping("/code/{code}/dispatch")
     fun dispatch(
         @PathVariable code: String,
@@ -105,6 +120,7 @@ class TransferFulfillmentController(
     ): ResponseDto<DispatchResponse> =
         ResponseDto.success(transferFulfillmentService.dispatch(code, request))
 
+    @RequirePermission(TransferPermission.FULFILLMENT_WRITE)
     @PutMapping("/code/{code}/cancel")
     fun cancel(@PathVariable code: String): ResponseDto<FulfillmentResponse> =
         ResponseDto.success(transferFulfillmentService.cancel(code))

@@ -238,3 +238,34 @@ spring:
             - 'Path=/api/transfer-fulfillment/**'
           filters:
             - 'RewritePath=/api/transfer-fulfillment/(?<segment>.*), /api/transfer-fulfillment/${segment}'
+        # auth-service
+        - id: auth-service
+          uri: http://waves-auth:8092
+          predicates:
+            - 'Path=/api/auth/**'
+          filters:
+            - 'RewritePath=/api/auth/(?<segment>.*), /api/auth/${segment}'
+        # iam-service
+        - id: iam-service
+          uri: http://waves-auth:8092
+          predicates:
+            - 'Path=/api/iam/**'
+          filters:
+            - 'RewritePath=/api/iam/(?<segment>.*), /api/iam/${segment}'
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:waves-redis}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+
+waves:
+  gateway:
+    auth:
+      enabled: true
+      mode: redis
+      auth-service-url: http://waves-auth:8092
+      internal-secret: ${WAVES_AUTH_INTERNAL_SECRET:waves-dev-internal-secret-change-in-prod-32bytes}
+
+management:
+  health:
+    redis:
+      enabled: true

@@ -1,4 +1,10 @@
-import { ApiError, apiGet } from "@/lib/api/client"
+import {
+  ApiError,
+  apiGet,
+  apiPost,
+  setForbiddenHandler,
+  setUnauthorizedHandler,
+} from "@/lib/api/client"
 import { CategoryResponseSchema } from "@/lib/schemas/goods"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -19,6 +25,8 @@ const categoryPayload = {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  setUnauthorizedHandler(null)
+  setForbiddenHandler(null)
 })
 
 describe("api client ResponseDto 解包", () => {
@@ -87,5 +95,47 @@ describe("api client ResponseDto 解包", () => {
     expect(error).toBeInstanceOf(ApiError)
     expect(error.code).toBe(-1)
     expect(error.message).toContain("无法连接到后端")
+  })
+
+  it("自动附加 same-origin credentials 与写请求 X-Requested-With 头", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      mockJsonResponse({ code: 200, message: "ok", data: categoryPayload }),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    await apiGet("/category/1", CategoryResponseSchema)
+    const getInit = fetchMock.mock.calls[0]?.[1]
+    expect(getInit?.credentials).toBe("same-origin")
+    expect((getInit?.headers as Record<string, string>)["X-Requested-With"]).toBeUndefined()
+
+    await apiPost("/category", CategoryResponseSchema, { code: "CAT-1" })
+    const postInit = fetchMock.mock.calls[1]?.[1]
+    expect(postInit?.credentials).toBe("same-origin")
+    expect((postInit?.headers as Record<string, string>)["X-Requested-With"]).toBe("WavesUI")
+  })
+
+  it("HTTP 401 触发未认证回调，HTTP 403 仅触发无权回调而不踢出登录", async () => {
+    const onUnauth = vi.fn()
+    const onForbidden = vi.fn()
+    setUnauthorizedHandler(onUnauth)
+    setForbiddenHandler(onForbidden)
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        mockJsonResponse({ code: 401, message: "未登录或会话已失效", data: null }, 401),
+      ),
+    )
+    await expect(apiGet("/category/1", CategoryResponseSchema)).rejects.toBeInstanceOf(ApiError)
+    expect(onUnauth).toHaveBeenCalledTimes(1)
+    expect(onForbidden).not.toHaveBeenCalled()
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => mockJsonResponse({ code: 403, message: "无权访问", data: null }, 403)),
+    )
+    await expect(apiGet("/category/1", CategoryResponseSchema)).rejects.toBeInstanceOf(ApiError)
+    expect(onUnauth).toHaveBeenCalledTimes(1)
+    expect(onForbidden).toHaveBeenCalledWith("无权访问")
   })
 })

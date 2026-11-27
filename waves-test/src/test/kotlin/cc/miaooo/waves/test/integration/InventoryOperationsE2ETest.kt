@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test
 @Tag("integration")
 class InventoryOperationsE2ETest {
 
-    private val inventory = TestClient(ServiceUrls.INVENTORY)
+    private val inventory = TestClient.forService(ServiceUrls.INVENTORY)
     private val fixture = TestFixture()
 
     @Test

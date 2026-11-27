@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table, FilterChips } from "@/features/common/b2"
 import { DocRef, resolveSourceDocType } from "@/features/common/doc-ref"
@@ -56,9 +57,11 @@ function SettlementItemListPage() {
       <B2PageHeader
         title="结算明细"
         actions={
-          <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
-            手工录入明细
-          </Button>
+          <PermissionGate permission="settlement:item:write">
+            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+              手工录入明细
+            </Button>
+          </PermissionGate>
         }
       />
 

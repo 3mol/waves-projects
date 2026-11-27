@@ -6,6 +6,8 @@ import cc.miaooo.waves.common.enum.WarehouseType
 import cc.miaooo.waves.inventory.dto.CreateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.UpdateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.WarehouseResponse
+import cc.miaooo.waves.inventory.security.InventoryPermission
+import cc.miaooo.waves.inventory.security.RequirePermission
 import cc.miaooo.waves.inventory.service.WarehouseService
 import jakarta.validation.Valid
 import org.springframework.data.domain.PageRequest
@@ -15,11 +17,13 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/api/warehouse")
 class WarehouseController(private val warehouseService: WarehouseService) {
 
+    @RequirePermission(InventoryPermission.WAREHOUSE_WRITE)
     @PostMapping
     fun create(@Valid @RequestBody request: CreateWarehouseRequest): ResponseDto<WarehouseResponse> {
         return ResponseDto.success(warehouseService.create(request))
     }
 
+    @RequirePermission(InventoryPermission.WAREHOUSE_WRITE)
     @PutMapping("/code/{warehouseCode}")
     fun updateByCode(
         @PathVariable warehouseCode: String,
@@ -28,11 +32,13 @@ class WarehouseController(private val warehouseService: WarehouseService) {
         return ResponseDto.success(warehouseService.updateByCode(warehouseCode, request))
     }
 
+    @RequirePermission(InventoryPermission.WAREHOUSE_READ)
     @GetMapping("/code/{warehouseCode}")
     fun getByCode(@PathVariable warehouseCode: String): ResponseDto<WarehouseResponse> {
         return ResponseDto.success(warehouseService.getByCode(warehouseCode))
     }
 
+    @RequirePermission(InventoryPermission.WAREHOUSE_READ)
     @GetMapping
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
