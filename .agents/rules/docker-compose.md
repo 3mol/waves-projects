@@ -26,3 +26,4 @@ description: 构建 Docker 镜像、修改 Dockerfile / Dockerfile.base / docker
 - **构建前置**：首次构建前确保 `docker/maven-settings.xml` 存在（gitignored，从 `~/.m2/settings.xml` 复制或留空 `<settings/>`）。
 - **容器重连刷新**：重建后端容器后无需重启前端（`waves-frontend/nginx.conf` 已配 `resolver 127.0.0.11 valid=5s` + `set $upstream`）；但重建被 gateway 直连的后端服务后，需 `docker compose restart waves-gateway` 刷新 IP 缓存。
 - **数据清理**：compose 使用 `db` profile 且卷持久化，清空数据用 `docker compose down -v`。
+- **完整运维手册**：单起 `waves-postgres`、宿主机 `db` profile 切换、DLT 死信排查与常见故障速查见 [`docs/runbook.md`](../../docs/runbook.md)。
