@@ -103,10 +103,13 @@ const B2_TONES: Record<string, string> = {
   BUNDLE: "text-amber-700 bg-amber-50",
   ENUM: "text-amber-700 bg-amber-50",
   PARTIAL_SUCCESS: "text-amber-700 bg-amber-50",
+  IGNORED: "text-muted-foreground bg-muted/60 border",
   // 完成 / 在售 / 启用：绿
   COMPLETED: "text-emerald-700 bg-emerald-50",
   FINISHED: "text-emerald-700 bg-emerald-50",
   SUCCESS: "text-emerald-700 bg-emerald-50",
+  REPLAYED: "text-emerald-700 bg-emerald-50",
+  SENT: "text-emerald-700 bg-emerald-50",
   ENABLED: "text-emerald-700 bg-emerald-50",
   ACTIVE: "text-emerald-700 bg-emerald-50",
   ON_SALE: "text-emerald-700 bg-emerald-50",
@@ -124,6 +127,8 @@ const B2_TONES: Record<string, string> = {
   // 取消 / 失败 / 异常 / 停用：红
   CANCELLED: "text-red-700 bg-red-50",
   FAILED: "text-red-700 bg-red-50",
+  OPEN: "text-red-700 bg-red-50",
+  DEAD: "text-red-700 bg-red-50",
   EXCEPTION: "text-red-700 bg-red-50",
   DISABLED: "text-red-700 bg-red-50",
   INACTIVE: "text-red-700 bg-red-50",

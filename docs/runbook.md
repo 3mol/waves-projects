@@ -112,7 +112,9 @@
 | `prometheus` | `waves-prometheus` | `9090` | — | 抓取 11 个后端 `/actuator/prometheus` + `kafka-exporter` | — | `http://localhost:9090/targets` |
 | `kafka-exporter` | `waves-kafka-exporter` | `9308` | — | 暴露 Kafka Consumer Group Lag 指标 | — | `http://localhost:9308/metrics` |
 | `tempo` | `waves-tempo` | `3200` / `4318` | — | OpenTelemetry OTLP 链路追踪存储（72h 本地保留） | — | `http://localhost:3200/ready` |
-| `grafana` | `waves-grafana` | `3000` | — | `admin` / `admin`（预置 Prometheus + Tempo + 2 套看板） | — | `http://localhost:3000` |
+| `loki` | `waves-loki` | `3100` | — | 结构化日志存储（TSDB v13，7 天保留） | — | `http://localhost:3100/ready` |
+| `alloy` | `waves-alloy` | `12345` | — | Grafana Alloy Docker 容器日志采集（自动解析 `logstash` JSON + `traceId`） | — | `http://localhost:12345/-/ready` |
+| `grafana` | `waves-grafana` | `3000` | — | `admin` / `admin`（预置 Prometheus + Tempo + Loki + 2 套看板） | — | `http://localhost:3000` |
 
 一键检查全部 11 个后端服务健康状态（期望均输出 `{"status":"UP"}`）：
 
@@ -260,9 +262,10 @@ docker exec waves-postgres psql -U waves -d waves_goods \
 
 ---
 
-### 2. Outbox 与 DLT 运维接口（REST API，推荐优先使用）
+### 2. Outbox 与 DLT 运维（前端面板 + REST API，推荐优先使用）
 
-启用 `db` profile 的 4 个 Producer 服务（`order` / `purchase` / `logistics` / `transfer`）与 4 个 Consumer 服务（`inventory` / `order` / `settlement` / `transfer`）均自动装配 [`EventOpsController`](../waves-eventing/src/main/kotlin/cc/miaooo/waves/eventing/ops/EventOpsController.kt)，经网关 `/api/ops/waves-<svc>/**` 暴露管理端点（仅 `ADMIN` 角色可访问）：
+- **前端运维工作台（推荐）**：使用 `ADMIN` 账号登录前端后，从左侧导航进入 **「系统工具 → 系统运维 → 事件与死信运维」**（`/ops/events`，仅 `ADMIN` 角色可见），即可切换 `死信队列 (DLT)` 与 `发件箱 (Outbox)` 页签：按服务排查、过滤 Topic/状态、展开抽屉查看格式化 JSON/毒丸原始字节及异常堆栈、一键复制 `traceId` 前往 Grafana Tempo/Loki 排查，并支持单条/批量 DLT 重放、备注忽略与 `DEAD` Outbox 重试。
+- **REST API（底层入口）**：启用 `db` profile 的 4 个 Producer 服务（`order` / `purchase` / `logistics` / `transfer`）与 4 个 Consumer 服务（`inventory` / `order` / `settlement` / `transfer`）均自动装配 [`EventOpsController`](../waves-eventing/src/main/kotlin/cc/miaooo/waves/eventing/ops/EventOpsController.kt)，经网关 `/api/ops/waves-<svc>/**` 暴露管理端点（仅 `ADMIN` 角色可访问）：
 
 ```bash
 # 1. 登录获取 ADMIN Bearer Token
@@ -293,14 +296,20 @@ curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: applicatio
 
 ---
 
-### 3. 全链路追踪（Tempo）与结构化 JSON 日志排查
+### 3. 全链路追踪（Tempo）与结构化日志（Loki / JSON）排查
 
 1. **获取 TraceId**：所有经网关或业务服务的 HTTP 响应（含 `200` / `401` / `403`）均在响应头返回 **`X-Trace-Id`**（32 位十六进制），跨 Kafka Outbox / Async `TaskExecutor` 自动经 W3C `traceparent` 串联。
-2. **Tempo 链路检索**：打开 Grafana（`http://localhost:3000`，默认 `admin` / `admin`）→ **Explore** → 数据源选 **Tempo** → 输入 `X-Trace-Id` 值即可查看网关 → 业务服务 → Feign → Outbox / Kafka Consumer 完整 Span Waterfall。
-3. **JSON stdout 日志过滤**：`docker compose` 已开启 `LOGGING_STRUCTURED_FORMAT_CONSOLE=logstash`，可通过 `jq` 按 `traceId` 检索全容器日志：
+2. **Tempo ↔ Loki 双向检索**：打开 Grafana（`http://localhost:3000`，默认 `admin` / `admin`）→ **Explore**：
+   - 在 **Tempo** 输入 `X-Trace-Id` 值查看网关 → 业务服务 → Feign → Outbox / Kafka Consumer 完整 Span Waterfall，并可点击 Span 中的 `Logs for this span` 直接关联跳转到 **Loki** 日志。
+   - 在 **Loki** 使用 LogQL 检索日志并点击 `TraceID` 衍生链接跳回 Tempo：
+     ```logql
+     {service="waves-order"} | traceId="<32位traceId>"
+     {compose_service=~"waves-.*", level="ERROR"}
+     ```
+3. **宿主机直连 `docker compose logs` + `jq` 兜底查询**（无需打开 Grafana 时）：
    ```bash
    docker compose logs --no-log-prefix waves-gateway waves-order waves-settlement \
-     | jq -R 'fromjson? | select(.traceId == "<32位traceId>") | {service:.serviceName, level, logger:.logger_name, msg:.message}'
+     | jq -R 'fromjson? | select(.traceId == "<32位traceId>") | {service:.service, level, logger:.logger_name, msg:.message}'
    ```
 
 ---

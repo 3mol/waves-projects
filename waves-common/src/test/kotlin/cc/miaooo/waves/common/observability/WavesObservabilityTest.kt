@@ -25,7 +25,13 @@ class WavesObservabilityTest {
     fun `environment post processor provides observability defaults and lets higher precedence sources win`() {
         val env = MockEnvironment()
         env.propertySources.addFirst(
-            MapPropertySource("custom", mapOf("management.otlp.tracing.export.enabled" to "true")),
+            MapPropertySource(
+                "custom",
+                mapOf(
+                    "management.otlp.tracing.export.enabled" to "true",
+                    "spring.application.name" to "waves-order",
+                ),
+            ),
         )
 
         val processor = WavesObservabilityEnvironmentPostProcessor()
@@ -42,6 +48,7 @@ class WavesObservabilityTest {
         assertThat(env.getProperty("management.metrics.distribution.percentiles-histogram.http.server.requests"))
             .isEqualTo("true")
         assertThat(env.getProperty("logging.pattern.correlation")).contains("%X{traceId:-}")
+        assertThat(env.getProperty("logging.structured.json.add.service")).isEqualTo("waves-order")
     }
 
     @Test
@@ -53,6 +60,7 @@ class WavesObservabilityTest {
         )
 
         assertThat(env.getProperty("management.otlp.tracing.export.enabled")).isEqualTo("false")
+        assertThat(env.getProperty("logging.structured.json.add.service")).isEqualTo("waves")
     }
 
     @Test

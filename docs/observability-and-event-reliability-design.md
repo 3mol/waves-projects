@@ -4,7 +4,7 @@
 >
 > 对应路线图：[`docs/roadmap.md`](roadmap.md) 阶段 1.2「可观测性与事件可靠性」
 >
-> 技术基线：Micrometer Tracing + OpenTelemetry OTLP → Grafana Tempo、Spring Boot 3.4 原生结构化日志、Prometheus Alerting + Grafana Dashboard as Code、`waves-eventing` 统一 Flyway Classpath DDL 驱动 Transactional Outbox 与全仓 DLT 死信闭环
+> 技术基线：Micrometer Tracing + OpenTelemetry OTLP → Grafana Tempo、Spring Boot 3.4 原生结构化日志 → Grafana Alloy + Grafana Loki、Prometheus Alerting + Grafana Dashboard as Code、`waves-eventing` 统一 Flyway Classpath DDL 驱动 Transactional Outbox 与全仓 DLT 死信闭环（含管理员前端运维面板 `/ops/events`）
 
 ---
 
@@ -47,9 +47,10 @@ flowchart LR
     DLT -->|"REST /api/ops/waves-&lt;svc&gt;/dlt/{id}/replay"| K
 
     GW & SVC & CON -.->|"OTLP HTTP :4318"| TEMPO["Grafana Tempo :3200"]
+    GW & SVC & CON -.->|"logstash JSON stdout<br/>Grafana Alloy Docker SD"| LOKI["Grafana Loki :3100"]
     GW & SVC & CON -.->|"/actuator/prometheus"| PROM["Prometheus + Alert Rules"]
     K -.->|"kafka-exporter :9308"| PROM
-    PROM & TEMPO --> GRAF["Grafana :3000"]
+    PROM & TEMPO & LOKI --> GRAF["Grafana :3000"]
 ```
 
 ---
@@ -72,9 +73,10 @@ flowchart LR
   3. **OpenFeign（6 服务）**：引入 `feign-micrometer`，自动激活 `MicrometerCapability` 透传 `traceparent`。
   4. **`waves-task`**：`RestSaveInvoker` 与 `GenericRestExporter` 改用容器注入的 `RestClient.Builder`；`TaskAsyncConfig` 为 `taskExecutor` 配置 `ContextPropagatingTaskDecorator`。
   5. **Kafka + Outbox**：开启 Spring Kafka Observation；Outbox 写入时保存 `traceparent`，`OutboxRelay` 投递 Kafka 时解析启动子 Span 并写入 Kafka Record Header，保证异步消费侧延续同一 `traceId`。
-- **结构化日志与聚合取舍**：
+- **结构化日志与集中检索（Loki + Grafana Alloy）**：
   - 容器环境利用 Spring Boot 3.4 原生能力设置 `LOGGING_STRUCTURED_FORMAT_CONSOLE=logstash`，输出单行 JSON（含 `@timestamp`、`level`、`logger_name`、`traceId`、`spanId`、`service`）。
-  - 一期暂不引入 Loki / Alertmanager，仅在 Compose 新增轻量 `grafana/tempo:2.6.1`（`256m`）与 `danielqsj/kafka-exporter:v1.8.0`（`64m`）。
+  - Compose 新增轻量 `grafana/tempo:2.6.1`（`256m`）、`grafana/loki:3.2.1`（`256m`，TSDB v13 + `structured_metadata` + 7 天自动清理）、`grafana/alloy:v1.8.3`（`192m`，通过 `discovery.docker` + `loki.source.docker` + `loki.process` 采集 `waves-*` 业务容器日志并写入 `structured_metadata`）及 `danielqsj/kafka-exporter:v1.8.0`（`64m`）。
+  - Grafana Datasource 配齐 Tempo `tracesToLogsV2` 与 Loki `derivedFields`（从日志 `traceId` 一键跳转 Tempo），并在 `waves-service-overview.json` 增加实时 `ERROR|WARN` Loki 日志面板（Alertmanager 外部告警推送通道暂缓）。
 
 ### 3.2 `waves-eventing` 统一 Flyway Classpath DDL（零业务库重复脚本）
 
@@ -110,10 +112,11 @@ flowchart LR
   - 在 `application-db.properties` 开启 `waves.eventing.dlt.archive.enabled=true` 并声明关联的 `*-dlt` Topic 列表；
   - `DltArchiveAutoConfiguration` 为各消费服务创建独立后台监听容器（消费组 `dlt-archiver-${groupId}`），使用 `ByteArrayDeserializer` 原样接收损坏或无法反序列化的毒消息，解析 `kafka_dlt-*` 与 `__TypeId__` / `traceparent` 头后幂等写入本服务 `dead_letter_event`（唯一约束 `(original_topic, original_partition, original_offset, consumer_group)`）；
   - **共享 DLT 归属隔离**：读取 `kafka_dlt-original-consumer-group` Header，严格只归档属于本服务消费组的死信（解决 `ShipmentCompleted-dlt` 由 `waves-inventory` 与 `waves-transfer` 共用时的跨组串单问题）。
-- **运维 REST API 与 RBAC 权限**：
+- **运维 REST API、前端运维面板与 RBAC 权限**：
   - `EventOpsAutoConfiguration` 条件注册运维接口 `/api/ops/${spring.application.name}/{outbox,dlt}/...`，由 `waves-gateway` 统一路由 `/api/ops/waves-<svc>/**`；
   - 类级标注 `@RequireRole("ADMIN")`，复用 `waves-common` 既有 `PermissionInterceptor` 校验管理员与内部服务凭证，既符合 `require-annotation-by-default=true` 闭环要求，又避免跨服务 `BasePermission` 冲突及误授权给 `OPERATOR`；
-  - 重放时通过 `RawJsonKafkaSender` 保留原 `event_key`、`__TypeId__`、`traceparent`，**剔除**全部 `kafka_dlt-*` 旧头后同步投递回 `original_topic`，成功后标记 `REPLAYED` 并累计 `waves_event_dlt_replayed_total`。
+  - 重放时通过 `RawJsonKafkaSender` 保留原 `event_key`、`__TypeId__`、`traceparent`，**剔除**全部 `kafka_dlt-*` 旧头后同步投递回 `original_topic`，成功后标记 `REPLAYED` 并累计 `waves_event_dlt_replayed_total`；
+  - 前端新增仅 `ADMIN` 可见的 `/ops/events`「事件与死信运维」控制台（支持按 4 个 DLT / 4 个 Outbox 服务切换、状态/Topic 筛选、详情抽屉检视 JSON/异常栈/复制 `traceId`、单条与批量 DLT 重放、备注忽略以及 `DEAD` Outbox 手工重试）。
 
 ---
 
@@ -152,9 +155,10 @@ flowchart LR
 
 ## 5. 运维验证速查
 
-1. **链路追踪验证**：经网关任意接口发请求，查看响应头 `X-Trace-Id`，在 Grafana (`http://localhost:3000`) Explore → `Tempo` 按 TraceID 检索完整瀑布流。
+1. **链路追踪与日志联动验证**：经网关任意接口发请求，查看响应头 `X-Trace-Id`，在 Grafana (`http://localhost:3000`) Explore → `Tempo` 按 TraceID 检索完整瀑布流（可从 Span 直接下钻 `Logs for this span` 查看 Loki 日志，或在 `Loki` 中点击 `TraceID` 跳转 Tempo）。
 2. **规则与指标验证**：访问 `http://localhost:9090/targets` 确认 11 服务 + `kafka-exporter` 均为 `UP`，`http://localhost:9090/rules` 确认两条规则组无语法错误。
 3. **Outbox 与 DLT 运维**：
+   - 前端控制台：使用 `ADMIN` 账号登录系统，进入左侧「系统工具 → 系统运维 → 事件与死信运维」（`/ops/events`），可按服务查看并单条/批量重放 DLT、标记忽略、复制 `traceId` 或重试 `DEAD` Outbox。
    - 查询 DEAD Outbox：`GET /api/ops/waves-order/outbox?status=DEAD`
    - 重试 DEAD Outbox：`POST /api/ops/waves-order/outbox/{id}/retry`
    - 查询 OPEN 死信：`GET /api/ops/waves-order/dlt?status=OPEN`
