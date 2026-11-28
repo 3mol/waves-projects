@@ -59,14 +59,16 @@ flowchart LR
 
 ### 3.1 链路追踪与结构化日志（11 个后端服务全覆盖）
 
-- **零侵入统一默认值**：在 `waves-common` 中新增 `WavesObservabilityEnvironmentPostProcessor`（经 `META-INF/spring.factories` 注册），以最低优先级 `MapPropertySource` 注入全仓通用默认配置（各服务配置/环境变量/单测均可覆写）：
+- **零侵入统一默认值与降噪屏蔽**：在 `waves-common` 中新增 `WavesObservabilityEnvironmentPostProcessor`（经 `META-INF/spring.factories` 注册），以最低优先级 `MapPropertySource` 注入全仓通用默认配置（各服务配置/环境变量/单测均可覆写）：
   - `management.tracing.enabled=true`
   - `management.tracing.sampling.probability=1.0`
   - `management.otlp.tracing.export.enabled=false`（本地 IDE 与单测默认不对外推送 OTLP，避免无 Tempo 时连接报错；`docker-compose.yml` 通过环境变量开启并指向 `http://waves-tempo:4318/v1/traces`，`docker-compose.e2e.yml` 显式关闭）
   - `logging.pattern.correlation=[%X{traceId:-},%X{spanId:-}] `
+  - `logging.structured.json.add.service=${spring.application.name:waves}`（向 JSON 日志自动注入逻辑服务名）
   - `spring.reactor.context-propagation=auto`
   - `spring.kafka.template.observation-enabled=true`、`spring.kafka.listener.observation-enabled=true`
   - `management.metrics.distribution.percentiles-histogram.http.server.requests=true` 与 `slo=50ms,100ms,250ms,500ms,1s,2500ms,5s`
+  - `WavesActuatorTracingExclusionAutoConfiguration` 通过 `ObservationPredicate`（Servlet / Reactive 双适配）+ `SpanExportingPredicate` 自动屏蔽 `/actuator/**` 请求，避免健康检查与 Prometheus 抓取刷屏 Tempo。
 - **全链路 5 处断点封堵**：
   1. **Gateway**：引入 `reactor-core-micrometer` + `context-propagation`；新增 `TraceResponseHeaderFilter`（`HIGHEST_PRECEDENCE`，早于 `WavesGatewayAuthFilter`）确保正常响应与 401/403 拒绝响应均在响应头携带 `X-Trace-Id`，不改动 `ResponseDto<T>` JSON 体（兼容前端 Zod `.strict()`）。
   2. **Servlet 服务**：`TraceResponseHeaderAutoConfiguration` 注册高优先级 `OncePerRequestFilter` 回写 `X-Trace-Id`。
