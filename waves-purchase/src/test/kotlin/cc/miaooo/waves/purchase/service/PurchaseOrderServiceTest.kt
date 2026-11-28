@@ -14,6 +14,8 @@ import cc.miaooo.waves.purchase.repository.InMemorySupplierRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
@@ -22,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension
 import org.springframework.data.domain.PageRequest
 import java.math.BigDecimal
 
+@Tag("purchase")
 @ExtendWith(MockitoExtension::class)
 class PurchaseOrderServiceTest {
 
@@ -120,5 +123,84 @@ class PurchaseOrderServiceTest {
             )
         }
         assertThat(ex.code).isEqualTo(BusinessException.PO_STATUS_INVALID)
+    }
+
+    // —— create 校验与状态机补测 ——
+
+    @Test
+    @DisplayName("create：采购单编码重复时被拒绝")
+    fun shouldRejectDuplicateCodeOnCreate() {
+        stubSkus("SKU-1")
+        createDraftPo("PO-DUP")
+
+        val e = assertThrows(BusinessException::class.java) { createDraftPo("PO-DUP") }
+        assertThat(e.code).isEqualTo(BusinessException.PO_CODE_DUPLICATE)
+    }
+
+    @Test
+    @DisplayName("create：供应商不存在时被拒绝")
+    fun shouldRejectUnknownSupplierOnCreate() {
+        // 供应商校验先于 SKU 校验，无需 stub goodsFeignClient（严格桩下多余 stub 会报错）
+        val e = assertThrows(BusinessException::class.java) { createDraftPo("PO-X", supplierCode = "SUP-NOPE") }
+        assertThat(e.code).isEqualTo(BusinessException.SUPPLIER_NOT_FOUND)
+    }
+
+    @Test
+    @DisplayName("create：SKU 不存在时被拒绝")
+    fun shouldRejectUnknownSkuOnCreate() {
+        stubSkus("SKU-OTHER")
+
+        val e = assertThrows(BusinessException::class.java) { createDraftPo("PO-X") }
+        assertThat(e.code).isEqualTo(BusinessException.GOODS_NOT_FOUND)
+    }
+
+    @Test
+    @DisplayName("getByCode：采购单不存在时被拒绝")
+    fun shouldRejectUnknownCodeOnGet() {
+        val e = assertThrows(BusinessException::class.java) { service.getByCode("PO-NOPE") }
+        assertThat(e.code).isEqualTo(BusinessException.PO_NOT_FOUND)
+    }
+
+    @Test
+    @DisplayName("submit/confirm/ship：前置状态不满足时被拒绝")
+    fun shouldRejectInvalidStatusTransitions() {
+        stubSkus("SKU-1")
+        createDraftPo("PO-T")
+
+        // DRAFT 直接 confirm 被拒（须先 submit）
+        assertThrows(BusinessException::class.java) { service.confirm("PO-T") }
+            .also { assertThat(it.code).isEqualTo(BusinessException.PO_STATUS_INVALID) }
+
+        service.submit("PO-T")
+
+        // SUBMITTED 直接 ship 被拒（须先 confirm）
+        assertThrows(BusinessException::class.java) { service.ship("PO-T") }
+            .also { assertThat(it.code).isEqualTo(BusinessException.PO_STATUS_INVALID) }
+
+        service.confirm("PO-T")
+
+        // CONFIRMED 再 submit 被拒（不可回退）
+        assertThrows(BusinessException::class.java) { service.submit("PO-T") }
+            .also { assertThat(it.code).isEqualTo(BusinessException.PO_STATUS_INVALID) }
+    }
+
+    @Test
+    @DisplayName("cancel：草稿与已提交可取消，已确认后被拒绝")
+    fun shouldCancelOnlyDraftOrSubmitted() {
+        stubSkus("SKU-1")
+        createDraftPo("PO-C1")
+        service.cancel("PO-C1")
+        assertThat(service.getByCode("PO-C1").status).isEqualTo(PurchaseOrderStatus.CANCELLED)
+
+        createDraftPo("PO-C2")
+        service.submit("PO-C2")
+        service.cancel("PO-C2")
+        assertThat(service.getByCode("PO-C2").status).isEqualTo(PurchaseOrderStatus.CANCELLED)
+
+        createDraftPo("PO-C3")
+        service.submit("PO-C3")
+        service.confirm("PO-C3")
+        assertThrows(BusinessException::class.java) { service.cancel("PO-C3") }
+            .also { assertThat(it.code).isEqualTo(BusinessException.PO_STATUS_INVALID) }
     }
 }

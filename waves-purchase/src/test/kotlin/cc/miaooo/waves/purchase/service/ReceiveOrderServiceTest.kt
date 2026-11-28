@@ -22,6 +22,8 @@ import cc.miaooo.waves.purchase.repository.InMemorySupplierRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
@@ -30,6 +32,7 @@ import org.mockito.junit.jupiter.MockitoExtension
 import org.springframework.data.domain.PageRequest
 import java.math.BigDecimal
 
+@Tag("purchase")
 @ExtendWith(MockitoExtension::class)
 class ReceiveOrderServiceTest {
 
@@ -197,4 +200,136 @@ class ReceiveOrderServiceTest {
         inboundOrderCode = "stub", warehouseCode = "stub",
         sourceType = "PURCHASE_RECEIVE", sourceCode = "stub", items = emptyList()
     )
+
+    // —— create 校验补测 ——
+
+    private fun createRequestOf(
+        roCode: String,
+        poCode: String,
+        skuCode: String,
+        qty: Int,
+        supplierCode: String = "SUP-1",
+        warehouseCode: String = "WH-1",
+    ) = CreateReceiveOrderRequest(
+        receiveOrderCode = roCode,
+        supplierCode = supplierCode,
+        warehouseCode = warehouseCode,
+        items = listOf(ReceiveOrderItemRequest(poCode, skuCode, qty)),
+    )
+
+    @Test
+    @DisplayName("create：收货单编码重复时被拒绝")
+    fun shouldRejectDuplicateCodeOnCreate() {
+        givenShippedPo("PO-D", "SKU-1", 5)
+        createRo("RO-D", "PO-D", "SKU-1", 3)
+
+        // 重复编码在第一道校验即被拒，直接调 service.create 避免重复注册仓库 stub
+        val e = assertThrows(BusinessException::class.java) {
+            service.create(createRequestOf("RO-D", "PO-D", "SKU-1", 1))
+        }
+        assertThat(e.code).isEqualTo(BusinessException.RO_CODE_DUPLICATE)
+    }
+
+    @Test
+    @DisplayName("create：供应商不存在时被拒绝")
+    fun shouldRejectUnknownSupplierOnCreate() {
+        givenShippedPo("PO-S", "SKU-1", 5)
+
+        // 供应商校验先于仓库校验（RO_CODE_DUPLICATE → SUPPLIER_NOT_FOUND → 仓库），无需仓库 stub
+        val e = assertThrows(BusinessException::class.java) {
+            service.create(createRequestOf("RO-S", "PO-S", "SKU-1", 1, supplierCode = "SUP-NOPE"))
+        }
+        assertThat(e.code).isEqualTo(BusinessException.SUPPLIER_NOT_FOUND)
+    }
+
+    @Test
+    @DisplayName("create：采购单不存在时被拒绝")
+    fun shouldRejectUnknownPoOnCreate() {
+        stubWarehouseOk()
+
+        val e = assertThrows(BusinessException::class.java) {
+            service.create(createRequestOf("RO-P", "PO-NOPE", "SKU-1", 1))
+        }
+        assertThat(e.code).isEqualTo(BusinessException.PO_NOT_FOUND)
+    }
+
+    @Test
+    @DisplayName("create：采购单未发运时不可收货")
+    fun shouldRejectNonShippedPoOnCreate() {
+        stubSkus("SKU-1")
+        purchaseOrderService.create(
+            CreatePurchaseOrderRequest(
+                purchaseOrderCode = "PO-DRAFT",
+                supplierCode = "SUP-1",
+                items = listOf(PurchaseOrderItemRequest("SKU-1", 5, BigDecimal("10.00"))),
+            )
+        )
+        stubWarehouseOk()
+
+        val e = assertThrows(BusinessException::class.java) {
+            service.create(createRequestOf("RO-ST", "PO-DRAFT", "SKU-1", 1))
+        }
+        assertThat(e.code).isEqualTo(BusinessException.PO_STATUS_INVALID)
+    }
+
+    @Test
+    @DisplayName("create：采购单项不含该SKU或超收时被拒绝")
+    fun shouldRejectUnknownSkuLineAndOverReceiveOnCreate() {
+        givenShippedPo("PO-Q", "SKU-1", 5)
+        stubWarehouseOk()
+
+        val e1 = assertThrows(BusinessException::class.java) {
+            service.create(createRequestOf("RO-Q1", "PO-Q", "SKU-OTHER", 1))
+        }
+        assertThat(e1.code).isEqualTo(BusinessException.PO_NOT_FOUND)
+
+        val e2 = assertThrows(BusinessException::class.java) {
+            service.create(createRequestOf("RO-Q2", "PO-Q", "SKU-1", 6))
+        }
+        assertThat(e2.code).isEqualTo(BusinessException.RECEIVE_QTY_EXCEED)
+    }
+
+    @Test
+    @DisplayName("confirm：非草稿收货单再次确认被拒绝")
+    fun shouldRejectConfirmTwice() {
+        givenShippedPo("PO-R", "SKU-1", 5)
+        stubInboundOk("IB-RO-R")
+        createRo("RO-R", "PO-R", "SKU-1", 5)
+        service.confirm("RO-R")
+
+        val e = assertThrows(BusinessException::class.java) { service.confirm("RO-R") }
+        assertThat(e.code).isEqualTo(BusinessException.PO_STATUS_INVALID)
+    }
+
+    @Test
+    @DisplayName("confirm：零金额入库不发布结算事件（免费样品场景）")
+    fun shouldSkipSettlementEventWhenZeroAmount() {
+        givenShippedPo("PO-Z", "SKU-1", 5)
+        // 模拟免费样品：PO 行单价与总额均改为 0（正常编排走 create 时会算入总额）
+        val po = purchaseOrderService.findByCode("PO-Z")!!
+        po.items[0].unitPrice = BigDecimal.ZERO
+        po.totalAmount = BigDecimal.ZERO
+        stubInboundOk("IB-RO-Z")
+        createRo("RO-Z", "PO-Z", "SKU-1", 5)
+
+        service.confirm("RO-Z")
+
+        // 未 stub isTransactional（默认 false）→ 覆盖非事务分支；total=0 早退不发布
+        Mockito.verify(eventPublisher, Mockito.never()).publish(anySettlementEvent())
+    }
+
+    private fun anySettlementEvent(): cc.miaooo.waves.common.event.DomainEvent<*, *> =
+        org.mockito.ArgumentMatchers.any(cc.miaooo.waves.common.event.PurchaseInboundSettlementRequested::class.java)
+            ?: cc.miaooo.waves.common.event.PurchaseInboundSettlementRequested(
+                "stub",
+                cc.miaooo.waves.common.event.SettlementItemPayload(
+                    itemCode = "stub",
+                    direction = cc.miaooo.waves.common.enum.SettlementDirection.PAYABLE,
+                    counterpartyType = cc.miaooo.waves.common.enum.CounterpartyType.SUPPLIER,
+                    counterpartyCode = "stub",
+                    sourceType = cc.miaooo.waves.common.enum.SettlementSourceType.PURCHASE_INBOUND,
+                    sourceCode = "stub",
+                    amount = BigDecimal.ZERO,
+                ),
+            )
 }
