@@ -14,6 +14,8 @@ class KafkaEventPublisher(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
+    override val isTransactional: Boolean = false
+
     override fun publish(event: DomainEvent<*, *>) {
         val topic = event::class.simpleName
             ?: error("DomainEvent subclass must have a simple class name: ${event::class}")
@@ -30,6 +32,15 @@ class KafkaEventPublisher(
                     meterRegistry?.counter(
                         "waves.event.publish.failure",
                         Tags.of("topic", topic),
+                    )?.increment()
+                    meterRegistry?.counter(
+                        "waves.event.publish",
+                        Tags.of("topic", topic, "outcome", "failure"),
+                    )?.increment()
+                } else {
+                    meterRegistry?.counter(
+                        "waves.event.publish",
+                        Tags.of("topic", topic, "outcome", "success"),
                     )?.increment()
                 }
             }

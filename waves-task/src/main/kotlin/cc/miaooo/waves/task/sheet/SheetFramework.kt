@@ -4,6 +4,7 @@ import cc.miaooo.waves.common.security.WavesAuthProperties
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
+import org.springframework.web.client.RestClient
 
 /**
  * 声明式接入的统一入口：为 (descriptor, binding) 组合构造/缓存
@@ -19,6 +20,7 @@ class SheetFramework @Autowired constructor(
     private val objectMapper: com.fasterxml.jackson.databind.ObjectMapper,
     @Value("\${waves.task.save-invoker.base-url:http://localhost:8080}") private val baseUrl: String,
     private val authProperties: WavesAuthProperties? = null,
+    private val restClientBuilder: RestClient.Builder? = null,
 ) {
 
     private val importers = HashMap<String, GenericRestImporter>()
@@ -43,6 +45,7 @@ class SheetFramework @Autowired constructor(
                 objectMapper = objectMapper,
                 baseUrl = baseUrl,
                 authProperties = authProperties,
+                restClientBuilder = restClientBuilder,
             )
         }
 

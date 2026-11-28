@@ -246,30 +246,35 @@ class ReceiveOrderService(
     }
 
     private fun generateSettlementItem(ro: ReceiveOrder) {
-        try {
-            // amount = Σ (quantity × unitPrice) from each linked PO item
-            var total = BigDecimal.ZERO
-            ro.items.forEach { item ->
-                val po = purchaseOrderService.findByCode(item.purchaseOrderCode) ?: return@forEach
-                val poItem = po.items.find { it.skuCode == item.skuCode } ?: return@forEach
-                total = total.add(poItem.unitPrice.multiply(BigDecimal(item.quantity)))
-            }
-            if (total.compareTo(BigDecimal.ZERO) == 0) return
+        // amount = Σ (quantity × unitPrice) from each linked PO item
+        var total = BigDecimal.ZERO
+        ro.items.forEach { item ->
+            val po = purchaseOrderService.findByCode(item.purchaseOrderCode) ?: return@forEach
+            val poItem = po.items.find { it.skuCode == item.skuCode } ?: return@forEach
+            total = total.add(poItem.unitPrice.multiply(BigDecimal(item.quantity)))
+        }
+        if (total.compareTo(BigDecimal.ZERO) == 0) return
 
-            val sourceCode = "IB-${ro.receiveOrderCode}"
-            val payload = SettlementItemPayload(
-                itemCode = "SI-IB-${ro.receiveOrderCode}",
-                direction = SettlementDirection.PAYABLE,
-                counterpartyType = CounterpartyType.SUPPLIER,
-                counterpartyCode = ro.supplierCode,
-                sourceType = SettlementSourceType.PURCHASE_INBOUND,
-                sourceCode = sourceCode,
-                amount = total,
-                remark = "采购入库自动生成: RO=${ro.receiveOrderCode}",
-            )
-            eventPublisher.publish(PurchaseInboundSettlementRequested(sourceCode, payload))
-        } catch (e: Exception) {
-            log.warn("发布采购入库结算事件失败（不影响主流程）: RO=${ro.receiveOrderCode}, ${e.message}")
+        val sourceCode = "IB-${ro.receiveOrderCode}"
+        val payload = SettlementItemPayload(
+            itemCode = "SI-IB-${ro.receiveOrderCode}",
+            direction = SettlementDirection.PAYABLE,
+            counterpartyType = CounterpartyType.SUPPLIER,
+            counterpartyCode = ro.supplierCode,
+            sourceType = SettlementSourceType.PURCHASE_INBOUND,
+            sourceCode = sourceCode,
+            amount = total,
+            remark = "采购入库自动生成: RO=${ro.receiveOrderCode}",
+        )
+        val event = PurchaseInboundSettlementRequested(sourceCode, payload)
+        if (eventPublisher.isTransactional) {
+            eventPublisher.publish(event)
+        } else {
+            try {
+                eventPublisher.publish(event)
+            } catch (e: Exception) {
+                log.warn("发布采购入库结算事件失败（不影响主流程）: RO=${ro.receiveOrderCode}, ${e.message}")
+            }
         }
     }
 

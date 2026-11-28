@@ -1,6 +1,8 @@
 package cc.miaooo.waves.common.exception
 
 import cc.miaooo.waves.common.dto.ResponseDto
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.Tags
 import org.slf4j.LoggerFactory
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
@@ -22,11 +24,15 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
  */
 @Order(Ordered.LOWEST_PRECEDENCE)
 @RestControllerAdvice
-class CommonGlobalExceptionHandler {
+class CommonGlobalExceptionHandler(
+    private val meterRegistry: MeterRegistry? = null,
+) {
 
     @ExceptionHandler(BusinessException::class)
-    fun handleBusinessException(e: BusinessException): ResponseDto<Nothing> =
-        ResponseDto.error(e.code, e.message ?: "业务异常")
+    fun handleBusinessException(e: BusinessException): ResponseDto<Nothing> {
+        meterRegistry?.counter("waves.http.business.errors", Tags.of("code", e.code.toString()))?.increment()
+        return ResponseDto.error(e.code, e.message ?: "业务异常")
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleValidation(e: MethodArgumentNotValidException): ResponseDto<Nothing> {
@@ -37,6 +43,7 @@ class CommonGlobalExceptionHandler {
     @ExceptionHandler(Exception::class)
     fun handleUnexpected(e: Exception): ResponseDto<Nothing> {
         log.error("未处理的异常", e)
+        meterRegistry?.counter("waves.http.unexpected.errors", Tags.of("exception", e.javaClass.simpleName))?.increment()
         return ResponseDto.error(500, "服务器内部错误: ${e.message ?: e.javaClass.simpleName}")
     }
 

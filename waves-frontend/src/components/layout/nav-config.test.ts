@@ -17,7 +17,11 @@ describe("filterNavSections & findFirstPermittedRoute", () => {
     const allFiltered = filterNavSections(navSections, admin)
     expect(allFiltered).toHaveLength(navSections.length)
     const adminSystemSection = allFiltered.find((s) => s.title === "系统工具")
-    expect(adminSystemSection?.groups.map((g) => g.label)).toEqual(["任务", "权限与账号"])
+    expect(adminSystemSection?.groups.map((g) => g.label)).toEqual([
+      "任务",
+      "权限与账号",
+      "系统运维",
+    ])
     expect(findFirstPermittedRoute(admin)).toBe("/goods")
 
     const goodsOnly = {
@@ -72,5 +76,7 @@ describe("filterNavSections & findFirstPermittedRoute", () => {
     expect(searched.map((s) => s.title)).toEqual(["仓储与供应链"])
     expect(searched[0]?.groups.map((g) => g.label)).toEqual(["采购"])
     expect(searched[0]?.groups[0]?.children.map((c) => c.label)).toEqual(["采购单"])
+
+    expect(filterNavSections(navSections, op, "死信")).toEqual([])
   })
 })

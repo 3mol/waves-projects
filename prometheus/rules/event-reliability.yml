@@ -1,0 +1,59 @@
+groups:
+  - name: waves-event-reliability
+    rules:
+      - alert: WavesOutboxPendingBacklog
+        expr: sum by (application) (waves_outbox_pending_count{status="PENDING"}) > 50
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox 待投递消息积压: {{ $labels.application }}"
+          description: "{{ $labels.application }} Outbox PENDING 记录数持续 2 分钟超过 50 条。"
+
+      - alert: WavesOutboxStaleEvent
+        expr: max by (application) (waves_outbox_oldest_pending_age_seconds) > 60
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Outbox 存在超 60s 未投递事件: {{ $labels.application }}"
+          description: "{{ $labels.application }} 最老待投递 Outbox 事件已等待超过 60 秒。"
+
+      - alert: WavesOutboxDeadEvents
+        expr: sum by (application) (waves_outbox_pending_count{status="DEAD"}) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Outbox 存在投递耗尽的 DEAD 事件: {{ $labels.application }}"
+          description: "{{ $labels.application }} Outbox 存在超过最大重试次数的 DEAD 事件，请通过运维接口排查重试。"
+
+      - alert: WavesEventPublishFailure
+        expr: sum by (application, topic) (increase(waves_event_publish_failure_total[5m])) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka 异步事件发送失败: {{ $labels.application }} ({{ $labels.topic }})"
+          description: "{{ $labels.application }} 近 5 分钟向 Topic {{ $labels.topic }} 发送事件出现异步失败。"
+
+      - alert: WavesKafkaDltMessagesDetected
+        expr: |
+          (sum by (application, original_topic) (increase(waves_event_dlt_published_total[5m])) > 0)
+          or
+          (sum by (application, topic) (waves_event_dlt_open_count) > 0)
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "检测到 Kafka DLT 死信消息: {{ $labels.application }}"
+          description: "消费端重试 3 次后仍有消息进入 DLT 或存在未处理 OPEN 死信，请排查根因后通过 DLT 重放接口恢复。"
+
+      - alert: WavesKafkaConsumerLagHigh
+        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag{consumergroup=~"waves-.*"}) > 100
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka 消费组积压过高: {{ $labels.consumergroup }} / {{ $labels.topic }}"
+          description: "消费组 {{ $labels.consumergroup }} 在 Topic {{ $labels.topic }} 的 Lag 连续 3 分钟超过 100。"
