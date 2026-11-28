@@ -116,6 +116,42 @@ services:
     restart: unless-stopped
     mem_limit: 256m
 
+  loki:
+    image: grafana/loki:3.2.1
+    container_name: waves-loki
+    ports:
+      - "3100:3100"
+    command:
+      - '-config.file=/etc/loki/local-config.yaml'
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    environment:
+      TZ: Asia/Shanghai
+    restart: unless-stopped
+    mem_limit: 256m
+
+  alloy:
+    image: grafana/alloy:v1.8.3
+    container_name: waves-alloy
+    ports:
+      - "12345:12345"
+    command:
+      - 'run'
+      - '--server.http.listen-addr=0.0.0.0:12345'
+      - '--storage.path=/var/lib/alloy/data'
+      - '/etc/alloy/config.alloy'
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy-data:/var/lib/alloy/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      TZ: Asia/Shanghai
+    depends_on:
+      - loki
+    restart: unless-stopped
+    mem_limit: 192m
+
   kafka-exporter:
     image: danielqsj/kafka-exporter:v1.8.0
     container_name: waves-kafka-exporter
@@ -142,6 +178,7 @@ services:
     depends_on:
       - prometheus
       - tempo
+      - loki
 
   # ---------- 业务服务（按依赖顺序） ----------
   waves-goods:
@@ -618,6 +655,8 @@ volumes:
   waves-task-data:
   prometheus-data:
   tempo-data:
+  loki-data:
+  alloy-data:
   grafana-data:
   postgres-data:
   redis-data:

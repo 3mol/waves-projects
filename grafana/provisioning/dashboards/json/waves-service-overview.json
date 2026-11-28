@@ -202,6 +202,28 @@
       ],
       "title": "API Gateway 路由流量与状态码分布",
       "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 29 },
+      "id": 8,
+      "options": {
+        "enableLogDetails": true,
+        "prettifyLogMessage": true,
+        "showLabels": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "{service=~\"$application\", level=~\"ERROR|WARN\"}",
+          "refId": "A"
+        }
+      ],
+      "title": "实时告警与错误日志 (Loki)",
+      "type": "logs"
     }
   ],
   "refresh": "15s",

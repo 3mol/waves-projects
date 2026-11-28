@@ -38,6 +38,7 @@ class WavesObservabilityEnvironmentPostProcessor : EnvironmentPostProcessor, Ord
             "spring.kafka.listener.observation-enabled" to "true",
             "management.metrics.distribution.percentiles-histogram.http.server.requests" to "true",
             "management.metrics.distribution.slo.http.server.requests" to "50ms,100ms,250ms,500ms,1s,2500ms,5s",
+            "logging.structured.json.add.service" to "\${spring.application.name:waves}",
         )
     }
 }
