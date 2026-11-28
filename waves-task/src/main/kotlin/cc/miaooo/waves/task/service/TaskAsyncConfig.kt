@@ -3,6 +3,7 @@ package cc.miaooo.waves.task.service
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.task.support.ContextPropagatingTaskDecorator
 import org.springframework.scheduling.annotation.EnableAsync
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import java.util.concurrent.ThreadPoolExecutor
@@ -27,6 +28,7 @@ class TaskAsyncConfig(
         maxPoolSize = max
         queueCapacity = queue
         threadNamePrefix = "task-exec-"
+        setTaskDecorator(ContextPropagatingTaskDecorator())
         setRejectedExecutionHandler(ThreadPoolExecutor.CallerRunsPolicy())
         initialize()
     }

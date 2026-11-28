@@ -2,6 +2,8 @@ package cc.miaooo.waves.common.exception
 
 import cc.miaooo.waves.common.dto.ResponseDto
 import feign.FeignException
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.Tags
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -21,9 +23,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
  */
 @Order(Ordered.LOWEST_PRECEDENCE - 1)
 @RestControllerAdvice
-class FeignClientExceptionHandler {
+class FeignClientExceptionHandler(
+    private val meterRegistry: MeterRegistry? = null,
+) {
 
     @ExceptionHandler(FeignException::class)
-    fun handleFeignException(e: FeignException): ResponseDto<Nothing> =
-        ResponseDto.error(500, "调用外部服务失败: ${e.message}")
+    fun handleFeignException(e: FeignException): ResponseDto<Nothing> {
+        meterRegistry?.counter("waves.http.unexpected.errors", Tags.of("exception", "FeignException"))?.increment()
+        return ResponseDto.error(500, "调用外部服务失败: ${e.message}")
+    }
 }

@@ -1,2 +1,7 @@
+cc.miaooo.waves.eventing.flyway.EventingFlywayAutoConfiguration
+cc.miaooo.waves.eventing.kafka.EventingInfrastructureAutoConfiguration
+cc.miaooo.waves.eventing.outbox.OutboxAutoConfiguration
+cc.miaooo.waves.eventing.dlt.DltArchiveAutoConfiguration
+cc.miaooo.waves.eventing.ops.EventOpsAutoConfiguration
 cc.miaooo.waves.eventing.EventingAutoConfiguration
 cc.miaooo.waves.eventing.EventingConsumerAutoConfiguration

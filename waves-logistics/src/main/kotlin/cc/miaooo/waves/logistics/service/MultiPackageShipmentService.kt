@@ -210,23 +210,28 @@ class MultiPackageShipmentService(
         multiPackageShipmentRepository.findByCode(code)
 
     private fun publishShipmentCompleted(s: MultiPackageShipment) {
-        try {
-            val payload = ShipmentCompletedPayload(
-                shipmentCode = s.shipmentCode,
-                destinationWarehouseCode = s.destinationWarehouseCode,
-                boxes = s.boxes.map { box ->
-                    ShipmentBoxPayload(
-                        boxCode = box.boxCode,
-                        transferOrderCode = box.transferOrderCode,
-                        items = box.items.map {
-                            TransferItemSnapshot(skuCode = it.skuCode, quantity = it.quantity)
-                        }
-                    )
-                }
-            )
-            eventPublisher.publish(ShipmentCompleted(s.shipmentCode, payload))
-        } catch (e: Exception) {
-            log.warn("发布货件完成事件失败（不影响主流程）: MPS=${s.shipmentCode}, ${e.message}")
+        val payload = ShipmentCompletedPayload(
+            shipmentCode = s.shipmentCode,
+            destinationWarehouseCode = s.destinationWarehouseCode,
+            boxes = s.boxes.map { box ->
+                ShipmentBoxPayload(
+                    boxCode = box.boxCode,
+                    transferOrderCode = box.transferOrderCode,
+                    items = box.items.map {
+                        TransferItemSnapshot(skuCode = it.skuCode, quantity = it.quantity)
+                    }
+                )
+            }
+        )
+        val event = ShipmentCompleted(s.shipmentCode, payload)
+        if (eventPublisher.isTransactional) {
+            eventPublisher.publish(event)
+        } else {
+            try {
+                eventPublisher.publish(event)
+            } catch (e: Exception) {
+                log.warn("发布货件完成事件失败（不影响主流程）: MPS=${s.shipmentCode}, ${e.message}")
+            }
         }
     }
 

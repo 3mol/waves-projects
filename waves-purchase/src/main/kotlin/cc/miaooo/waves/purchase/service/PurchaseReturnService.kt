@@ -324,25 +324,30 @@ class PurchaseReturnService(
     }
 
     private fun generateSettlementItem(pr: PurchaseReturn) {
-        try {
-            val total = pr.items.fold(BigDecimal.ZERO) { acc, it ->
-                acc.add(it.unitPrice.multiply(BigDecimal(it.quantity)))
-            }
-            if (total.compareTo(BigDecimal.ZERO) == 0) return
+        val total = pr.items.fold(BigDecimal.ZERO) { acc, it ->
+            acc.add(it.unitPrice.multiply(BigDecimal(it.quantity)))
+        }
+        if (total.compareTo(BigDecimal.ZERO) == 0) return
 
-            val payload = SettlementItemPayload(
-                itemCode = "SI-PR-${pr.returnCode}",
-                direction = SettlementDirection.PAYABLE,
-                counterpartyType = CounterpartyType.SUPPLIER,
-                counterpartyCode = pr.supplierCode,
-                sourceType = SettlementSourceType.PURCHASE_RETURN,
-                sourceCode = pr.returnCode,
-                amount = total.negate(),
-                remark = "采购退货冲抵: PR=${pr.returnCode}",
-            )
-            eventPublisher.publish(PurchaseReturnSettlementRequested(pr.returnCode, payload))
-        } catch (e: Exception) {
-            log.warn("发布采购退货结算事件失败（不影响主流程）: PR=${pr.returnCode}, ${e.message}")
+        val payload = SettlementItemPayload(
+            itemCode = "SI-PR-${pr.returnCode}",
+            direction = SettlementDirection.PAYABLE,
+            counterpartyType = CounterpartyType.SUPPLIER,
+            counterpartyCode = pr.supplierCode,
+            sourceType = SettlementSourceType.PURCHASE_RETURN,
+            sourceCode = pr.returnCode,
+            amount = total.negate(),
+            remark = "采购退货冲抵: PR=${pr.returnCode}",
+        )
+        val event = PurchaseReturnSettlementRequested(pr.returnCode, payload)
+        if (eventPublisher.isTransactional) {
+            eventPublisher.publish(event)
+        } else {
+            try {
+                eventPublisher.publish(event)
+            } catch (e: Exception) {
+                log.warn("发布采购退货结算事件失败（不影响主流程）: PR=${pr.returnCode}, ${e.message}")
+            }
         }
     }
 

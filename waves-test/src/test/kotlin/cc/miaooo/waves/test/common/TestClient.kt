@@ -65,7 +65,11 @@ class TestClient(
     data class RawHttpResponse(
         val statusCode: Int,
         val body: String,
-    )
+        val headers: Map<String, List<String>> = emptyMap(),
+    ) {
+        fun firstHeader(name: String): String? =
+            headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
+    }
 
     fun <T> get(path: String, typeRef: TypeReference<T>): T =
         exchange(HttpMethod.GET, path, null, typeRef)
@@ -130,24 +134,36 @@ class TestClient(
         return mapper.convertValue(dataNode, object : TypeReference<T>() {})
     }
 
-    fun raw(method: HttpMethod, path: String, body: Any? = null): RawHttpResponse =
-        executeRaw(method, path, body)
+    fun raw(
+        method: HttpMethod,
+        path: String,
+        body: Any? = null,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): RawHttpResponse =
+        executeRaw(method, path, body, extraHeaders)
 
     fun assertErrorCode(expectedCode: Int, block: TestClient.() -> Any?): TestClientError =
         cc.miaooo.waves.test.common.assertErrorCode(expectedCode) { this.block() }
 
     @PublishedApi
-    internal fun executeRaw(method: HttpMethod, path: String, body: Any?): RawHttpResponse {
+    internal fun executeRaw(
+        method: HttpMethod,
+        path: String,
+        body: Any?,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): RawHttpResponse {
         val fullUrl = "$baseUrl$path"
         val uri = UriComponentsBuilder.fromUriString(fullUrl).encode().build().toUri()
         val spec = restClient.method(method).uri(uri).accept(MediaType.APPLICATION_JSON)
         headersProvider?.invoke()?.forEach { (k, v) -> spec.header(k, v) }
+        extraHeaders.forEach { (k, v) -> spec.header(k, v) }
         if (body != null) {
             spec.contentType(MediaType.APPLICATION_JSON).body(mapper.writeValueAsString(body))
         }
         return spec.exchange { _, res ->
             val rawBody = res.body.readAllBytes().toString(Charsets.UTF_8)
-            RawHttpResponse(res.statusCode.value(), rawBody)
+            val responseHeaders = res.headers.entries.associate { (k, v) -> k to v.toList() }
+            RawHttpResponse(res.statusCode.value(), rawBody, responseHeaders)
         } ?: RawHttpResponse(0, "")
     }
 

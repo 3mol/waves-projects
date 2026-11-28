@@ -1,2 +1,3 @@
 cc.miaooo.waves.common.exception.CommonExceptionHandlingAutoConfiguration
+cc.miaooo.waves.common.observability.TraceResponseHeaderAutoConfiguration
 cc.miaooo.waves.common.security.WavesServletSecurityAutoConfiguration

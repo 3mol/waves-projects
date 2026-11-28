@@ -109,8 +109,10 @@
 | `waves-postgres` | `waves-postgres` | `5432` | — | PostgreSQL 16 | 9 个业务与认证库 | `docker exec waves-postgres pg_isready -U waves` |
 | `waves-redis` | `waves-redis` | `6379` | — | Redis 7 AOF | 会话与授权缓存 | `docker exec waves-redis redis-cli ping` |
 | `kafka` | `waves-kafka` | `9092`（宿主）/ `29092`（容器内） | — | KRaft 单节点 | — | `docker exec waves-kafka kafka-broker-api-versions --bootstrap-server kafka:29092 >/dev/null` |
-| `prometheus` | `waves-prometheus` | `9090` | — | 抓取 11 个后端 `/actuator/prometheus` | — | `http://localhost:9090/targets` |
-| `grafana` | `waves-grafana` | `3000` | — | `admin` / `admin` | — | `http://localhost:3000` |
+| `prometheus` | `waves-prometheus` | `9090` | — | 抓取 11 个后端 `/actuator/prometheus` + `kafka-exporter` | — | `http://localhost:9090/targets` |
+| `kafka-exporter` | `waves-kafka-exporter` | `9308` | — | 暴露 Kafka Consumer Group Lag 指标 | — | `http://localhost:9308/metrics` |
+| `tempo` | `waves-tempo` | `3200` / `4318` | — | OpenTelemetry OTLP 链路追踪存储（72h 本地保留） | — | `http://localhost:3200/ready` |
+| `grafana` | `waves-grafana` | `3000` | — | `admin` / `admin`（预置 Prometheus + Tempo + 2 套看板） | — | `http://localhost:3000` |
 
 一键检查全部 11 个后端服务健康状态（期望均输出 `{"status":"UP"}`）：
 
@@ -127,7 +129,7 @@ for svc_port in \
 done
 ```
 
-> **关于 `/actuator/gateway/routes`**：虽然 `waves-gateway/src/main/resources/application.yml` 中 `management.endpoints.web.exposure.include` 包含 `gateway`，但 Spring Cloud Gateway 4.2.0（Spring Boot 3.4.2）的 `GatewayControllerEndpoint` 标注了 `enableByDefault = false`，默认仅暴露 `health`、`info`、`metrics`、`prometheus` 4 个端点，直接请求 `/actuator/gateway/routes` 会返回 `404`。如需临时查看运行时路由表，请在启动参数追加 `--management.endpoint.gateway.access=read_only`（或 `--management.endpoint.gateway.enabled=true`）；日常路由配置以 [`waves-gateway/src/main/resources/application.yml`](../waves-gateway/src/main/resources/application.yml)（35 条路由，容器环境对应 [`application-docker.yml`](../waves-gateway/src/main/resources/application-docker.yml)）为准。
+> **关于 `/actuator/gateway/routes`**：虽然 `waves-gateway/src/main/resources/application.yml` 中 `management.endpoints.web.exposure.include` 包含 `gateway`，但 Spring Cloud Gateway 4.2.0（Spring Boot 3.4.2）的 `GatewayControllerEndpoint` 标注了 `enableByDefault = false`，默认仅暴露 `health`、`info`、`metrics`、`prometheus` 4 个端点，直接请求 `/actuator/gateway/routes` 会返回 `404`。如需临时查看运行时路由表，请在启动参数追加 `--management.endpoint.gateway.access=read_only`（或 `--management.endpoint.gateway.enabled=true`）；日常路由配置以 [`waves-gateway/src/main/resources/application.yml`](../waves-gateway/src/main/resources/application.yml)（41 条路由，含 6 条 `/api/ops/waves-*` 运维路由，容器环境对应 [`application-docker.yml`](../waves-gateway/src/main/resources/application-docker.yml)）为准。
 
 ---
 
@@ -157,6 +159,8 @@ docker compose up -d --wait waves-postgres waves-redis
 | `waves-settlement` | `waves_settlement` | `waves_settlement_app` | `waves_settlement_pwd` | `db/migration/waves-settlement`（`V1`） |
 | `waves-task` | `waves_task` | `waves_task_app` | `waves_task_pwd` | `db/migration/waves-task`（`V1`–`V3`） |
 | `waves-transfer` | `waves_transfer` | `waves_transfer_app` | `waves_transfer_pwd` | `db/migration/waves-transfer`（`V1`–`V5`） |
+
+> **Outbox & DLT 统一 Flyway 表**：`outbox_event`（Producer 4 库：`waves_order`、`waves_purchase`、`waves_logistics`、`waves_transfer`）与 `dead_letter_event`（Consumer 4 库：`waves_inventory`、`waves_order`、`waves_settlement`、`waves_transfer`）的 DDL 统一收敛在 `waves-eventing` classpath（`db/migration/waves-eventing/{outbox,dlt}/V1__*.sql`），由 `EventingFlywayAutoConfiguration` 使用独立历史表 `flyway_outbox_schema_history` 与 `flyway_dlt_schema_history`（`baselineVersion=0`）自动迁移，避免跨业务服务复制脚本或与业务 `flyway_schema_history` 冲突。
 
 核验库与账号已就绪：
 
@@ -252,16 +256,62 @@ docker exec waves-postgres psql -U waves -d waves_goods \
   - 本项目当前使用的 **Spring Boot 3.4.2 / Spring Kafka 3.3.3** 下，`DeadLetterPublishingRecoverer` 默认生成的死信 Topic 后缀为 **`<原Topic>-dlt`**（例如 `PlatformOrderReceived-dlt`，已由 `EventingAutoConfigurationTest` 与容器实测确认）。
   - 仓库早期设计文档与部分注释曾写作 `<原Topic>.DLT`。为避免遗漏，[`KafkaDltSmokeTest`](../waves-test/src/test/kotlin/cc/miaooo/waves/test/smoke/KafkaDltSmokeTest.kt)（`SmokeConfig.isDltTopic`）与本手册下文排查命令均同时兼容 `-dlt` 与 `.DLT`（大小写不敏感）。
 - **序列化前提**：消费服务必须配置 `spring.kafka.producer.value-serializer=org.springframework.kafka.support.serializer.JsonSerializer`（目前 4 个消费服务均已配置），否则 `DeadLetterPublishingRecoverer` 复用 `KafkaTemplate` 发送 `DomainEvent` 时会因无法序列化而导致死信静默丢失。
+- **DLT 指标**：触发死信时自动累计 `waves_event_dlt_published_total{original_topic, exception}`；`db` profile 归档表中的未处理死信数通过 `waves_event_dlt_open_count{topic}` 暴露给 Prometheus / Grafana。
 
 ---
 
-### 2. 4 个消费服务的 `group-id`、消费 Topic 与 DLT 对照表
+### 2. Outbox 与 DLT 运维接口（REST API，推荐优先使用）
+
+启用 `db` profile 的 4 个 Producer 服务（`order` / `purchase` / `logistics` / `transfer`）与 4 个 Consumer 服务（`inventory` / `order` / `settlement` / `transfer`）均自动装配 [`EventOpsController`](../waves-eventing/src/main/kotlin/cc/miaooo/waves/eventing/ops/EventOpsController.kt)，经网关 `/api/ops/waves-<svc>/**` 暴露管理端点（仅 `ADMIN` 角色可访问）：
+
+```bash
+# 1. 登录获取 ADMIN Bearer Token
+TOKEN=$(curl -fsS -X POST http://localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"Admin@123456"}' | jq -r '.data.token')
+
+# 2. 查看并重试 DEAD 状态 Outbox 事件（例如 waves-order / waves-purchase / waves-logistics / waves-transfer）
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/ops/waves-order/outbox?status=DEAD&page=0&size=20"
+curl -fsS -X POST -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/ops/waves-order/outbox/123/retry"
+
+# 3. 查看并人工重放 / 忽略 DLT 死信（例如 waves-order / waves-inventory / waves-settlement / waves-transfer）
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/ops/waves-order/dlt?status=OPEN&page=0&size=20"
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/ops/waves-order/dlt/45"
+# 重放自动剥离 kafka_dlt-* 历史异常头，保留 __TypeId__ 与 traceparent 串联原链路：
+curl -fsS -X POST -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/ops/waves-order/dlt/45/replay"
+# 批量重放 / 标记忽略（忽略后禁止重放）：
+curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"ids":[45,46]}' "http://localhost:8080/api/ops/waves-order/dlt/replay-batch"
+curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"note":"确认脏数据已作废"}' "http://localhost:8080/api/ops/waves-order/dlt/47/ignore"
+```
+
+---
+
+### 3. 全链路追踪（Tempo）与结构化 JSON 日志排查
+
+1. **获取 TraceId**：所有经网关或业务服务的 HTTP 响应（含 `200` / `401` / `403`）均在响应头返回 **`X-Trace-Id`**（32 位十六进制），跨 Kafka Outbox / Async `TaskExecutor` 自动经 W3C `traceparent` 串联。
+2. **Tempo 链路检索**：打开 Grafana（`http://localhost:3000`，默认 `admin` / `admin`）→ **Explore** → 数据源选 **Tempo** → 输入 `X-Trace-Id` 值即可查看网关 → 业务服务 → Feign → Outbox / Kafka Consumer 完整 Span Waterfall。
+3. **JSON stdout 日志过滤**：`docker compose` 已开启 `LOGGING_STRUCTURED_FORMAT_CONSOLE=logstash`，可通过 `jq` 按 `traceId` 检索全容器日志：
+   ```bash
+   docker compose logs --no-log-prefix waves-gateway waves-order waves-settlement \
+     | jq -R 'fromjson? | select(.traceId == "<32位traceId>") | {service:.serviceName, level, logger:.logger_name, msg:.message}'
+   ```
+
+---
+
+### 4. 4 个消费服务的 `group-id`、消费 Topic 与 DLT 对照表
 
 全仓共定义 **17 类领域事件、16 个 `@KafkaListener`**，分布在 4 个消费服务中：
 
 | 消费服务 | `group-id` | 消费 Topic | 对应 DLT Topic | 消费器类 | 幂等性与重放注意 |
 |---|---|---|---|---|---|
-| `waves-inventory` | `waves-inventory` | `ShipmentCompleted` | `ShipmentCompleted-dlt` | `ShipmentCompletedConsumer` | **非幂等警告**：调用 `InboundOrderService.confirm("IB-MPS-<shipmentCode>")`，仅允许 `PROCESSING` 状态；若入库单已 `CONFIRMED` 会抛 `IB_STATUS_INVALID`（5012） |
+| `waves-inventory` | `waves-inventory` | `ShipmentCompleted` | `ShipmentCompleted-dlt` | `ShipmentCompletedConsumer` | **幂等**：调用 `InboundOrderService.confirmIfProcessing("IB-MPS-<shipmentCode>")`，已处于 `CONFIRMED` 时跳过重复事件（REST 直调 `confirm` 仍抛 5012） |
 | `waves-order` | `waves-order` | `PlatformOrderReceived` | `PlatformOrderReceived-dlt` | `PlatformOrderConsumer` | **幂等**：调用 `SalesOrderService.createIfAbsent`，按 `salesOrderCode` 判重 |
 | `waves-settlement` | `waves-settlement` | `PurchaseInboundSettlementRequested`<br>`PurchaseReturnSettlementRequested`<br>`ShipmentFreightSettlementRequested`<br>`SalesOrderReceivableRequested` | 各自 `<原Topic>-dlt` | `SettlementEventConsumer` | **幂等**：调用 `SettlementItemService.create`，按 `(sourceType, sourceCode)` 去重直接返回既有记录 |
 | `waves-transfer` | `waves-transfer` | 跨服务：`ShipmentCompleted` | `ShipmentCompleted-dlt` | `TransferShipmentConsumer` | **幂等**：`TransferFulfillmentService.applyShipmentCompleted` 按箱状态守卫跳过已签收箱 |
@@ -271,7 +321,7 @@ docker exec waves-postgres psql -U waves -d waves_goods \
 
 ---
 
-### 3. `docker exec waves-kafka` 实操命令
+### 5. `docker exec waves-kafka` 兜底 CLI 命令（未启 DB 归档时）
 
 > 说明：`confluentinc/cp-kafka:7.7.0` 镜像中的 CLI 命令**无 `.sh` 后缀**（如 `kafka-topics`、`kafka-console-consumer`），容器内一律使用 `--bootstrap-server kafka:29092`。
 
@@ -327,8 +377,8 @@ docker exec waves-kafka kafka-console-consumer \
 1. **根因已修复**：例如已在 `waves-goods` 补建并上架对应 `platformSku`，或下游服务已恢复。
 2. **目标服务健康**：`/actuator/health` 为 `UP`。
 3. **消费幂等核验**（对照上表）：
-   - `PlatformOrderReceived`、`SettlementEventConsumer` 4 个结算 Topic、`TransferDomainEventConsumer` 9 个调拨 Topic、`TransferShipmentConsumer` 均具备幂等守卫，可直接重投。
-   - **高危注意（`ShipmentCompleted`）**：该 Topic 同时被 `waves-inventory` 和 `waves-transfer` 两个消费者组订阅！若 `waves-inventory` 侧对应的调拨入库单 `IB-MPS-<shipmentCode>` 已经 `CONFIRMED`，仅因 `waves-transfer` 失败而把原消息重投到 `ShipmentCompleted` 时，`waves-inventory` 会再次消费并因 `IB_STATUS_INVALID` 触发新的死信。此时应先排查两端单据状态，必要时通过业务接口手动补齐未完成一侧，而不是盲目重投公共 Topic。
+   - `PlatformOrderReceived`、`ShipmentCompleted`（库存侧 `confirmIfProcessing` + 调拨侧 `applyShipmentCompleted`）、`SettlementEventConsumer` 4 个结算 Topic、`TransferDomainEventConsumer` 9 个调拨 Topic 均已具备幂等守卫，确认根因修复后可直接重放。
+   - 若直接往公共 `ShipmentCompleted` 重投消息，`waves-inventory` 与 `waves-transfer` 两个消费组都会收到；使用数据库归档 + `/api/ops/waves-<svc>/dlt/{id}/replay` 时，`DltArchiveListener` 已按 `kafka_dlt-original-consumer-group` 隔离归档所属消费组的失败记录，但重放仍发回原 Topic，建议确认库存/调拨双端单据状态后再执行重放。
 
 重投方式：**从上一步打印出的消息中提取 `__TypeId__`、消息 `Key` 与 JSON `Value`（注意去除 `kafka_dlt-*` 头，避免污染重试记录），通过 `kafka-console-producer` 发回原 Topic**：
 
@@ -431,7 +481,7 @@ docker exec -i waves-kafka kafka-console-producer \
      ```bash
      ./mvnw -B -ntp -f waves-test/pom.xml test
      ```
-   - **网关与 RBAC 冒烟**（`@Tag("smoke")`，覆盖 `GatewayRoutingE2ETest` + `GatewayHappyPathE2ETest` + `AuthRbacE2ETest`）：
+   - **网关与 RBAC / 可观测性冒烟**（`@Tag("smoke")`，覆盖 `GatewayRoutingE2ETest` + `GatewayHappyPathE2ETest` + `AuthRbacE2ETest` + `ObservabilityEventReliabilityE2ETest`）：
      ```bash
      ./mvnw -B -ntp -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke
      ```
@@ -454,7 +504,7 @@ docker exec -i waves-kafka kafka-console-producer \
          -Dtest=PersistenceVerifySmokeTest,KafkaDltSmokeTest \
          -Dsmoke.phase=verify -Dsmoke.seed.code="$SEED"
        ```
-   - **全量 E2E 集成套件**（`@Tag("integration")`，共 10 组，含 `AuthRbacE2ETest`；以及经网关统一路由模式 + 集成后 DLT 净度复核）：
+   - **全量 E2E 集成套件**（`@Tag("integration")`，共 11 组，含 `AuthRbacE2ETest` 与 `ObservabilityEventReliabilityE2ETest`；以及经网关统一路由模式 + 集成后 DLT 净度复核）：
      ```bash
      # 直连各服务默认端口运行 9 组集成测试
      ./mvnw -B -ntp -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration

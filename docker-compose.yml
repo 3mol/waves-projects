@@ -92,12 +92,40 @@ services:
       - "9090:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/rules:/etc/prometheus/rules:ro
       - prometheus-data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.retention.time=7d'
     environment:
       TZ: Asia/Shanghai
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: waves-tempo
+    ports:
+      - "3200:3200"
+      - "4318:4318"
+    command:
+      - '-config.file=/etc/tempo.yml'
+    volumes:
+      - ./tempo/tempo.yml:/etc/tempo.yml:ro
+      - tempo-data:/var/tempo
+    environment:
+      TZ: Asia/Shanghai
+    restart: unless-stopped
+    mem_limit: 256m
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.8.0
+    container_name: waves-kafka-exporter
+    command:
+      - '--kafka.server=kafka:29092'
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 64m
 
   grafana:
     image: grafana/grafana:11.2.0
@@ -113,6 +141,7 @@ services:
       - grafana-data:/var/lib/grafana
     depends_on:
       - prometheus
+      - tempo
 
   # ---------- 业务服务（按依赖顺序） ----------
   waves-goods:
@@ -133,6 +162,9 @@ services:
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
       WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     depends_on:
       kafka:
         condition: service_healthy
@@ -168,6 +200,9 @@ services:
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
       WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     depends_on:
       kafka:
         condition: service_healthy
@@ -204,6 +239,9 @@ services:
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
       WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     depends_on:
       kafka:
         condition: service_healthy
@@ -239,6 +277,9 @@ services:
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
       WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     depends_on:
       kafka:
         condition: service_healthy
@@ -279,6 +320,9 @@ services:
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
       WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     depends_on:
       kafka:
         condition: service_healthy
@@ -318,6 +362,9 @@ services:
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
       WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     depends_on:
       kafka:
         condition: service_healthy
@@ -353,6 +400,9 @@ services:
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
       WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     depends_on:
       kafka:
         condition: service_healthy
@@ -391,6 +441,9 @@ services:
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
       WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     depends_on:
       kafka:
         condition: service_healthy
@@ -427,6 +480,9 @@ services:
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
       WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     volumes:
       # 任务产物 xlsx 持久化到命名卷，避免容器重建后丢文件
       - waves-task-data:/app/data
@@ -462,6 +518,9 @@ services:
       SPRING_DATA_REDIS_HOST: waves-redis
       SPRING_DATA_REDIS_PORT: "6379"
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     depends_on:
       waves-postgres:
         condition: service_healthy
@@ -493,6 +552,9 @@ services:
       SPRING_DATA_REDIS_HOST: waves-redis
       SPRING_DATA_REDIS_PORT: "6379"
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     depends_on:
       waves-redis:
         condition: service_healthy
@@ -555,6 +617,7 @@ volumes:
   kafka-data:
   waves-task-data:
   prometheus-data:
+  tempo-data:
   grafana-data:
   postgres-data:
   redis-data:
