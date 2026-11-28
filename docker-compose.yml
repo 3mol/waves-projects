@@ -113,8 +113,9 @@ services:
       - tempo-data:/var/tempo
     environment:
       TZ: Asia/Shanghai
+      GOMEMLIMIT: 400MiB
     restart: unless-stopped
-    mem_limit: 256m
+    mem_limit: 512m
 
   loki:
     image: grafana/loki:3.2.1
@@ -128,8 +129,9 @@ services:
       - loki-data:/loki
     environment:
       TZ: Asia/Shanghai
+      GOMEMLIMIT: 400MiB
     restart: unless-stopped
-    mem_limit: 256m
+    mem_limit: 512m
 
   alloy:
     image: grafana/alloy:v1.8.3
