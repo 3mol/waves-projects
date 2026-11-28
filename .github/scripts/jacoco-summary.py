@@ -21,15 +21,15 @@ import sys
 # 改本表 = 改 CI 脚本 = 自动触发 affected-modules.py 的全量构建路径，属预期副作用。
 # 2026-11-28 基线（行覆盖 %）：见各模块行尾注释；低于 45% 的为待补厚模块。
 LINE_THRESHOLD: dict[str, int] = {
-    "waves-auth": 65,        # 基线 67.6%
+    "waves-auth": 75,        # 第 3 步补厚后基线 77.3%（IamService 补齐，原 67.6%）
     "waves-common": 57,      # 基线 59.7%
     "waves-eventing": 85,    # 基线 87.2%
-    "waves-gateway": 40,     # 基线 42.6%（第 3 步补厚）
+    "waves-gateway": 79,     # 第 3 步补厚后基线 81.0%（鉴权边界 + 双 SessionResolver，原 42.6%）
     "waves-goods": 20,       # 基线 22.3%（第 2 步补厚）
-    "waves-inventory": 64,   # 基线 66.7%
+    "waves-inventory": 73,   # 第 3 步补厚后基线 75.8%（InventoryService 四量不变式 + 并发，原 66.7%）
     "waves-logistics": 15,   # 基线 18.0%（第 2 步补厚）
     "waves-order": 62,       # 基线 64.1%
-    "waves-order-sync": 33,  # 基线 35.6%（第 3 步补厚）
+    "waves-order-sync": 91,  # 第 3 步补厚后基线 93.2%（调度/投递/SKU 池全链路，原 35.6%）
     "waves-purchase": 59,    # 基线 61.9%
     "waves-settlement": 23,  # 基线 25.8%（待补厚）
     "waves-task": 70,        # 基线 72.7%
