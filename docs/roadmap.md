@@ -2,7 +2,7 @@
 
 > 最后更新：2026-11-28
 >
-> 当前原则：**先稳定，再生产化，按需演进平台体验，最后大规模业务增量**。全仓 21 项审计缺陷（#10–#30）与阶段 0 收尾均已清零；阶段 1.1 **鉴权与 RBAC 权限体系**（`waves-auth` 单 Token + Redis + `BasePermission` 自动上报 + 全服务 RBAC + IAM 管理台）与阶段 1.2 **可观测性与事件可靠性**（OpenTelemetry 全链路 `traceId` + Tempo + Loki/Grafana Alloy 结构化日志 + Prometheus 告警/Grafana 看板 + Transactional Outbox + DLT 自动归档与管理员前端运维面板 `/ops/events`）均已落地；下一步推进阶段 1.3 **运维基线**，基础数据治理、财务成本核算及大型新业务域统一纳入阶段 3 后置推进。
+> 当前原则：**先稳定，再生产化，夯实质量门禁后推进业务增量，运维基线随业务演进逐步完善**。全仓 21 项审计缺陷（#10–#30）、阶段 0 收尾及阶段 1 核心底座（1.1 鉴权与 RBAC 权限体系 + 1.2 可观测性与事件可靠性）均已落地；原阶段 1.3 **运维基线**已后置至阶段 4，在实现业务增量的过程中按需逐步完善。下一步优先推进 **阶段 2：质量与覆盖率**（详见 [`docs/phase2-quality-and-coverage-plan.md`](phase2-quality-and-coverage-plan.md)），随后推进阶段 3 基础数据治理、财务成本核算与平台延展。
 
 ## 一、当前状态
 
@@ -34,7 +34,7 @@
 - **认证与 RBAC 鉴权**：独立 `waves-auth`（`:8092`）+ Redis（`waves-redis`）实现单 Opaque Token 会话（滑动续期、防爆破锁定、在线会话查询与毫秒级踢下线）；网关统一鉴权并 HMAC 签名注入 `X-Waves-Auth-Context`，全服务默认闭环校验 Controller 声明的 `BasePermission` 权限并启动异步上报聚合动态权限树；前端已落地 `/login`、`/403`、菜单/按钮级 `<PermissionGate>` 守卫以及 `/system/users` & `/system/roles` IAM 管理台。
 - **持久化与基础设施**：默认 `in-memory`；`db` profile = PostgreSQL 16 + Spring Data JPA + Flyway（9 个持久化服务独立 database）+ Redis 7（会话与授权缓存），`docker compose` 默认以 `db` 启动且已加固 `service_healthy` 依赖、重启策略与内存上限；单据创建原子化与 DB 行锁/乐观锁映射已加固。
 - **架构与契约一致性**：`GlobalExceptionHandler` 自动配置下沉至 `waves-common`；Feign 契约统一使用 `ResponseDto.unwrapOrThrow` 与标准 404 语义；4 个 `clients/*-client` 均已补齐契约测试。
-- **前端工程**：覆盖 7 个业务域 + 任务中心 + 系统权限管理（`/system/users` & `/system/roles`）+ 事件与死信运维（`/ops/events`），独立 pnpm 工程经网关访问后端；调拨计划/调拨单/履约单全套页面与 B2 风格、服务端状态筛选 + `/stats` 接口已落地；SKU 导入/导出已对接任务中心与在线表格预检查；已引入 Vitest 单测基线与 Storybook 8 调试台，CI 已接入 lint / typecheck / test / build。
+- **前端工程**：覆盖 7 个业务域 + 任务中心 + 系统权限管理（`/system/users` & `/system/roles`）+ 事件与死信运维（`/ops/events`），独立 pnpm 工程经网关访问后端；调拨计划/调拨单/履约单全套页面与 B2 风格、服务端状态筛选 + `/stats` 接口已落地；SKU 导入/导出已对接任务中心与在线表格预检查；已引入 Vitest 轻量单测基线与 Storybook 8 调试台，CI 已接入 lint / typecheck / test / build。
 - **CI 与监控**：PR/push 触发基于 `.github/scripts/affected-modules.py` 的差异测试（模块清单单一事实源）与 JaCoCo 覆盖率汇总；Actuator + Prometheus + Tempo + Loki/Alloy + Kafka Exporter + Grafana 已内置 compose。
 
 ### 当前限制
@@ -43,17 +43,17 @@
 - 开发默认内置 `WAVES_AUTH_INTERNAL_SECRET` 示例密钥，生产部署时需通过环境变量覆盖（不入库）。
 - 已有全链路 OpenTelemetry/Tempo、Loki/Grafana Alloy 日志检索与 Prometheus Alert Rules，暂未配置 Alertmanager 外部告警通知渠道（邮件/Webhook/企微/Slack 等按需补齐）。
 - E2E（`waves-test` 11 组集成测试）与 `db` profile 冒烟已通过 `.github/workflows/e2e.yml` 接入 nightly 与手动 `workflow_dispatch`，但暂未作为每个 PR 的阻断门禁（仅在夜间/手动全栈运行）。
-- 单测覆盖仍不均衡：`waves-logistics` 仍无单测，`goods` / `purchase` / `inventory` 覆盖仍偏薄；JaCoCo 仅接入 4 个模块（`order-sync` / `settlement` / `task` / `transfer`）且无覆盖率门禁；前端已有 Vitest 工具/契约/权限组件测试，但列表/表单深层交互与浏览器端 E2E 仍待补齐。
+- 单测覆盖仍不均衡：`waves-goods`、`waves-logistics`、`waves-purchase`、`waves-inventory`、`waves-auth`、`waves-order-sync` 核心 Service 单测仍偏薄；JaCoCo 仅接入 5 个模块（`auth` / `order-sync` / `settlement` / `task` / `transfer`）且无覆盖率门禁；前端 Vitest 纯单元测试仍有 4 个 Schema（`auth` / `inventory` / `task` / `transfer`）及部分工具/API 封装待补齐。
 - 声明式导入/导出框架当前仅试点 `goods.sku`，配置外部化（#48）尚未落地；`waves-task` 文件存储默认落本地磁盘，未支持多实例共享对象存储。
 - 无服务发现/配置中心；跨服务一致性依赖事件最终一致，没有分布式事务。
 - `/ops/events`「事件与死信运维」当前在前端静态维护服务与 Topic 清单（`waves-frontend/src/lib/schemas/ops.ts` 中的 `DLT_OPS_SERVICES` / `OUTBOX_OPS_SERVICES`），后续需优化为后端接口动态查询。
 
 ## 二、当前判断
 
-1. **稳态收口优先**：全仓 21 项审计缺陷（#10–#30，总览 #31 已关闭）与阶段 0 全部收尾事项（`db` 冒烟、E2E 进 CI、脚本退役、容器镜像一致性及运维运行手册 `docs/runbook.md`）已全部完成，可正式转入阶段 1 生产化。
-2. **生产化优先**：鉴权、全链路可观测、Outbox/DLT 运维闭环先于新业务域开发，避免在裸奔基线上堆砌新模块。
-3. **测试分层补齐**：先让 E2E 与脚本回归自动化阻断主链路退化；随后补齐 0 单测与薄弱模块，并逐步引入 JaCoCo 与前端组件测试门禁。
-4. **业务增量渐进推进**：优先复用已落地的导入/导出框架（扩展更多域、Phase B 外部化）与 B2 设计体系；基础数据（数据字典、仓库国家二字码）、财务成本核算（采购成本、仓库存货成本）及大型新业务域（`waves-stats`、真实平台对接）等生产化收口后再排。
+1. **核心生产底座已就绪**：阶段 0 稳态收口、阶段 1.1 鉴权与 RBAC、阶段 1.2 可观测性与事件可靠性均已闭环，核心安全与可观测能力不再裸奔。
+2. **质量与覆盖率先行（阶段 2）**：在开启阶段 3 大规模业务增量前，先统一全仓 JaCoCo 覆盖率门禁、补厚薄弱后端服务单测与并发/幂等测试，并补齐前端轻量纯单元测试（无须 UI/DOM 渲染测试或 Playwright），用低维护成本守住回归底线。
+3. **业务增量渐进推进（阶段 3）**：优先落地【基础数据】（数据字典、仓库国家二字码）为财务成本核算与多域复用打底，再推进【财务】采购/存货成本核算与【平台延展】（导入导出扩域、`waves-stats`、真实平台对接）。
+4. **运维基线后置随业务演进（阶段 4）**：原阶段 1.3 运维基线（K8s 探针、网关限流、S3/MinIO 对象存储、`/ops/events` 动态元数据、按需 Nacos）不阻塞近期质量与业务迭代，放在阶段 3 之后，在实现业务的过程中按实际部署需求逐步完善。
 
 ## 三、阶段 0：稳定基线（已完成）
 
@@ -73,7 +73,9 @@
 
 **出口标准（已达成）**：main 绿；文档与实现一致；`db` profile 与 E2E 在 CI 可一键复跑；阶段 0 剩余运维脚本/镜像对齐项清零。
 
-## 四、阶段 1：生产化（进行中）
+## 四、阶段 1：生产化核心底座（已完成）
+
+> 注：原阶段 1.3「运维基线」已后置至阶段 4，随业务演进逐步完善。
 
 ### 1. 鉴权与权限（✅ 已完成）
 
@@ -90,31 +92,23 @@
 - [x] 补齐事件最终一致闭环：4 个持久化 Producer 服务接入 **Transactional Outbox**（单事务原子落库 + `afterCommit` 唤醒/退避重试 + per-key SQL FIFO）；4 个持久化 Consumer 服务接入 **DLT 自动归档与 `/api/ops/waves-<svc>/**` 管理员重试/重放接口**（`waves-inventory` `ShipmentCompletedConsumer` 幂等加固），DDL 统一收敛于 `waves-eventing` classpath 独立 Flyway 迁移；前端上线仅 `ADMIN` 可见的 `/ops/events`「事件与死信运维」工作台。
 - 详细方案见 [`docs/observability-and-event-reliability-design.md`](observability-and-event-reliability-design.md)。
 
-### 3. 运维基线（3–5 天）
+**出口标准（已达成）**：未登录访问被拒；请求可跨服务追踪；事件投递具备 Outbox + DLT 闭环；E2E 在 CI 可一键复跑。
 
-- 完善 Kubernetes/容器化 `readiness` / `liveness` 探针、优雅停机、网关限流。
-- 密钥与敏感配置外置（不入库）。
-- `waves-task` 文件存储增加 S3 / MinIO 对象存储实现，解除多副本部署的本地磁盘限制。
-- 服务发现/配置中心（如 Nacos）按最终部署形态按需引入。
-- 事件与死信运维（`/ops/events`）服务清单与 Topic 列表由前端静态写死改造为后端接口动态查询（聚合已启用 Outbox/DLT 的服务及对应 Topic）。
-- 验收：滚动重启不丢在途请求；敏感配置不入库；task 文件可跨实例读写。
+## 五、阶段 2：质量与覆盖率（稳态巩固 · 下一步优先）
 
-**出口标准**：未登录访问被拒；请求可跨服务追踪；事件投递具备 Outbox + DLT 闭环；E2E 在 CI 可一键复跑。
+> 前置：阶段 0 与阶段 1 核心底座已完成。详细盘点、5 步拆单方案与验收标准见 [`docs/phase2-quality-and-coverage-plan.md`](phase2-quality-and-coverage-plan.md)。
 
-## 五、阶段 2：质量与覆盖率（稳态巩固）
+- **第 1 步 · JaCoCo 全模块接入与 CI 门禁**：将 JaCoCo 插件从现有 5 个模块推广至全部 11 个可运行服务及 `waves-common`、`waves-eventing`，跑出全仓覆盖率基线并设定 CI 分阶段门禁（40–50% 起步，逐步提高）。
+- **第 2 步 · 薄弱核心域后端单测补厚**：优先补厚 `waves-goods`、`waves-logistics`、`waves-purchase` 缺失的核心 Service 单测（商品 SPU/SKU/分类/属性、物流渠道/运费模板与计费公式、供应商与采购分析等）。
+- **第 3 步 · 库存、认证、同步与网关单测补齐**：补齐 `waves-inventory`（`InventoryService` 四量不变式）、`waves-auth`（`IamService`）、`waves-order-sync`（同步去重与容错）及 `waves-gateway` 边界单测。
+- **第 4 步 · 深化并发与事件幂等测试**：在 `waves-order` 已有并发测试基础上，扩展采购超收/退货并发、库存并发锁库/扣减/释放，以及调拨三聚合与结算模块的事件乱序/重投幂等测试。
+- **第 5 步 · 前端轻量纯单元测试补齐**：坚持轻量路线（**无须 UI/DOM 渲染测试，也不引入 Playwright**），在 Node-only Vitest 环境下补齐缺失的 4 个 Zod Schema（`auth` / `inventory` / `task` / `transfer`）、`src/lib/utils.ts`、核心 `src/lib/api/*` 及纯业务辅助函数单元测试。
 
-> 前置：阶段 0 收尾完成，核心接口模型基本稳定。
-
-- **补齐 0 单测与薄弱模块**：优先补齐 `waves-logistics`、`waves-gateway` 单元测试，并补厚 `waves-goods`、`waves-purchase`、`waves-inventory` Service 层测试。
-- **JaCoCo 全覆盖与门禁**：将 JaCoCo 插件从现有 4 个模块推广至全部业务服务，设定 CI 覆盖率门禁（40–50% 起步，逐步提高）。
-- **前端测试补齐**：在现有 Vitest 工具/schema 测试基础上，用 Testing Library 补全关键列表/表单/导入交互测试，按需引入 Playwright 核心路径冒烟。
-- **深化并发与事件测试**：在现有 `waves-order` 并发测试基础上，扩展采购超收/退货并发、库存并发锁及调拨三聚合事件乱序/重投幂等测试。
-
-**出口标准**：全部可运行业务模块有单测与覆盖率报告；CI 能阻断核心回归与覆盖率下滑。
+**出口标准**：全部可运行业务模块与核心共享库均有单测、JaCoCo 覆盖率报告与 CI 门禁；高风险并发与事件幂等链路具备稳定单测保护；前端 `src/lib/schemas/` 全量覆盖且核心纯逻辑具备快速单测。
 
 ## 六、阶段 3：业务增量与平台延展
 
-> 前置：阶段 0–1 完成，平台底座生产就绪。建议优先落地【基础数据】为后续财务成本核算与多域复用打底，再推进【财务】成本核算与【平台延展】。
+> 前置：阶段 2 质量与覆盖率门禁落地。建议优先落地【基础数据】为后续财务成本核算与多域复用打底，再推进【财务】成本核算与【平台延展】。
 
 ### 1. 基础数据
 
@@ -134,15 +128,27 @@
 - **`waves-stats` + 首页看板**（端口 8089 预留）：消费 `PlatformOrderReceived`、`ShipmentCompleted`、`SalesOrderReceivableRequested`、`TransferCompleted`、采购入库/退货等既有事件，构建 SKU 销量、平台业绩、履约时效看板（规划 `/api/stats/*`）。
 - **真实平台同步**：接入 Amazon SP-API 或 Shopify，替换 `waves-order-sync` 占位拉单逻辑，补齐限流、游标断点与去重。
 
-## 七、暂缓事项
+## 七、阶段 4：运维基线与部署加固（后置，随业务演进逐步完善）
 
-- 阶段 3 业务增量（数据字典服务化、采购与存货成本核算、`waves-stats`、真实平台对接、结算高级功能）在阶段 0–1 完成前不启动。
+> 原阶段 1.3 后置至此：不阻塞阶段 2 质量建设与阶段 3 业务增量，在业务开发与实际部署过程中按需分批完善。
+
+- 完善 Kubernetes/容器化 `readiness` / `liveness` 探针、优雅停机、网关限流。
+- 密钥与敏感配置外置（不入库，覆盖 `WAVES_AUTH_INTERNAL_SECRET` 及数据库/Redis 凭据）。
+- `waves-task` 文件存储增加 S3 / MinIO 对象存储实现，解除多副本部署的本地磁盘限制。
+- 事件与死信运维（`/ops/events`）服务清单与 Topic 列表由前端静态写死改造为后端接口动态查询（聚合已启用 Outbox/DLT 的服务及对应 Topic）。
+- Alertmanager 外部告警通道（邮件/Webhook/企微/飞书/Slack）按实际运维需求补齐。
+- 服务发现/配置中心（如 Nacos）按最终部署形态按需引入。
+- **验收**：滚动重启不丢在途请求；敏感配置不入库；task 文件可跨实例读写；`/ops/events` 元数据动态发现。
+
+## 八、暂缓事项
+
+- 阶段 4 运维基线（K8s 探针、网关限流、S3/MinIO、`/ops/events` 动态查询、Nacos）后置至业务增量之后，随业务演进按需逐步完善。
 - 导入/导出配置外部化（#48）待 Phase A 在多业务试用验证后再排期。
-- 服务发现/配置中心（Nacos）按部署形态再定。
+- 前端 UI 组件渲染测试与 Playwright 浏览器 E2E 暂不引入，阶段 2 仅保持轻量 Node-only Vitest 纯单元测试。
 - 分布式事务（Seata 等）暂不引入，继续坚持事件最终一致 + Outbox。
 - 大规模架构推倒重来或更换主框架暂不做。
 
-## 八、关键设计原则
+## 九、关键设计原则
 
 - **单据驱动库存**：所有跨模块库存变动通过入库单/出库单驱动，不直接修改库存数值。
 - **单据编码引用**：模块间通过单据编码（`purchaseOrderCode`、`outboundOrderCode`、`transferPlanCode` 等）关联，不使用数据库自增 ID。
@@ -153,7 +159,7 @@
 - **统一响应、异常与解包**：所有 HTTP API 返回 `ResponseDto<T>`（分页为 `PageResponse`）；公共异常处理器由 `waves-common` 自动配置；Feign 调用统一 `ResponseDto.unwrapOrThrow` 解包。
 - **端口-适配器与契约隔离**：持久化走 `Repository<T, ID>` 端口（支持 `in-memory` / `db` 切换），事件走 `EventPublisher` 端口，跨服务同步契约收敛在 `clients/waves-*-client`。
 
-## 九、模块依赖
+## 十、模块依赖
 
 ```mermaid
 flowchart TB
@@ -204,11 +210,12 @@ flowchart TB
     L -. "ShipmentFreightSettlementRequested" .-> SE
 ```
 
-## 十、文档索引
+## 十一、文档索引
 
 | 主题 | 文档 |
 |------|------|
 | 项目总览与快速开始 | [`README.md`](../README.md)、[`QUICKSTART.md`](../QUICKSTART.md)、[`PROJECT_SUMMARY.md`](../PROJECT_SUMMARY.md) |
+| 阶段 2 质量与覆盖率规划 | [`phase2-quality-and-coverage-plan.md`](phase2-quality-and-coverage-plan.md) |
 | 运维与排障 | [`runbook.md`](runbook.md) |
 | 认证与 RBAC 权限 | [`rbac-auth-design.md`](rbac-auth-design.md) |
 | 商品中心 | [`product-center-design.md`](product-center-design.md) |
@@ -226,8 +233,9 @@ flowchart TB
 | 监控 | [`Prometheus-Grafana.md`](Prometheus-Grafana.md)、[`observability-and-event-reliability-design.md`](observability-and-event-reliability-design.md) |
 | 前端 | [`frontend-architecture-design.md`](frontend-architecture-design.md)、[`frontend-two-level-menu.md`](frontend-two-level-menu.md)、[`frontend-missing-endpoints-design.md`](frontend-missing-endpoints-design.md) |
 
-## 十一、最近变更
+## 十二、最近变更
 
+- **2026-11-28**：调整路线图优先级并细化阶段 2 规划（[`docs/phase2-quality-and-coverage-plan.md`](phase2-quality-and-coverage-plan.md)）：将原阶段 1.3「运维基线」后置至阶段 4（随业务演进逐步完善），标记阶段 1 核心底座完成；优先推进阶段 2「质量与覆盖率」5 步实施计划，并明确前端测试坚持轻量 Node-only Vitest 纯单元测试路线（不做 UI/DOM 渲染测试与 Playwright）。
 - **2026-11-28**：完成阶段 1.2 **可观测性与事件可靠性**（[`docs/observability-and-event-reliability-design.md`](observability-and-event-reliability-design.md)）：全 11 服务接入 OpenTelemetry/Tempo 链路追踪、`X-Trace-Id` 响应头与 Loki/Grafana Alloy 结构化日志聚合（Tempo ↔ Loki 双向关联）；交付 `waves-kafka-exporter`、Prometheus 11 条告警规则与 Grafana 双看板；实现 `waves-eventing` 统一 classpath Flyway 迁移的 Transactional Outbox、DLT 自动归档/去重/重放引擎与 `@RequireRole("ADMIN")` `/api/ops/waves-<svc>/**` 运维接口，上线仅 `ADMIN` 可见的前端 `/ops/events`「事件与死信运维」工作台，并补齐 `ShipmentCompletedConsumer` 消费幂等及 `ObservabilityEventReliabilityE2ETest`。
 - **2026-11-27**：完成阶段 1.1 **全链路认证与 RBAC 权限体系**（阶段 A/B/C，[`docs/rbac-auth-design.md`](rbac-auth-design.md)）：新建 `waves-auth`（`:8092`）与 Redis 会话底座、实现 `BasePermission` 自动扫描上报与全服务默认拒绝拦截、补齐网关 Cookie/CSRF/Bearer 鉴权与 `waves-task`/Feign 内部签名透传，并上线前端登录页、权限守卫、`/system/users` 与 `/system/roles` IAM 管理后台及 `AuthRbacE2ETest`。
 - **2026-11-27**：完成阶段 0 第 1–4 步全部收尾事项（#60–#63）：新增运维与排障单一事实源 [`docs/runbook.md`](runbook.md)，修正 `docker-compose.yml` 过时注释，同步 `README.md` / `QUICKSTART.md` / `PROJECT_SUMMARY.md` / `.agents/rules/` / `AGENTS.md` 并清理已退役 `.sh` 测试脚本指引，阶段 0 出口标准达成。
