@@ -164,3 +164,11 @@ flowchart LR
    - 查询 OPEN 死信：`GET /api/ops/waves-order/dlt?status=OPEN`
    - 重放单条死信：`POST /api/ops/waves-order/dlt/{id}/replay`
    - 批量重放 / 忽略：`POST /api/ops/waves-order/dlt/replay-batch`、`POST /api/ops/waves-order/dlt/{id}/ignore`
+
+---
+
+## 6. 后续优化项
+
+- **事件与死信运维（`/ops/events`）服务与 Topic 列表动态化**：
+  - **当前现状**：[`waves-frontend/src/lib/schemas/ops.ts`](../waves-frontend/src/lib/schemas/ops.ts) 中以静态常量 `DLT_OPS_SERVICES` / `OUTBOX_OPS_SERVICES` 硬编码维护支持的服务清单与对应 Topic 列表，新增或调整启用 Outbox / DLT 的服务及 Topic 时需人工同步前端。
+  - **优化方向**：改为由后端接口动态查询并返回当前可用服务列表与 Topic 列表（例如由服务端汇总已启用 Outbox / DLT 的服务元数据、已注册事件 Topic 及历史去重 Topic 列表，前端仅做请求拉取与展示）。
