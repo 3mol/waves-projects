@@ -35,6 +35,11 @@ build/
 ### Claude Code ###
 .claude/worktrees/
 
+### Python ###
+# CI 自测脚本（.github/scripts/tests/）运行时生成的字节码缓存
+__pycache__/
+*.pyc
+
 ### Logs ###
 *.log
 logs/
