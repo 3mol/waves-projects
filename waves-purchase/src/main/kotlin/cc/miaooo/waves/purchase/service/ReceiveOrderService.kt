@@ -105,7 +105,13 @@ class ReceiveOrderService(
         )
     }
 
-    fun confirm(code: String): ReceiveOrderResponse {
+    // 防超收确认锁：confirm 的「重跑校验 → 库存联动 → 累加已收 → 置 CONFIRMED」必须整体串行，
+    // 否则两张收货单并发确认时会同时通过校验造成累计超收（check-then-act 竞态，#74 并发单测压出）。
+    // 粗粒度实例锁在当前业务量级可接受；db profile 事务边界下的完整方案（乐观锁 + 9001 重试）
+    // 见 PR 记录的后续项，本锁先保证校验与累加的原子语义。
+    private val confirmLock = Any()
+
+    fun confirm(code: String): ReceiveOrderResponse = synchronized(confirmLock) {
         val ro = findByCode(code)
             ?: throw BusinessException(BusinessException.RO_NOT_FOUND, "收货单不存在: $code")
 
@@ -150,7 +156,7 @@ class ReceiveOrderService(
         generateSettlementItem(ro)
 
         ro.status = ReceiveOrderStatus.CONFIRMED
-        return toResponse(ro)
+        toResponse(ro)
     }
 
     fun findByCode(code: String): ReceiveOrder? {
