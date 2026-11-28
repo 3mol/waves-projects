@@ -46,6 +46,7 @@
 - 单测覆盖仍不均衡：`waves-logistics` 仍无单测，`goods` / `purchase` / `inventory` 覆盖仍偏薄；JaCoCo 仅接入 4 个模块（`order-sync` / `settlement` / `task` / `transfer`）且无覆盖率门禁；前端已有 Vitest 工具/契约/权限组件测试，但列表/表单深层交互与浏览器端 E2E 仍待补齐。
 - 声明式导入/导出框架当前仅试点 `goods.sku`，配置外部化（#48）尚未落地；`waves-task` 文件存储默认落本地磁盘，未支持多实例共享对象存储。
 - 无服务发现/配置中心；跨服务一致性依赖事件最终一致，没有分布式事务。
+- `/ops/events`「事件与死信运维」当前在前端静态维护服务与 Topic 清单（`waves-frontend/src/lib/schemas/ops.ts` 中的 `DLT_OPS_SERVICES` / `OUTBOX_OPS_SERVICES`），后续需优化为后端接口动态查询。
 
 ## 二、当前判断
 
@@ -95,6 +96,7 @@
 - 密钥与敏感配置外置（不入库）。
 - `waves-task` 文件存储增加 S3 / MinIO 对象存储实现，解除多副本部署的本地磁盘限制。
 - 服务发现/配置中心（如 Nacos）按最终部署形态按需引入。
+- 事件与死信运维（`/ops/events`）服务清单与 Topic 列表由前端静态写死改造为后端接口动态查询（聚合已启用 Outbox/DLT 的服务及对应 Topic）。
 - 验收：滚动重启不丢在途请求；敏感配置不入库；task 文件可跨实例读写。
 
 **出口标准**：未登录访问被拒；请求可跨服务追踪；事件投递具备 Outbox + DLT 闭环；E2E 在 CI 可一键复跑。
