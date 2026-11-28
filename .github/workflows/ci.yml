@@ -43,10 +43,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Detector self-test
-        # 差分检测逻辑自身的场景断言（issue #25）：改 .github/scripts/ 的 PR
-        # 也走全量路径，检测算法的改动不再零验证合入。
-        run: python3 .github/scripts/tests/test_affected_modules.py .
+      - name: Script self-tests
+        # CI 脚本自身的场景断言（issue #25 / #71）：改 .github/scripts/ 的 PR
+        # 也走全量路径，脚本改动（含覆盖率门禁逻辑）不再零验证合入。
+        run: |
+          python3 .github/scripts/tests/test_affected_modules.py .
+          python3 .github/scripts/tests/test_jacoco_summary.py
       - name: Determine diff base
         id: base
         run: |

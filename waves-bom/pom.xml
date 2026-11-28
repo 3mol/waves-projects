@@ -28,6 +28,10 @@
         <maven-compiler-plugin.version>3.11.0</maven-compiler-plugin.version>
         <kotlin-maven-plugin.version>2.1.20</kotlin-maven-plugin.version>
         <spring-boot-maven-plugin.version>3.4.2</spring-boot-maven-plugin.version>
+        <!-- JaCoCo 版本单一事实源。注意：各模块经 scope=import 引入本 BOM 时只继承
+             dependencyManagement，pluginManagement 不传递——模块插件声明仍需写
+             <version>0.8.16</version> 字面量，升级时以本属性为源全仓同步修改。 -->
+        <jacoco.version>0.8.16</jacoco.version>
     </properties>
 
     <dependencyManagement>
@@ -205,6 +209,30 @@
                             </exclude>
                         </excludes>
                     </configuration>
+                </plugin>
+
+                <!-- JaCoCo Maven Plugin：模块接入模板（prepare-agent + report@verify）。
+                     名义收口：pluginManagement 不随 import BOM 传递，此处作为 13 个后端
+                     模块的标准配置对照，未来 parent 化时可直接继承生效。 -->
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>${jacoco.version}</version>
+                    <executions>
+                        <execution>
+                            <id>prepare-agent</id>
+                            <goals>
+                                <goal>prepare-agent</goal>
+                            </goals>
+                        </execution>
+                        <execution>
+                            <id>report</id>
+                            <phase>verify</phase>
+                            <goals>
+                                <goal>report</goal>
+                            </goals>
+                        </execution>
+                    </executions>
                 </plugin>
             </plugins>
         </pluginManagement>
