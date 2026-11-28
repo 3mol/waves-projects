@@ -1,0 +1,1 @@
+org.springframework.boot.env.EnvironmentPostProcessor=cc.miaooo.waves.common.observability.WavesObservabilityEnvironmentPostProcessor

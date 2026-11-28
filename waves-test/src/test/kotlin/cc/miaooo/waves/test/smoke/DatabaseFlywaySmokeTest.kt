@@ -86,4 +86,44 @@ class DatabaseFlywaySmokeTest {
             .overridingErrorMessage("Flyway schema validation failures:\n%s", failures.joinToString("\n"))
             .isEmpty()
     }
+
+    @Test
+    fun `outbox and dlt unified Flyway schema histories exist on enabled databases`() {
+        val outboxDbs = listOf("waves_order", "waves_purchase", "waves_logistics", "waves_transfer")
+        val dltDbs = listOf("waves_inventory", "waves_order", "waves_settlement", "waves_transfer")
+        val failures = mutableListOf<String>()
+
+        for (db in outboxDbs) {
+            verifyHistoryTable(db, "flyway_outbox_schema_history", failures)
+        }
+        for (db in dltDbs) {
+            verifyHistoryTable(db, "flyway_dlt_schema_history", failures)
+        }
+
+        assertThat(failures)
+            .overridingErrorMessage("Unified eventing Flyway schema validation failures:\n%s", failures.joinToString("\n"))
+            .isEmpty()
+    }
+
+    private fun verifyHistoryTable(db: String, tableName: String, failures: MutableList<String>) {
+        try {
+            DriverManager.getConnection(SmokeConfig.pgJdbcUrl(db), jdbcProps()).use { conn ->
+                conn.createStatement().use { stmt ->
+                    stmt.executeQuery(
+                        """
+                        SELECT COUNT(*) AS cnt
+                        FROM $tableName
+                        WHERE version = '1' AND success = TRUE
+                        """.trimIndent()
+                    ).use { rs ->
+                        if (!rs.next() || rs.getInt("cnt") < 1) {
+                            failures.add("$db: $tableName missing successful version='1' migration")
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            failures.add("$db: failed to query $tableName (${e.javaClass.simpleName}: ${e.message})")
+        }
+    }
 }

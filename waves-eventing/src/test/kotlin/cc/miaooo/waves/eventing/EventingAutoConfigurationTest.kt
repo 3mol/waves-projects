@@ -1,6 +1,7 @@
 package cc.miaooo.waves.eventing
 
 import cc.miaooo.waves.common.event.EventPublisher
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.assertj.core.api.Assertions.assertThat
@@ -129,6 +130,38 @@ class EventingAutoConfigurationTest {
         // DLT topic 命名（<topic>-dlt）+ 消息体来自失败记录
         assertThat(dltCaptor.value.topic()).isEqualTo("in-topic-dlt")
         assertThat(dltCaptor.value.value()).isEqualTo("value-1")
+    }
+
+    @Test
+    fun `consumer error handler DLT recoverer increments waves_event_dlt_published metric`() {
+        val template = mockTemplate()
+        @Suppress("UNCHECKED_CAST")
+        val anyRecord: ProducerRecord<Any, Any> =
+            any(ProducerRecord::class.java) as? ProducerRecord<Any, Any>
+                ?: ProducerRecord("placeholder", 0, "k", "v")
+        `when`(template.send(anyRecord))
+            .thenReturn(CompletableFuture.completedFuture(null))
+
+        val registry = SimpleMeterRegistry()
+        val handler = EventingConsumerAutoConfiguration().domainEventErrorHandler(template, registry)
+        val failed = ConsumerRecord("PlatformOrderReceived", 0, 1L, "PORD-1", "payload")
+        val consumer = mock(org.apache.kafka.clients.consumer.Consumer::class.java)
+        val container = mock(MessageListenerContainer::class.java)
+        val boom = RuntimeException("wrapper", IllegalStateException("root cause"))
+        var recovered = false
+        repeat(4) {
+            if (!recovered) {
+                recovered = handler.handleOne(boom, failed, consumer, container)
+            }
+        }
+        assertThat(recovered).isTrue()
+        assertThat(
+            registry.counter(
+                "waves.event.dlt.published",
+                "original_topic", "PlatformOrderReceived",
+                "exception", "IllegalStateException",
+            ).count(),
+        ).isEqualTo(1.0)
     }
 
     @Test

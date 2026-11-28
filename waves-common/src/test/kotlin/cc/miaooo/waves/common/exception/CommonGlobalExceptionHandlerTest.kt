@@ -4,8 +4,10 @@ import cc.miaooo.waves.common.dto.ResponseDto
 import feign.FeignException
 import feign.Request
 import feign.Response
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
+import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.Test
@@ -28,10 +30,12 @@ import org.springframework.web.bind.annotation.RestController
  */
 class CommonGlobalExceptionHandlerTest {
 
+    private val meterRegistry = SimpleMeterRegistry()
+
     private val mockMvc: MockMvc = MockMvcBuilders.standaloneSetup(ThrowingController())
         .setControllerAdvice(
-            CommonGlobalExceptionHandler(),
-            FeignClientExceptionHandler(),
+            CommonGlobalExceptionHandler(meterRegistry),
+            FeignClientExceptionHandler(meterRegistry),
             OptimisticLockExceptionHandler(),
         )
         .build()
@@ -67,6 +71,9 @@ class CommonGlobalExceptionHandlerTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.code").value(1001))
             .andExpect(jsonPath("$.message").value("商品不存在: 1"))
+
+        assertThat(meterRegistry.counter("waves.http.business.errors", "code", "1001").count())
+            .isEqualTo(1.0)
     }
 
     @Test
@@ -87,6 +94,9 @@ class CommonGlobalExceptionHandlerTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.code").value(500))
             .andExpect(jsonPath("$.message").value(startsWith("调用外部服务失败: ")))
+
+        assertThat(meterRegistry.counter("waves.http.unexpected.errors", "exception", "FeignException").count())
+            .isEqualTo(1.0)
     }
 
     @Test
@@ -104,6 +114,9 @@ class CommonGlobalExceptionHandlerTest {
             .andExpect(jsonPath("$.code").value(500))
             .andExpect(jsonPath("$.message").value(containsString("服务器内部错误")))
             .andExpect(jsonPath("$.message").value(containsString("boom-detail")))
+
+        assertThat(meterRegistry.counter("waves.http.unexpected.errors", "exception", "IllegalStateException").count())
+            .isEqualTo(1.0)
     }
 
     private companion object {

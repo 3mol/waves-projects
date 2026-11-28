@@ -211,20 +211,25 @@ class SalesOrderService(
     }
 
     private fun generateReceivableItem(order: SalesOrder) {
-        try {
-            val payload = SettlementItemPayload(
-                itemCode = "SI-SO-${order.salesOrderCode}",
-                direction = SettlementDirection.RECEIVABLE,
-                counterpartyType = CounterpartyType.CUSTOMER,
-                counterpartyCode = order.platformOrderNo,
-                sourceType = SettlementSourceType.SALES_ORDER,
-                sourceCode = order.salesOrderCode,
-                amount = order.totalAmount,
-                remark = "销售订单发货自动生成应收: ${order.salesOrderCode}",
-            )
-            eventPublisher.publish(SalesOrderReceivableRequested(order.salesOrderCode, payload))
-        } catch (e: Exception) {
-            log.warn("发布销售订单应收事件失败（不影响主流程）: SO=${order.salesOrderCode}, ${e.message}")
+        val payload = SettlementItemPayload(
+            itemCode = "SI-SO-${order.salesOrderCode}",
+            direction = SettlementDirection.RECEIVABLE,
+            counterpartyType = CounterpartyType.CUSTOMER,
+            counterpartyCode = order.platformOrderNo,
+            sourceType = SettlementSourceType.SALES_ORDER,
+            sourceCode = order.salesOrderCode,
+            amount = order.totalAmount,
+            remark = "销售订单发货自动生成应收: ${order.salesOrderCode}",
+        )
+        val event = SalesOrderReceivableRequested(order.salesOrderCode, payload)
+        if (eventPublisher.isTransactional) {
+            eventPublisher.publish(event)
+        } else {
+            try {
+                eventPublisher.publish(event)
+            } catch (e: Exception) {
+                log.warn("发布销售订单应收事件失败（不影响主流程）: SO=${order.salesOrderCode}, ${e.message}")
+            }
         }
     }
 

@@ -19,12 +19,13 @@ open class RestSaveInvoker @Autowired constructor(
     private val objectMapper: ObjectMapper,
     @Value("\${waves.task.save-invoker.base-url:http://localhost:8080}") private val baseUrl: String,
     private val authProperties: WavesAuthProperties? = null,
+    restClientBuilder: RestClient.Builder? = null,
 ) {
 
-    constructor(objectMapper: ObjectMapper, baseUrl: String) : this(objectMapper, baseUrl, null)
+    constructor(objectMapper: ObjectMapper, baseUrl: String) : this(objectMapper, baseUrl, null, null)
 
     private val log = LoggerFactory.getLogger(javaClass)
-    private val client: RestClient = RestClient.create()
+    private val client: RestClient = (restClientBuilder?.clone() ?: RestClient.builder()).build()
 
     sealed interface SaveOutcome {
         /** code==200；value 为业务键（取 body.data 的首个标量字段，取不到则空串）。 */
