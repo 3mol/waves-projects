@@ -146,7 +146,12 @@ class PurchaseReturnService(
         return toResponse(pr)
     }
 
-    fun confirm(code: String): PurchaseReturnResponse {
+    // 防超退确认锁：confirm 的「重跑累计可退校验 → 出库联动 → 置 RETURNED」必须整体串行，
+    // 否则两张退货单并发确认时会同时通过校验造成累计超退（check-then-act 竞态，#74 并发单测压出）。
+    // 取舍同 ReceiveOrderService.confirmLock：db profile 事务边界下的乐观锁方案见 PR 记录的后续项。
+    private val confirmLock = Any()
+
+    fun confirm(code: String): PurchaseReturnResponse = synchronized(confirmLock) {
         val pr = findByCode(code)
             ?: throw BusinessException(BusinessException.RETURN_NOT_FOUND, "退货单不存在: $code")
         if (pr.status != PurchaseReturnStatus.SUBMITTED) {
@@ -168,7 +173,7 @@ class PurchaseReturnService(
         pr.status = PurchaseReturnStatus.RETURNED
         generateSettlementItem(pr)
 
-        return toResponse(pr)
+        toResponse(pr)
     }
 
     /** 校验本次退货量 ≤ 已收 − 已退（RETURNED 退货单累计；confirm 时排除自身）。 */
