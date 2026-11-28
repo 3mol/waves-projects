@@ -56,10 +56,11 @@ class GenericRestExporter(
     objectMapper: ObjectMapper,
     private val baseUrl: String,
     private val authProperties: WavesAuthProperties? = null,
+    restClientBuilder: RestClient.Builder? = null,
 ) : cc.miaooo.waves.task.handler.Exporter {
 
     private val log = LoggerFactory.getLogger(javaClass)
-    private val client: RestClient = RestClient.create()
+    private val client: RestClient = (restClientBuilder?.clone() ?: RestClient.builder()).build()
     private val mapper: ObjectMapper = objectMapper
 
     override val type: String = descriptor.type

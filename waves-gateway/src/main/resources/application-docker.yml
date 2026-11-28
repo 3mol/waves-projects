@@ -252,6 +252,48 @@ spring:
             - 'Path=/api/iam/**'
           filters:
             - 'RewritePath=/api/iam/(?<segment>.*), /api/iam/${segment}'
+        # ops-order-service
+        - id: ops-order-service
+          uri: http://waves-order:8082
+          predicates:
+            - 'Path=/api/ops/waves-order/**'
+          filters:
+            - 'RewritePath=/api/ops/waves-order/(?<segment>.*), /api/ops/waves-order/${segment}'
+        # ops-purchase-service
+        - id: ops-purchase-service
+          uri: http://waves-purchase:8085
+          predicates:
+            - 'Path=/api/ops/waves-purchase/**'
+          filters:
+            - 'RewritePath=/api/ops/waves-purchase/(?<segment>.*), /api/ops/waves-purchase/${segment}'
+        # ops-logistics-service
+        - id: ops-logistics-service
+          uri: http://waves-logistics:8088
+          predicates:
+            - 'Path=/api/ops/waves-logistics/**'
+          filters:
+            - 'RewritePath=/api/ops/waves-logistics/(?<segment>.*), /api/ops/waves-logistics/${segment}'
+        # ops-transfer-service
+        - id: ops-transfer-service
+          uri: http://waves-transfer:8087
+          predicates:
+            - 'Path=/api/ops/waves-transfer/**'
+          filters:
+            - 'RewritePath=/api/ops/waves-transfer/(?<segment>.*), /api/ops/waves-transfer/${segment}'
+        # ops-inventory-service
+        - id: ops-inventory-service
+          uri: http://waves-inventory:8086
+          predicates:
+            - 'Path=/api/ops/waves-inventory/**'
+          filters:
+            - 'RewritePath=/api/ops/waves-inventory/(?<segment>.*), /api/ops/waves-inventory/${segment}'
+        # ops-settlement-service
+        - id: ops-settlement-service
+          uri: http://waves-settlement:8083
+          predicates:
+            - 'Path=/api/ops/waves-settlement/**'
+          filters:
+            - 'RewritePath=/api/ops/waves-settlement/(?<segment>.*), /api/ops/waves-settlement/${segment}'
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:waves-redis}

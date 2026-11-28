@@ -38,6 +38,7 @@ import { Route as AuthedOrdersSyncIndexRouteImport } from './routes/_authed/orde
 import { Route as AuthedOrdersSalesOrdersIndexRouteImport } from './routes/_authed/orders/sales-orders/index'
 import { Route as AuthedOrdersPackagesIndexRouteImport } from './routes/_authed/orders/packages/index'
 import { Route as AuthedOrdersFulfillmentOrdersIndexRouteImport } from './routes/_authed/orders/fulfillment-orders/index'
+import { Route as AuthedOpsEventsIndexRouteImport } from './routes/_authed/ops/events/index'
 import { Route as AuthedLogisticsShipmentsIndexRouteImport } from './routes/_authed/logistics/shipments/index'
 import { Route as AuthedLogisticsMultiPackageShipmentsIndexRouteImport } from './routes/_authed/logistics/multi-package-shipments/index'
 import { Route as AuthedLogisticsFreightTemplatesIndexRouteImport } from './routes/_authed/logistics/freight-templates/index'
@@ -225,6 +226,11 @@ const AuthedOrdersFulfillmentOrdersIndexRoute =
     path: '/orders/fulfillment-orders/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedOpsEventsIndexRoute = AuthedOpsEventsIndexRouteImport.update({
+  id: '/ops/events/',
+  path: '/ops/events/',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedLogisticsShipmentsIndexRoute =
   AuthedLogisticsShipmentsIndexRouteImport.update({
     id: '/logistics/shipments/',
@@ -438,6 +444,7 @@ export interface FileRoutesByFullPath {
   '/logistics/freight-templates/': typeof AuthedLogisticsFreightTemplatesIndexRoute
   '/logistics/multi-package-shipments/': typeof AuthedLogisticsMultiPackageShipmentsIndexRoute
   '/logistics/shipments/': typeof AuthedLogisticsShipmentsIndexRoute
+  '/ops/events/': typeof AuthedOpsEventsIndexRoute
   '/orders/fulfillment-orders/': typeof AuthedOrdersFulfillmentOrdersIndexRoute
   '/orders/packages/': typeof AuthedOrdersPackagesIndexRoute
   '/orders/sales-orders/': typeof AuthedOrdersSalesOrdersIndexRoute
@@ -497,6 +504,7 @@ export interface FileRoutesByTo {
   '/logistics/freight-templates': typeof AuthedLogisticsFreightTemplatesIndexRoute
   '/logistics/multi-package-shipments': typeof AuthedLogisticsMultiPackageShipmentsIndexRoute
   '/logistics/shipments': typeof AuthedLogisticsShipmentsIndexRoute
+  '/ops/events': typeof AuthedOpsEventsIndexRoute
   '/orders/fulfillment-orders': typeof AuthedOrdersFulfillmentOrdersIndexRoute
   '/orders/packages': typeof AuthedOrdersPackagesIndexRoute
   '/orders/sales-orders': typeof AuthedOrdersSalesOrdersIndexRoute
@@ -558,6 +566,7 @@ export interface FileRoutesById {
   '/_authed/logistics/freight-templates/': typeof AuthedLogisticsFreightTemplatesIndexRoute
   '/_authed/logistics/multi-package-shipments/': typeof AuthedLogisticsMultiPackageShipmentsIndexRoute
   '/_authed/logistics/shipments/': typeof AuthedLogisticsShipmentsIndexRoute
+  '/_authed/ops/events/': typeof AuthedOpsEventsIndexRoute
   '/_authed/orders/fulfillment-orders/': typeof AuthedOrdersFulfillmentOrdersIndexRoute
   '/_authed/orders/packages/': typeof AuthedOrdersPackagesIndexRoute
   '/_authed/orders/sales-orders/': typeof AuthedOrdersSalesOrdersIndexRoute
@@ -619,6 +628,7 @@ export interface FileRouteTypes {
     | '/logistics/freight-templates/'
     | '/logistics/multi-package-shipments/'
     | '/logistics/shipments/'
+    | '/ops/events/'
     | '/orders/fulfillment-orders/'
     | '/orders/packages/'
     | '/orders/sales-orders/'
@@ -678,6 +688,7 @@ export interface FileRouteTypes {
     | '/logistics/freight-templates'
     | '/logistics/multi-package-shipments'
     | '/logistics/shipments'
+    | '/ops/events'
     | '/orders/fulfillment-orders'
     | '/orders/packages'
     | '/orders/sales-orders'
@@ -738,6 +749,7 @@ export interface FileRouteTypes {
     | '/_authed/logistics/freight-templates/'
     | '/_authed/logistics/multi-package-shipments/'
     | '/_authed/logistics/shipments/'
+    | '/_authed/ops/events/'
     | '/_authed/orders/fulfillment-orders/'
     | '/_authed/orders/packages/'
     | '/_authed/orders/sales-orders/'
@@ -966,6 +978,13 @@ declare module '@tanstack/react-router' {
       path: '/orders/fulfillment-orders'
       fullPath: '/orders/fulfillment-orders/'
       preLoaderRoute: typeof AuthedOrdersFulfillmentOrdersIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/ops/events/': {
+      id: '/_authed/ops/events/'
+      path: '/ops/events'
+      fullPath: '/ops/events/'
+      preLoaderRoute: typeof AuthedOpsEventsIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/logistics/shipments/': {
@@ -1213,6 +1232,7 @@ interface AuthedRouteChildren {
   AuthedLogisticsFreightTemplatesIndexRoute: typeof AuthedLogisticsFreightTemplatesIndexRoute
   AuthedLogisticsMultiPackageShipmentsIndexRoute: typeof AuthedLogisticsMultiPackageShipmentsIndexRoute
   AuthedLogisticsShipmentsIndexRoute: typeof AuthedLogisticsShipmentsIndexRoute
+  AuthedOpsEventsIndexRoute: typeof AuthedOpsEventsIndexRoute
   AuthedOrdersFulfillmentOrdersIndexRoute: typeof AuthedOrdersFulfillmentOrdersIndexRoute
   AuthedOrdersPackagesIndexRoute: typeof AuthedOrdersPackagesIndexRoute
   AuthedOrdersSalesOrdersIndexRoute: typeof AuthedOrdersSalesOrdersIndexRoute
@@ -1279,6 +1299,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedLogisticsMultiPackageShipmentsIndexRoute:
     AuthedLogisticsMultiPackageShipmentsIndexRoute,
   AuthedLogisticsShipmentsIndexRoute: AuthedLogisticsShipmentsIndexRoute,
+  AuthedOpsEventsIndexRoute: AuthedOpsEventsIndexRoute,
   AuthedOrdersFulfillmentOrdersIndexRoute:
     AuthedOrdersFulfillmentOrdersIndexRoute,
   AuthedOrdersPackagesIndexRoute: AuthedOrdersPackagesIndexRoute,

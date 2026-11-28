@@ -1,6 +1,7 @@
-import { hasPermission } from "@/lib/auth/auth-store"
+import { hasPermission, hasRole } from "@/lib/auth/auth-store"
 import type { AuthUser } from "@/lib/schemas/auth"
 import {
+  Activity,
   ArrowLeftRight,
   Boxes,
   ListTodo,
@@ -16,7 +17,15 @@ import {
 export interface NavChild {
   label: string
   to: string
-  permission: string
+  permission?: string
+  role?: string
+}
+
+export function canAccessNavChild(child: NavChild, user: AuthUser | null): boolean {
+  if (!user) return false
+  if (child.role) return hasRole(child.role, user)
+  if (child.permission) return hasPermission(child.permission, user)
+  return true
 }
 
 export interface NavGroup {
@@ -175,6 +184,12 @@ export const navSections: NavSection[] = [
           { label: "角色权限", to: "/system/roles", permission: "iam:role:read" },
         ],
       },
+      {
+        label: "系统运维",
+        icon: Activity,
+        prefix: "/ops",
+        children: [{ label: "事件与死信运维", to: "/ops/events", role: "ADMIN" }],
+      },
     ],
   },
 ]
@@ -186,7 +201,7 @@ export function findFirstPermittedRoute(
   for (const section of sections) {
     for (const group of section.groups) {
       for (const child of group.children) {
-        if (hasPermission(child.permission, user)) {
+        if (canAccessNavChild(child, user)) {
           return child.to
         }
       }
@@ -205,9 +220,7 @@ export function filterNavSections(
     .map((section) => {
       const groups = section.groups
         .map((group) => {
-          const permittedChildren = group.children.filter((child) =>
-            hasPermission(child.permission, user),
-          )
+          const permittedChildren = group.children.filter((child) => canAccessNavChild(child, user))
           if (permittedChildren.length === 0) return null
           if (!trimmed) {
             return { ...group, children: permittedChildren }

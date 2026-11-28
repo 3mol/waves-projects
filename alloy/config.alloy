@@ -1,0 +1,99 @@
+// Waves 容器日志采集配置（Grafana Alloy）
+
+// 1. 通过 Docker Socket 发现所有 waves-* 容器
+discovery.docker "waves" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "10s"
+
+  filter {
+    name   = "name"
+    values = ["waves-"]
+  }
+}
+
+// 2. 过滤监控自身容器并规范化低基数标签
+discovery.relabel "waves_logs" {
+  targets = []
+
+  // 排除监控组件自身容器，防止日志采集回环
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(waves-(?:loki|alloy|tempo|prometheus|grafana|kafka-exporter))"
+    action        = "drop"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "service_name"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "compose_service"
+  }
+}
+
+// 3. 采集容器日志流并应用 relabel_rules
+loki.source.docker "waves" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.waves.targets
+  relabel_rules = discovery.relabel.waves_logs.rules
+  forward_to    = [loki.process.waves_json.receiver]
+}
+
+// 4. 解析 Spring Boot 3.4 logstash JSON 字段；非 JSON 行透传保留不丢弃
+loki.process "waves_json" {
+  stage.json {
+    expressions = {
+      service = "service",
+      level   = "level",
+      logger  = "logger_name",
+      traceId = "traceId",
+      spanId  = "spanId",
+    }
+  }
+
+  stage.labels {
+    values = {
+      service      = "",
+      service_name = "service",
+      level        = "",
+    }
+  }
+
+  // 高基数字段写入 Loki v3 Structured Metadata，避免标签基数爆炸
+  stage.structured_metadata {
+    values = {
+      traceId = "",
+      spanId  = "",
+      logger  = "",
+    }
+  }
+
+  forward_to = [loki.write.loki.receiver]
+}
+
+// 5. 写入 Grafana Loki
+loki.write "loki" {
+  endpoint {
+    url = "http://waves-loki:3100/loki/api/v1/push"
+  }
+}

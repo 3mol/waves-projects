@@ -1,0 +1,247 @@
+package cc.miaooo.waves.eventing.ops
+
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.exception.CommonExceptionHandlingAutoConfiguration
+import cc.miaooo.waves.common.security.AuthHeaders
+import cc.miaooo.waves.common.security.AuthPrincipal
+import cc.miaooo.waves.common.security.PrincipalType
+import cc.miaooo.waves.common.security.WavesAuthProperties
+import cc.miaooo.waves.common.security.WavesAuthTokenCodec
+import cc.miaooo.waves.common.security.WavesServletSecurityAutoConfiguration
+import cc.miaooo.waves.eventing.dlt.DeadLetterRecord
+import cc.miaooo.waves.eventing.dlt.DltArchiveStore
+import cc.miaooo.waves.eventing.dlt.DltReplayBatchResult
+import cc.miaooo.waves.eventing.dlt.DltReplayService
+import cc.miaooo.waves.eventing.dlt.DltStatus
+import cc.miaooo.waves.eventing.outbox.OutboxRecord
+import cc.miaooo.waves.eventing.outbox.OutboxRelay
+import cc.miaooo.waves.eventing.outbox.OutboxStatus
+import cc.miaooo.waves.eventing.outbox.OutboxStore
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
+import org.springframework.boot.autoconfigure.AutoConfigurations
+import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConfiguration
+import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration
+import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner
+import org.springframework.boot.web.servlet.FilterRegistrationBean
+import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import java.time.Instant
+import java.util.function.Supplier
+
+class EventOpsControllerWebTest {
+
+    private val runner = WebApplicationContextRunner()
+        .withConfiguration(
+            AutoConfigurations.of(
+                JacksonAutoConfiguration::class.java,
+                HttpMessageConvertersAutoConfiguration::class.java,
+                WebMvcAutoConfiguration::class.java,
+                CommonExceptionHandlingAutoConfiguration::class.java,
+                WavesServletSecurityAutoConfiguration::class.java,
+                EventOpsAutoConfiguration::class.java,
+            ),
+        )
+        .withPropertyValues(
+            "spring.application.name=waves-order",
+            "waves.auth.enforce=true",
+            "waves.auth.require-annotation-by-default=true",
+            "waves.auth.permission-report.enabled=false",
+        )
+
+    @Test
+    fun `EventOpsAutoConfiguration backs off without stores and activates for Outbox-only or DLT-only`() {
+        runner.run { ctx ->
+            assertThat(ctx).doesNotHaveBean(EventOpsController::class.java)
+        }
+
+        runner
+            .withBean(OutboxStore::class.java, Supplier { mock(OutboxStore::class.java) })
+            .run { ctx ->
+                assertThat(ctx).hasSingleBean(EventOpsController::class.java)
+            }
+
+        runner
+            .withBean(DltArchiveStore::class.java, Supplier { mock(DltArchiveStore::class.java) })
+            .run { ctx ->
+                assertThat(ctx).hasSingleBean(EventOpsController::class.java)
+            }
+    }
+
+    @Test
+    fun `ops endpoints enforce ADMIN role and serve Outbox and DLT operations`() {
+        val outboxStore = mock(OutboxStore::class.java)
+        val outboxRelay = mock(OutboxRelay::class.java)
+        val dltStore = mock(DltArchiveStore::class.java)
+        val dltReplay = mock(DltReplayService::class.java)
+
+        val now = Instant.now()
+        val deadOutbox = OutboxRecord(
+            id = 11L,
+            eventId = "evt-outbox-11",
+            topic = "SalesOrderReceivableRequested",
+            eventKey = "SO-11",
+            eventType = "cc.miaooo.waves.common.event.SalesOrderReceivableRequested",
+            payloadJson = "{}",
+            traceparent = null,
+            status = OutboxStatus.DEAD,
+            retryCount = 10,
+            nextRetryAt = now,
+            lastError = "Kafka timeout",
+            createdAt = now,
+            sentAt = null,
+        )
+        val retriedOutbox = deadOutbox.copy(status = OutboxStatus.PENDING, retryCount = 0, lastError = null)
+        `when`(outboxStore.list(null, null, 0, 20))
+            .thenReturn(PageResponse(content = listOf(deadOutbox), total = 1L, page = 0, size = 20))
+        `when`(outboxStore.findById(11L)).thenReturn(deadOutbox, retriedOutbox)
+        `when`(outboxStore.resetToPending(11L, now)).thenReturn(true)
+        // OutboxRelay.reset uses default Instant.now(), match with any non-null helper
+        `when`(outboxStore.resetToPending(org.mockito.ArgumentMatchers.eq(11L), org.mockito.ArgumentMatchers.any() ?: now))
+            .thenReturn(true)
+
+        val dltRecord = DeadLetterRecord(
+            id = 21L,
+            originalTopic = "PlatformOrderReceived",
+            originalPartition = 0,
+            originalOffset = 5L,
+            dltTopic = "PlatformOrderReceived-dlt",
+            consumerGroup = "waves-order",
+            eventId = "evt-dlt-21",
+            eventKey = "PORD-21",
+            eventType = "cc.miaooo.waves.common.event.PlatformOrderReceived",
+            payloadJson = "{}",
+            traceparent = null,
+            exceptionClass = "BusinessException",
+            exceptionMessage = "missing sku",
+            stacktrace = "trace",
+            status = DltStatus.OPEN,
+            replayCount = 0,
+            replayedAt = null,
+            resolutionNote = null,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val replayedDlt = dltRecord.copy(status = DltStatus.REPLAYED, replayCount = 1, replayedAt = now)
+        val ignoredDlt = dltRecord.copy(status = DltStatus.IGNORED, resolutionNote = "skip")
+
+        `when`(dltStore.list(null, null, 0, 20))
+            .thenReturn(PageResponse(content = listOf(dltRecord), total = 1L, page = 0, size = 20))
+        `when`(dltStore.findById(21L)).thenReturn(dltRecord)
+        `when`(dltReplay.replay(21L)).thenReturn(replayedDlt)
+        `when`(dltReplay.replayBatch(listOf(21L))).thenReturn(DltReplayBatchResult(1, 1, 0, emptyList()))
+        `when`(dltReplay.ignore(21L, "skip")).thenReturn(ignoredDlt)
+
+        runner
+            .withBean(OutboxStore::class.java, Supplier { outboxStore })
+            .withBean(OutboxRelay::class.java, Supplier { outboxRelay })
+            .withBean(DltArchiveStore::class.java, Supplier { dltStore })
+            .withBean(DltReplayService::class.java, Supplier { dltReplay })
+            .run { ctx ->
+                val props = ctx.getBean(WavesAuthProperties::class.java)
+                val authFilter = ctx.getBean("wavesAuthContextFilterRegistration", FilterRegistrationBean::class.java).filter!!
+                val mockMvc: MockMvc = MockMvcBuilders.webAppContextSetup(ctx)
+                    .addFilters<DefaultMockMvcBuilder>(authFilter)
+                    .build()
+
+                val operatorCtx = WavesAuthTokenCodec.sign(
+                    AuthPrincipal(
+                        type = PrincipalType.USER,
+                        userCode = "U-OP",
+                        username = "operator",
+                        roles = setOf("OPERATOR"),
+                        permissions = setOf("order:sales:read"),
+                    ),
+                    props.internalSecret,
+                )
+                val adminCtx = WavesAuthTokenCodec.sign(
+                    AuthPrincipal(
+                        type = PrincipalType.USER,
+                        userCode = "U-ADMIN",
+                        username = "admin",
+                        roles = setOf(AuthHeaders.ROLE_ADMIN),
+                        permissions = setOf(AuthHeaders.WILDCARD_PERMISSION),
+                    ),
+                    props.internalSecret,
+                )
+
+                // 未认证 -> 401
+                mockMvc.perform(get("/api/ops/waves-order/outbox"))
+                    .andExpect(status().isUnauthorized())
+
+                // 非 ADMIN (OPERATOR) -> 403
+                mockMvc.perform(
+                    get("/api/ops/waves-order/dlt")
+                        .header(AuthHeaders.HEADER_AUTH_CONTEXT, operatorCtx),
+                ).andExpect(status().isForbidden())
+
+                // ADMIN 查 Outbox + 重试
+                mockMvc.perform(
+                    get("/api/ops/waves-order/outbox")
+                        .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx),
+                )
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(200))
+                    .andExpect(jsonPath("$.data.content[0].id").value(11))
+
+                mockMvc.perform(
+                    post("/api/ops/waves-order/outbox/11/retry")
+                        .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx),
+                )
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(200))
+                    .andExpect(jsonPath("$.data.status").value("PENDING"))
+                verify(outboxRelay).signalDispatch()
+
+                // ADMIN 查 DLT + 重放 + 批量 + 忽略
+                mockMvc.perform(
+                    get("/api/ops/waves-order/dlt")
+                        .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx),
+                )
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.total").value(1))
+
+                mockMvc.perform(
+                    get("/api/ops/waves-order/dlt/21")
+                        .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx),
+                )
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.originalTopic").value("PlatformOrderReceived"))
+
+                mockMvc.perform(
+                    post("/api/ops/waves-order/dlt/21/replay")
+                        .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx),
+                )
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("REPLAYED"))
+
+                mockMvc.perform(
+                    post("/api/ops/waves-order/dlt/replay-batch")
+                        .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""{"ids":[21]}"""),
+                )
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.succeeded").value(1))
+
+                mockMvc.perform(
+                    post("/api/ops/waves-order/dlt/21/ignore")
+                        .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""{"note":"skip"}"""),
+                )
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("IGNORED"))
+            }
+    }
+}

@@ -1,8 +1,8 @@
 # Waves 产品路线图
 
-> 最后更新：2026-11-27
+> 最后更新：2026-11-28
 >
-> 当前原则：**先稳定，再生产化，按需演进平台体验，最后大规模业务增量**。全仓 21 项审计缺陷（#10–#30）与阶段 0 收尾均已清零；阶段 1.1 **鉴权与 RBAC 权限体系**（`waves-auth` 单 Token + Redis + `BasePermission` 自动上报 + 全服务 RBAC + IAM 管理台）已全面落地；下一主线推进阶段 1 其余生产化事项（全链路可观测、Outbox/DLT 与运维基线），基础数据治理、财务成本核算及大型新业务域统一纳入阶段 3 后置推进。
+> 当前原则：**先稳定，再生产化，按需演进平台体验，最后大规模业务增量**。全仓 21 项审计缺陷（#10–#30）与阶段 0 收尾均已清零；阶段 1.1 **鉴权与 RBAC 权限体系**（`waves-auth` 单 Token + Redis + `BasePermission` 自动上报 + 全服务 RBAC + IAM 管理台）与阶段 1.2 **可观测性与事件可靠性**（OpenTelemetry 全链路 `traceId` + Tempo + Loki/Grafana Alloy 结构化日志 + Prometheus 告警/Grafana 看板 + Transactional Outbox + DLT 自动归档与管理员前端运维面板 `/ops/events`）均已落地；下一步推进阶段 1.3 **运维基线**，基础数据治理、财务成本核算及大型新业务域统一纳入阶段 3 后置推进。
 
 ## 一、当前状态
 
@@ -10,7 +10,7 @@
 
 | 服务 | 端口 | 业务域 | 状态 |
 |------|------|--------|------|
-| `waves-gateway` | 8080 | API 网关 | 已实现（YAML 维护，35 条路由 + 全局 Redis 会话校验与签名透传） |
+| `waves-gateway` | 8080 | API 网关 | 已实现（YAML 维护，41 条路由 + 全局 Redis 会话校验与签名透传 + `X-Trace-Id` 透传） |
 | `waves-goods` | 8081 | 商品中心 | 已实现 |
 | `waves-order` | 8082 | 销售订单 / 履约 / 包裹 | 已实现 |
 | `waves-settlement` | 8083 | 结算 | 已实现 |
@@ -30,23 +30,23 @@
   - 跨服务已投产（6 类）：`PlatformOrderReceived`（order-sync → order）、`ShipmentCompleted`（logistics → inventory / transfer）、`SalesOrderReceivableRequested`（order → settlement）、`PurchaseInboundSettlementRequested`（purchase → settlement）、`PurchaseReturnSettlementRequested`（purchase → settlement）、`ShipmentFreightSettlementRequested`（logistics → settlement）。
   - 跨服务预留（1 类）：`TransferCompleted`（transfer 生产，预留给未来财务成本核算与统计模块消费）。
   - 调拨域内聚合协作（10 类）：`TransferOrderConfirmed`、`TransferOrderCancelled`、`TransferPlanCancelled` 以及 7 类 `TransferFulfillment*` 事件，通过 Kafka 异步推进聚合状态，避免跨聚合事务双写。
-  - 事件可靠性基础：发布端发送 Future 失败可观测；消费端 3 次重试 + DLT 死信兜底与 settlement DLT 序列化已修复生效。
+  - 事件可靠性与可观测性：`X-Trace-Id` 网关/Servlet 响应头 + OpenTelemetry/Tempo 链路追踪 + Loki/Grafana Alloy 结构化日志聚合（Tempo ↔ Loki 双向串联）+ Prometheus 11 条告警规则/Grafana 双看板 + `waves-kafka-exporter` Lag 监控；4 个持久化 Producer 服务启用 Transactional Outbox（单业务事务原子落库 + `afterCommit` 异步排空/退避重试）；4 个持久化 Consumer 服务启用统一 `dead_letter_event` 归档、`/api/ops/waves-<svc>/**` 管理员重试/重放接口及前端 `/ops/events` 运维面板（含 `ShipmentCompletedConsumer` 幂等加固）；`outbox_event` / `dead_letter_event` DDL 统一收敛在 `waves-eventing` classpath 按独立 Flyway 历史表自动迁移。
 - **认证与 RBAC 鉴权**：独立 `waves-auth`（`:8092`）+ Redis（`waves-redis`）实现单 Opaque Token 会话（滑动续期、防爆破锁定、在线会话查询与毫秒级踢下线）；网关统一鉴权并 HMAC 签名注入 `X-Waves-Auth-Context`，全服务默认闭环校验 Controller 声明的 `BasePermission` 权限并启动异步上报聚合动态权限树；前端已落地 `/login`、`/403`、菜单/按钮级 `<PermissionGate>` 守卫以及 `/system/users` & `/system/roles` IAM 管理台。
 - **持久化与基础设施**：默认 `in-memory`；`db` profile = PostgreSQL 16 + Spring Data JPA + Flyway（9 个持久化服务独立 database）+ Redis 7（会话与授权缓存），`docker compose` 默认以 `db` 启动且已加固 `service_healthy` 依赖、重启策略与内存上限；单据创建原子化与 DB 行锁/乐观锁映射已加固。
 - **架构与契约一致性**：`GlobalExceptionHandler` 自动配置下沉至 `waves-common`；Feign 契约统一使用 `ResponseDto.unwrapOrThrow` 与标准 404 语义；4 个 `clients/*-client` 均已补齐契约测试。
-- **前端工程**：覆盖 7 个业务域 + 任务中心 + 系统权限管理（`/system/users` & `/system/roles`），独立 pnpm 工程经网关访问后端；调拨计划/调拨单/履约单全套页面与 B2 风格、服务端状态筛选 + `/stats` 接口已落地；SKU 导入/导出已对接任务中心与在线表格预检查；已引入 Vitest 单测基线与 Storybook 8 调试台，CI 已接入 lint / typecheck / test / build。
-- **CI 与监控**：PR/push 触发基于 `.github/scripts/affected-modules.py` 的差异测试（模块清单单一事实源）与 JaCoCo 覆盖率汇总；Actuator + Prometheus + Grafana 已内置 compose。
+- **前端工程**：覆盖 7 个业务域 + 任务中心 + 系统权限管理（`/system/users` & `/system/roles`）+ 事件与死信运维（`/ops/events`），独立 pnpm 工程经网关访问后端；调拨计划/调拨单/履约单全套页面与 B2 风格、服务端状态筛选 + `/stats` 接口已落地；SKU 导入/导出已对接任务中心与在线表格预检查；已引入 Vitest 单测基线与 Storybook 8 调试台，CI 已接入 lint / typecheck / test / build。
+- **CI 与监控**：PR/push 触发基于 `.github/scripts/affected-modules.py` 的差异测试（模块清单单一事实源）与 JaCoCo 覆盖率汇总；Actuator + Prometheus + Tempo + Loki/Alloy + Kafka Exporter + Grafana 已内置 compose。
 
 ### 当前限制
 
-- 默认 `in-memory`，重启即丢数据；生产使用必须切 `db`。
+- 默认 `in-memory`，重启即丢数据；生产使用必须切 `db`（`Transactional Outbox` 与 `DLT` 数据库归档仅在 `db` profile 激活）。
 - 开发默认内置 `WAVES_AUTH_INTERNAL_SECRET` 示例密钥，生产部署时需通过环境变量覆盖（不入库）。
-- 有 Prometheus 基础指标，但缺全链路 `traceId` / OpenTelemetry 追踪、结构化日志聚合与告警规则。
-- Kafka 尚未引入 Transactional Outbox（极端进程崩溃下仍存在业务写库与消息发送非原子窗口），全仓 DLT 缺少消费重放机制与积压告警。
-- E2E（`waves-test` 10 组集成测试）与 `db` profile 冒烟已通过 `.github/workflows/e2e.yml` 接入 nightly 与手动 `workflow_dispatch`，但暂未作为每个 PR 的阻断门禁（仅在夜间/手动全栈运行）。
+- 已有全链路 OpenTelemetry/Tempo、Loki/Grafana Alloy 日志检索与 Prometheus Alert Rules，暂未配置 Alertmanager 外部告警通知渠道（邮件/Webhook/企微/Slack 等按需补齐）。
+- E2E（`waves-test` 11 组集成测试）与 `db` profile 冒烟已通过 `.github/workflows/e2e.yml` 接入 nightly 与手动 `workflow_dispatch`，但暂未作为每个 PR 的阻断门禁（仅在夜间/手动全栈运行）。
 - 单测覆盖仍不均衡：`waves-logistics` 仍无单测，`goods` / `purchase` / `inventory` 覆盖仍偏薄；JaCoCo 仅接入 4 个模块（`order-sync` / `settlement` / `task` / `transfer`）且无覆盖率门禁；前端已有 Vitest 工具/契约/权限组件测试，但列表/表单深层交互与浏览器端 E2E 仍待补齐。
 - 声明式导入/导出框架当前仅试点 `goods.sku`，配置外部化（#48）尚未落地；`waves-task` 文件存储默认落本地磁盘，未支持多实例共享对象存储。
 - 无服务发现/配置中心；跨服务一致性依赖事件最终一致，没有分布式事务。
+- `/ops/events`「事件与死信运维」当前在前端静态维护服务与 Topic 清单（`waves-frontend/src/lib/schemas/ops.ts` 中的 `DLT_OPS_SERVICES` / `OUTBOX_OPS_SERVICES`），后续需优化为后端接口动态查询。
 
 ## 二、当前判断
 
@@ -83,12 +83,12 @@
 - [x] 前端登录/登出/修改密码、`_authed` 路由守卫、菜单权限过滤、`<PermissionGate>` 按钮守卫、`/403` 页及 `/system/users`、`/system/roles` IAM 管理后台（含动态权限树配置）。
 - 详细方案见 [`docs/rbac-auth-design.md`](rbac-auth-design.md)。
 
-### 2. 可观测性与事件可靠性（1–2 周）
+### 2. 可观测性与事件可靠性（✅ 已完成）
 
-- 网关注入 `traceId`；全服务接入 OpenTelemetry 跨服务链路追踪与结构化日志输出（日志携带 `traceId`）。
-- Prometheus 告警规则 + Grafana dashboard as code（纳入版本管理）。
-- 补齐事件最终一致闭环：引入 **Transactional Outbox**（承接 #17，消除 DB 提交与 Kafka 发送之间的极端崩溃窗口）；补全全仓 **DLT 死信消费/重放与积压监控**（承接 #18）。
-- 验收：一次请求可跨服务串联追踪；异常/积压触发告警；死信消息可观测、可人工重放。
+- [x] 网关注入并统一回写 `X-Trace-Id`；全 11 服务接入 OpenTelemetry OTLP（Tempo）跨服务/Kafka/`waves-task` 异步链路追踪与 `logstash` JSON + Loki/Grafana Alloy 结构化日志聚合（Tempo ↔ Loki 双向跳转）。
+- [x] 补齐 HTTP 异常与调拨失败指标、引入 `waves-kafka-exporter`，交付 Prometheus 11 条告警规则（`prometheus/rules/`）与 Grafana 双看板 dashboard as code。
+- [x] 补齐事件最终一致闭环：4 个持久化 Producer 服务接入 **Transactional Outbox**（单事务原子落库 + `afterCommit` 唤醒/退避重试 + per-key SQL FIFO）；4 个持久化 Consumer 服务接入 **DLT 自动归档与 `/api/ops/waves-<svc>/**` 管理员重试/重放接口**（`waves-inventory` `ShipmentCompletedConsumer` 幂等加固），DDL 统一收敛于 `waves-eventing` classpath 独立 Flyway 迁移；前端上线仅 `ADMIN` 可见的 `/ops/events`「事件与死信运维」工作台。
+- 详细方案见 [`docs/observability-and-event-reliability-design.md`](observability-and-event-reliability-design.md)。
 
 ### 3. 运维基线（3–5 天）
 
@@ -96,6 +96,7 @@
 - 密钥与敏感配置外置（不入库）。
 - `waves-task` 文件存储增加 S3 / MinIO 对象存储实现，解除多副本部署的本地磁盘限制。
 - 服务发现/配置中心（如 Nacos）按最终部署形态按需引入。
+- 事件与死信运维（`/ops/events`）服务清单与 Topic 列表由前端静态写死改造为后端接口动态查询（聚合已启用 Outbox/DLT 的服务及对应 Topic）。
 - 验收：滚动重启不丢在途请求；敏感配置不入库；task 文件可跨实例读写。
 
 **出口标准**：未登录访问被拒；请求可跨服务追踪；事件投递具备 Outbox + DLT 闭环；E2E 在 CI 可一键复跑。
@@ -156,7 +157,7 @@
 
 ```mermaid
 flowchart TB
-    GW["waves-gateway :8080<br/>统一入口（35 条 YAML 路由 + Redis 鉴权）"]
+    GW["waves-gateway :8080<br/>统一入口（41 条 YAML 路由 + Redis 鉴权）"]
 
     subgraph AuthInfra["认证与会话"]
         AU["waves-auth :8092<br/>登录 / IAM / 动态权限树"]
@@ -222,11 +223,12 @@ flowchart TB
 | 契约收敛 | [`clients-module-consolidation-design.md`](clients-module-consolidation-design.md) |
 | 持久化与分页 | [`persistence-design.md`](persistence-design.md)、[`postgresql-jpa-flyway-design.md`](postgresql-jpa-flyway-design.md)、[`pagination-design.md`](pagination-design.md) |
 | Kafka 事件 | [`kafka-domain-event-design.md`](kafka-domain-event-design.md) |
-| 监控 | [`Prometheus-Grafana.md`](Prometheus-Grafana.md) |
+| 监控 | [`Prometheus-Grafana.md`](Prometheus-Grafana.md)、[`observability-and-event-reliability-design.md`](observability-and-event-reliability-design.md) |
 | 前端 | [`frontend-architecture-design.md`](frontend-architecture-design.md)、[`frontend-two-level-menu.md`](frontend-two-level-menu.md)、[`frontend-missing-endpoints-design.md`](frontend-missing-endpoints-design.md) |
 
 ## 十一、最近变更
 
+- **2026-11-28**：完成阶段 1.2 **可观测性与事件可靠性**（[`docs/observability-and-event-reliability-design.md`](observability-and-event-reliability-design.md)）：全 11 服务接入 OpenTelemetry/Tempo 链路追踪、`X-Trace-Id` 响应头与 Loki/Grafana Alloy 结构化日志聚合（Tempo ↔ Loki 双向关联）；交付 `waves-kafka-exporter`、Prometheus 11 条告警规则与 Grafana 双看板；实现 `waves-eventing` 统一 classpath Flyway 迁移的 Transactional Outbox、DLT 自动归档/去重/重放引擎与 `@RequireRole("ADMIN")` `/api/ops/waves-<svc>/**` 运维接口，上线仅 `ADMIN` 可见的前端 `/ops/events`「事件与死信运维」工作台，并补齐 `ShipmentCompletedConsumer` 消费幂等及 `ObservabilityEventReliabilityE2ETest`。
 - **2026-11-27**：完成阶段 1.1 **全链路认证与 RBAC 权限体系**（阶段 A/B/C，[`docs/rbac-auth-design.md`](rbac-auth-design.md)）：新建 `waves-auth`（`:8092`）与 Redis 会话底座、实现 `BasePermission` 自动扫描上报与全服务默认拒绝拦截、补齐网关 Cookie/CSRF/Bearer 鉴权与 `waves-task`/Feign 内部签名透传，并上线前端登录页、权限守卫、`/system/users` 与 `/system/roles` IAM 管理后台及 `AuthRbacE2ETest`。
 - **2026-11-27**：完成阶段 0 第 1–4 步全部收尾事项（#60–#63）：新增运维与排障单一事实源 [`docs/runbook.md`](runbook.md)，修正 `docker-compose.yml` 过时注释，同步 `README.md` / `QUICKSTART.md` / `PROJECT_SUMMARY.md` / `.agents/rules/` / `AGENTS.md` 并清理已退役 `.sh` 测试脚本指引，阶段 0 出口标准达成。
 - **2026-11-26**：更新路线图阶段 3 规划，新增【基础数据】（数据字典设计拟启用 `waves-base`、仓库新增 ISO 3166-1 二字国家编码）与【财务】（采购单与采购成本、仓库存货成本计算）路线项及模块衔接关系。

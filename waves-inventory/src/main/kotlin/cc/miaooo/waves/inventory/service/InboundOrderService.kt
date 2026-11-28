@@ -15,6 +15,7 @@ import cc.miaooo.waves.inventory.dto.InboundOrderResponse
 import cc.miaooo.waves.inventory.entity.InboundOrder
 import cc.miaooo.waves.inventory.entity.InboundOrderItem
 import cc.miaooo.waves.inventory.repository.InboundOrderRepository
+import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -27,6 +28,7 @@ class InboundOrderService(
     private val goodsFeignClient: GoodsFeignClient,
     private val inboundOrderRepository: InboundOrderRepository
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
 
     fun create(request: CreateInboundOrderRequest): InboundOrderResponse {
         if (inboundOrderRepository.existsByCode(request.inboundOrderCode)) {
@@ -143,6 +145,19 @@ class InboundOrderService(
         order.status = InboundOrderStatus.CONFIRMED
         inboundOrderRepository.save(order)
         return toResponse(order)
+    }
+
+    /**
+     * 消费端幂等确认：若入库单已 CONFIRMED 则直接跳过，避免重复投递或 DLT 重放误触发 5012 异常。
+     */
+    fun confirmIfProcessing(code: String): InboundOrderResponse {
+        val order = findByCode(code)
+            ?: throw BusinessException(BusinessException.IB_NOT_FOUND, "入库单不存在: $code")
+        if (order.status == InboundOrderStatus.CONFIRMED) {
+            log.info("入库单已确认，幂等跳过重复事件: inboundOrderCode={}", code)
+            return toResponse(order)
+        }
+        return confirm(code)
     }
 
     fun findByCode(code: String): InboundOrder? {

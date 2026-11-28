@@ -162,22 +162,27 @@ class ShipmentService(
     private fun generateFreightSettlement(shipment: Shipment) {
         val freight = shipment.freight ?: return
         if (freight.compareTo(BigDecimal.ZERO) <= 0) return
-        try {
-            val payload = SettlementItemPayload(
-                itemCode = "SI-SHP-${shipment.shipmentCode}",
-                direction = SettlementDirection.PAYABLE,
-                counterpartyType = CounterpartyType.LOGISTICS,
-                counterpartyCode = shipment.channelCode,
-                sourceType = SettlementSourceType.SHIPMENT_FREIGHT,
-                sourceCode = shipment.shipmentCode,
-                amount = freight,
-                quantity = shipment.weight,
-                unitPrice = null,
-                remark = "运单完成自动生成: ${shipment.shipmentCode}",
-            )
-            eventPublisher.publish(ShipmentFreightSettlementRequested(shipment.shipmentCode, payload))
-        } catch (e: Exception) {
-            log.warn("发布运费结算事件失败（不影响主流程）: SHP=${shipment.shipmentCode}, ${e.message}")
+        val payload = SettlementItemPayload(
+            itemCode = "SI-SHP-${shipment.shipmentCode}",
+            direction = SettlementDirection.PAYABLE,
+            counterpartyType = CounterpartyType.LOGISTICS,
+            counterpartyCode = shipment.channelCode,
+            sourceType = SettlementSourceType.SHIPMENT_FREIGHT,
+            sourceCode = shipment.shipmentCode,
+            amount = freight,
+            quantity = shipment.weight,
+            unitPrice = null,
+            remark = "运单完成自动生成: ${shipment.shipmentCode}",
+        )
+        val event = ShipmentFreightSettlementRequested(shipment.shipmentCode, payload)
+        if (eventPublisher.isTransactional) {
+            eventPublisher.publish(event)
+        } else {
+            try {
+                eventPublisher.publish(event)
+            } catch (e: Exception) {
+                log.warn("发布运费结算事件失败（不影响主流程）: SHP=${shipment.shipmentCode}, ${e.message}")
+            }
         }
     }
 

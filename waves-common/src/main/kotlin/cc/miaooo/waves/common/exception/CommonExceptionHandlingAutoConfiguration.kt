@@ -1,6 +1,8 @@
 package cc.miaooo.waves.common.exception
 
 import feign.FeignException
+import io.micrometer.core.instrument.MeterRegistry
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -40,7 +42,9 @@ class CommonExceptionHandlingAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(CommonGlobalExceptionHandler::class)
-    fun commonGlobalExceptionHandler(): CommonGlobalExceptionHandler = CommonGlobalExceptionHandler()
+    fun commonGlobalExceptionHandler(
+        meterRegistry: ObjectProvider<MeterRegistry>,
+    ): CommonGlobalExceptionHandler = CommonGlobalExceptionHandler(meterRegistry.ifAvailable)
 
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass(FeignException::class)
@@ -48,7 +52,9 @@ class CommonExceptionHandlingAutoConfiguration {
 
         @Bean
         @ConditionalOnMissingBean(FeignClientExceptionHandler::class)
-        fun feignClientExceptionHandler(): FeignClientExceptionHandler = FeignClientExceptionHandler()
+        fun feignClientExceptionHandler(
+            meterRegistry: ObjectProvider<MeterRegistry>,
+        ): FeignClientExceptionHandler = FeignClientExceptionHandler(meterRegistry.ifAvailable)
     }
 
     @Configuration(proxyBeanMethods = false)
