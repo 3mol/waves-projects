@@ -48,7 +48,7 @@ class OutboundOrderServiceTest {
         val warehouseService = WarehouseService(InMemoryWarehouseRepository())
         warehouseService.create(CreateWarehouseRequest(code = "WH-1", name = "主仓"))
         return OutboundOrderService(
-            warehouseService, inventoryService, goodsFeignClient, outboundOrderRepository
+            warehouseService, inventoryService, goodsFeignClient, outboundOrderRepository, AggregateLockRegistry()
         )
     }
 

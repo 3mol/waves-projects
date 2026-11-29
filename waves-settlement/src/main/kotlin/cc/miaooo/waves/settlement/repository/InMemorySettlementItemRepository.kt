@@ -18,6 +18,11 @@ class InMemorySettlementItemRepository : InMemoryRepository<SettlementItem>(), S
     override fun findBySource(sourceType: SettlementSourceType, sourceCode: String): SettlementItem? =
         store.values.find { it.sourceType == sourceType && it.sourceCode == sourceCode }
 
+    // synchronized 保证「判重 + 保存」原子，双线程并发 create 同来源时只落一条（#81）
+    override fun saveIfAbsentBySource(entity: SettlementItem): SettlementItem = synchronized(store) {
+        findBySource(entity.sourceType, entity.sourceCode) ?: save(entity)
+    }
+
     override fun findUnbilled(
         direction: SettlementDirection,
         counterpartyType: CounterpartyType,

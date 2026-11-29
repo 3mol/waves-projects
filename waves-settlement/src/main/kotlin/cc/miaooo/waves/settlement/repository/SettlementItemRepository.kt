@@ -12,6 +12,10 @@ interface SettlementItemRepository : Repository<SettlementItem, Long> {
 
     fun findBySource(sourceType: SettlementSourceType, sourceCode: String): SettlementItem?
 
+    /** 按 (source_type, source_code) 原子创建（#81）：已存在则返回已存在实体，否则插入。
+     *  并发窗口内同来源只落一条，是事件重复消费的最终幂等防线。 */
+    fun saveIfAbsentBySource(entity: SettlementItem): SettlementItem
+
     fun findUnbilled(
         direction: SettlementDirection,
         counterpartyType: CounterpartyType,

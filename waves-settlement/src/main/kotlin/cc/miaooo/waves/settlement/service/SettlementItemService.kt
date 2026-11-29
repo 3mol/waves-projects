@@ -20,7 +20,7 @@ class SettlementItemService(private val settlementItemRepository: SettlementItem
     fun create(request: CreateSettlementItemRequest): SettlementItemResponse {
         val existing = settlementItemRepository.findBySource(request.sourceType, request.sourceCode)
         if (existing != null) {
-            // Idempotent: return existing
+            // Idempotent: return existing（串行重放快路径）
             return toResponse(existing)
         }
 
@@ -37,8 +37,9 @@ class SettlementItemService(private val settlementItemRepository: SettlementItem
             remark = request.remark
             billedAt = LocalDateTime.now()
         }
-        settlementItemRepository.save(item)
-        return toResponse(item)
+        // 原子按来源落库（#81）：并发窗口内同来源只落一条，后到者拿到已存在实体原样返回
+        val persisted = settlementItemRepository.saveIfAbsentBySource(item)
+        return toResponse(persisted)
     }
 
     fun getByCode(itemCode: String): SettlementItemResponse {
