@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn
 import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
+import jakarta.persistence.Version
 
 @Entity
 @Table(
@@ -19,6 +20,12 @@ import jakarta.persistence.UniqueConstraint
     uniqueConstraints = [UniqueConstraint(columnNames = ["outbound_order_code"])],
 )
 class OutboundOrder : BaseEntity() {
+
+    // 乐观锁（#81）：db profile 下并发确认同单时后提交者撞版本冲突 → 9001 可重试，
+    // 多实例部署的最终防线（in-memory 由 AggregateLockRegistry 进程内锁承接）
+    @Version
+    @Column(nullable = false)
+    var version: Long = 0
 
     @Column(name = "outbound_order_code", nullable = false)
     var outboundOrderCode: String = ""

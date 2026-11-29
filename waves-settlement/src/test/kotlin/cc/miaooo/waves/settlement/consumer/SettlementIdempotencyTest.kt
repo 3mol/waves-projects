@@ -33,6 +33,11 @@ import org.mockito.junit.jupiter.MockitoExtension
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * #74 结算幂等与状态机单测：
@@ -312,4 +317,58 @@ class SettlementIdempotencyTest {
         paidAt = LocalDateTime.now(),
         channel = PaymentChannel.BANK_TRANSFER,
     )
+
+    @Test
+    @DisplayName("并发重复消费同一结算事件：只落一条明细，两次消费幂等返回（#81）")
+    fun shouldKeepSingleItemUnderConcurrentDuplicateConsumption() {
+        val event = PurchaseInboundSettlementRequested(
+            "IB-C1",
+            payload("SI-IB-C1", SettlementDirection.PAYABLE, SettlementSourceType.PURCHASE_INBOUND, "IB-C1", "100"),
+        )
+
+        // 双线程同时消费同一事件：修复前 findBySource 双双落空 → 两条明细；
+        // 修复后 saveIfAbsentBySource 原子判重，只落一条且后到者拿到已存在实体
+        val outcomes = runConcurrently(
+            listOf(
+                { consumer.onPurchaseInbound(event) },
+                { consumer.onPurchaseInbound(event) },
+            ),
+        )
+
+        assertThat(outcomes.count { it == null }).isEqualTo(2)
+        val items = itemService.rawAll()
+        assertThat(items).hasSize(1)
+        assertThat(items.single().itemCode).isEqualTo("SI-IB-C1")
+        assertThat(items.single().amount).isEqualByComparingTo("100")
+    }
+}
+
+/** 并发单测辅助（与 waves-inventory/purchase 测试同款三栅栏模式）：让 N 个任务真正同时进入临界段。 */
+fun runConcurrently(tasks: List<() -> Unit>): List<Throwable?> {
+    val startGate = CountDownLatch(1)
+    val readyGate = CountDownLatch(tasks.size)
+    val doneGate = CountDownLatch(tasks.size)
+    val outcomes: MutableList<Throwable?> = Collections.synchronizedList(MutableList(tasks.size) { null })
+    val pool: ExecutorService = Executors.newFixedThreadPool(tasks.size)
+    try {
+        tasks.forEachIndexed { index, task ->
+            pool.submit {
+                readyGate.countDown()
+                startGate.await()
+                try {
+                    task()
+                } catch (t: Throwable) {
+                    outcomes[index] = t
+                } finally {
+                    doneGate.countDown()
+                }
+            }
+        }
+        check(readyGate.await(5, TimeUnit.SECONDS)) { "并发任务未全部就绪" }
+        startGate.countDown()
+        check(doneGate.await(30, TimeUnit.SECONDS)) { "并发任务超时未完成" }
+    } finally {
+        pool.shutdownNow()
+    }
+    return outcomes.toList()
 }

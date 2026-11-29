@@ -16,7 +16,11 @@ import java.time.LocalDateTime
 @Entity
 @Table(
     name = "settlement_item",
-    uniqueConstraints = [UniqueConstraint(columnNames = ["item_code"])],
+    uniqueConstraints = [
+        UniqueConstraint(columnNames = ["item_code"]),
+        // 来源幂等键（#81）：同一结算来源只允许一条明细，数据库层兜底并发重复消费（见 V2 迁移）
+        UniqueConstraint(columnNames = ["source_type", "source_code"]),
+    ],
 )
 class SettlementItem : BaseEntity() {
 
