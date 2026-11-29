@@ -10,8 +10,8 @@
 
 | 模式 | 适用场景 | 持久化 | Kafka | 启动入口 |
 |------|----------|--------|-------|----------|
-| **全容器化（`db`，推荐）** | 联调全栈、持久化验证、E2E 回归、前端联调 | PostgreSQL 16 + Flyway（9 个独立库）+ Redis 7（会话与授权缓存） | 容器内 `kafka:29092` | `docker compose up -d`（E2E 叠加 `-f docker-compose.e2e.yml`） |
-| **混合调试（Kafka 容器 + 宿主机服务）** | 本地 IDE / Maven 单步调试跨聚合、结算、订单同步等异步链路 | 默认 `in-memory`（可选单起 `waves-postgres` 切 `db`） | 容器暴露 `localhost:9092` | `docker compose -f docker-compose.kafka.yml up -d` + 宿主机 `./mvnw` |
+| **全容器化（`db`，推荐）** | 联调全栈、持久化验证、E2E 回归、前端联调 | PostgreSQL 16 + Flyway（9 个独立库）+ Redis 7（会话与授权缓存） | 容器内 `kafka:29092` | `docker compose -f deploy/docker-compose.yml up -d`（E2E 叠加 `-f deploy/docker-compose.e2e.yml`） |
+| **混合调试（Kafka 容器 + 宿主机服务）** | 本地 IDE / Maven 单步调试跨聚合、结算、订单同步等异步链路 | 默认 `in-memory`（可选单起 `waves-postgres` 切 `db`） | 容器暴露 `localhost:9092` | `docker compose -f deploy/docker-compose.kafka.yml up -d` + 宿主机 `./mvnw` |
 | **纯本地 `in-memory`** | 快速开发、单服务同步 HTTP 接口调试 | JVM 堆内 `ConcurrentHashMap`，重启清空 | 无（异步链路不可用） | 宿主机 `./mvnw -f <svc>/pom.xml spring-boot:run` |
 
 > **纯本地无 Kafka 限制**：未启动 Kafka 时，商品、采购下单、手工出入库、纯同步订单/运单创建可正常运行；但 `waves-order-sync` 拉单、`waves-settlement` 结算事件消费、`waves-inventory`/`waves-transfer` 消费 `ShipmentCompleted` 签收、以及 `waves-transfer` 跨聚合事件联动会因无法投递/消费 Kafka 消息而阻塞或不可用。
@@ -20,30 +20,30 @@
 
 1. **全容器化模式（`db`）**：
    ```bash
-   # 首次构建前准备 Maven settings（docker/maven-settings.xml 已加入 .gitignore）
-   mkdir -p docker
-   cp ~/.m2/settings.xml docker/maven-settings.xml   # 无私服配置时：echo '<settings/>' > docker/maven-settings.xml
+   # 首次构建前准备 Maven settings（deploy/docker/maven-settings.xml 已加入 .gitignore）
+   mkdir -p deploy/docker
+   cp ~/.m2/settings.xml deploy/docker/maven-settings.xml   # 无私服配置时：echo '<settings/>' > deploy/docker/maven-settings.xml
 
    # 构建基础构建镜像 waves-base:local 与全部 12 个服务镜像（11 后端 + 前端；切勿使用 docker compose build --parallel）
    ./scripts/docker-build.sh --all
 
    # 启动全栈（含 Kafka + PostgreSQL + Redis + Prometheus + Grafana + 11 后端 + 前端）
-   docker compose up -d
-   docker compose ps
+   docker compose -f deploy/docker-compose.yml up -d
+   docker compose -f deploy/docker-compose.yml ps
    ```
    - 仅运行后端 E2E/冒烟栈（关闭 `waves-order-sync` 每 5s 定时 Mock 拉单，避免污染数据或产生 DLT 死信）：
      ```bash
-     docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait \
+     docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml up -d --wait \
        kafka waves-postgres waves-redis waves-auth \
        waves-goods waves-inventory waves-logistics waves-transfer \
        waves-order waves-settlement waves-purchase waves-order-sync \
        waves-task waves-gateway
      ```
    - 停止与清理：
-     - `docker compose down`：停止并移除容器，保留数据库/Kafka/监控命名卷。
-     - `docker compose down -v`：停止容器并清空所有持久化数据卷（下次启动将重新执行 `db/init/` 建库）。
+     - `docker compose -f deploy/docker-compose.yml down`：停止并移除容器，保留数据库/Kafka/监控命名卷。
+     - `docker compose -f deploy/docker-compose.yml down -v`：停止容器并清空所有持久化数据卷（下次启动将重新执行 `db/init/` 建库）。
 
-2. **混合调试模式（`docker-compose.kafka.yml` + 宿主机服务）**：
+2. **混合调试模式（`deploy/docker-compose.kafka.yml` + 宿主机服务）**：
    ```bash
    # 1) 必须使用 JDK 21
    export JAVA_HOME=/path/to/jdk-21
@@ -55,19 +55,19 @@
    done
 
    # 3) 仅启动容器化 Kafka（宿主机通过 localhost:9092 连接）
-   docker compose -f docker-compose.kafka.yml up -d
+   docker compose -f deploy/docker-compose.kafka.yml up -d
 
    # 4) 在独立终端按依赖顺序启动所需宿主机服务（默认 in-memory）
    ./mvnw -f waves-goods/pom.xml spring-boot:run
    ```
 
-3. **纯本地 `in-memory` 模式**：跳过上方第 3 步 `docker compose -f docker-compose.kafka.yml up -d`，仅按顺序启动需要调试的服务即可。
+3. **纯本地 `in-memory` 模式**：跳过上方第 3 步 `docker compose -f deploy/docker-compose.kafka.yml up -d`，仅按顺序启动需要调试的服务即可。
 
 ---
 
 ### 2. 服务启动依赖顺序
 
-由于业务服务之间存在 Feign 同步调用与健康检查依赖（`docker-compose.yml` 中已全部配置 `depends_on` + `condition: service_healthy`），本地宿主机按顺序启动时必须遵守以下拓扑：
+由于业务服务之间存在 Feign 同步调用与健康检查依赖（`deploy/docker-compose.yml` 中已全部配置 `depends_on` + `condition: service_healthy`），本地宿主机按顺序启动时必须遵守以下拓扑：
 
 1. **基础设施**：`kafka`（9092/29092）、`waves-postgres`（5432，启用 `db` 时）、`waves-redis`（6379，`db`/Redis 会话模式）
 2. **认证中心**：`waves-auth`（8092，提供登录/会话校验、`BasePermission` 权限同步与 IAM 接口）
@@ -142,7 +142,7 @@ done
 如果只需在宿主机用 `./mvnw spring-boot:run` 调试单个或少数服务并连接 PostgreSQL，可仅启动数据库容器（若同步调试认证中心持久化会话，可一并启动 `waves-redis`）：
 
 ```bash
-docker compose up -d --wait waves-postgres waves-redis
+docker compose -f deploy/docker-compose.yml up -d --wait waves-postgres waves-redis
 ```
 
 首次启动（`postgres-data` 数据卷为空）时，PostgreSQL 会自动执行 `db/init/01-create-databases.sql` 与 `db/init/02-create-users.sql`，创建 9 个独立 database、9 个受限应用账号及 `GRANT ALL ON SCHEMA public`（PostgreSQL 15+ 不再默认给 `PUBLIC` 授予 `public` schema 创建权限）：
@@ -220,8 +220,8 @@ docker exec waves-postgres psql -U waves -d waves_goods \
 
 - **全量重建 9 个服务库与账号**（清空所有业务与认证表、迁移历史及 Kafka/Redis 卷）：
   ```bash
-  docker compose down -v
-  docker compose up -d --wait waves-postgres
+  docker compose -f deploy/docker-compose.yml down -v
+  docker compose -f deploy/docker-compose.yml up -d --wait waves-postgres
   ```
   > 仅重启 `waves-postgres` 而不加 `-v` 删除数据卷时，`postgres-data` 非空，`/docker-entrypoint-initdb.d`（`db/init/`）不会再次执行。
 
@@ -308,7 +308,7 @@ curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: applicatio
      ```
 3. **宿主机直连 `docker compose logs` + `jq` 兜底查询**（无需打开 Grafana 时）：
    ```bash
-   docker compose logs --no-log-prefix waves-gateway waves-order waves-settlement \
+   docker compose -f deploy/docker-compose.yml logs --no-log-prefix waves-gateway waves-order waves-settlement \
      | jq -R 'fromjson? | select(.traceId == "<32位traceId>") | {service:.service, level, logger:.logger_name, msg:.message}'
    ```
 
@@ -450,11 +450,11 @@ docker exec -i waves-kafka kafka-console-producer \
 | 在根目录执行 `./mvnw clean install` 或 `./mvnw -pl <svc> -am` 报错找不到 POM | 仓库根目录无聚合 `pom.xml` | 改用 `-f <module>/pom.xml`，先按序安装 `waves-bom` → `waves-common` → `waves-eventing` → `clients`，再构建单个业务模块 |
 | 构建业务模块时提示找不到 `cc.miaooo:waves-common:0.0.1-SNAPSHOT` 或兄弟模块 | 1) 未先 install 共享模块；或 2) `~/.m2/settings.xml` 的 `mirrorOf=*` 劫持本地 SNAPSHOT 解析 | 1) 重跑共享模块 install；2) 命令追加 `-nsu` 或 `-o` 强制从本地 `~/.m2` 解析 |
 | 修改 `clients/<svc>-client` DTO/接口后下游报错或字段不生效 | 下游业务模块读取的是 `~/.m2` 中旧版 client jar | 宿主机：`./mvnw -f clients/<svc>-client/pom.xml install -DskipTests`（或装整个 `clients/pom.xml`）；容器：`./scripts/docker-build.sh <受影响服务>` |
-| Docker 构建报错 `COPY docker/maven-settings.xml` 找不到文件 | `docker/maven-settings.xml` 被 gitignore，首次构建前未准备 | `mkdir -p docker && cp ~/.m2/settings.xml docker/maven-settings.xml`（无自定义镜像源则 `echo '<settings/>' > docker/maven-settings.xml`）；构建多个镜像勿用 `--parallel` |
-| 重建某后端容器后经网关访问报 `502` / `503` | Spring Cloud Gateway 会缓存后端容器旧 IP（前端 Nginx 已配 `resolver 127.0.0.11 valid=5s` 会自动重解析，无需重启前端） | 执行 `docker compose restart waves-gateway` 刷新网关缓存的后端 IP |
+| Docker 构建报错 `COPY deploy/docker/maven-settings.xml` 找不到文件 | `deploy/docker/maven-settings.xml` 被 gitignore，首次构建前未准备 | `mkdir -p deploy/docker && cp ~/.m2/settings.xml deploy/docker/maven-settings.xml`（无自定义镜像源则 `echo '<settings/>' > deploy/docker/maven-settings.xml`）；构建多个镜像勿用 `--parallel` |
+| 重建某后端容器后经网关访问报 `502` / `503` | Spring Cloud Gateway 会缓存后端容器旧 IP（前端 Nginx 已配 `resolver 127.0.0.11 valid=5s` 会自动重解析，无需重启前端） | 执行 `docker compose -f deploy/docker-compose.yml restart waves-gateway` 刷新网关缓存的后端 IP |
 | Kafka 连接超时或 `NotLeaderOrFollower` / 连错端口 | 混淆了宿主机端口 `9092`（`EXTERNAL`，advertised 为 `localhost:9092`）与容器内端口 `29092`（`PLAINTEXT`，advertised 为 `kafka:29092`） | 宿主机进程与 `waves-test` 统一连 `localhost:9092`；容器内服务与 `docker exec waves-kafka` CLI 统一连 `kafka:29092` |
-| 容器中 `waves-task` 预检查 `validate-batch`/`existence-batch` 报 `7006` 降级、行级「已存在」检不出或导入失败 | `waves.task.save-invoker.base-url` 默认是 `http://localhost:8080`，在 `waves-task` 容器内 `localhost` 指自己而非网关 | `docker-compose.yml` 必须配置 `WAVES_TASK_SAVE_INVOKER_BASE_URL: http://waves-gateway:8080`；宿主机单测不启网关时可覆写 `--waves.task.save-invoker.base-url=http://localhost:<targetPort>` |
-| E2E / `db-smoke` 出现多余 `MOCK-*` 销售订单或 `PlatformOrderReceived-dlt` 报错 | `docker-compose.yml` 默认开启 `waves-order-sync` 每 5s Mock 拉单，商品未就绪时即入 DLT | 跑冒烟/E2E 时务必叠加 `docker-compose.e2e.yml`：`docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d ...` |
+| 容器中 `waves-task` 预检查 `validate-batch`/`existence-batch` 报 `7006` 降级、行级「已存在」检不出或导入失败 | `waves.task.save-invoker.base-url` 默认是 `http://localhost:8080`，在 `waves-task` 容器内 `localhost` 指自己而非网关 | `deploy/docker-compose.yml` 必须配置 `WAVES_TASK_SAVE_INVOKER_BASE_URL: http://waves-gateway:8080`；宿主机单测不启网关时可覆写 `--waves.task.save-invoker.base-url=http://localhost:<targetPort>` |
+| E2E / `db-smoke` 出现多余 `MOCK-*` 销售订单或 `PlatformOrderReceived-dlt` 报错 | `deploy/docker-compose.yml` 默认开启 `waves-order-sync` 每 5s Mock 拉单，商品未就绪时即入 DLT | 跑冒烟/E2E 时务必叠加 `deploy/docker-compose.e2e.yml`：`docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml up -d ...` |
 | API 返回 `401 Unauthorized`（`8005` / `8006`）或浏览器写请求 `POST`/`PUT`/`DELETE` 返回 `403` | 1) 未登录或会话被踢下线/过期；2) 浏览器发非 GET 请求未带 `X-Requested-With: WavesUI` CSRF 头；3) 直连单个业务服务未带签名 `X-Waves-Auth-Context` | 前端或 E2E 统一通过网关登录（Cookie 或 `Authorization: Bearer <token>`）；直连业务服务开启 `WAVES_AUTH_ENFORCE=true` 时需由 `TestAuth` / `WavesAuthTokenCodec` 签名注入头 |
 | 登录提示账号锁定（`8003`） | 连续 5 次密码错误触发 Redis 15 分钟防爆破锁定 | 等待锁定时间过期，或使用管理员账号进入前端 `/system/users` 点击「解除锁定」（调用 `DELETE /api/iam/users/{userCode}/login-lock`） |
 | `/system/roles` 权限树缺少某服务的权限 | 对应微服务未开启上报、与 `waves-auth` 内网地址不通或 `WAVES_AUTH_INTERNAL_SECRET` 不一致 | 确认各服务注入相同的 `WAVES_AUTH_INTERNAL_SECRET` 与可达的 `WAVES_AUTH_AUTH_SERVICE_URL=http://waves-auth:8092`，检查目标服务启动日志中的 `PermissionReporter` 上报记录 |
@@ -478,7 +478,7 @@ docker exec -i waves-kafka kafka-console-producer \
    ./mvnw -B -ntp -f waves-common/pom.xml install -DskipTests
 
    # 启动全栈后端 E2E 容器（关闭 Mock 拉单）
-   docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait --wait-timeout 360 \
+   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml up -d --wait --wait-timeout 360 \
      kafka waves-postgres waves-redis waves-auth \
      waves-goods waves-inventory waves-logistics waves-transfer \
      waves-order waves-settlement waves-purchase waves-order-sync \
@@ -506,7 +506,7 @@ docker exec -i waves-kafka kafka-console-producer \
          -Dtest=DatabaseFlywaySmokeTest,PersistenceVerifySmokeTest \
          -Dsmoke.phase=seed -Dsmoke.seed.code="$SEED"
 
-       docker compose -f docker-compose.yml -f docker-compose.e2e.yml restart \
+       docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml restart \
          waves-auth waves-goods waves-inventory waves-order waves-gateway
        # 等待上述 5 个容器均回到 healthy 状态后再执行 verify：
        ./mvnw -B -ntp -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke \
