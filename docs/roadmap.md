@@ -1,8 +1,8 @@
 # Waves 产品路线图
 
-> 最后更新：2026-11-28
+> 最后更新：2026-11-29
 >
-> 当前原则：**先稳定，再生产化，夯实质量门禁后推进业务增量，运维基线随业务演进逐步完善**。全仓 21 项审计缺陷（#10–#30）、阶段 0 收尾及阶段 1 核心底座（1.1 鉴权与 RBAC 权限体系 + 1.2 可观测性与事件可靠性）均已落地；原阶段 1.3 **运维基线**已后置至阶段 4，在实现业务增量的过程中按需逐步完善。下一步优先推进 **阶段 2：质量与覆盖率**（详见 [`docs/phase2-quality-and-coverage-plan.md`](phase2-quality-and-coverage-plan.md)），随后推进阶段 3 基础数据治理、多店铺逻辑库存与平台可售数量上报、财务成本核算及平台延展。
+> 当前原则：**先稳定，再生产化，夯实质量门禁后推进业务增量，运维基线随业务演进逐步完善**。全仓 21 项审计缺陷（#10–#30）、阶段 0 收尾及阶段 1 核心底座（1.1 鉴权与 RBAC 权限体系 + 1.2 可观测性与事件可靠性）均已落地；原阶段 1.3 **运维基线**已后置至阶段 4，在实现业务增量的过程中按需逐步完善。阶段 2 **质量与覆盖率**（`#71–#75` 与并发幂等补强 `#81`）已全部落地；下一步正式推进 **阶段 3 · 第 1 站【基础数据】**（详见 [`docs/phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md)），随后打通多店铺逻辑库存与平台可售数量上报、财务成本核算及平台延展。
 
 ## 一、当前状态
 
@@ -94,7 +94,7 @@
 
 **出口标准（已达成）**：未登录访问被拒；请求可跨服务追踪；事件投递具备 Outbox + DLT 闭环；E2E 在 CI 可一键复跑。
 
-## 五、阶段 2：质量与覆盖率（稳态巩固 · 下一步优先）
+## 五、阶段 2：质量与覆盖率（已完成）
 
 > 前置：阶段 0 与阶段 1 核心底座已完成。详细盘点、5 步拆单方案与验收标准见 [`docs/phase2-quality-and-coverage-plan.md`](phase2-quality-and-coverage-plan.md)。
 
@@ -104,13 +104,13 @@
 - **第 4 步 · 深化并发与事件幂等测试**：在 `waves-order` 已有并发测试基础上，扩展采购超收/退货并发、库存并发锁库/扣减/释放，以及调拨三聚合与结算模块的事件乱序/重投幂等测试。
 - **第 5 步 · 前端轻量纯单元测试补齐**：坚持轻量路线（**无须 UI/DOM 渲染测试，也不引入 Playwright**），在 Node-only Vitest 环境下补齐缺失的 4 个 Zod Schema（`auth` / `inventory` / `task` / `transfer`）、`src/lib/utils.ts`、核心 `src/lib/api/*` 及纯业务辅助函数单元测试。
 
-**出口标准**：全部可运行业务模块与核心共享库均有单测、JaCoCo 覆盖率报告与 CI 门禁；高风险并发与事件幂等链路具备稳定单测保护；前端 `src/lib/schemas/` 全量覆盖且核心纯逻辑具备快速单测。
+**出口标准（已达成）**：全部可运行业务模块与核心共享库均有单测、JaCoCo 覆盖率报告与 CI 门禁（`#71–#75` + `#81` 已全量合入）；高风险并发与事件幂等链路具备稳定单测保护；前端 `src/lib/schemas/` 全量覆盖且核心纯逻辑具备快速单测。
 
-## 六、阶段 3：业务增量与平台延展
+## 六、阶段 3：业务增量与平台延展（进行中 · 当前推进第 1 站）
 
-> 前置：阶段 2 质量与覆盖率门禁落地。推进顺序：**【基础数据】→【渠道库存与平台可售数量上报】→【财务与结算】→【平台延展与新业务域】**。
+> 前置：阶段 2 质量与覆盖率门禁已落地。推进顺序：**【基础数据】→【渠道库存与平台可售数量上报】→【财务与结算】→【平台延展与新业务域】**。
 
-### 1. 基础数据
+### 1. 基础数据（第 1 站，详细规划见 [`docs/phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md)）
 
 - **【基础数据】数据字典设计**（拟启用 `waves-base`，端口 8084，网关已预留 `/api/base/**`）：建设跨服务共享的基础数据字典服务，统一管理国家/地区二字码、仓库区域、币种、费用/成本项类型、物流属性等字典定义与编码校验；提供标准查询契约与前端下拉/校验数据源，并与声明式导入/导出框架 `@SheetField` 的 `DICT` 数据源衔接（具体表结构、缓存与同步策略在独立设计文档中明确）。
 - **【基础数据】仓库新增国家与区域属性**（`waves-inventory`）：在 `Warehouse` 实体、仓库 API 契约及前端仓库表单中新增 ISO 3166-1 alpha-2 二字国家编码（`CHAR(2)`）及仓库区域/仓组属性，与数据字典联动校验，并与既有买家/收货人及运单 `destinationCountry` 口径对齐；支撑海外仓国别标识、按仓库区域筛选可售库存上报范围、调拨目的国自动推导，以及按仓库/国别维度的财务存货成本核算。
@@ -235,6 +235,7 @@ flowchart TB
 |------|------|
 | 项目总览与快速开始 | [`README.md`](../README.md)、[`QUICKSTART.md`](../QUICKSTART.md)、[`PROJECT_SUMMARY.md`](../PROJECT_SUMMARY.md) |
 | 阶段 2 质量与覆盖率规划 | [`phase2-quality-and-coverage-plan.md`](phase2-quality-and-coverage-plan.md) |
+| 阶段 3 第 1 站基础数据规划 | [`phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md) |
 | 运维与排障 | [`runbook.md`](runbook.md) |
 | 认证与 RBAC 权限 | [`rbac-auth-design.md`](rbac-auth-design.md) |
 | 商品中心 | [`product-center-design.md`](product-center-design.md) |
@@ -254,6 +255,7 @@ flowchart TB
 
 ## 十二、最近变更
 
+- **2026-11-29**：标记阶段 2「质量与覆盖率」（`#71–#75` + `#81`）已完成，并输出阶段 3 第 1 站详细规划文档 [`docs/phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md)（涵盖 `waves-base` 服务化与 `clients/base-client`、数据字典、平台多店铺与库存上报规则、`waves-inventory` 仓库国家/区域属性及 4 步实施拆单方案）。
 - **2026-11-28**：更新阶段 3 路线图，新增「**多店铺、逻辑库存与平台可售数量上报**」优先业务主线（置于【基础数据】之后、【财务与结算】之前）：明确 `waves-base` 承载平台多店铺与上报规则配置、`waves-inventory` 承载仓库区域属性与中央/逻辑/可售库存计算引擎（支持店铺独占、共享池按比例动态重算、不开启三种模式）、`waves-goods`/`waves-order` 补齐 `shopCode`、`waves-order-sync` 扩展双向可售库存上报闭环。
 - **2026-11-28**：调整路线图优先级并细化阶段 2 规划（[`docs/phase2-quality-and-coverage-plan.md`](phase2-quality-and-coverage-plan.md)）：将原阶段 1.3「运维基线」后置至阶段 4（随业务演进逐步完善），标记阶段 1 核心底座完成；优先推进阶段 2「质量与覆盖率」5 步实施计划，并明确前端测试坚持轻量 Node-only Vitest 纯单元测试路线（不做 UI/DOM 渲染测试与 Playwright）。
 - **2026-11-28**：完成阶段 1.2 **可观测性与事件可靠性**（[`docs/observability-and-event-reliability-design.md`](observability-and-event-reliability-design.md)）：全 11 服务接入 OpenTelemetry/Tempo 链路追踪、`X-Trace-Id` 响应头与 Loki/Grafana Alloy 结构化日志聚合（Tempo ↔ Loki 双向关联）；交付 `waves-kafka-exporter`、Prometheus 11 条告警规则与 Grafana 双看板；实现 `waves-eventing` 统一 classpath Flyway 迁移的 Transactional Outbox、DLT 自动归档/去重/重放引擎与 `@RequireRole("ADMIN")` `/api/ops/waves-<svc>/**` 运维接口，上线仅 `ADMIN` 可见的前端 `/ops/events`「事件与死信运维」工作台，并补齐 `ShipmentCompletedConsumer` 消费幂等及 `ObservabilityEventReliabilityE2ETest`。
