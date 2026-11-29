@@ -96,11 +96,11 @@ flowchart LR
 
 ### 方式一：Docker Compose（推荐）
 
-前置条件：Docker 24+（含 Compose 插件）。首次构建前确认 `docker/maven-settings.xml` 存在（`Dockerfile.base` 会复制该文件，已加入 `.gitignore`）：
+前置条件：Docker 24+（含 Compose 插件）。首次构建前确认 `deploy/docker/maven-settings.xml` 存在（`deploy/docker/Dockerfile.base` 会复制该文件，已加入 `.gitignore`）：
 
 ```bash
-mkdir -p docker
-cp ~/.m2/settings.xml docker/maven-settings.xml   # 无需自定义镜像源时：echo '<settings/>' > docker/maven-settings.xml
+mkdir -p deploy/docker
+cp ~/.m2/settings.xml deploy/docker/maven-settings.xml   # 无需自定义镜像源时：echo '<settings/>' > deploy/docker/maven-settings.xml
 ```
 
 构建并启动全部服务（首次构建约 10–15 分钟，后续可通过脚本按服务增量构建）：
@@ -108,8 +108,8 @@ cp ~/.m2/settings.xml docker/maven-settings.xml   # 无需自定义镜像源时�
 ```bash
 ./scripts/docker-build.sh --all   # 先构建共享 waves-base:local，再构建 11 个服务镜像
 # 也支持增量构建：./scripts/docker-build.sh waves-goods / --backend / --frontend / 交互式多选
-docker compose up -d
-docker compose ps
+docker compose -f deploy/docker-compose.yml up -d
+docker compose -f deploy/docker-compose.yml ps
 ```
 
 compose 编排已配置 `service_healthy` 就绪依赖、`restart: unless-stopped` 与容器内存限制，各持久化服务自动以 `db` profile（各自独立 PostgreSQL database）运行，`waves-order-sync` 默认开启 Mock 拉单。
@@ -127,9 +127,9 @@ compose 编排已配置 `service_healthy` 就绪依赖、`restart: unless-stoppe
 常用运维命令：
 
 ```bash
-docker compose logs -f waves-goods   # 查看指定服务日志
-docker compose down                  # 停止容器（保留数据卷）
-docker compose down -v               # 停止并清空数据库/Kafka/监控数据卷
+docker compose -f deploy/docker-compose.yml logs -f waves-goods   # 查看指定服务日志
+docker compose -f deploy/docker-compose.yml down                  # 停止容器（保留数据卷）
+docker compose -f deploy/docker-compose.yml down -v               # 停止并清空数据库/Kafka/监控数据卷
 ```
 
 ### 方式二：本地 Maven（in-memory，适合调试）
@@ -163,7 +163,7 @@ done
 > 调拨域跨聚合联动、结算请求、调拨签收以及订单同步等异步链路依赖 Kafka，混合调试时可仅容器化启动 Kafka：
 >
 > ```bash
-> docker compose -f docker-compose.kafka.yml up -d
+> docker compose -f deploy/docker-compose.kafka.yml up -d
 > ./mvnw -f waves-order-sync/pom.xml spring-boot:run   # 8090（按需）
 > ```
 
@@ -231,7 +231,7 @@ curl http://localhost:8080/actuator/gateway/routes
    ```
 
 3. **E2E 集成测试与 `db` 冒烟**
-   - `waves-test` 包含 9 组 `@Tag("integration")` 集成测试（商品中心、库存、采购、订单、物流、结算、调拨、网关路由回归与网关 Happy Path，其中网关路由回归与 Happy Path 同时标注 `@Tag("smoke")`）以及 3 组 `@Tag("db-smoke")` 持久化冒烟测试（8 库 Flyway 历史校验、Kafka DLT 死信净度检查、跨容器重启持久化读写校验），默认均被 `pom.xml` 的 `excludedGroups` 排除，需先按依赖顺序启动后端服务及 Kafka（compose 模式推荐叠加 `docker-compose.e2e.yml` 关闭 `waves-order-sync` 后台 Mock）：
+   - `waves-test` 包含 9 组 `@Tag("integration")` 集成测试（商品中心、库存、采购、订单、物流、结算、调拨、网关路由回归与网关 Happy Path，其中网关路由回归与 Happy Path 同时标注 `@Tag("smoke")`）以及 3 组 `@Tag("db-smoke")` 持久化冒烟测试（8 库 Flyway 历史校验、Kafka DLT 死信净度检查、跨容器重启持久化读写校验），默认均被 `pom.xml` 的 `excludedGroups` 排除，需先按依赖顺序启动后端服务及 Kafka（compose 模式推荐叠加 `deploy/docker-compose.e2e.yml` 关闭 `waves-order-sync` 后台 Mock）：
 
    ```bash
    ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke

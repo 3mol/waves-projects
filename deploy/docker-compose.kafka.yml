@@ -1,7 +1,7 @@
 # 仅 Kafka：用于「宿主跑服务 + 容器跑 Kafka」的混合调试模式。
-# 用法：docker compose -f docker-compose.kafka.yml up -d
+# 用法：docker compose -f deploy/docker-compose.kafka.yml up -d
 #
-# 全容器化模式请用 docker-compose.yml。
+# 全容器化模式请用 deploy/docker-compose.yml。
 
 services:
   kafka:

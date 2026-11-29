@@ -19,7 +19,7 @@ Outputs (stdout, one ``key=value`` per line, consumed by the GitHub workflow):
 - ``frontend=<true|false>`` — whether waves-frontend (or global config) changed.
 - ``shared_modules=<comma-separated module paths>`` — the shared modules CI
   must pre-install, in dependency order (waves-bom first). Single source of
-  truth for the workflow's install loop (and kept in sync with Dockerfile.base
+  truth for the workflow's install loop (and kept in sync with deploy/docker/Dockerfile.base
   by hand — see its comment).
 
 Usage:
@@ -91,8 +91,8 @@ ORDER = [
 ]
 
 # CI 需要预 install 的共享模块（按依赖序，waves-bom 最先）。
-# 这是 ci.yml install 循环的单一事实源；与 Dockerfile.base install 的模块集合
-# 必须保持一致（Dockerfile.base 无法被本脚本校验，改动时手动同步，见 PR 约定）。
+# 这是 ci.yml install 循环的单一事实源；与 deploy/docker/Dockerfile.base install 的模块集合
+# 必须保持一致（deploy/docker/Dockerfile.base 无法被本脚本校验，改动时手动同步，见 PR 约定）。
 SHARED = [
     "waves-bom",
     "waves-common",
@@ -110,7 +110,7 @@ OWN_GROUP_ID = "cc.miaooo"
 # 注意：.github/ 下只有 workflows/ 属于全局配置；.github/scripts/ 是差分检测
 # 逻辑自身（本脚本、jacoco-summary.py），改动必须触发全量验证，不能被忽略。
 IGNORE_RE = re.compile(
-    r"^(docs/|grafana/|prometheus/)"
+    r"^(docs/|deploy/observability/)"
     r"|\.md$|^\.(git|docker)ignore$|CLAUDE\.md$|LICENSE"
 )
 

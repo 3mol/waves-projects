@@ -5,7 +5,7 @@
 #   docker compose ps           # 查看状态
 #   docker compose logs -f waves-goods   # 跟踪某个服务日志
 #
-# 混合调试模式（只起 Kafka，服务跑宿主）请用 docker-compose.kafka.yml。
+# 混合调试模式（只起 Kafka，服务跑宿主）请用 deploy/docker-compose.kafka.yml。
 #
 # 加固约定（issue #24）：
 #   - postgres / kafka / 各业务服务均定义 healthcheck；
@@ -59,7 +59,7 @@ services:
       TZ: Asia/Shanghai
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ../db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U waves"]
       interval: 5s
@@ -91,8 +91,8 @@ services:
     ports:
       - "9090:9090"
     volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./prometheus/rules:/etc/prometheus/rules:ro
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/rules:/etc/prometheus/rules:ro
       - prometheus-data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
@@ -109,7 +109,7 @@ services:
     command:
       - '-config.file=/etc/tempo.yml'
     volumes:
-      - ./tempo/tempo.yml:/etc/tempo.yml:ro
+      - ./observability/tempo/tempo.yml:/etc/tempo.yml:ro
       - tempo-data:/var/tempo
     environment:
       TZ: Asia/Shanghai
@@ -125,7 +125,7 @@ services:
     command:
       - '-config.file=/etc/loki/local-config.yaml'
     volumes:
-      - ./loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - ./observability/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
       - loki-data:/loki
     environment:
       TZ: Asia/Shanghai
@@ -144,7 +144,7 @@ services:
       - '--storage.path=/var/lib/alloy/data'
       - '/etc/alloy/config.alloy'
     volumes:
-      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - alloy-data:/var/lib/alloy/data
       - /var/run/docker.sock:/var/run/docker.sock:ro
     environment:
@@ -175,7 +175,7 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
       TZ: Asia/Shanghai
     volumes:
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - grafana-data:/var/lib/grafana
     depends_on:
       - prometheus
@@ -185,7 +185,7 @@ services:
   # ---------- 业务服务（按依赖顺序） ----------
   waves-goods:
     build:
-      context: .
+      context: ..
       dockerfile: waves-goods/Dockerfile
     image: waves-goods:0.0.1-SNAPSHOT
     container_name: waves-goods
@@ -221,7 +221,7 @@ services:
 
   waves-inventory:
     build:
-      context: .
+      context: ..
       dockerfile: waves-inventory/Dockerfile
     image: waves-inventory:0.0.1-SNAPSHOT
     container_name: waves-inventory
@@ -260,7 +260,7 @@ services:
 
   waves-logistics:
     build:
-      context: .
+      context: ..
       dockerfile: waves-logistics/Dockerfile
     image: waves-logistics:0.0.1-SNAPSHOT
     container_name: waves-logistics
@@ -297,7 +297,7 @@ services:
 
   waves-transfer:
     build:
-      context: .
+      context: ..
       dockerfile: waves-transfer/Dockerfile
     image: waves-transfer:0.0.1-SNAPSHOT
     container_name: waves-transfer
@@ -339,7 +339,7 @@ services:
 
   waves-order:
     build:
-      context: .
+      context: ..
       dockerfile: waves-order/Dockerfile
     image: waves-order:0.0.1-SNAPSHOT
     container_name: waves-order
@@ -384,7 +384,7 @@ services:
 
   waves-settlement:
     build:
-      context: .
+      context: ..
       dockerfile: waves-settlement/Dockerfile
     image: waves-settlement:0.0.1-SNAPSHOT
     container_name: waves-settlement
@@ -420,7 +420,7 @@ services:
 
   waves-purchase:
     build:
-      context: .
+      context: ..
       dockerfile: waves-purchase/Dockerfile
     image: waves-purchase:0.0.1-SNAPSHOT
     container_name: waves-purchase
@@ -462,7 +462,7 @@ services:
 
   waves-order-sync:
     build:
-      context: .
+      context: ..
       dockerfile: waves-order-sync/Dockerfile
     image: waves-order-sync:0.0.1-SNAPSHOT
     container_name: waves-order-sync
@@ -499,7 +499,7 @@ services:
 
   waves-task:
     build:
-      context: .
+      context: ..
       dockerfile: waves-task/Dockerfile
     image: waves-task:0.0.1-SNAPSHOT
     container_name: waves-task
@@ -542,7 +542,7 @@ services:
   # ---------- 认证与权限 ----------
   waves-auth:
     build:
-      context: .
+      context: ..
       dockerfile: waves-auth/Dockerfile
     image: waves-auth:0.0.1-SNAPSHOT
     container_name: waves-auth
@@ -577,7 +577,7 @@ services:
   # ---------- 网关 ----------
   waves-gateway:
     build:
-      context: .
+      context: ..
       dockerfile: waves-gateway/Dockerfile
     image: waves-gateway:0.0.1-SNAPSHOT
     container_name: waves-gateway
@@ -629,7 +629,7 @@ services:
   # ---------- 前端 ----------
   waves-frontend:
     build:
-      context: ./waves-frontend
+      context: ../waves-frontend
       dockerfile: Dockerfile
     image: waves-frontend:0.0.1-SNAPSHOT
     container_name: waves-frontend
