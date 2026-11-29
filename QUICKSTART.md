@@ -34,21 +34,21 @@
 
 ## 🚀 方式一：Docker Compose（推荐）
 
-首次构建前确认 `docker/maven-settings.xml` 存在——`Dockerfile.base` 会复制它，该文件被 gitignore：
+首次构建前确认 `deploy/docker/maven-settings.xml` 存在——`deploy/docker/Dockerfile.base` 会复制它，该文件被 gitignore：
 
 ```bash
-mkdir -p docker
-cp ~/.m2/settings.xml docker/maven-settings.xml
+mkdir -p deploy/docker
+cp ~/.m2/settings.xml deploy/docker/maven-settings.xml
 # 没有自定义镜像源时也可以直接生成空配置：
-# echo '<settings/>' > docker/maven-settings.xml
+# echo '<settings/>' > deploy/docker/maven-settings.xml
 ```
 
 构建并启动全部服务（首次约 10–15 分钟）：
 
 ```bash
 ./scripts/docker-build.sh --all   # 先构建 waves-base:local，再构建 11 个镜像
-docker compose up -d
-docker compose ps
+docker compose -f deploy/docker-compose.yml up -d
+docker compose -f deploy/docker-compose.yml ps
 ```
 
 入口：
@@ -64,9 +64,9 @@ docker compose ps
 compose 下 goods、inventory、purchase、order、logistics、settlement、transfer、task 使用 `db` profile 和各自独立的 database；`waves-order-sync` 默认启用 Mock 拉单；网关使用 `docker` profile 连接容器网络。常用命令：
 
 ```bash
-docker compose logs -f waves-goods   # 查看某个服务日志
-docker compose down                  # 停止，保留数据卷
-docker compose down -v               # 停止并清空数据库 / Kafka / 监控数据
+docker compose -f deploy/docker-compose.yml logs -f waves-goods   # 查看某个服务日志
+docker compose -f deploy/docker-compose.yml down                  # 停止，保留数据卷
+docker compose -f deploy/docker-compose.yml down -v               # 停止并清空数据库 / Kafka / 监控数据
 ```
 
 ## 🚀 方式二：本地 Maven（in-memory）
@@ -105,7 +105,7 @@ done
 订单同步、结算事件、调拨签收等异步链路需要 Kafka：
 
 ```bash
-docker compose -f docker-compose.kafka.yml up -d
+docker compose -f deploy/docker-compose.kafka.yml up -d
 ./mvnw -f waves-order-sync/pom.xml spring-boot:run   # 8090
 ```
 
@@ -156,8 +156,8 @@ curl http://localhost:8080/actuator/gateway/routes
 集成测试与冒烟测试统一位于 `waves-test`，默认被 `pom.xml` 的 `excludedGroups` 排除；它们通过真实 HTTP 调用各服务（支持在 `db` profile 下幂等反复运行）：
 
 ```bash
-# 先启动全栈 compose（E2E / 冒烟推荐叠加 docker-compose.e2e.yml 关闭 Mock 定时拉单）或本地按序启动服务与 Kafka
-docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait \
+# 先启动全栈 compose（E2E / 冒烟推荐叠加 deploy/docker-compose.e2e.yml 关闭 Mock 定时拉单）或本地按序启动服务与 Kafka
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml up -d --wait \
   kafka waves-postgres waves-goods waves-inventory waves-logistics waves-transfer \
   waves-order waves-settlement waves-purchase waves-order-sync waves-task waves-gateway
 
@@ -170,7 +170,7 @@ docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait \
 # 2b. 跨容器重启持久化两段式复读校验（与 .github/workflows/e2e.yml 一致）
 ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke \
   -Dtest=DatabaseFlywaySmokeTest,PersistenceVerifySmokeTest -Dsmoke.phase=seed -Dsmoke.seed.code=local-1
-docker compose -f docker-compose.yml -f docker-compose.e2e.yml restart \
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml restart \
   waves-goods waves-inventory waves-order waves-gateway
 ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke \
   -Dtest=PersistenceVerifySmokeTest,KafkaDltSmokeTest -Dsmoke.phase=verify -Dsmoke.seed.code=local-1
@@ -231,7 +231,7 @@ curl -s "$GW/api/goods?page=0&size=20"
 
 ### 1. 端口被占用
 
-各服务端口见上方架构表。修改对应模块的 `src/main/resources/application.properties` 中的 `server.port`；使用 compose 时还要同步修改 `docker-compose.yml` 的端口映射。
+各服务端口见上方架构表。修改对应模块的 `src/main/resources/application.properties` 中的 `server.port`；使用 compose 时还要同步修改 `deploy/docker-compose.yml` 的端口映射。
 
 ### 2. 服务间调用失败
 
@@ -244,26 +244,26 @@ curl -s "$GW/api/goods?page=0&size=20"
 不是所有接口都需要 Kafka：商品、库存等纯同步接口可以独立运行；但采购入库/退货、订单发货、运费结算、调拨签收、平台订单同步等链路需要 Kafka：
 
 ```bash
-docker compose -f docker-compose.kafka.yml up -d
-docker compose -f docker-compose.kafka.yml ps
+docker compose -f deploy/docker-compose.kafka.yml up -d
+docker compose -f deploy/docker-compose.kafka.yml ps
 ```
 
 本地服务默认连 `localhost:9092`；compose 内部通过 `SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092` 连接。
 
 ### 4. 数据重复 / 编码已存在
 
-默认 `in-memory` 数据存在 JVM 堆内，重启服务即清空；compose 默认启用 `db` profile 持久化到 PostgreSQL，清空数据可执行 `docker compose down -v`。`waves-test` 所有 E2E 用例均通过 `TestFixture.code(...)` 添加 `runId` 后缀，支持在持久化 `db` profile 下连续重复运行。
+默认 `in-memory` 数据存在 JVM 堆内，重启服务即清空；compose 默认启用 `db` profile 持久化到 PostgreSQL，清空数据可执行 `docker compose -f deploy/docker-compose.yml down -v`。`waves-test` 所有 E2E 用例均通过 `TestFixture.code(...)` 添加 `runId` 后缀，支持在持久化 `db` profile 下连续重复运行。
 
 ### 5. 网关 404 / 503
 
 - 确认请求路径使用了上表中的前缀。
 - 确认目标服务已启动，且网关路由配置与实际服务地址一致。
-- compose 中重建了被网关直连的后端容器后，执行 `docker compose restart waves-gateway` 刷新缓存的容器 IP。
+- compose 中重建了被网关直连的后端容器后，执行 `docker compose -f deploy/docker-compose.yml restart waves-gateway` 刷新缓存的容器 IP。
 
 ### 6. 查看日志
 
 ```bash
-docker compose logs -f waves-goods    # 容器日志
+docker compose -f deploy/docker-compose.yml logs -f waves-goods    # 容器日志
 ```
 
 本地 Maven 方式下，日志直接输出在对应 `spring-boot:run` 的终端。

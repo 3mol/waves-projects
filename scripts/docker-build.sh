@@ -111,13 +111,13 @@ echo
 # 1. base（缓存命中 <1s，跑一下让 Docker 自己判断要不要重 build）
 if $build_base; then
   echo "▶ [1/2] base 镜像（依赖 Docker 自动缓存）"
-  docker build -f Dockerfile.base -t waves-base:local .
+  docker build -f deploy/docker/Dockerfile.base -t waves-base:local .
   echo
 fi
 
 # 2. 选中的服务（compose 自己也会用缓存）
 echo "▶ [2/2] 服务镜像"
-docker compose build "${selected[@]}"
+docker compose -f deploy/docker-compose.yml build "${selected[@]}"
 
 echo
-echo "✓ 完成。下一步: docker compose up -d"
+echo "✓ 完成。下一步: docker compose -f deploy/docker-compose.yml up -d"

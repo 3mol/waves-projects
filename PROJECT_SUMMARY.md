@@ -233,7 +233,7 @@ Waves 是一个基于 **Spring Boot + Kotlin** 的电商后台系统：后端按
 
 ### 集成测试与 `db` 冒烟
 
-`waves-test` 已统一收敛原 `.sh` 测试脚本的端到端验证能力，通过真实 HTTP 调用各服务（9 组 `@Tag("integration")` 套件，含 2 组 `@Tag("smoke")` 网关冒烟与 3 组 `@Tag("db-smoke")` 持久化/Flyway/DLT 冒烟）。默认被 `excludedGroups` 排除，需先启动 compose（推荐叠加 `docker-compose.e2e.yml` 关闭 Mock 定时拉单）或按序启动服务与 Kafka：
+`waves-test` 已统一收敛原 `.sh` 测试脚本的端到端验证能力，通过真实 HTTP 调用各服务（9 组 `@Tag("integration")` 套件，含 2 组 `@Tag("smoke")` 网关冒烟与 3 组 `@Tag("db-smoke")` 持久化/Flyway/DLT 冒烟）。默认被 `excludedGroups` 排除，需先启动 compose（推荐叠加 `deploy/docker-compose.e2e.yml` 关闭 Mock 定时拉单）或按序启动服务与 Kafka：
 
 ```bash
 ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke
@@ -249,10 +249,10 @@ Waves 是一个基于 **Spring Boot + Kotlin** 的电商后台系统：后端按
 ### Docker Compose
 
 ```bash
-# 首次构建前准备 docker/maven-settings.xml（被 gitignore）
+# 首次构建前准备 deploy/docker/maven-settings.xml（被 gitignore）
 ./scripts/docker-build.sh --all
-docker compose up -d
-docker compose ps
+docker compose -f deploy/docker-compose.yml up -d
+docker compose -f deploy/docker-compose.yml ps
 ```
 
 compose 会启动 Kafka、PostgreSQL、8 个持久化业务服务、order-sync、网关、前端、Prometheus 和 Grafana。前端由 Nginx 托管并把 `/api/` 反代到网关。
@@ -335,9 +335,12 @@ waves-projects/
 ├── db/                            # PostgreSQL 初始化与 Flyway 迁移
 ├── docs/                          # 架构与模块设计文档
 ├── scripts/                       # Docker 构建脚本（docker-build.sh）
-├── docker-compose.yml             # 全系统编排
-├── docker-compose.kafka.yml       # 仅 Kafka（混合调试）
-├── Dockerfile.base                # 共享构建镜像
+├── deploy/                        # 容器编排与可观测性运维配置
+│   ├── docker-compose.yml         # 全系统编排
+│   ├── docker-compose.e2e.yml     # E2E / db-smoke 环境覆盖
+│   ├── docker-compose.kafka.yml   # 仅 Kafka（混合调试）
+│   ├── docker/Dockerfile.base     # 共享构建镜像
+│   └── observability/             # Prometheus / Grafana / Loki / Tempo / Alloy
 └── mvnw / mvnw.cmd                # Maven Wrapper
 ```
 

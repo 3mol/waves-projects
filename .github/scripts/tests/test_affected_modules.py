@@ -9,7 +9,7 @@
  2. 仅改 waves-goods      → 只影响 goods（无兄弟直接依赖 waves-goods 产物）
  3. 改 waves-common       → 扩散到依赖它的模块，但不触发 force_full
  4. 改 waves-bom          → 全量
- 5. 改模块外根文件        → 全量（Dockerfile.base 等）
+ 5. 改模块外根/构建文件   → 全量（deploy/docker/Dockerfile.base 等）
  6. 改 docs/、*.md        → 全部忽略，affected 为空
  7. 改 waves-frontend     → 只触发 frontend
  8. ORDER 漏模块          → 启动校验报错退出，而非输出时静默剔除
@@ -84,11 +84,11 @@ def run_scenarios() -> None:
     check("bom-forces-full", full and affected == set(am.MODULES))
 
     # ---- 场景 5：模块外根文件 → 全量 ----
-    affected, full, frontend = affected_of("Dockerfile.base")
+    affected, full, frontend = affected_of("deploy/docker/Dockerfile.base")
     check("root-file-forces-full", full and frontend and affected == set(am.MODULES))
 
     # ---- 场景 6：忽略路径 → 全部跳过 ----
-    affected, full, frontend = affected_of("docs/design.md", "README.md", "grafana/dashboards/x.json")
+    affected, full, frontend = affected_of("docs/design.md", "README.md", "deploy/observability/grafana/dashboards/x.json", "deploy/observability/loki/loki-config.yml")
     check("ignored-paths-skip-all", not full and not frontend and affected == set())
 
     # ---- 场景 7：仅前端 → 只触发 frontend ----

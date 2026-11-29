@@ -8,7 +8,7 @@ Guidance for all AI coding agents (Claude Code, Antigravity, Codex, Cursor, etc.
 - **10 Runnable Services**: `waves-gateway` (8080), `waves-goods` (8081), `waves-order` (8082), `waves-settlement` (8083), `waves-purchase` (8085), `waves-inventory` (8086), `waves-transfer` (8087), `waves-logistics` (8088), `waves-order-sync` (8090), `waves-task` (8091). `waves-base` (8084) is a non-runnable shared library.
 - **Support Modules**: `waves-bom`, `waves-common`, `waves-eventing`, `clients/` (`goods|inventory|logistics|settlement-client`), `waves-test` (9 `@Tag("integration")` + 3 `@Tag("db-smoke")` suites), `waves-frontend/` (7 business domains + task center + Storybook 8).
 - **No Root Reactor**: 根目录无 `pom.xml`；共享模块需按序 `install` 到 `~/.m2`，业务模块用 `-f <module>/pom.xml` 独立构建。
-- **Profiles**: 默认 `in-memory`（`ConcurrentHashMap`，重启清空）；`db` profile 使用 PostgreSQL 16 + JPA + Flyway（`docker compose up -d` 默认启用）。
+- **Profiles**: 默认 `in-memory`（`ConcurrentHashMap`，重启清空）；`db` profile 使用 PostgreSQL 16 + JPA + Flyway（`docker compose -f deploy/docker-compose.yml up -d` 默认启用）。
 
 ## Essential Commands & Pitfalls
 
@@ -43,7 +43,7 @@ cd waves-frontend && pnpm typecheck && pnpm lint && pnpm test
 |------|----------|
 | 后端构建、启动顺序、单测/E2E/脚本与 CI 差异测试 | [`.agents/rules/backend-build-testing.md`](.agents/rules/backend-build-testing.md) |
 | 错误码、Repository/JPA/Flyway、Kafka 事件、网关路由与专项域 | [`.agents/rules/backend-architecture.md`](.agents/rules/backend-architecture.md) |
-| `Dockerfile.base`、服务镜像构建、`docker-compose` 与混合调试 | [`.agents/rules/docker-compose.md`](.agents/rules/docker-compose.md) |
+| `deploy/docker/Dockerfile.base`、服务镜像构建、`deploy/docker-compose*.yml` 与混合调试 | [`.agents/rules/docker-compose.md`](.agents/rules/docker-compose.md) |
 | `waves-frontend/` 环境、pnpm 脚本、Zod 与路由/分页约定 | [`.agents/rules/frontend.md`](.agents/rules/frontend.md) |
 
 ## Authoritative References

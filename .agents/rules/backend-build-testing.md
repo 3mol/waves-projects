@@ -27,7 +27,7 @@ description: 构建或启动后端 Maven 服务、调整 client 契约依赖、�
 3. 下游与网关：`waves-settlement`（8083）→ `waves-gateway`（8080，统一入口）
 4. 按需启动：`waves-task`（8091，通用导入/导出默认经网关 `:8080`）、`waves-order-sync`（8090，需先起 Kafka）
 
-- 调拨跨聚合联动、结算事件、调拨签收与订单同步依赖 Kafka：`docker compose -f docker-compose.kafka.yml up -d`
+- 调拨跨聚合联动、结算事件、调拨签收与订单同步依赖 Kafka：`docker compose -f deploy/docker-compose.kafka.yml up -d`
 - 健康检查：`curl http://localhost:8081/actuator/health`（其余服务同）。宿主机切换 `db` profile（`spring.flyway.locations` 相对路径注意）与完整端口速查见 [`docs/runbook.md`](../../docs/runbook.md)。
 
 ## 3. 测试现状与命令
@@ -35,7 +35,7 @@ description: 构建或启动后端 Maven 服务、调整 client 契约依赖、�
 - **已有单元/契约测试**：`waves-common`、`waves-eventing`、`clients/*-client`（4 个契约测试）、`waves-goods`、`waves-inventory`、`waves-purchase`、`waves-order`（含并发测试）、`waves-settlement`、`waves-transfer`、`waves-task`、`waves-order-sync`。
 - **暂无单元测试**：`waves-logistics`、`waves-gateway`（`goods` / `purchase` / `inventory` 覆盖仍偏薄）。
 - **单模块单测**（排除集成组）：`./mvnw -f waves-transfer/pom.xml test` 或 `./mvnw -f waves-goods/pom.xml install -DexcludedGroups=integration`
-- **E2E 与 `db` 冒烟测试**（`waves-test`，9 组 `@Tag("integration")` + 3 组 `@Tag("db-smoke")`）：先启动 compose（推荐叠加 `docker-compose.e2e.yml` 关闭 `waves-order-sync` Mock 定时拉单）或按序启动服务与 Kafka 后运行：
+- **E2E 与 `db` 冒烟测试**（`waves-test`，9 组 `@Tag("integration")` + 3 组 `@Tag("db-smoke")`）：先启动 compose（推荐叠加 `deploy/docker-compose.e2e.yml` 关闭 `waves-order-sync` Mock 定时拉单）或按序启动服务与 Kafka 后运行：
   ```bash
   ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke
   ./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke
