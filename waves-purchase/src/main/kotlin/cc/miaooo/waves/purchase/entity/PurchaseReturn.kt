@@ -11,6 +11,7 @@ import jakarta.persistence.JoinColumn
 import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
+import jakarta.persistence.Version
 import java.math.BigDecimal
 
 @Entity
@@ -19,6 +20,13 @@ import java.math.BigDecimal
     uniqueConstraints = [UniqueConstraint(columnNames = ["return_code"])],
 )
 class PurchaseReturn : BaseEntity() {
+
+    // 乐观锁（#81）：db profile 下并发 confirm/状态推进时后提交者撞版本冲突 → 9001 可重试，
+    // 多实例部署的最终防线（in-memory 由 confirmLock 进程内锁承接）
+    @Version
+    @Column(nullable = false)
+    var version: Long = 0
+
 
     @Column(name = "return_code", nullable = false)
     var returnCode: String = ""
