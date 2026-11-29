@@ -27,7 +27,8 @@ class OutboundOrderService(
     private val warehouseService: WarehouseService,
     private val inventoryService: InventoryService,
     private val goodsFeignClient: GoodsFeignClient,
-    private val outboundOrderRepository: OutboundOrderRepository
+    private val outboundOrderRepository: OutboundOrderRepository,
+    private val aggregateLockRegistry: AggregateLockRegistry,
 ) {
 
     private val log = LoggerFactory.getLogger(OutboundOrderService::class.java)
@@ -132,7 +133,10 @@ class OutboundOrderService(
         )
     }
 
-    fun confirm(code: String): OutboundOrderResponse {
+    // 单据级锁（#81）：confirm 全段在出库单编码锁内串行——并发确认同单时，后到者
+    // 锁内重读到 CONFIRMED 被 5013 拒绝，杜绝「双过状态检查 → 双扣库存」；
+    // 多实例部署由 OutboundOrder @Version 乐观锁承接（9001）。
+    fun confirm(code: String): OutboundOrderResponse = aggregateLockRegistry.withCodeLock(code) {
         val order = findByCode(code)
             ?: throw BusinessException(BusinessException.OB_NOT_FOUND, "出库单不存在: $code")
 
@@ -211,16 +215,19 @@ class OutboundOrderService(
 
         order.status = OutboundOrderStatus.CONFIRMED
         outboundOrderRepository.save(order)
-        return toResponse(order)
+        toResponse(order)
     }
 
     /**
      * 部分确认：调拨一单分多箱交运场景，每次交运只确认一部分数量。
      * 全部明细确认完毕后，整单自动转为 CONFIRMED。
+     * 与 confirm 同把单据锁串行（#81）：并发分批交运对 confirmedQuantity 的
+     * 读-改-写与「超待发量」校验同样存在 check-then-act 竞态。
      */
-    fun confirmPartial(code: String, items: List<cc.miaooo.waves.common.dto.SkuQty>): OutboundOrderResponse {
-        val order = findByCode(code)
-            ?: throw BusinessException(BusinessException.OB_NOT_FOUND, "出库单不存在: $code")
+    fun confirmPartial(code: String, items: List<cc.miaooo.waves.common.dto.SkuQty>): OutboundOrderResponse =
+        aggregateLockRegistry.withCodeLock(code) {
+            val order = findByCode(code)
+                ?: throw BusinessException(BusinessException.OB_NOT_FOUND, "出库单不存在: $code")
 
         if (order.status != OutboundOrderStatus.PROCESSING) {
             throw BusinessException(
@@ -266,7 +273,7 @@ class OutboundOrderService(
             order.status = OutboundOrderStatus.CONFIRMED
         }
         outboundOrderRepository.save(order)
-        return toResponse(order)
+        toResponse(order)
     }
 
     fun cancel(code: String): OutboundOrderResponse {

@@ -107,8 +107,7 @@ class ReceiveOrderService(
 
     // 防超收确认锁：confirm 的「重跑校验 → 库存联动 → 累加已收 → 置 CONFIRMED」必须整体串行，
     // 否则两张收货单并发确认时会同时通过校验造成累计超收（check-then-act 竞态，#74 并发单测压出）。
-    // 粗粒度实例锁在当前业务量级可接受；db profile 事务边界下的完整方案（乐观锁 + 9001 重试）
-    // 见 PR 记录的后续项，本锁先保证校验与累加的原子语义。
+    // in-memory 进程内防线；多实例部署由 PO/RO 的 @Version 乐观锁承接（9001 可重试，#81）。
     private val confirmLock = Any()
 
     fun confirm(code: String): ReceiveOrderResponse = synchronized(confirmLock) {
@@ -151,11 +150,17 @@ class ReceiveOrderService(
             val po = purchaseOrderService.findByCode(poCode)!!
             po.status = status
         }
+        // 显式落盘 PO 推进（#81）：触发 @Version 乐观锁检查，多实例并发 confirm 同一 PO 时
+        // 后提交者版本冲突 → 9001；in-memory 下为同引用保存，行为不变
+        poStatusUpdates.keys.forEach { poCode ->
+            purchaseOrderService.save(purchaseOrderService.findByCode(poCode)!!)
+        }
 
         // 4. 调用结算模块：生成应付明细
         generateSettlementItem(ro)
 
         ro.status = ReceiveOrderStatus.CONFIRMED
+        receiveOrderRepository.save(ro)
         toResponse(ro)
     }
 

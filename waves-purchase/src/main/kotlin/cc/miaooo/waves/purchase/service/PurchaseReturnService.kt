@@ -148,7 +148,7 @@ class PurchaseReturnService(
 
     // 防超退确认锁：confirm 的「重跑累计可退校验 → 出库联动 → 置 RETURNED」必须整体串行，
     // 否则两张退货单并发确认时会同时通过校验造成累计超退（check-then-act 竞态，#74 并发单测压出）。
-    // 取舍同 ReceiveOrderService.confirmLock：db profile 事务边界下的乐观锁方案见 PR 记录的后续项。
+    // in-memory 进程内防线；多实例部署由 PR 的 @Version 乐观锁承接（9001 可重试，#81）。
     private val confirmLock = Any()
 
     fun confirm(code: String): PurchaseReturnResponse = synchronized(confirmLock) {
@@ -172,6 +172,8 @@ class PurchaseReturnService(
         // 3. 状态推进 + 触发结算：生成供应商应付明细（负数冲抵，fire-and-forget 保持现状）
         pr.status = PurchaseReturnStatus.RETURNED
         generateSettlementItem(pr)
+        // 显式落盘（#81）：触发 @Version 乐观锁检查，多实例并发确认同单时后提交者 9001
+        purchaseReturnRepository.save(pr)
 
         toResponse(pr)
     }
