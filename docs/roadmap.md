@@ -14,7 +14,7 @@
 | `waves-goods` | 8081 | 商品中心 | 已实现 |
 | `waves-order` | 8082 | 销售订单 / 履约 / 包裹 | 已实现 |
 | `waves-settlement` | 8083 | 结算 | 已实现 |
-| `waves-base` | 8084 | 基础共享库（无启动类） | 占位（阶段 3 拟启用为基础数据/数据字典与店铺配置服务，网关已预留 `/api/base/**`） |
+| `waves-base` | 8084 | 基础共享库（无启动类） | 占位（阶段 3 拟启用为基础数据/数据字典与多店铺主数据服务，网关已预留 `/api/base/**`） |
 | `waves-purchase` | 8085 | 采购 | 已实现 |
 | `waves-inventory` | 8086 | 库存 | 已实现（四量库存：可用/锁定/在途/不可用） |
 | `waves-transfer` | 8087 | 调拨 | 已实现（DDD 三聚合改造完成：计划/调拨单/履约单） |
@@ -114,9 +114,8 @@
 
 - **【基础数据】数据字典设计**（拟启用 `waves-base`，端口 8084，网关已预留 `/api/base/**`）：建设跨服务共享的基础数据字典服务，统一管理国家/地区二字码、仓库区域、币种、费用/成本项类型、物流属性等字典定义与编码校验；提供标准查询契约与前端下拉/校验数据源，并与声明式导入/导出框架 `@SheetField` 的 `DICT` 数据源衔接（具体表结构、缓存与同步策略在独立设计文档中明确）。
 - **【基础数据】仓库新增国家与区域属性**（`waves-inventory`）：在 `Warehouse` 实体、仓库 API 契约及前端仓库表单中新增 ISO 3166-1 alpha-2 二字国家编码（`CHAR(2)`）及仓库区域/仓组属性，与数据字典联动校验，并与既有买家/收货人及运单 `destinationCountry` 口径对齐；支撑海外仓国别标识、按仓库区域筛选可售库存上报范围、调拨目的国自动推导，以及按仓库/国别维度的财务存货成本核算。
-- **【基础数据】平台多店铺与库存上报规则配置**（`waves-base`）：在既有 `SalesPlatform` 枚举基础上建立 **平台 → 多店铺（1:N）** 主数据模型（`shopCode`、所属 `salesPlatform`、启用状态及平台凭证/对接配置占位），并承载店铺级库存与上报配置：
-  - 逻辑库存策略开关与模式（**店铺独占 / 按比例分配共享池 / 不开启**）；
-  - 可售数量上报规则（使用物理/中央库存还是店铺逻辑库存上报、按仓库区域过滤可用仓范围，以及安全库存/缓冲阈值等扩展项）。
+- **【基础数据】平台多店铺主数据**（`waves-base`）：在既有 `SalesPlatform` 枚举基础上建立 **平台 → 多店铺（1:N）** 主数据模型（`shopCode`、所属 `salesPlatform`、站点国别、启用状态及平台凭证/对接配置占位），供商品刊登、拉单、销售订单、库存与统计多域共用。
+- **【库存策略】店铺库存与可售上报规则配置**（`waves-inventory`）：遵循「单域策略归属对应子系统」原则，在 `waves-inventory` 中承载 `shop_inventory_rule`（关联 `shopCode`），维护逻辑库存开关与模式（**店铺独占 / 按比例分配共享池 / 不开启**）、可售数量上报来源（物理/中央库存 vs 店铺逻辑库存）、仓库区域过滤及安全库存缓冲。
 
 ### 2. 渠道库存与平台可售数量上报（优先主线）
 
@@ -131,7 +130,7 @@
   - 建设 **中央库存** 聚合视图（按 SKU 汇总全仓或按仓库区域汇总 `availableQty`）；
   - 建设 **逻辑库存** 拆分引擎，维护 `(skuCode, shopCode)` 渠道可用量与分配规则：优先扣减**店铺独占**配额，剩余中央库存进入**共享池按比例拆分**（明确取整/余数规则防超卖），**不开启**模式直通跳过；任何入库、出库（含锁库/释放/确认出库/盘点）均触发单 SKU 维度的防乱序动态重算。
 - **可售库存计算与平台侧上报闭环**（`waves-inventory` 计算 + `waves-order-sync` 双向扩展）：
-  - 在 `waves-inventory` 中按 `(shopCode, platformSku)` 结合 `waves-base` 店铺配置计算**可售库存**，引入防抖合并（debounce/coalesce）与变化量判定，避免高频出入库引发上报风暴；
+  - 在 `waves-inventory` 中按 `(shopCode, platformSku)` 结合本域 `shop_inventory_rule` 与 `waves-base` 店铺主数据计算**可售库存**，引入防抖合并（debounce/coalesce）与变化量判定，避免高频出入库引发上报风暴；
   - 扩展 `waves-order-sync` 为渠道双向同步服务（拉单 + 推库存），抽象 `InventoryReporter` 上报端口（沿用 Mock + Amazon 占位模式，先落地 Mock 上报回执与上报流水台账，后续平滑接入真实平台 API），补齐全量/单 SKU 人工对账重推，失败进入既有 DLT 与 `/ops/events` 运维面板。
 
 ### 3. 财务与结算
@@ -255,7 +254,7 @@ flowchart TB
 
 ## 十二、最近变更
 
-- **2026-11-29**：标记阶段 2「质量与覆盖率」（`#71–#75` + `#81`）已完成，并输出阶段 3 第 1 站详细规划文档 [`docs/phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md)（涵盖 `waves-base` 服务化与 `clients/base-client`、数据字典、平台多店铺与库存上报规则、`waves-inventory` 仓库国家/区域属性及 4 步实施拆单方案）。
+- **2026-11-29**：标记阶段 2「质量与覆盖率」（`#71–#75` + `#81`）已完成，并输出阶段 3 第 1 站详细规划文档 [`docs/phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md)（涵盖 `waves-base` 服务化与 `clients/base-client`、数据字典与平台多店铺主数据、`waves-inventory` 仓库国家/区域属性与店铺库存上报规则 `shop_inventory_rule` 及 4 步实施拆单方案）。
 - **2026-11-28**：更新阶段 3 路线图，新增「**多店铺、逻辑库存与平台可售数量上报**」优先业务主线（置于【基础数据】之后、【财务与结算】之前）：明确 `waves-base` 承载平台多店铺与上报规则配置、`waves-inventory` 承载仓库区域属性与中央/逻辑/可售库存计算引擎（支持店铺独占、共享池按比例动态重算、不开启三种模式）、`waves-goods`/`waves-order` 补齐 `shopCode`、`waves-order-sync` 扩展双向可售库存上报闭环。
 - **2026-11-28**：调整路线图优先级并细化阶段 2 规划（[`docs/phase2-quality-and-coverage-plan.md`](phase2-quality-and-coverage-plan.md)）：将原阶段 1.3「运维基线」后置至阶段 4（随业务演进逐步完善），标记阶段 1 核心底座完成；优先推进阶段 2「质量与覆盖率」5 步实施计划，并明确前端测试坚持轻量 Node-only Vitest 纯单元测试路线（不做 UI/DOM 渲染测试与 Playwright）。
 - **2026-11-28**：完成阶段 1.2 **可观测性与事件可靠性**（[`docs/observability-and-event-reliability-design.md`](observability-and-event-reliability-design.md)）：全 11 服务接入 OpenTelemetry/Tempo 链路追踪、`X-Trace-Id` 响应头与 Loki/Grafana Alloy 结构化日志聚合（Tempo ↔ Loki 双向关联）；交付 `waves-kafka-exporter`、Prometheus 11 条告警规则与 Grafana 双看板；实现 `waves-eventing` 统一 classpath Flyway 迁移的 Transactional Outbox、DLT 自动归档/去重/重放引擎与 `@RequireRole("ADMIN")` `/api/ops/waves-<svc>/**` 运维接口，上线仅 `ADMIN` 可见的前端 `/ops/events`「事件与死信运维」工作台，并补齐 `ShipmentCompletedConsumer` 消费幂等及 `ObservabilityEventReliabilityE2ETest`。
