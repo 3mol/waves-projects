@@ -95,6 +95,7 @@ class InventoryConcurrencyTest {
             inventoryService,
             goodsFeignClient,
             InMemoryOutboundOrderRepository(),
+            AggregateLockRegistry(),
         )
     }
 
@@ -222,5 +223,40 @@ class InventoryConcurrencyTest {
         outcomes.filterNotNull().forEach {
             assertThat(it).isInstanceOf(BusinessException::class.java)
         }
+    }
+
+    @Test
+    @DisplayName("可用桶富余时出库单并发确认：单据锁挡住双扣，净扣恰好单据量（#81）")
+    fun shouldNotDoubleDeductFromAvailableBucketUnderConcurrentConfirm() {
+        stubSkus("SKU-1")
+        // 可用桶远大于单据需求：修复前双方都过状态检查与余额检查 → 双扣 10；
+        // 修复后单据级锁串行，后到者读到 CONFIRMED 被 5013 拒绝
+        inventoryService.inbound("WH-1", "SKU-1", 100, InventoryTxType.PURCHASE_INBOUND, "IB-A", "INBOUND_ORDER")
+        outboundOrderService.create(
+            CreateOutboundOrderRequest(
+                outboundOrderCode = "OB-A",
+                warehouseCode = "WH-1",
+                sourceType = OutboundSourceType.PURCHASE_RETURN,
+                sourceCode = "PR-A",
+                items = listOf(OutboundOrderItemRequest("SKU-1", 5)),
+            ),
+        )
+
+        val outcomes = runConcurrently(
+            listOf(
+                { outboundOrderService.confirm("OB-A") },
+                { outboundOrderService.confirm("OB-A") },
+            ),
+        )
+
+        assertThat(outcomes.count { it == null }).isEqualTo(1)
+        val rejected = outcomes.filterIsInstance<BusinessException>()
+        assertThat(rejected).hasSize(1)
+        assertThat(rejected.single().code).isEqualTo(BusinessException.OB_STATUS_INVALID)
+
+        // 净扣恰 5（双扣则为 10），可用桶 100 - 5 = 95
+        val inv = inventoryService.find("WH-1", "SKU-1")!!
+        assertThat(inv.availableQty).isEqualTo(95)
+        assertThat(outboundOrderService.getByCode("OB-A").status).isEqualTo(OutboundOrderStatus.CONFIRMED)
     }
 }
