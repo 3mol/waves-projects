@@ -66,4 +66,4 @@ release.properties
 dependency-reduced-pom.xml
 buildNumber.properties
 .mvn/timing.properties
-docker/maven-settings.xml
+deploy/docker/maven-settings.xml

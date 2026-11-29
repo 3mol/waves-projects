@@ -4,7 +4,7 @@
 # 省掉每个服务都重跑 install 共享模块的 ~5 分钟。
 #
 # 构建：
-#   docker build -f Dockerfile.base -t waves-base:local .
+#   docker build -f deploy/docker/Dockerfile.base -t waves-base:local .
 # 之后业务服务的 Dockerfile 直接 FROM waves-base:local AS build 即可。
 #
 # 缓存设计：每个模块 COPY + install 拆成独立两层。
@@ -15,7 +15,7 @@ FROM maven:3.9-eclipse-temurin-21
 WORKDIR /src
 
 # 注入 Maven 镜像配置（内部 nexus 加速依赖下载）
-COPY docker/maven-settings.xml /root/.m2/settings.xml
+COPY deploy/docker/maven-settings.xml /root/.m2/settings.xml
 
 COPY waves-bom waves-bom
 RUN cd waves-bom && mvn -B -q -DskipTests install
