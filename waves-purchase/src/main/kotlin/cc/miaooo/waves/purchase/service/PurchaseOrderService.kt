@@ -177,6 +177,10 @@ class PurchaseOrderService(
 
     fun findAll(): List<PurchaseOrder> = purchaseOrderRepository.findAll()
 
+    /** 跨单据聚合推进后的显式落盘（#81）：ReceiveOrderService.confirm 累加已收量/推进状态后调用，
+     *  显式 save 触发 @Version 乐观锁检查——多实例并发 confirm 时后提交者撞版本冲突（9001 可重试）。 */
+    fun save(po: PurchaseOrder): PurchaseOrder = purchaseOrderRepository.save(po)
+
     private fun validateSkuCodes(skuCodes: Set<String>) {
         if (skuCodes.isEmpty()) return
         // unwrapOrThrow 透传上游业务错误码，避免上游失败被空列表兜底吞掉后误报本地 GOODS_NOT_FOUND
