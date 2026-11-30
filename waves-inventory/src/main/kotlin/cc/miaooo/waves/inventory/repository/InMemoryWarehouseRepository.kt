@@ -19,8 +19,19 @@ class InMemoryWarehouseRepository : InMemoryRepository<Warehouse>(), WarehouseRe
     override fun existsByCode(code: String): Boolean =
         store.values.any { it.code == code }
 
-    override fun findByType(type: WarehouseType, pageable: Pageable): Page<Warehouse> {
-        val matched = store.values.filter { it.type == type }
+    override fun findByType(type: WarehouseType, pageable: Pageable): Page<Warehouse> =
+        search(type, null, null, pageable)
+
+    override fun search(
+        type: WarehouseType?,
+        countryCode: String?,
+        regionCode: String?,
+        pageable: Pageable,
+    ): Page<Warehouse> {
+        val matched = store.values
+            .filter { type == null || it.type == type }
+            .filter { countryCode == null || it.countryCode == countryCode }
+            .filter { regionCode == null || it.regionCode == regionCode }
             .sortedByDescending { it.id }
         val from = pageable.offset.toInt().coerceAtMost(matched.size)
         val to = (from + pageable.pageSize).coerceAtMost(matched.size)

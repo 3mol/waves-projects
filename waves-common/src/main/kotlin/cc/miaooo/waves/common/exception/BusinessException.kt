@@ -104,6 +104,9 @@ class BusinessException(
         const val BOX_SKU_NOT_IN_MEMBER_ORDERS = 5035
         const val TRANSFER_CANCEL_QTY_EXCEED = 5036
         const val BOX_ORDER_NOT_IN_FULFILLMENT = 5037
+        const val WAREHOUSE_DICT_INVALID = 5038
+        const val SHOP_RULE_INVALID = 5039
+        const val SHOP_RULE_NOT_FOUND = 5040
 
         const val CHANNEL_NOT_FOUND = 6001
         const val CHANNEL_CODE_DUPLICATE = 6002
