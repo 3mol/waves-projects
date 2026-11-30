@@ -89,13 +89,10 @@ jobs:
       SHARED: ${{ needs.detect.outputs.shared_modules }}
     steps:
       - uses: actions/checkout@v4
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-          # Maven 缓存走 runner 侧 PVC 挂载的 ~/.m2（节点本地盘），
-          # actions/cache 的 artifactcache CDN 在自建 runner 出网路径上吞吐过低，弃用
+      # JDK21 + Maven 预装在 runner 镜像内（arc-runner-jdk21，见 local-k8s install/actions-runner-controller）：
+      # 节点 Pod 出网有间歇性连接失败，setup-java 运行时下载 Temurin 不可靠，故预装。
+      # Maven 仓库走 PVC 挂载的 ~/.m2（节点本地盘），actions/cache 的 artifactcache
+      # CDN 在该出网路径上吞吐过低，弃用。
       - name: Build modules and run unit tests
         run: |
           set -euo pipefail
@@ -153,20 +150,9 @@ jobs:
         working-directory: waves-frontend
     steps:
       - uses: actions/checkout@v4
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          # 与 waves-frontend/pnpm-workspace.yaml 的 pnpm 11 配置（allowBuilds）保持一致；
-          # pnpm 9 遇到无 packages 字段的 pnpm-workspace.yaml 会报
-          # "packages field missing or empty" 直接失败
-          version: 11
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          # pnpm store 指到 PVC 挂载目录（见 Install dependencies），不走 actions/cache
+      # Node22 + pnpm11 预装在 runner 镜像内（同 backend：运行时下载工具链不可靠）
+      # pnpm store 指到 PVC 挂载目录，跨 job 持久
       - name: Install dependencies
-        # store-dir 放在 runner 的 ~/.m2 PVC 内（跨 job 持久），绕开 actions/cache 慢链路
         run: |
           pnpm config set store-dir /home/runner/.m2/pnpm-store
           pnpm install --frozen-lockfile
