@@ -94,7 +94,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
+          # Maven 缓存走 runner 侧 PVC 挂载的 ~/.m2（节点本地盘），
+          # actions/cache 的 artifactcache CDN 在自建 runner 出网路径上吞吐过低，弃用
       - name: Build modules and run unit tests
         run: |
           set -euo pipefail
@@ -163,10 +164,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: pnpm
-          cache-dependency-path: waves-frontend/pnpm-lock.yaml
+          # pnpm store 指到 PVC 挂载目录（见 Install dependencies），不走 actions/cache
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        # store-dir 放在 runner 的 ~/.m2 PVC 内（跨 job 持久），绕开 actions/cache 慢链路
+        run: |
+          pnpm config set store-dir /home/runner/.m2/pnpm-store
+          pnpm install --frozen-lockfile
       - name: Type check
         run: pnpm run typecheck
       - name: Lint
