@@ -100,28 +100,45 @@ jobs:
           set -euo pipefail
           echo "Affected modules: ${AFFECTED:-<none>}"
 
-          # 仓库没有根 reactor（模块各自独立），必须按依赖顺序先 install 共享模块，
-          # 后面的业务模块才能从本地仓库解析兄弟模块。共享模块本循环跳过测试；
-          # 若共享模块本身受影响，会在下面的循环里再带测试跑一遍。
-          # 共享模块清单来自 detect 作业的 shared_modules 输出（affected-modules.py
-          # 的 SHARED，单一事实源，依赖序保证 waves-bom 最先）。
-          # 打 @Tag("integration") 的用例需要数据库/运行中的服务，由集成测试流程覆盖，
-          # 这里只跑单元测试。
+          # 辅助函数：判断模块是否在逗号分隔列表中。
+          in_list() {
+            case ",$2," in
+              *",$1,"*) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+
+          # 仓库没有根 reactor（模块各自独立），必须按依赖顺序先 install 共享模块
+          # （waves-bom / waves-common / waves-eventing / clients/*），后面的业务模块
+          # 才能从本地仓库解析兄弟依赖。
+          # 若共享模块本身也在 AFFECTED 中，直接带单元测试 install 一次，避免后续重复构建；
+          # 未受影响时则跳过测试（-DskipTests）。
+          # 打 @Tag("integration") 的用例需要数据库/运行中的服务，由集成测试流程覆盖。
           for module in ${SHARED//,/ }; do
-            echo "::group::Install shared ${module}"
-            ./mvnw -B -ntp -f "${module}/pom.xml" install -DskipTests
-            echo "::endgroup::"
+            if in_list "${module}" "${AFFECTED}"; then
+              echo "::group::Build, test & install shared ${module}"
+              ./mvnw -B -ntp -f "${module}/pom.xml" install -DexcludedGroups=integration
+              echo "::endgroup::"
+            else
+              echo "::group::Install shared ${module} (skip tests)"
+              ./mvnw -B -ntp -f "${module}/pom.xml" install -DskipTests
+              echo "::endgroup::"
+            fi
           done
 
-          # 只构建和测试受影响的模块（含传递依赖它的模块）。
-          # detect 输出以逗号分隔，这里展开成空格分隔供 for 循环使用。
+          # 构建和测试非共享的受影响模块（各业务服务与 waves-test）。
+          # 没有任何兄弟模块依赖它们，无需 install 到本地 .m2，也无需 spring-boot:repackage
+          # 打包 fat jar；使用 verify 即可完成编译、单元测试与 jacoco:report 生成。
           for module in ${AFFECTED//,/ }; do
+            if in_list "${module}" "${SHARED}"; then
+              continue
+            fi
             echo "::group::Build & test ${module}"
             if [ "${module}" = "waves-test" ]; then
               # waves-test 是依赖运行中服务的 E2E 测试，本流程只验证测试代码可以编译。
-              ./mvnw -B -ntp -f "${module}/pom.xml" install -DskipTests
+              ./mvnw -B -ntp -f "${module}/pom.xml" test-compile
             else
-              ./mvnw -B -ntp -f "${module}/pom.xml" install -DexcludedGroups=integration
+              ./mvnw -B -ntp -f "${module}/pom.xml" verify                 -DexcludedGroups=integration                 -Dspring-boot.repackage.skip=true
             fi
             echo "::endgroup::"
           done
