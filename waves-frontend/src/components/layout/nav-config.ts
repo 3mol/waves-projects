@@ -3,6 +3,7 @@ import type { AuthUser } from "@/lib/schemas/auth"
 import {
   Activity,
   ArrowLeftRight,
+  BookOpen,
   Boxes,
   ListTodo,
   type LucideIcon,
@@ -174,6 +175,12 @@ export const navSections: NavSection[] = [
         icon: ListTodo,
         prefix: "/tasks",
         children: [{ label: "任务中心", to: "/tasks", permission: "task:job:read" }],
+      },
+      {
+        label: "基础数据",
+        icon: BookOpen,
+        prefix: "/base",
+        children: [{ label: "数据字典", to: "/base/dicts", permission: "base:dict:read" }],
       },
       {
         label: "权限与账号",
