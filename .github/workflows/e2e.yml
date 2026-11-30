@@ -39,10 +39,10 @@ jobs:
       SMOKE_SEED_CODE: "ci-${{ github.run_id }}-${{ github.run_attempt }}"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -202,7 +202,7 @@ jobs:
 
       - name: Upload Surefire reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-surefire-reports
           path: e2e-artifacts/surefire/**
@@ -211,7 +211,7 @@ jobs:
 
       - name: Upload container logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-container-logs
           path: e2e-artifacts/logs/**
