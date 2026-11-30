@@ -52,6 +52,7 @@ import { Route as AuthedGoodsSkusIndexRouteImport } from './routes/_authed/goods
 import { Route as AuthedGoodsCategoriesIndexRouteImport } from './routes/_authed/goods/categories/index'
 import { Route as AuthedGoodsAttributeGroupsIndexRouteImport } from './routes/_authed/goods/attribute-groups/index'
 import { Route as AuthedGoodsAttributeDefsIndexRouteImport } from './routes/_authed/goods/attribute-defs/index'
+import { Route as AuthedBaseShopsIndexRouteImport } from './routes/_authed/base/shops/index'
 import { Route as AuthedBaseDictsIndexRouteImport } from './routes/_authed/base/dicts/index'
 import { Route as AuthedTransfersTransferPlansCodeRouteImport } from './routes/_authed/transfers/transfer-plans/$code'
 import { Route as AuthedTransfersTransferOrdersCodeRouteImport } from './routes/_authed/transfers/transfer-orders/$code'
@@ -308,6 +309,11 @@ const AuthedGoodsAttributeDefsIndexRoute =
     path: '/goods/attribute-defs/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedBaseShopsIndexRoute = AuthedBaseShopsIndexRouteImport.update({
+  id: '/base/shops/',
+  path: '/base/shops/',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedBaseDictsIndexRoute = AuthedBaseDictsIndexRouteImport.update({
   id: '/base/dicts/',
   path: '/base/dicts/',
@@ -438,6 +444,7 @@ export interface FileRoutesByFullPath {
   '/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
   '/transfers/transfer-plans/$code': typeof AuthedTransfersTransferPlansCodeRoute
   '/base/dicts/': typeof AuthedBaseDictsIndexRoute
+  '/base/shops/': typeof AuthedBaseShopsIndexRoute
   '/goods/attribute-defs/': typeof AuthedGoodsAttributeDefsIndexRoute
   '/goods/attribute-groups/': typeof AuthedGoodsAttributeGroupsIndexRoute
   '/goods/categories/': typeof AuthedGoodsCategoriesIndexRoute
@@ -499,6 +506,7 @@ export interface FileRoutesByTo {
   '/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
   '/transfers/transfer-plans/$code': typeof AuthedTransfersTransferPlansCodeRoute
   '/base/dicts': typeof AuthedBaseDictsIndexRoute
+  '/base/shops': typeof AuthedBaseShopsIndexRoute
   '/goods/attribute-defs': typeof AuthedGoodsAttributeDefsIndexRoute
   '/goods/attribute-groups': typeof AuthedGoodsAttributeGroupsIndexRoute
   '/goods/categories': typeof AuthedGoodsCategoriesIndexRoute
@@ -562,6 +570,7 @@ export interface FileRoutesById {
   '/_authed/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
   '/_authed/transfers/transfer-plans/$code': typeof AuthedTransfersTransferPlansCodeRoute
   '/_authed/base/dicts/': typeof AuthedBaseDictsIndexRoute
+  '/_authed/base/shops/': typeof AuthedBaseShopsIndexRoute
   '/_authed/goods/attribute-defs/': typeof AuthedGoodsAttributeDefsIndexRoute
   '/_authed/goods/attribute-groups/': typeof AuthedGoodsAttributeGroupsIndexRoute
   '/_authed/goods/categories/': typeof AuthedGoodsCategoriesIndexRoute
@@ -625,6 +634,7 @@ export interface FileRouteTypes {
     | '/transfers/transfer-orders/$code'
     | '/transfers/transfer-plans/$code'
     | '/base/dicts/'
+    | '/base/shops/'
     | '/goods/attribute-defs/'
     | '/goods/attribute-groups/'
     | '/goods/categories/'
@@ -686,6 +696,7 @@ export interface FileRouteTypes {
     | '/transfers/transfer-orders/$code'
     | '/transfers/transfer-plans/$code'
     | '/base/dicts'
+    | '/base/shops'
     | '/goods/attribute-defs'
     | '/goods/attribute-groups'
     | '/goods/categories'
@@ -748,6 +759,7 @@ export interface FileRouteTypes {
     | '/_authed/transfers/transfer-orders/$code'
     | '/_authed/transfers/transfer-plans/$code'
     | '/_authed/base/dicts/'
+    | '/_authed/base/shops/'
     | '/_authed/goods/attribute-defs/'
     | '/_authed/goods/attribute-groups/'
     | '/_authed/goods/categories/'
@@ -1090,6 +1102,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedGoodsAttributeDefsIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/base/shops/': {
+      id: '/_authed/base/shops/'
+      path: '/base/shops'
+      fullPath: '/base/shops/'
+      preLoaderRoute: typeof AuthedBaseShopsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/base/dicts/': {
       id: '/_authed/base/dicts/'
       path: '/base/dicts'
@@ -1239,6 +1258,7 @@ interface AuthedRouteChildren {
   AuthedTransfersTransferOrdersCodeRoute: typeof AuthedTransfersTransferOrdersCodeRoute
   AuthedTransfersTransferPlansCodeRoute: typeof AuthedTransfersTransferPlansCodeRoute
   AuthedBaseDictsIndexRoute: typeof AuthedBaseDictsIndexRoute
+  AuthedBaseShopsIndexRoute: typeof AuthedBaseShopsIndexRoute
   AuthedGoodsAttributeDefsIndexRoute: typeof AuthedGoodsAttributeDefsIndexRoute
   AuthedGoodsAttributeGroupsIndexRoute: typeof AuthedGoodsAttributeGroupsIndexRoute
   AuthedGoodsCategoriesIndexRoute: typeof AuthedGoodsCategoriesIndexRoute
@@ -1303,6 +1323,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
     AuthedTransfersTransferOrdersCodeRoute,
   AuthedTransfersTransferPlansCodeRoute: AuthedTransfersTransferPlansCodeRoute,
   AuthedBaseDictsIndexRoute: AuthedBaseDictsIndexRoute,
+  AuthedBaseShopsIndexRoute: AuthedBaseShopsIndexRoute,
   AuthedGoodsAttributeDefsIndexRoute: AuthedGoodsAttributeDefsIndexRoute,
   AuthedGoodsAttributeGroupsIndexRoute: AuthedGoodsAttributeGroupsIndexRoute,
   AuthedGoodsCategoriesIndexRoute: AuthedGoodsCategoriesIndexRoute,
