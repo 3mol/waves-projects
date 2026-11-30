@@ -13,7 +13,11 @@ data class CreateWarehouseRequest(
 
     val address: String = "",
 
-    val type: WarehouseType = WarehouseType.SELF_OWNED
+    val type: WarehouseType = WarehouseType.SELF_OWNED,
+
+    val countryCode: String? = null,
+
+    val regionCode: String? = null,
 )
 
 data class UpdateWarehouseRequest(
@@ -25,7 +29,11 @@ data class UpdateWarehouseRequest(
     val type: WarehouseType = WarehouseType.SELF_OWNED,
 
     @field:Min(value = 0, message = "status必须为0或1")
-    val status: Int = 1
+    val status: Int = 1,
+
+    val countryCode: String? = null,
+
+    val regionCode: String? = null,
 )
 
 data class WarehouseResponse(
@@ -34,5 +42,7 @@ data class WarehouseResponse(
     val name: String,
     val address: String,
     val type: WarehouseType,
-    val status: Int
+    val status: Int,
+    val countryCode: String? = null,
+    val regionCode: String? = null,
 )

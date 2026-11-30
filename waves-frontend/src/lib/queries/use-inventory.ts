@@ -8,6 +8,7 @@ import {
   listInventory,
   listInventoryTransactions,
   listOutboundOrders,
+  listShopInventoryRules,
   listWarehouses,
 } from "@/lib/api/inventory"
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
@@ -100,5 +101,12 @@ export function useOutboundOrder(code: string) {
     queryKey: ["outbound-order", "detail", code],
     queryFn: () => getOutboundOrder(code),
     enabled: !!code,
+  })
+}
+
+export function useShopInventoryRuleList() {
+  return useQuery({
+    queryKey: ["inventory-shop-rules"],
+    queryFn: () => listShopInventoryRules(),
   })
 }
