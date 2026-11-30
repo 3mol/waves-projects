@@ -9,26 +9,34 @@ import cc.miaooo.waves.inventory.dto.UpdateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.WarehouseResponse
 import cc.miaooo.waves.inventory.entity.Warehouse
 import cc.miaooo.waves.inventory.repository.WarehouseRepository
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 @Service
 @Transactional
-class WarehouseService(private val warehouseRepository: WarehouseRepository) {
+class WarehouseService @Autowired constructor(
+    private val warehouseRepository: WarehouseRepository,
+    private val baseReferenceValidator: BaseReferenceValidator = NoOpBaseReferenceValidator,
+) {
 
     fun create(request: CreateWarehouseRequest): WarehouseResponse {
         if (warehouseRepository.existsByCode(request.code)) {
             throw BusinessException(
                 BusinessException.WAREHOUSE_CODE_DUPLICATE,
-                "仓库编码已存在: ${request.code}"
+                "仓库编码已存在: ${request.code}",
             )
         }
+        val normalizedCountry = normalizeAndValidateCountry(request.countryCode)
+        val normalizedRegion = normalizeAndValidateRegion(request.regionCode)
         val w = Warehouse().apply {
             code = request.code
             name = request.name
             address = request.address
             type = request.type
+            countryCode = normalizedCountry
+            regionCode = normalizedRegion
             status = 1
         }
         warehouseRepository.save(w)
@@ -39,12 +47,16 @@ class WarehouseService(private val warehouseRepository: WarehouseRepository) {
         val w = findByCode(code)
             ?: throw BusinessException(
                 BusinessException.WAREHOUSE_NOT_FOUND,
-                "仓库不存在: $code"
+                "仓库不存在: $code",
             )
+        val normalizedCountry = normalizeAndValidateCountry(request.countryCode)
+        val normalizedRegion = normalizeAndValidateRegion(request.regionCode)
         w.apply {
             name = request.name
             address = request.address
             type = request.type
+            countryCode = normalizedCountry
+            regionCode = normalizedRegion
             status = request.status
         }
         warehouseRepository.save(w)
@@ -55,16 +67,23 @@ class WarehouseService(private val warehouseRepository: WarehouseRepository) {
         val w = findByCode(code)
             ?: throw BusinessException(
                 BusinessException.WAREHOUSE_NOT_FOUND,
-                "仓库不存在: $code"
+                "仓库不存在: $code",
             )
         return toResponse(w)
     }
 
-    fun list(pageable: Pageable, type: WarehouseType? = null): PageResponse<WarehouseResponse> {
-        val page = if (type == null) {
+    fun list(
+        pageable: Pageable,
+        type: WarehouseType? = null,
+        countryCode: String? = null,
+        regionCode: String? = null,
+    ): PageResponse<WarehouseResponse> {
+        val normCountry = countryCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        val normRegion = regionCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        val page = if (type == null && normCountry == null && normRegion == null) {
             warehouseRepository.findAll(pageable)
         } else {
-            warehouseRepository.findByType(type, pageable)
+            warehouseRepository.search(type, normCountry, normRegion, pageable)
         }
         return page.toResponse(::toResponse)
     }
@@ -73,6 +92,32 @@ class WarehouseService(private val warehouseRepository: WarehouseRepository) {
 
     fun existsByCode(code: String): Boolean = warehouseRepository.existsByCode(code)
 
+    private fun normalizeAndValidateCountry(raw: String?): String? {
+        val normalized = raw?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } ?: return null
+        if (!COUNTRY_CODE_REGEX.matches(normalized)) {
+            throw BusinessException(
+                BusinessException.WAREHOUSE_DICT_INVALID,
+                "国家编码必须为 2 位 ISO 字母码: $normalized",
+            )
+        }
+        baseReferenceValidator.validateDictCodes(
+            "COUNTRY_CODE",
+            listOf(normalized),
+            BusinessException.WAREHOUSE_DICT_INVALID,
+        )
+        return normalized
+    }
+
+    private fun normalizeAndValidateRegion(raw: String?): String? {
+        val normalized = raw?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } ?: return null
+        baseReferenceValidator.validateDictCodes(
+            "WAREHOUSE_REGION",
+            listOf(normalized),
+            BusinessException.WAREHOUSE_DICT_INVALID,
+        )
+        return normalized
+    }
+
     private fun toResponse(w: Warehouse): WarehouseResponse {
         return WarehouseResponse(
             id = w.id,
@@ -80,7 +125,13 @@ class WarehouseService(private val warehouseRepository: WarehouseRepository) {
             name = w.name,
             address = w.address,
             type = w.type,
-            status = w.status
+            status = w.status,
+            countryCode = w.countryCode,
+            regionCode = w.regionCode,
         )
+    }
+
+    companion object {
+        private val COUNTRY_CODE_REGEX = Regex("^[A-Z]{2}$")
     }
 }

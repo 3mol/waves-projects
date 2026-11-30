@@ -17,7 +17,10 @@ import {
   type OutboundOrderResponse,
   OutboundOrderResponseSchema,
   type QualityRequest,
+  type ShopInventoryRuleResponse,
+  ShopInventoryRuleResponseSchema,
   type UpdateWarehouseRequest,
+  type UpsertShopInventoryRuleRequest,
   WarehousePageSchema,
   type WarehouseResponse,
   WarehouseResponseSchema,
@@ -49,9 +52,13 @@ export function listWarehouses(
   page = 0,
   size = 20,
   type?: string,
+  countryCode?: string,
+  regionCode?: string,
 ): Promise<Page<WarehouseResponse>> {
   const qs = new URLSearchParams({ page: String(page), size: String(size) })
   if (type) qs.set("type", type)
+  if (countryCode) qs.set("countryCode", countryCode)
+  if (regionCode) qs.set("regionCode", regionCode)
   return apiGet(`/warehouse?${qs}`, WarehousePageSchema)
 }
 
@@ -148,5 +155,27 @@ export function cancelOutboundOrder(code: string): Promise<OutboundOrderResponse
   return apiPut(
     `/outbound-order/code/${encodeURIComponent(code)}/cancel`,
     OutboundOrderResponseSchema,
+  )
+}
+
+export function listShopInventoryRules(): Promise<ShopInventoryRuleResponse[]> {
+  return apiGet("/inventory/shop-rules", z.array(ShopInventoryRuleResponseSchema))
+}
+
+export function getShopInventoryRule(shopCode: string): Promise<ShopInventoryRuleResponse> {
+  return apiGet(
+    `/inventory/shop-rules/${encodeURIComponent(shopCode)}`,
+    ShopInventoryRuleResponseSchema,
+  )
+}
+
+export function upsertShopInventoryRule(
+  shopCode: string,
+  body: UpsertShopInventoryRuleRequest,
+): Promise<ShopInventoryRuleResponse> {
+  return apiPut(
+    `/inventory/shop-rules/${encodeURIComponent(shopCode)}`,
+    ShopInventoryRuleResponseSchema,
+    body,
   )
 }
