@@ -229,9 +229,14 @@ class PurchaseConcurrencyTest {
             ),
         )
 
-        val overQty = outcomes.filterIsInstance<BusinessException>()
-            .filter { it.code == BusinessException.RECEIVE_QTY_EXCEED }
-        assertThat(overQty).hasSize(1)
+        // 若 RO-2 先拿到 confirmLock，PO 仍为 PARTIAL_RECEIVED，报 RECEIVE_QTY_EXCEED；
+        // 若 RO-3 先拿到 confirmLock，PO 已推进为 FULLY_RECEIVED，RO-2 在状态校验阶段报 PO_STATUS_INVALID。
+        val rejected = outcomes.filterIsInstance<BusinessException>()
+            .filter {
+                it.code == BusinessException.RECEIVE_QTY_EXCEED ||
+                    it.code == BusinessException.PO_STATUS_INVALID
+            }
+        assertThat(rejected).hasSize(1)
         assertThat(outcomes.count { it == null }).isEqualTo(1)
 
         val po = purchaseOrderService.findByCode("PO-1")!!
