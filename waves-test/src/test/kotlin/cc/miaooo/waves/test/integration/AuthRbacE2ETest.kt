@@ -73,6 +73,12 @@ class AuthRbacE2ETest {
 
     @Test
     fun `built-in VIEWER and OPERATOR roles enforce RBAC across gateway`() {
+        await().atMost(Duration.ofSeconds(20)).pollInterval(Duration.ofMillis(500)).untilAsserted {
+            val tree = adminGateway.getList<Map<String, Any>>("/api/iam/permissions")
+            val domains = tree.map { it["domain"] as String }.toSet()
+            assertThat(domains).contains("goods", "inventory", "purchase")
+        }
+
         val viewerToken = TestAuth.loginBearer("viewer", "Viewer@123456", gatewayUrl)
         val viewer = TestClient.withBearer(gatewayUrl, viewerToken)
 
