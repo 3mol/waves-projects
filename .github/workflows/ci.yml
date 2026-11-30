@@ -32,7 +32,7 @@ concurrency:
 jobs:
   detect:
     name: Detect affected modules
-    runs-on: ubuntu-latest
+    runs-on: arc-runner
     timeout-minutes: 5
     outputs:
       affected: ${{ steps.modules.outputs.affected }}
@@ -82,7 +82,7 @@ jobs:
     if: >
       needs.detect.outputs.affected != '' ||
       needs.detect.outputs.all_backend == 'true'
-    runs-on: ubuntu-latest
+    runs-on: arc-runner
     timeout-minutes: 40
     env:
       AFFECTED: ${{ needs.detect.outputs.affected }}
@@ -145,7 +145,7 @@ jobs:
     name: Frontend build & unit tests
     needs: detect
     if: needs.detect.outputs.frontend == 'true'
-    runs-on: ubuntu-latest
+    runs-on: arc-runner
     timeout-minutes: 20
     defaults:
       run:
