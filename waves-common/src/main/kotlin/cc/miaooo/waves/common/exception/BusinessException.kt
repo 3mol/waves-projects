@@ -146,5 +146,14 @@ class BusinessException(
         // 通用/并发域（跨服务，#23）：db profile 下 @Version 乐观锁冲突等，
         // 表示「操作因并发冲突未生效，可安全重试」，区别于确定性业务失败
         const val CONCURRENT_CONFLICT = 9001
+
+        // base 基础数据域（阶段 3 第 1 站）
+        const val DICT_TYPE_NOT_FOUND = 9101
+        const val DICT_TYPE_CODE_DUPLICATE = 9102
+        const val DICT_TYPE_BUILT_IN_IMMUTABLE = 9103
+        const val DICT_ITEM_NOT_FOUND = 9104
+        const val DICT_ITEM_CODE_DUPLICATE = 9105
+        const val SHOP_NOT_FOUND = 9106
+        const val SHOP_CODE_DUPLICATE = 9107
     }
 }
