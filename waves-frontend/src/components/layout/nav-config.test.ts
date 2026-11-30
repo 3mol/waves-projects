@@ -19,6 +19,7 @@ describe("filterNavSections & findFirstPermittedRoute", () => {
     const adminSystemSection = allFiltered.find((s) => s.title === "系统工具")
     expect(adminSystemSection?.groups.map((g) => g.label)).toEqual([
       "任务",
+      "基础数据",
       "权限与账号",
       "系统运维",
     ])
