@@ -66,6 +66,12 @@ scrape_configs:
       - targets: ['waves-auth:8092']
         labels: { application: 'waves-auth' }
 
+  - job_name: 'waves-base'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['waves-base:8084']
+        labels: { application: 'waves-base' }
+
   - job_name: 'waves-gateway'
     metrics_path: '/actuator/prometheus'
     static_configs:

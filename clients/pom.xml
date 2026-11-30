@@ -16,6 +16,7 @@
       每个 client 保留自己的 artifactId、版本和 POM，可脱离本目录单独构建。
     -->
     <modules>
+        <module>base-client</module>
         <module>goods-client</module>
         <module>inventory-client</module>
         <module>logistics-client</module>

@@ -10,6 +10,9 @@
 # 2. E2E 栈默认不启动 Tempo，关闭 OTLP 导出避免连接失败告警日志。
 
 services:
+  waves-base:
+    environment:
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
   waves-goods:
     environment:
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
