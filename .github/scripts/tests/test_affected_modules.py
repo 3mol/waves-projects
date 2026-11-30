@@ -95,6 +95,24 @@ def run_scenarios() -> None:
     affected, full, frontend = affected_of("waves-frontend/src/App.tsx")
     check("frontend-only", frontend and not full and affected == set())
 
+    # ---- 场景 8：db/migration/<module>/... 精确映射到对应模块，不触发全量 ----
+    affected, full, frontend = affected_of("db/migration/waves-inventory/V5__warehouse_country_code_varchar.sql")
+    check(
+        "migration-maps-to-module",
+        not full and not frontend and affected == {"waves-inventory"},
+        f"affected={sorted(affected)}, full={full}, frontend={frontend}",
+    )
+
+    # 未知 migration 目录或根目录脚本仍保守回退全量
+    affected, full, frontend = affected_of("db/migration/unknown-svc/V1__init.sql")
+    check("unknown-migration-forces-full", full and frontend and affected == set(am.MODULES))
+    affected, full, frontend = affected_of("db/migration/init.sql")
+    check("root-migration-forces-full", full and frontend and affected == set(am.MODULES))
+
+    # ---- 场景 9：docker-compose 编排文件不影响单元测试，但 Dockerfile 仍触发全量 ----
+    affected, full, frontend = affected_of("deploy/docker-compose.yml", "deploy/docker-compose.e2e.yml")
+    check("compose-files-ignored", not full and not frontend and affected == set())
+
 
 def run_catalog_validation() -> None:
     # 现状清单必须通过启动校验（清单漂移在 CI 当场红灯）。
