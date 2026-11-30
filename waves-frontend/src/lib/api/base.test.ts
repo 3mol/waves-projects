@@ -1,11 +1,16 @@
 import {
   createDictItem,
   createDictType,
+  createShop,
+  getShopByCode,
+  listActiveShops,
   listDictItems,
   listDictOptions,
   listDictTypes,
+  listShops,
   updateDictItem,
   updateDictType,
+  updateShop,
   validateDictCodes,
 } from "@/lib/api/base"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -95,5 +100,48 @@ describe("base 数据字典 API 封装", () => {
     expect(String(validateMock.mock.calls[0]?.[0])).toBe(
       "/api/base/dicts/COUNTRY_CODE/validate?codes=US%2CZZ",
     )
+  })
+})
+
+describe("base 店铺主数据 API 封装", () => {
+  it("店铺查询、启用列表与增改路由及查询参数正确", async () => {
+    const shopPayload = {
+      id: 1,
+      shopCode: "AMZ-US-01",
+      shopName: "Amazon 主店",
+      salesPlatform: "AMAZON",
+      countryCode: "US",
+      status: 1,
+      platformConfigJson: null,
+    }
+
+    const listMock = stubFetchOk({ content: [shopPayload], total: 1, page: 0, size: 20 })
+    await listShops(0, 20, { salesPlatform: "AMAZON", status: 1, keyword: " AMZ " })
+    expect(String(listMock.mock.calls[0]?.[0])).toBe(
+      "/api/base/shops?page=0&size=20&salesPlatform=AMAZON&status=1&keyword=AMZ",
+    )
+
+    const activeMock = stubFetchOk([shopPayload])
+    const active = await listActiveShops()
+    expect(active).toHaveLength(1)
+    expect(String(activeMock.mock.calls[0]?.[0])).toBe("/api/base/shops/active")
+
+    const getMock = stubFetchOk(shopPayload)
+    await getShopByCode("AMZ-US-01")
+    expect(String(getMock.mock.calls[0]?.[0])).toBe("/api/base/shops/AMZ-US-01")
+
+    const createMock = stubFetchOk(shopPayload)
+    await createShop({ shopCode: "AMZ-US-01", shopName: "Amazon 主店", salesPlatform: "AMAZON" })
+    expect(String(createMock.mock.calls[0]?.[0])).toBe("/api/base/shops")
+    expect(createMock.mock.calls[0]?.[1]?.method).toBe("POST")
+
+    const updateMock = stubFetchOk(shopPayload)
+    await updateShop("AMZ-US-01", {
+      shopName: "Amazon 主店V2",
+      salesPlatform: "AMAZON",
+      status: 1,
+    })
+    expect(String(updateMock.mock.calls[0]?.[0])).toBe("/api/base/shops/AMZ-US-01")
+    expect(updateMock.mock.calls[0]?.[1]?.method).toBe("PUT")
   })
 })

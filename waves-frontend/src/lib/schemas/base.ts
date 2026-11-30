@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { pageSchema } from "./common"
+import { SalesPlatformSchema, pageSchema } from "./common"
 
 export const DictTypeResponseSchema = z
   .object({
@@ -70,3 +70,34 @@ export const DictValidationResponseSchema = z
   })
   .strict()
 export type DictValidationResponse = z.infer<typeof DictValidationResponseSchema>
+
+export const ShopResponseSchema = z
+  .object({
+    id: z.number().nullable(),
+    shopCode: z.string(),
+    shopName: z.string(),
+    salesPlatform: SalesPlatformSchema,
+    countryCode: z.string().nullable(),
+    status: z.number(),
+    platformConfigJson: z.string().nullable(),
+  })
+  .strict()
+export type ShopResponse = z.infer<typeof ShopResponseSchema>
+
+export const ShopPageSchema = pageSchema(ShopResponseSchema)
+
+export type CreateShopRequest = {
+  shopCode: string
+  shopName: string
+  salesPlatform: z.infer<typeof SalesPlatformSchema>
+  countryCode?: string | null
+  platformConfigJson?: string | null
+}
+
+export type UpdateShopRequest = {
+  shopName: string
+  salesPlatform: z.infer<typeof SalesPlatformSchema>
+  countryCode?: string | null
+  status: number
+  platformConfigJson?: string | null
+}

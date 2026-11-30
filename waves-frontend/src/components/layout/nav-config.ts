@@ -180,7 +180,10 @@ export const navSections: NavSection[] = [
         label: "基础数据",
         icon: BookOpen,
         prefix: "/base",
-        children: [{ label: "数据字典", to: "/base/dicts", permission: "base:dict:read" }],
+        children: [
+          { label: "数据字典", to: "/base/dicts", permission: "base:dict:read" },
+          { label: "店铺管理", to: "/base/shops", permission: "base:shop:read" },
+        ],
       },
       {
         label: "权限与账号",
