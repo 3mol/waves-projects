@@ -13,4 +13,11 @@ interface WarehouseRepository : Repository<Warehouse, Long> {
     fun existsByCode(code: String): Boolean
 
     fun findByType(type: WarehouseType, pageable: Pageable): Page<Warehouse>
+
+    fun search(
+        type: WarehouseType?,
+        countryCode: String?,
+        regionCode: String?,
+        pageable: Pageable,
+    ): Page<Warehouse>
 }

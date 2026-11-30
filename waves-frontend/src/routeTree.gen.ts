@@ -45,6 +45,7 @@ import { Route as AuthedLogisticsFreightTemplatesIndexRouteImport } from './rout
 import { Route as AuthedLogisticsChannelsIndexRouteImport } from './routes/_authed/logistics/channels/index'
 import { Route as AuthedInventoryWarehousesIndexRouteImport } from './routes/_authed/inventory/warehouses/index'
 import { Route as AuthedInventoryTransactionsIndexRouteImport } from './routes/_authed/inventory/transactions/index'
+import { Route as AuthedInventoryShopRulesIndexRouteImport } from './routes/_authed/inventory/shop-rules/index'
 import { Route as AuthedInventoryOutboundOrdersIndexRouteImport } from './routes/_authed/inventory/outbound-orders/index'
 import { Route as AuthedInventoryInboundOrdersIndexRouteImport } from './routes/_authed/inventory/inbound-orders/index'
 import { Route as AuthedGoodsSpusIndexRouteImport } from './routes/_authed/goods/spus/index'
@@ -269,6 +270,12 @@ const AuthedInventoryTransactionsIndexRoute =
     path: '/inventory/transactions/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedInventoryShopRulesIndexRoute =
+  AuthedInventoryShopRulesIndexRouteImport.update({
+    id: '/inventory/shop-rules/',
+    path: '/inventory/shop-rules/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedInventoryOutboundOrdersIndexRoute =
   AuthedInventoryOutboundOrdersIndexRouteImport.update({
     id: '/inventory/outbound-orders/',
@@ -452,6 +459,7 @@ export interface FileRoutesByFullPath {
   '/goods/spus/': typeof AuthedGoodsSpusIndexRoute
   '/inventory/inbound-orders/': typeof AuthedInventoryInboundOrdersIndexRoute
   '/inventory/outbound-orders/': typeof AuthedInventoryOutboundOrdersIndexRoute
+  '/inventory/shop-rules/': typeof AuthedInventoryShopRulesIndexRoute
   '/inventory/transactions/': typeof AuthedInventoryTransactionsIndexRoute
   '/inventory/warehouses/': typeof AuthedInventoryWarehousesIndexRoute
   '/logistics/channels/': typeof AuthedLogisticsChannelsIndexRoute
@@ -514,6 +522,7 @@ export interface FileRoutesByTo {
   '/goods/spus': typeof AuthedGoodsSpusIndexRoute
   '/inventory/inbound-orders': typeof AuthedInventoryInboundOrdersIndexRoute
   '/inventory/outbound-orders': typeof AuthedInventoryOutboundOrdersIndexRoute
+  '/inventory/shop-rules': typeof AuthedInventoryShopRulesIndexRoute
   '/inventory/transactions': typeof AuthedInventoryTransactionsIndexRoute
   '/inventory/warehouses': typeof AuthedInventoryWarehousesIndexRoute
   '/logistics/channels': typeof AuthedLogisticsChannelsIndexRoute
@@ -578,6 +587,7 @@ export interface FileRoutesById {
   '/_authed/goods/spus/': typeof AuthedGoodsSpusIndexRoute
   '/_authed/inventory/inbound-orders/': typeof AuthedInventoryInboundOrdersIndexRoute
   '/_authed/inventory/outbound-orders/': typeof AuthedInventoryOutboundOrdersIndexRoute
+  '/_authed/inventory/shop-rules/': typeof AuthedInventoryShopRulesIndexRoute
   '/_authed/inventory/transactions/': typeof AuthedInventoryTransactionsIndexRoute
   '/_authed/inventory/warehouses/': typeof AuthedInventoryWarehousesIndexRoute
   '/_authed/logistics/channels/': typeof AuthedLogisticsChannelsIndexRoute
@@ -642,6 +652,7 @@ export interface FileRouteTypes {
     | '/goods/spus/'
     | '/inventory/inbound-orders/'
     | '/inventory/outbound-orders/'
+    | '/inventory/shop-rules/'
     | '/inventory/transactions/'
     | '/inventory/warehouses/'
     | '/logistics/channels/'
@@ -704,6 +715,7 @@ export interface FileRouteTypes {
     | '/goods/spus'
     | '/inventory/inbound-orders'
     | '/inventory/outbound-orders'
+    | '/inventory/shop-rules'
     | '/inventory/transactions'
     | '/inventory/warehouses'
     | '/logistics/channels'
@@ -767,6 +779,7 @@ export interface FileRouteTypes {
     | '/_authed/goods/spus/'
     | '/_authed/inventory/inbound-orders/'
     | '/_authed/inventory/outbound-orders/'
+    | '/_authed/inventory/shop-rules/'
     | '/_authed/inventory/transactions/'
     | '/_authed/inventory/warehouses/'
     | '/_authed/logistics/channels/'
@@ -1053,6 +1066,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedInventoryTransactionsIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/inventory/shop-rules/': {
+      id: '/_authed/inventory/shop-rules/'
+      path: '/inventory/shop-rules'
+      fullPath: '/inventory/shop-rules/'
+      preLoaderRoute: typeof AuthedInventoryShopRulesIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/inventory/outbound-orders/': {
       id: '/_authed/inventory/outbound-orders/'
       path: '/inventory/outbound-orders'
@@ -1266,6 +1286,7 @@ interface AuthedRouteChildren {
   AuthedGoodsSpusIndexRoute: typeof AuthedGoodsSpusIndexRoute
   AuthedInventoryInboundOrdersIndexRoute: typeof AuthedInventoryInboundOrdersIndexRoute
   AuthedInventoryOutboundOrdersIndexRoute: typeof AuthedInventoryOutboundOrdersIndexRoute
+  AuthedInventoryShopRulesIndexRoute: typeof AuthedInventoryShopRulesIndexRoute
   AuthedInventoryTransactionsIndexRoute: typeof AuthedInventoryTransactionsIndexRoute
   AuthedInventoryWarehousesIndexRoute: typeof AuthedInventoryWarehousesIndexRoute
   AuthedLogisticsChannelsIndexRoute: typeof AuthedLogisticsChannelsIndexRoute
@@ -1333,6 +1354,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
     AuthedInventoryInboundOrdersIndexRoute,
   AuthedInventoryOutboundOrdersIndexRoute:
     AuthedInventoryOutboundOrdersIndexRoute,
+  AuthedInventoryShopRulesIndexRoute: AuthedInventoryShopRulesIndexRoute,
   AuthedInventoryTransactionsIndexRoute: AuthedInventoryTransactionsIndexRoute,
   AuthedInventoryWarehousesIndexRoute: AuthedInventoryWarehousesIndexRoute,
   AuthedLogisticsChannelsIndexRoute: AuthedLogisticsChannelsIndexRoute,

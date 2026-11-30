@@ -9,7 +9,10 @@ import {
   InboundOrderResponseSchema,
   InventoryResponseSchema,
   InventoryTransactionSchema,
+  LogicalStockModeSchema,
   OutboundOrderResponseSchema,
+  SellableStockSourceSchema,
+  ShopInventoryRuleResponseSchema,
   WarehouseResponseSchema,
 } from "@/lib/schemas/inventory"
 import { describe, expect, it } from "vitest"
@@ -181,5 +184,35 @@ describe("inventory 枚举契约（与 common.ts 定义对齐）", () => {
       expect(InventoryQtyTypeSchema.safeParse(qty).success).toBe(true)
     }
     expect(InventoryQtyTypeSchema.safeParse("RESERVED").success).toBe(false)
+  })
+})
+
+describe("inventory 店铺库存上报规则与仓库国家/区域 Schema", () => {
+  it("WarehouseResponseSchema 兼容 countryCode 与 regionCode", () => {
+    const parsed = WarehouseResponseSchema.parse({
+      ...warehousePayload,
+      countryCode: "US",
+      regionCode: "NA",
+    })
+    expect(parsed.countryCode).toBe("US")
+    expect(parsed.regionCode).toBe("NA")
+  })
+
+  it("ShopInventoryRuleResponseSchema 校验枚举与字段", () => {
+    expect(LogicalStockModeSchema.options).toEqual(["DISABLED", "EXCLUSIVE", "SHARED_POOL"])
+    expect(SellableStockSourceSchema.options).toEqual(["CENTRAL", "LOGICAL"])
+    const rule = {
+      id: 1,
+      shopCode: "AMZ-US-01",
+      logicalStockMode: "SHARED_POOL",
+      shareRatio: 0.6,
+      sellableSource: "LOGICAL",
+      warehouseRegions: ["NA"],
+      warehouseCodes: ["WH-US-1"],
+      safetyStock: 5,
+      reportEnabled: true,
+      configured: true,
+    }
+    expect(ShopInventoryRuleResponseSchema.parse(rule)).toEqual(rule)
   })
 })

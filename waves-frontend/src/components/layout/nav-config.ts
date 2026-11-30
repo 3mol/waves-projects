@@ -90,6 +90,11 @@ export const navSections: NavSection[] = [
             permission: "inventory:warehouse:read",
           },
           {
+            label: "店铺库存规则",
+            to: "/inventory/shop-rules",
+            permission: "inventory:shop_rule:read",
+          },
+          {
             label: "入库单",
             to: "/inventory/inbound-orders",
             permission: "inventory:inbound:read",

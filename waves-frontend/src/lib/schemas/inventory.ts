@@ -18,6 +18,8 @@ export const WarehouseResponseSchema = z
     address: z.string(),
     type: WarehouseTypeSchema,
     status: z.number(),
+    countryCode: z.string().nullable().optional(),
+    regionCode: z.string().nullable().optional(),
   })
   .strict()
 export type WarehouseResponse = z.infer<typeof WarehouseResponseSchema>
@@ -27,6 +29,8 @@ export type CreateWarehouseRequest = {
   name: string
   address: string
   type: z.infer<typeof WarehouseTypeSchema>
+  countryCode?: string | null
+  regionCode?: string | null
 }
 
 export type UpdateWarehouseRequest = {
@@ -34,6 +38,40 @@ export type UpdateWarehouseRequest = {
   address: string
   type: z.infer<typeof WarehouseTypeSchema>
   status: number
+  countryCode?: string | null
+  regionCode?: string | null
+}
+
+export const LogicalStockModeSchema = z.enum(["DISABLED", "EXCLUSIVE", "SHARED_POOL"])
+export type LogicalStockMode = z.infer<typeof LogicalStockModeSchema>
+
+export const SellableStockSourceSchema = z.enum(["CENTRAL", "LOGICAL"])
+export type SellableStockSource = z.infer<typeof SellableStockSourceSchema>
+
+export const ShopInventoryRuleResponseSchema = z
+  .object({
+    id: z.number().nullable(),
+    shopCode: z.string(),
+    logicalStockMode: LogicalStockModeSchema,
+    shareRatio: z.number(),
+    sellableSource: SellableStockSourceSchema,
+    warehouseRegions: z.array(z.string()),
+    warehouseCodes: z.array(z.string()),
+    safetyStock: z.number(),
+    reportEnabled: z.boolean(),
+    configured: z.boolean(),
+  })
+  .strict()
+export type ShopInventoryRuleResponse = z.infer<typeof ShopInventoryRuleResponseSchema>
+
+export type UpsertShopInventoryRuleRequest = {
+  logicalStockMode: LogicalStockMode
+  shareRatio: number
+  sellableSource: SellableStockSource
+  warehouseRegions: string[]
+  warehouseCodes: string[]
+  safetyStock: number
+  reportEnabled: boolean
 }
 
 export const InventoryResponseSchema = z

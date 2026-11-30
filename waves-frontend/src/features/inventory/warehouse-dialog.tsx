@@ -11,6 +11,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { ApiError } from "@/lib/api/client"
 import { createWarehouse, updateWarehouseByCode } from "@/lib/api/inventory"
+import { useDictOptions } from "@/lib/queries/use-base"
 import { WarehouseTypeLabels, WarehouseTypeSchema } from "@/lib/schemas/common"
 import type { WarehouseResponse } from "@/lib/schemas/inventory"
 import { useQueryClient } from "@tanstack/react-query"
@@ -31,11 +32,15 @@ export function WarehouseDialog({
 }) {
   const isEdit = initial !== null
   const queryClient = useQueryClient()
+  const countryOptions = useDictOptions("COUNTRY_CODE", open)
+  const regionOptions = useDictOptions("WAREHOUSE_REGION", open)
 
   const [code, setCode] = useState("")
   const [name, setName] = useState("")
   const [address, setAddress] = useState("")
   const [type, setType] = useState<WarehouseType>("SELF_OWNED")
+  const [countryCode, setCountryCode] = useState("")
+  const [regionCode, setRegionCode] = useState("")
   const [status, setStatus] = useState(1)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -48,12 +53,16 @@ export function WarehouseDialog({
       setName(initial.name)
       setAddress(initial.address)
       setType(initial.type)
+      setCountryCode(initial.countryCode ?? "")
+      setRegionCode(initial.regionCode ?? "")
       setStatus(initial.status)
     } else {
       setCode("")
       setName("")
       setAddress("")
       setType("SELF_OWNED")
+      setCountryCode("")
+      setRegionCode("")
       setStatus(1)
     }
   }, [open, initial])
@@ -72,6 +81,8 @@ export function WarehouseDialog({
           address: address.trim(),
           type,
           status,
+          countryCode: countryCode || null,
+          regionCode: regionCode || null,
         })
         toast.success(`仓库 ${initial.code} 已更新`)
       } else {
@@ -80,6 +91,8 @@ export function WarehouseDialog({
           name: name.trim(),
           address: address.trim(),
           type,
+          countryCode: countryCode || null,
+          regionCode: regionCode || null,
         })
         toast.success(`仓库 ${code.trim()} 已创建`)
       }
@@ -99,7 +112,7 @@ export function WarehouseDialog({
           <DialogTitle>{isEdit ? `编辑仓库 · ${initial?.code}` : "新建仓库"}</DialogTitle>
           <DialogDescription>
             {isEdit
-              ? "修改仓库基础信息或启停状态（编码创建后不可变更）"
+              ? "修改仓库基础信息、国家/区域或启停状态（编码创建后不可变更）"
               : "创建一个新的物理或海外仓库用于库存及单据核算"}
           </DialogDescription>
         </DialogHeader>
@@ -152,6 +165,40 @@ export function WarehouseDialog({
                 </select>
               </div>
             )}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="warehouse-country">国家（二字码）</Label>
+              <select
+                id="warehouse-country"
+                value={countryCode}
+                onChange={(e) => setCountryCode(e.target.value)}
+                className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+              >
+                <option value="">不指定</option>
+                {(countryOptions.data ?? []).map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.code} - {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="warehouse-region">仓库区域</Label>
+              <select
+                id="warehouse-region"
+                value={regionCode}
+                onChange={(e) => setRegionCode(e.target.value)}
+                className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+              >
+                <option value="">不指定</option>
+                {(regionOptions.data ?? []).map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.code} - {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           <Field
             id="warehouse-address"
