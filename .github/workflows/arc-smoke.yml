@@ -1,0 +1,27 @@
+name: ARC smoke
+
+# local-k8s 自建 ARC runner 链路验证 + 官方 runner 镜像工具链探测。
+# 链路跑通后正式 CI 切换 runs-on，本文件可删或留作巡检。
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: arc-runner
+    timeout-minutes: 5
+    steps:
+      - name: Hello from ephemeral runner
+        run: echo "hello from ephemeral runner on local-k8s ($(hostname), kernel $(uname -r)"
+      - name: Probe toolchain
+        run: |
+          echo "== java:"; java -version 2>&1 | head -3 || echo "(no java)"
+          echo "== maven:"; mvn -version 2>&1 | head -3 || echo "(no mvn)"
+          echo "== node:"; node --version 2>&1 || echo "(no node)"
+          echo "== python3:"; python3 --version 2>&1 || echo "(no python3)"
+          echo "== HOME=$HOME"
+          echo "== m2 cache mount:"; df -h /home/runner/.m2 || true
