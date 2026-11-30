@@ -1,6 +1,7 @@
 import {
   type CreateDictItemRequest,
   type CreateDictTypeRequest,
+  type CreateShopRequest,
   type DictItemResponse,
   DictItemResponseSchema,
   type DictOptionResponse,
@@ -10,8 +11,12 @@ import {
   DictTypeResponseSchema,
   type DictValidationResponse,
   DictValidationResponseSchema,
+  ShopPageSchema,
+  type ShopResponse,
+  ShopResponseSchema,
   type UpdateDictItemRequest,
   type UpdateDictTypeRequest,
+  type UpdateShopRequest,
 } from "@/lib/schemas/base"
 import type { Page } from "@/lib/schemas/common"
 import { z } from "zod"
@@ -88,4 +93,32 @@ export function validateDictCodes(
     `/base/dicts/${encodeURIComponent(typeCode)}/validate?${qs}`,
     DictValidationResponseSchema,
   )
+}
+
+export function listShops(
+  page = 0,
+  size = 20,
+  params?: { salesPlatform?: string; status?: number; keyword?: string },
+): Promise<Page<ShopResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (params?.salesPlatform) qs.set("salesPlatform", params.salesPlatform)
+  if (params?.status !== undefined) qs.set("status", String(params.status))
+  if (params?.keyword?.trim()) qs.set("keyword", params.keyword.trim())
+  return apiGet(`/base/shops?${qs}`, ShopPageSchema)
+}
+
+export function listActiveShops(): Promise<ShopResponse[]> {
+  return apiGet("/base/shops/active", z.array(ShopResponseSchema))
+}
+
+export function getShopByCode(shopCode: string): Promise<ShopResponse> {
+  return apiGet(`/base/shops/${encodeURIComponent(shopCode)}`, ShopResponseSchema)
+}
+
+export function createShop(body: CreateShopRequest): Promise<ShopResponse> {
+  return apiPost("/base/shops", ShopResponseSchema, body)
+}
+
+export function updateShop(shopCode: string, body: UpdateShopRequest): Promise<ShopResponse> {
+  return apiPut(`/base/shops/${encodeURIComponent(shopCode)}`, ShopResponseSchema, body)
 }

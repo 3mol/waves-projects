@@ -1,8 +1,11 @@
 import {
   adjustInventory,
   getInventory,
+  getShopInventoryRule,
   listInboundOrders,
+  listShopInventoryRules,
   listWarehouses,
+  upsertShopInventoryRule,
 } from "@/lib/api/inventory"
 import type { AdjustmentRequest } from "@/lib/schemas/inventory"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -101,5 +104,50 @@ describe("inventory API 请求体序列化与 null 解包", () => {
     expect(path).toBe("/api/inventory/adjustment")
     expect(init?.method).toBe("POST")
     expect(init?.body).toBe(JSON.stringify(body))
+  })
+})
+
+describe("inventory 店铺库存规则与仓库国家/区域 API", () => {
+  it("listWarehouses 支持 countryCode 与 regionCode 筛选参数", async () => {
+    const fetchMock = stubFetchOk(warehousePagePayload)
+    await listWarehouses(0, 20, "OVERSEAS", "US", "NA")
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      "/api/warehouse?page=0&size=20&type=OVERSEAS&countryCode=US&regionCode=NA",
+    )
+  })
+
+  it("店铺库存规则查询与保存路由及方法正确", async () => {
+    const rule = {
+      id: 1,
+      shopCode: "AMZ-US-01",
+      logicalStockMode: "SHARED_POOL",
+      shareRatio: 0.6,
+      sellableSource: "LOGICAL",
+      warehouseRegions: ["NA"],
+      warehouseCodes: [],
+      safetyStock: 5,
+      reportEnabled: true,
+      configured: true,
+    }
+    const listMock = stubFetchOk([rule])
+    expect(await listShopInventoryRules()).toHaveLength(1)
+    expect(String(listMock.mock.calls[0]?.[0])).toBe("/api/inventory/shop-rules")
+
+    const getMock = stubFetchOk(rule)
+    await getShopInventoryRule("AMZ-US-01")
+    expect(String(getMock.mock.calls[0]?.[0])).toBe("/api/inventory/shop-rules/AMZ-US-01")
+
+    const putMock = stubFetchOk(rule)
+    await upsertShopInventoryRule("AMZ-US-01", {
+      logicalStockMode: "SHARED_POOL",
+      shareRatio: 0.6,
+      sellableSource: "LOGICAL",
+      warehouseRegions: ["NA"],
+      warehouseCodes: [],
+      safetyStock: 5,
+      reportEnabled: true,
+    })
+    expect(String(putMock.mock.calls[0]?.[0])).toBe("/api/inventory/shop-rules/AMZ-US-01")
+    expect(putMock.mock.calls[0]?.[1]?.method).toBe("PUT")
   })
 })

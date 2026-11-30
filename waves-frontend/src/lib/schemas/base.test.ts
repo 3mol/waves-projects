@@ -4,6 +4,8 @@ import {
   DictTypePageSchema,
   DictTypeResponseSchema,
   DictValidationResponseSchema,
+  ShopPageSchema,
+  ShopResponseSchema,
 } from "@/lib/schemas/base"
 import { describe, expect, it } from "vitest"
 
@@ -66,5 +68,22 @@ describe("base 数据字典 Zod Schema", () => {
       valid: false,
       invalidCodes: ["ZZ"],
     })
+  })
+})
+
+describe("base 店铺主数据 Zod Schema", () => {
+  it("ShopResponseSchema 与 ShopPageSchema 解析合法店铺并拒绝多余字段", () => {
+    const shop = {
+      id: 1,
+      shopCode: "AMZ-US-01",
+      shopName: "Amazon 美国主店",
+      salesPlatform: "AMAZON",
+      countryCode: "US",
+      status: 1,
+      platformConfigJson: null,
+    }
+    expect(ShopResponseSchema.parse(shop)).toEqual(shop)
+    expect(() => ShopResponseSchema.parse({ ...shop, extra: 1 })).toThrow()
+    expect(ShopPageSchema.parse({ content: [shop], total: 1, page: 0, size: 20 }).total).toBe(1)
   })
 })
