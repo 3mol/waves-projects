@@ -113,11 +113,12 @@ OWN_GROUP_ID = "cc.miaooo"
 # 注意：.github/ 下只有 workflows/ 属于全局配置；.github/scripts/ 是差分检测
 # 逻辑自身（本脚本、jacoco-summary.py），改动必须触发全量验证，不能被忽略。
 IGNORE_RE = re.compile(
-    r"^(docs/|deploy/observability/)"
+    r"^(docs/|deploy/observability/|deploy/docker-compose[^/]*\.ya?ml$)"
     r"|\.md$|^\.(git|docker)ignore$|CLAUDE\.md$|LICENSE"
 )
 
 FRONTEND_PREFIX = "waves-frontend/"
+MIGRATION_PREFIX = "db/migration/"
 
 
 def discover_modules(repo: str) -> set[str]:
@@ -272,6 +273,14 @@ def affected_from_changed(
             continue
         if IGNORE_RE.search(path):
             continue
+        if path.startswith(MIGRATION_PREFIX):
+            # db/migration/<module>/V*.sql 精确映射到对应模块；
+            # 若落在未知子目录或根目录脚本，则保守回退全量。
+            rest = path[len(MIGRATION_PREFIX):]
+            parts = rest.split("/", 1)
+            if len(parts) == 2 and parts[0] in MODULES:
+                directly.add(parts[0])
+                continue
         module = next(
             (m for m in MODULES if path == m or path.startswith(m + "/")), None
         )
