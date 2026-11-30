@@ -32,7 +32,7 @@ concurrency:
 jobs:
   detect:
     name: Detect affected modules
-    runs-on: arc-runner
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       affected: ${{ steps.modules.outputs.affected }}
@@ -82,17 +82,19 @@ jobs:
     if: >
       needs.detect.outputs.affected != '' ||
       needs.detect.outputs.all_backend == 'true'
-    runs-on: arc-runner
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
       AFFECTED: ${{ needs.detect.outputs.affected }}
       SHARED: ${{ needs.detect.outputs.shared_modules }}
     steps:
       - uses: actions/checkout@v4
-      # JDK21 + Maven 预装在 runner 镜像内（arc-runner-jdk21，见 local-k8s install/actions-runner-controller）：
-      # 节点 Pod 出网有间歇性连接失败，setup-java 运行时下载 Temurin 不可靠，故预装。
-      # Maven 仓库走 PVC 挂载的 ~/.m2（节点本地盘），actions/cache 的 artifactcache
-      # CDN 在该出网路径上吞吐过低，弃用。
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
       - name: Build modules and run unit tests
         run: |
           set -euo pipefail
@@ -143,19 +145,28 @@ jobs:
     name: Frontend build & unit tests
     needs: detect
     if: needs.detect.outputs.frontend == 'true'
-    runs-on: arc-runner
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
       run:
         working-directory: waves-frontend
     steps:
       - uses: actions/checkout@v4
-      # Node22 + pnpm11 预装在 runner 镜像内（同 backend：运行时下载工具链不可靠）
-      # pnpm store 指到 PVC 挂载目录，跨 job 持久
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          # 与 waves-frontend/pnpm-workspace.yaml 的 pnpm 11 配置（allowBuilds）保持一致；
+          # pnpm 9 遇到无 packages 字段的 pnpm-workspace.yaml 会报
+          # "packages field missing or empty" 直接失败
+          version: 11
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: waves-frontend/pnpm-lock.yaml
       - name: Install dependencies
-        run: |
-          pnpm config set store-dir /home/runner/.m2/pnpm-store
-          pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
       - name: Type check
         run: pnpm run typecheck
       - name: Lint
