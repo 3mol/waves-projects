@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 45
     env:
       COMPOSE_FILES: "-f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml"
-      E2E_SERVICES: "kafka waves-postgres waves-redis waves-auth waves-goods waves-inventory waves-logistics waves-transfer waves-order waves-settlement waves-purchase waves-order-sync waves-task waves-gateway"
+      E2E_SERVICES: "kafka waves-postgres waves-redis waves-auth waves-base waves-goods waves-inventory waves-logistics waves-transfer waves-order waves-settlement waves-purchase waves-order-sync waves-task waves-gateway"
       RESTART_SERVICES: "waves-auth waves-goods waves-inventory waves-order waves-gateway"
       SMOKE_SEED_CODE: "ci-${{ github.run_id }}-${{ github.run_attempt }}"
 
