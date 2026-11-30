@@ -22,6 +22,7 @@ import sys
 # 2026-11-28 初始基线 → 同日第 2/3 步补厚后上调（goods/logistics 锁规划达标线 45；purchase/inventory/auth/order-sync/gateway 按新基线锁底）。
 LINE_THRESHOLD: dict[str, int] = {
     "waves-auth": 75,        # 第 3 步补厚后基线 77.3%（IamService 补齐，原 67.6%）
+    "waves-base": 50,        # 阶段 3 第 1 站底座起步门禁
     "waves-common": 57,      # 基线 59.7%
     "waves-eventing": 85,    # 基线 87.2%
     "waves-gateway": 79,     # 第 3 步补厚后基线 81.0%（鉴权边界 + 双 SessionResolver，原 42.6%）
