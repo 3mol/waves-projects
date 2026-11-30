@@ -20,6 +20,8 @@ enum class InventoryPermission(
     OUTBOUND_READ("inventory:outbound:read", "查看出库单", group = "出库单"),
     OUTBOUND_WRITE("inventory:outbound:write", "创建与取消出库单", group = "出库单"),
     OUTBOUND_CONFIRM("inventory:outbound:confirm", "确认出库单", group = "出库单"),
+    SHOP_RULE_READ("inventory:shop_rule:read", "查看店铺库存规则", group = "店铺库存规则"),
+    SHOP_RULE_WRITE("inventory:shop_rule:write", "管理店铺库存规则", group = "店铺库存规则"),
 }
 
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
