@@ -233,6 +233,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_inventory
       SPRING_DATASOURCE_USERNAME: waves_inventory_app
       SPRING_DATASOURCE_PASSWORD: waves_inventory_pwd
+      BASE_SERVICE_URL: http://waves-base:8084
+      WAVES_BASE_VALIDATION_ENABLED: "true"
       GOODS_SERVICE_URL: http://waves-goods:8081
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       WAVES_AUTH_ENFORCE: "true"

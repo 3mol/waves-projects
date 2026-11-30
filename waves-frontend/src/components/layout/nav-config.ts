@@ -90,6 +90,11 @@ export const navSections: NavSection[] = [
             permission: "inventory:warehouse:read",
           },
           {
+            label: "店铺库存规则",
+            to: "/inventory/shop-rules",
+            permission: "inventory:shop_rule:read",
+          },
+          {
             label: "入库单",
             to: "/inventory/inbound-orders",
             permission: "inventory:inbound:read",
@@ -180,7 +185,10 @@ export const navSections: NavSection[] = [
         label: "基础数据",
         icon: BookOpen,
         prefix: "/base",
-        children: [{ label: "数据字典", to: "/base/dicts", permission: "base:dict:read" }],
+        children: [
+          { label: "数据字典", to: "/base/dicts", permission: "base:dict:read" },
+          { label: "店铺管理", to: "/base/shops", permission: "base:shop:read" },
+        ],
       },
       {
         label: "权限与账号",
