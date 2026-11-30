@@ -21,7 +21,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 BACKEND_SERVICES=(
-  waves-goods waves-order waves-settlement waves-purchase
+  waves-base waves-goods waves-order waves-settlement waves-purchase
   waves-inventory waves-transfer waves-logistics
   waves-order-sync waves-task waves-auth waves-gateway
 )

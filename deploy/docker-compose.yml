@@ -539,6 +539,40 @@ services:
       retries: 5
       start_period: 60s
 
+  # ---------- 基础数据 ----------
+  waves-base:
+    build:
+      context: ..
+      dockerfile: waves-base/Dockerfile
+    image: waves-base:0.0.1-SNAPSHOT
+    container_name: waves-base
+    ports:
+      - "8084:8084"
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_base
+      SPRING_DATASOURCE_USERNAME: waves_base_app
+      SPRING_DATASOURCE_PASSWORD: waves_base_pwd
+      WAVES_AUTH_ENFORCE: "true"
+      WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
+    depends_on:
+      waves-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8084/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
   # ---------- 认证与权限 ----------
   waves-auth:
     build:
@@ -598,6 +632,8 @@ services:
       waves-redis:
         condition: service_healthy
       waves-auth:
+        condition: service_healthy
+      waves-base:
         condition: service_healthy
       waves-goods:
         condition: service_healthy

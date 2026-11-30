@@ -1,0 +1,22 @@
+# DB profile：通过 Spring profile "db" 激活（PostgreSQL 16 + JPA + Flyway）。
+spring:
+  datasource:
+    url: jdbc:postgresql://waves-postgres:5432/waves_base
+    username: waves_base_app
+    password: waves_base_pwd
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    # 严禁 ddl-auto=create/update，schema 由 Flyway 独占
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: Asia/Shanghai
+        default_schema: public
+  flyway:
+    enabled: true
+    locations: filesystem:/app/db/migration/waves-base
+    baseline-on-migrate: true
+    validate-on-migrate: true

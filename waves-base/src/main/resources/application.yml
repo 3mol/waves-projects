@@ -1,0 +1,17 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: waves-base
+  profiles:
+    active: in-memory
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: prometheus,metrics,health,info
+  metrics:
+    tags:
+      application: ${spring.application.name}

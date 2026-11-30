@@ -26,6 +26,9 @@ RUN cd waves-common && mvn -B -q -DskipTests install
 COPY waves-eventing waves-eventing
 RUN cd waves-eventing && mvn -B -q -DskipTests install
 
+COPY clients/base-client clients/base-client
+RUN cd clients/base-client && mvn -B -q -DskipTests install
+
 COPY clients/goods-client clients/goods-client
 RUN cd clients/goods-client && mvn -B -q -DskipTests install
 
