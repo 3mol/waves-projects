@@ -19,22 +19,23 @@ import sys
 # 维护规则：初始值 = 全量基线锁底（floor(基线%) - 2，留 2pp 缓冲吸收测试增删的正常波动）；
 # 待补厚模块在第 2-3 步完成后逐模块上调至 ≥ 40-50%（docs/phase2-quality-and-coverage-plan.md）。
 # 改本表 = 改 CI 脚本 = 自动触发 affected-modules.py 的全量构建路径，属预期副作用。
-# 2026-11-28 初始基线 → 同日第 2/3 步补厚后上调（goods/logistics 锁规划达标线 45；purchase/inventory/auth/order-sync/gateway 按新基线锁底）。
+# 2026-11-30 按最新全量基线锁底（max(原门禁, floor(基线%) - 2)），
+# 同步拉齐此前停留在旧版起步/规划值的 waves-base / waves-goods / waves-logistics / waves-settlement 等模块。
 LINE_THRESHOLD: dict[str, int] = {
-    "waves-auth": 75,        # 第 3 步补厚后基线 77.3%（IamService 补齐，原 67.6%）
-    "waves-base": 50,        # 阶段 3 第 1 站底座起步门禁
-    "waves-common": 57,      # 基线 59.7%
+    "waves-auth": 75,        # 基线 77.7%
+    "waves-base": 85,        # 基线 87.4%（原起步门禁 50%）
+    "waves-common": 57,      # 基线 59.4%
     "waves-eventing": 85,    # 基线 87.2%
-    "waves-gateway": 79,     # 第 3 步补厚后基线 81.0%（鉴权边界 + 双 SessionResolver，原 42.6%）
-    "waves-goods": 45,       # 第 2 步补厚后 84.1%，锁规划达标线
-    "waves-inventory": 73,   # 第 3 步补厚后基线 75.8%（InventoryService 四量不变式 + 并发，原 66.7%）
-    "waves-logistics": 45,   # 第 2 步补厚后 84.8%，锁规划达标线
+    "waves-gateway": 79,     # 基线 81.0%
+    "waves-goods": 82,       # 基线 84.1%（原规划达标线 45%）
+    "waves-inventory": 76,   # 基线 78.5%（原 73%）
+    "waves-logistics": 82,   # 基线 84.8%（原规划达标线 45%）
     "waves-order": 62,       # 基线 64.1%
-    "waves-order-sync": 91,  # 第 3 步补厚后基线 93.2%（调度/投递/SKU 池全链路，原 35.6%）
-    "waves-purchase": 78,    # 第 2 步补厚后 80.0%，锁底
-    "waves-settlement": 23,  # 基线 25.8%（待补厚）
-    "waves-task": 70,        # 基线 72.7%
-    "waves-transfer": 74,    # 基线 76.1%
+    "waves-order-sync": 91,  # 基线 93.2%
+    "waves-purchase": 78,    # 基线 79.8%（保持不回退）
+    "waves-settlement": 73,  # 基线 75.5%（原待补厚门禁 23%）
+    "waves-task": 71,        # 基线 73.1%（原 70%）
+    "waves-transfer": 74,    # 基线 76.6%
 }
 
 
