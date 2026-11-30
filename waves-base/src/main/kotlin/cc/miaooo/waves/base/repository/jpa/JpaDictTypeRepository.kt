@@ -18,14 +18,14 @@ interface JpaDictTypeRepositoryInner : JpaRepository<DictType, Long> {
         """
         SELECT d FROM DictType d
         WHERE (:status IS NULL OR d.status = :status)
-          AND (:keyword IS NULL OR LOWER(d.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+          AND (:keyword = '' OR LOWER(d.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
                OR LOWER(d.name) LIKE LOWER(CONCAT('%', :keyword, '%')))
         ORDER BY d.code ASC
         """,
     )
     fun search(
         @Param("status") status: Int?,
-        @Param("keyword") keyword: String?,
+        @Param("keyword") keyword: String,
         pageable: Pageable,
     ): Page<DictType>
 }
@@ -49,5 +49,5 @@ class JpaDictTypeRepositoryAdapter(
     override fun findByCode(code: String): DictType? = inner.findByCode(code)
     override fun existsByCode(code: String): Boolean = inner.existsByCode(code)
     override fun search(status: Int?, keyword: String?, pageable: Pageable): Page<DictType> =
-        inner.search(status, keyword?.trim()?.takeIf { it.isNotEmpty() }, pageable)
+        inner.search(status, keyword?.trim().orEmpty(), pageable)
 }

@@ -21,7 +21,7 @@ interface JpaShopRepositoryInner : JpaRepository<Shop, Long> {
         SELECT s FROM Shop s
         WHERE (:salesPlatform IS NULL OR s.salesPlatform = :salesPlatform)
           AND (:status IS NULL OR s.status = :status)
-          AND (:keyword IS NULL OR LOWER(s.shopCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+          AND (:keyword = '' OR LOWER(s.shopCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
                OR LOWER(s.shopName) LIKE LOWER(CONCAT('%', :keyword, '%')))
         ORDER BY s.shopCode ASC
         """,
@@ -29,7 +29,7 @@ interface JpaShopRepositoryInner : JpaRepository<Shop, Long> {
     fun search(
         @Param("salesPlatform") salesPlatform: SalesPlatform?,
         @Param("status") status: Int?,
-        @Param("keyword") keyword: String?,
+        @Param("keyword") keyword: String,
         pageable: Pageable,
     ): Page<Shop>
 }
@@ -58,5 +58,5 @@ class JpaShopRepositoryAdapter(
         status: Int?,
         keyword: String?,
         pageable: Pageable,
-    ): Page<Shop> = inner.search(salesPlatform, status, keyword?.trim()?.takeIf { it.isNotEmpty() }, pageable)
+    ): Page<Shop> = inner.search(salesPlatform, status, keyword?.trim().orEmpty(), pageable)
 }
