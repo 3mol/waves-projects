@@ -95,6 +95,18 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Set up Maven Daemon (mvnd)
+        env:
+          MVND_VERSION: "1.0.6"
+        run: |
+          set -euo pipefail
+          url="https://downloads.apache.org/maven/mvnd/${MVND_VERSION}/maven-mvnd-${MVND_VERSION}-linux-amd64.tar.gz"
+          fallback="https://archive.apache.org/dist/maven/mvnd/${MVND_VERSION}/maven-mvnd-${MVND_VERSION}-linux-amd64.tar.gz"
+          curl -fsSL --retry 3 "$url" -o /tmp/mvnd.tar.gz || curl -fsSL --retry 3 "$fallback" -o /tmp/mvnd.tar.gz
+          sudo tar -xzf /tmp/mvnd.tar.gz -C /opt
+          sudo ln -sf "/opt/maven-mvnd-${MVND_VERSION}-linux-amd64/bin/mvnd" /usr/local/bin/mvnd
+          rm -f /tmp/mvnd.tar.gz
+          mvnd --version
       - name: Build modules and run unit tests
         run: |
           set -euo pipefail
@@ -108,40 +120,55 @@ jobs:
             esac
           }
 
-          # 仓库没有根 reactor（模块各自独立），必须按依赖顺序先 install 共享模块
-          # （waves-bom / waves-common / waves-eventing / clients/*），后面的业务模块
-          # 才能从本地仓库解析兄弟依赖。
-          # 若共享模块本身也在 AFFECTED 中，直接带单元测试 install 一次，避免后续重复构建；
-          # 未受影响时则跳过测试（-DskipTests）。
-          # 打 @Tag("integration") 的用例需要数据库/运行中的服务，由集成测试流程覆盖。
-          for module in ${SHARED//,/ }; do
-            if in_list "${module}" "${AFFECTED}"; then
-              echo "::group::Build, test & install shared ${module}"
-              ./mvnw -B -ntp -f "${module}/pom.xml" install -DexcludedGroups=integration
-              echo "::endgroup::"
-            else
-              echo "::group::Install shared ${module} (skip tests)"
-              ./mvnw -B -ntp -f "${module}/pom.xml" install -DskipTests
-              echo "::endgroup::"
-            fi
-          done
+          # 1. waves-bom 必须最先 install 到本地 .m2：下游 POM 通过 <scope>import</scope>
+          #    在 Reactor 模型解析阶段即读取 BOM，早于模块构建调度。
+          echo "::group::Install waves-bom"
+          if in_list "waves-bom" "${AFFECTED}"; then
+            mvnd -B -ntp -f waves-bom/pom.xml install -DexcludedGroups=integration
+          else
+            mvnd -B -ntp -f waves-bom/pom.xml install -DskipTests
+          fi
+          echo "::endgroup::"
 
-          # 构建和测试非共享的受影响模块（各业务服务与 waves-test）。
-          # 没有任何兄弟模块依赖它们，无需 install 到本地 .m2，也无需 spring-boot:repackage
-          # 打包 fat jar；使用 verify 即可完成编译、单元测试与 jacoco:report 生成。
-          for module in ${AFFECTED//,/ }; do
-            if in_list "${module}" "${SHARED}"; then
+          # 2. 未受影响的共享模块：用 .ci/pom.xml 纯聚合 Reactor + -T 1C 一次性并行 install（跳过测试）。
+          shared_skip_pl=""
+          for module in ${SHARED//,/ }; do
+            if [ "${module}" = "waves-bom" ] || in_list "${module}" "${AFFECTED}"; then
               continue
             fi
-            echo "::group::Build & test ${module}"
-            if [ "${module}" = "waves-test" ]; then
-              # waves-test 是依赖运行中服务的 E2E 测试，本流程只验证测试代码可以编译。
-              ./mvnw -B -ntp -f "${module}/pom.xml" test-compile
-            else
-              ./mvnw -B -ntp -f "${module}/pom.xml" verify                 -DexcludedGroups=integration                 -Dspring-boot.repackage.skip=true
-            fi
-            echo "::endgroup::"
+            shared_skip_pl="${shared_skip_pl:+${shared_skip_pl},}../${module}"
           done
+          if [ -n "${shared_skip_pl}" ]; then
+            echo "::group::Install unaffected shared modules (skip tests, parallel)"
+            mvnd -B -ntp -f .ci/pom.xml install -T 1C -DskipTests -pl "${shared_skip_pl}"
+            echo "::endgroup::"
+          fi
+
+          # 3. 受影响的业务/共享模块（排除 waves-bom 与 waves-test）：
+          #    在单次 mvnd -T 1C Reactor 中按依赖 DAG 并行编译、运行单元测试、生成 jacoco:report 并 install，
+          #    确保后续 waves-test 独立编译时能从本地 .m2 解析到最新的 waves-common 等共享模块。
+          affected_pl=""
+          for module in ${AFFECTED//,/ }; do
+            if [ "${module}" = "waves-bom" ] || [ "${module}" = "waves-test" ]; then
+              continue
+            fi
+            affected_pl="${affected_pl:+${affected_pl},}../${module}"
+          done
+          if [ -n "${affected_pl}" ]; then
+            echo "::group::Build & test affected modules (parallel)"
+            mvnd -B -ntp -f .ci/pom.xml install -T 1C \
+              -DexcludedGroups=integration \
+              -Dspring-boot.repackage.skip=true \
+              -pl "${affected_pl}"
+            echo "::endgroup::"
+          fi
+
+          # 4. waves-test 是依赖运行中服务的 E2E 测试，本流程只验证测试代码可以编译。
+          if in_list "waves-test" "${AFFECTED}"; then
+            echo "::group::Compile waves-test"
+            mvnd -B -ntp -f waves-test/pom.xml test-compile
+            echo "::endgroup::"
+          fi
 
       # 覆盖率报告由各模块 POM 中的 jacoco-maven-plugin 在 verify 阶段生成。
       - name: Coverage summary
