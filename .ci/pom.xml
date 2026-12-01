@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>cc.miaooo</groupId>
+    <artifactId>waves-ci-reactor</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>waves-ci-reactor</name>
+    <description>Pure reactor aggregator for parallel CI/batch builds with mvnd -T 1C. Each module remains standalone.</description>
+
+    <!--
+      仅做 CI/批量构建的 reactor 聚合，不作为任何模块的 parent，也不产出构建产物。
+      保持仓库根目录无 pom.xml，各模块仍可继续用 ./mvnw -f <module>/pom.xml 独立构建。
+    -->
+    <modules>
+        <module>../waves-bom</module>
+        <module>../waves-common</module>
+        <module>../waves-eventing</module>
+        <module>../clients/base-client</module>
+        <module>../clients/goods-client</module>
+        <module>../clients/inventory-client</module>
+        <module>../clients/logistics-client</module>
+        <module>../clients/settlement-client</module>
+        <module>../waves-base</module>
+        <module>../waves-auth</module>
+        <module>../waves-gateway</module>
+        <module>../waves-goods</module>
+        <module>../waves-logistics</module>
+        <module>../waves-order</module>
+        <module>../waves-order-sync</module>
+        <module>../waves-purchase</module>
+        <module>../waves-settlement</module>
+        <module>../waves-task</module>
+        <module>../waves-transfer</module>
+        <module>../waves-inventory</module>
+    </modules>
+</project>
