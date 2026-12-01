@@ -145,7 +145,8 @@ jobs:
           fi
 
           # 3. 受影响的业务/共享模块（排除 waves-bom 与 waves-test）：
-          #    在单次 mvnd -T 1C Reactor 中按依赖 DAG 并行编译、运行单元测试并生成 jacoco:report。
+          #    在单次 mvnd -T 1C Reactor 中按依赖 DAG 并行编译、运行单元测试、生成 jacoco:report 并 install，
+          #    确保后续 waves-test 独立编译时能从本地 .m2 解析到最新的 waves-common 等共享模块。
           affected_pl=""
           for module in ${AFFECTED//,/ }; do
             if [ "${module}" = "waves-bom" ] || [ "${module}" = "waves-test" ]; then
@@ -155,7 +156,7 @@ jobs:
           done
           if [ -n "${affected_pl}" ]; then
             echo "::group::Build & test affected modules (parallel)"
-            mvnd -B -ntp -f .ci/pom.xml verify -T 1C \
+            mvnd -B -ntp -f .ci/pom.xml install -T 1C \
               -DexcludedGroups=integration \
               -Dspring-boot.repackage.skip=true \
               -pl "${affected_pl}"
