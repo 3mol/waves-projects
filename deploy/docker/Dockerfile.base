@@ -1,5 +1,5 @@
 # 共享构建 base image。
-# 这个镜像把 waves-bom / waves-common / waves-eventing / clients 下 4 个 client 全部 install 到本地 .m2，
+# 这个镜像把 waves-bom / waves-common / waves-logging-starter / waves-eventing / clients 下 5 个 client 全部 install 到本地 .m2，
 # 后续每个业务服务 Dockerfile 用 `FROM waves-base:local AS build` 起步，
 # 省掉每个服务都重跑 install 共享模块的 ~5 分钟。
 #
@@ -9,7 +9,7 @@
 #
 # 缓存设计：每个模块 COPY + install 拆成独立两层。
 # 改单个模块（如 clients/goods-client）时，前面所有模块的层缓存命中，只重跑被改模块及其后续模块。
-# 顺序按依赖：bom → common → eventing → clients/*（client 依赖 common，彼此独立）。
+# 顺序按依赖：bom → common → logging-starter → eventing → clients/*（client 依赖 common，彼此独立）。
 
 FROM maven:3.9-eclipse-temurin-21
 WORKDIR /src
@@ -22,6 +22,9 @@ RUN cd waves-bom && mvn -B -q -DskipTests install
 
 COPY waves-common waves-common
 RUN cd waves-common && mvn -B -q -DskipTests install
+
+COPY waves-logging-starter waves-logging-starter
+RUN cd waves-logging-starter && mvn -B -q -DskipTests install
 
 COPY waves-eventing waves-eventing
 RUN cd waves-eventing && mvn -B -q -DskipTests install

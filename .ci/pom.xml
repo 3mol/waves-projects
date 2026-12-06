@@ -18,6 +18,7 @@
     <modules>
         <module>../waves-bom</module>
         <module>../waves-common</module>
+        <module>../waves-logging-starter</module>
         <module>../waves-eventing</module>
         <module>../clients/base-client</module>
         <module>../clients/goods-client</module>

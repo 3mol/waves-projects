@@ -11,7 +11,7 @@ description: 构建或启动后端 Maven 服务、调整 client 契约依赖、�
 - **无根 POM**：仓库根目录无 `pom.xml`，**禁止**运行 `./mvnw clean install` 或 `./mvnw -pl <module> -am`，所有模块必须用 `-f <module>/pom.xml`。
 - **先装共享模块**：业务模块从本地 `~/.m2` 解析兄弟模块，构建业务模块前按序安装：
   ```bash
-  for m in waves-bom waves-common waves-eventing clients; do
+  for m in waves-bom waves-common waves-logging-starter waves-eventing clients; do
     ./mvnw -f "$m/pom.xml" install -DskipTests
   done
   ```
@@ -32,7 +32,7 @@ description: 构建或启动后端 Maven 服务、调整 client 契约依赖、�
 
 ## 3. 测试现状与命令
 
-- **已有单元/契约测试**：`waves-common`、`waves-eventing`、`clients/*-client`（4 个契约测试）、`waves-goods`、`waves-inventory`、`waves-purchase`、`waves-order`（含并发测试）、`waves-settlement`、`waves-transfer`、`waves-task`、`waves-order-sync`。
+- **已有单元/契约测试**：`waves-common`、`waves-logging-starter`、`waves-eventing`、`clients/*-client`（4 个契约测试）、`waves-goods`、`waves-inventory`、`waves-purchase`、`waves-order`（含并发测试）、`waves-settlement`、`waves-transfer`、`waves-task`、`waves-order-sync`。
 - **暂无单元测试**：`waves-logistics`、`waves-gateway`（`goods` / `purchase` / `inventory` 覆盖仍偏薄）。
 - **单模块单测**（排除集成组）：`./mvnw -f waves-transfer/pom.xml test` 或 `./mvnw -f waves-goods/pom.xml install -DexcludedGroups=integration`
 - **E2E 与 `db` 冒烟测试**（`waves-test`，9 组 `@Tag("integration")` + 3 组 `@Tag("db-smoke")`）：先启动 compose（推荐叠加 `deploy/docker-compose.e2e.yml` 关闭 `waves-order-sync` Mock 定时拉单）或按序启动服务与 Kafka 后运行：
