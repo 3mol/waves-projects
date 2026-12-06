@@ -1,8 +1,8 @@
 # Waves 产品路线图
 
-> 最后更新：2026-11-29
+> 最后更新：2026-12-06
 >
-> 当前原则：**先稳定，再生产化，夯实质量门禁后推进业务增量，运维基线随业务演进逐步完善**。全仓 21 项审计缺陷（#10–#30）、阶段 0 收尾及阶段 1 核心底座（1.1 鉴权与 RBAC 权限体系 + 1.2 可观测性与事件可靠性）均已落地；原阶段 1.3 **运维基线**已后置至阶段 4，在实现业务增量的过程中按需逐步完善。阶段 2 **质量与覆盖率**（`#71–#75` 与并发幂等补强 `#81`）已全部落地；下一步正式推进 **阶段 3 · 第 1 站【基础数据】**（详见 [`docs/phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md)），随后打通多店铺逻辑库存与平台可售数量上报、财务成本核算及平台延展。
+> 当前原则：**先稳定，再生产化，夯实质量门禁后推进业务增量，运维基线随业务演进逐步完善**。全仓 21 项审计缺陷（#10–#30）、阶段 0 收尾、阶段 1 核心底座（1.1 鉴权与 RBAC + 1.2 可观测性与事件可靠性）、阶段 2 质量与覆盖率（`#71–#75` + `#81` + 全仓 14 模块 JaCoCo 门禁）、全站前端 B2 统一改造，以及 **阶段 3 · 第 1 站【基础数据与多店铺规则配置】**（PR #86–#89，详见 [`docs/phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md)）均已落地；原阶段 1.3 **运维基线**已后置至阶段 4，随业务演进逐步完善。下一步正式推进 **阶段 3 · 第 2 站【渠道库存与平台可售数量上报】**（详细技术方案见 [`docs/phase3-step2-channel-inventory-plan.md`](phase3-step2-channel-inventory-plan.md)），随后推进财务成本核算及平台延展。
 
 ## 一、当前状态
 
@@ -10,50 +10,51 @@
 
 | 服务 | 端口 | 业务域 | 状态 |
 |------|------|--------|------|
-| `waves-gateway` | 8080 | API 网关 | 已实现（YAML 维护，41 条路由 + 全局 Redis 会话校验与签名透传 + `X-Trace-Id` 透传） |
+| `waves-gateway` | 8080 | API 网关 | 已实现（YAML 维护，41 条路由，`/api/base/**` 已接入容器内 `waves-base:8084` + 全局 Redis 会话校验与签名透传 + `X-Trace-Id` 透传） |
 | `waves-goods` | 8081 | 商品中心 | 已实现 |
 | `waves-order` | 8082 | 销售订单 / 履约 / 包裹 | 已实现 |
 | `waves-settlement` | 8083 | 结算 | 已实现 |
-| `waves-base` | 8084 | 基础共享库（无启动类） | 占位（阶段 3 拟启用为基础数据/数据字典与多店铺主数据服务，网关已预留 `/api/base/**`） |
+| `waves-base` | 8084 | 基础数据服务 | 已实现（独立微服务，双 Profile `in-memory`/`db` + 独立库 `waves_base`；承载数据字典与 4 组内置种子字典、平台 1:N 多店铺主数据及 `clients/base-client` 契约） |
 | `waves-purchase` | 8085 | 采购 | 已实现 |
-| `waves-inventory` | 8086 | 库存 | 已实现（四量库存：可用/锁定/在途/不可用） |
+| `waves-inventory` | 8086 | 库存 | 已实现（四量库存：可用/锁定/在途/不可用 + 仓库国家/区域属性 + 店铺库存与可售上报规则 `shop_inventory_rule`） |
 | `waves-transfer` | 8087 | 调拨 | 已实现（DDD 三聚合改造完成：计划/调拨单/履约单） |
 | `waves-logistics` | 8088 | 物流 | 已实现 |
-| `waves-order-sync` | 8090 | 平台订单同步 | 已实现（Mock + Amazon 占位） |
+| `waves-order-sync` | 8090 | 平台订单同步 | 已实现（当前为 `in-memory` 态，Mock + Amazon 占位；阶段 3 第 2 站拟扩展双向可售数量上报与双 Profile 持久化台账） |
 | `waves-task` | 8091 | 异步任务 / 导入导出 | 已实现（声明式导入/导出框架 Phase A + 预检查一体化） |
-| `waves-auth` | 8092 | 认证与 RBAC 权限中心 | 已实现（单 Token + Redis 会话/踢下线、`BasePermission` 自动上报、用户/角色管理） |
+| `waves-auth` | 8092 | 认证与 RBAC 权限中心 | 已实现（单 Token + Redis 会话/踢下线、`BasePermission` 自动上报、用户/角色管理；已修复启动引导与权限上报竞态 PR #90/#91） |
 
 ### 已打通的能力
 
-- **六条主链路**：采购入库/退货、销售履约、调拨三聚合（计划额度 → 调拨单 → 履约装箱交运签收）、结算、平台订单同步、声明式导入/导出与异步任务。
+- **六条主链路 + 基础数据底座**：采购入库/退货、销售履约、调拨三聚合（计划额度 → 调拨单 → 履约装箱交运签收）、结算、平台订单同步、声明式导入/导出与异步任务；已落地跨服务数据字典（`COUNTRY_CODE`、`WAREHOUSE_REGION`、`CURRENCY`、`COST_ITEM_TYPE`）、平台多店铺（`Shop`）主数据、仓库国家/区域属性及店铺库存与可售上报规则（`shop_inventory_rule`）。
 - **领域事件（6 投产 + 1 预留 + 10 域内）**：
   - 跨服务已投产（6 类）：`PlatformOrderReceived`（order-sync → order）、`ShipmentCompleted`（logistics → inventory / transfer）、`SalesOrderReceivableRequested`（order → settlement）、`PurchaseInboundSettlementRequested`（purchase → settlement）、`PurchaseReturnSettlementRequested`（purchase → settlement）、`ShipmentFreightSettlementRequested`（logistics → settlement）。
   - 跨服务预留（1 类）：`TransferCompleted`（transfer 生产，预留给未来财务成本核算与统计模块消费）。
   - 调拨域内聚合协作（10 类）：`TransferOrderConfirmed`、`TransferOrderCancelled`、`TransferPlanCancelled` 以及 7 类 `TransferFulfillment*` 事件，通过 Kafka 异步推进聚合状态，避免跨聚合事务双写。
   - 事件可靠性与可观测性：`X-Trace-Id` 网关/Servlet 响应头 + OpenTelemetry/Tempo 链路追踪 + Loki/Grafana Alloy 结构化日志聚合（Tempo ↔ Loki 双向串联）+ Prometheus 11 条告警规则/Grafana 双看板 + `waves-kafka-exporter` Lag 监控；4 个持久化 Producer 服务启用 Transactional Outbox（单业务事务原子落库 + `afterCommit` 异步排空/退避重试）；4 个持久化 Consumer 服务启用统一 `dead_letter_event` 归档、`/api/ops/waves-<svc>/**` 管理员重试/重放接口及前端 `/ops/events` 运维面板（含 `ShipmentCompletedConsumer` 幂等加固）；`outbox_event` / `dead_letter_event` DDL 统一收敛在 `waves-eventing` classpath 按独立 Flyway 历史表自动迁移。
 - **认证与 RBAC 鉴权**：独立 `waves-auth`（`:8092`）+ Redis（`waves-redis`）实现单 Opaque Token 会话（滑动续期、防爆破锁定、在线会话查询与毫秒级踢下线）；网关统一鉴权并 HMAC 签名注入 `X-Waves-Auth-Context`，全服务默认闭环校验 Controller 声明的 `BasePermission` 权限并启动异步上报聚合动态权限树；前端已落地 `/login`、`/403`、菜单/按钮级 `<PermissionGate>` 守卫以及 `/system/users` & `/system/roles` IAM 管理台。
-- **持久化与基础设施**：默认 `in-memory`；`db` profile = PostgreSQL 16 + Spring Data JPA + Flyway（9 个持久化服务独立 database）+ Redis 7（会话与授权缓存），`docker compose` 默认以 `db` 启动且已加固 `service_healthy` 依赖、重启策略与内存上限；单据创建原子化与 DB 行锁/乐观锁映射已加固。
-- **架构与契约一致性**：`GlobalExceptionHandler` 自动配置下沉至 `waves-common`；Feign 契约统一使用 `ResponseDto.unwrapOrThrow` 与标准 404 语义；4 个 `clients/*-client` 均已补齐契约测试。
-- **前端工程**：覆盖 7 个业务域 + 任务中心 + 系统权限管理（`/system/users` & `/system/roles`）+ 事件与死信运维（`/ops/events`），独立 pnpm 工程经网关访问后端；调拨计划/调拨单/履约单全套页面与 B2 风格、服务端状态筛选 + `/stats` 接口已落地；SKU 导入/导出已对接任务中心与在线表格预检查；已引入 Vitest 轻量单测基线与 Storybook 8 调试台，CI 已接入 lint / typecheck / test / build。
-- **CI 与监控**：PR/push 触发基于 `.github/scripts/affected-modules.py` 的差异测试（模块清单单一事实源）与 JaCoCo 覆盖率汇总；Actuator + Prometheus + Tempo + Loki/Alloy + Kafka Exporter + Grafana 已内置 compose。
+- **持久化与基础设施**：默认 `in-memory`；`db` profile = PostgreSQL 16 + Spring Data JPA + Flyway（10 个持久化服务独立 database，含 `waves_base`）+ Redis 7（会话与授权缓存），Docker 编排与可观测配置统一收口至 `deploy/`（PR #84），`docker compose` 默认以 `db` 启动且已加固 `service_healthy` 依赖、重启策略与内存上限；单据创建原子化与 DB 行锁/乐观锁映射已加固（#81）。
+- **架构与契约一致性**：`GlobalExceptionHandler` 自动配置下沉至 `waves-common`；Feign 契约统一使用 `ResponseDto.unwrapOrThrow` 与标准 404 语义；5 个 `clients/*-client`（`base` / `goods` / `inventory` / `logistics` / `settlement`）均已补齐契约测试。
+- **前端工程**：全站 7 个业务域 + 基础数据（`/base/dicts`、`/base/shops`）+ 任务中心 + IAM 权限管理（`/system/users` & `/system/roles`）+ 事件运维（`/ops/events`）已完成 **B2 设计体系统一改造**（补齐仓库管理、店铺库存规则、采购退货、多包裹货件、平台订单同步等全部缺失页面与写操作）；SKU 导入/导出已对接任务中心与在线表格预检查；Vitest 单测已覆盖全部 14 个 Zod Schema、核心 API 封装、导航与纯逻辑（共 29 个单测文件），并配备 Storybook 8 调试台，CI 已接入 lint / typecheck / test / build。
+- **CI 与质量门禁**：PR/push 触发基于 `.github/scripts/affected-modules.py` 的差异测试（模块清单单一事实源，PR #93 优化去重与无关打包）与 Node 24 Actions（PR #92）；全仓 14 个后端模块（12 个可运行服务 + `waves-common` + `waves-eventing`）全部接入 JaCoCo 行覆盖率阻断门禁并按最新基线上调（57%–91%，业务服务 62%–91%，PR #94）；Actuator + Prometheus + Tempo + Loki/Alloy + Kafka Exporter + Grafana 已内置 `deploy/` compose。
 
 ### 当前限制
 
 - 默认 `in-memory`，重启即丢数据；生产使用必须切 `db`（`Transactional Outbox` 与 `DLT` 数据库归档仅在 `db` profile 激活）。
+- `waves-order-sync` 当前仅支持 `in-memory`（无独立 DB、Flyway 与 DLT 归档），将于阶段 3 第 2 站升级为双 Profile 持久化服务以承载可售库存上报台账。
+- `waves-test` `db-smoke`（`SmokeConfig.EXPECTED_DATABASES`）当前仅校验 9 个服务库，第 1 站新增的 `waves_base` 尚待补入校验清单（将于第 2 站随 `waves_order_sync` 一并更新至 11 库）。
 - 开发默认内置 `WAVES_AUTH_INTERNAL_SECRET` 示例密钥，生产部署时需通过环境变量覆盖（不入库）。
 - 已有全链路 OpenTelemetry/Tempo、Loki/Grafana Alloy 日志检索与 Prometheus Alert Rules，暂未配置 Alertmanager 外部告警通知渠道（邮件/Webhook/企微/Slack 等按需补齐）。
 - E2E（`waves-test` 11 组集成测试）与 `db` profile 冒烟已通过 `.github/workflows/e2e.yml` 接入 nightly 与手动 `workflow_dispatch`，但暂未作为每个 PR 的阻断门禁（仅在夜间/手动全栈运行）。
-- 单测覆盖仍不均衡：`waves-goods`、`waves-logistics`、`waves-purchase`、`waves-inventory`、`waves-auth`、`waves-order-sync` 核心 Service 单测仍偏薄；JaCoCo 仅接入 5 个模块（`auth` / `order-sync` / `settlement` / `task` / `transfer`）且无覆盖率门禁；前端 Vitest 纯单元测试仍有 4 个 Schema（`auth` / `inventory` / `task` / `transfer`）及部分工具/API 封装待补齐。
 - 声明式导入/导出框架当前仅试点 `goods.sku`，配置外部化（#48）尚未落地；`waves-task` 文件存储默认落本地磁盘，未支持多实例共享对象存储。
 - 无服务发现/配置中心；跨服务一致性依赖事件最终一致，没有分布式事务。
 - `/ops/events`「事件与死信运维」当前在前端静态维护服务与 Topic 清单（`waves-frontend/src/lib/schemas/ops.ts` 中的 `DLT_OPS_SERVICES` / `OUTBOX_OPS_SERVICES`），后续需优化为后端接口动态查询。
 
 ## 二、当前判断
 
-1. **核心生产底座已就绪**：阶段 0 稳态收口、阶段 1.1 鉴权与 RBAC、阶段 1.2 可观测性与事件可靠性均已闭环，核心安全与可观测能力不再裸奔。
-2. **质量与覆盖率先行（阶段 2）**：在开启阶段 3 大规模业务增量前，先统一全仓 JaCoCo 覆盖率门禁、补厚薄弱后端服务单测与并发/幂等测试，并补齐前端轻量纯单元测试（无须 UI/DOM 渲染测试或 Playwright），用低维护成本守住回归底线。
-3. **业务增量渐进推进（阶段 3）**：优先落地【基础数据】（数据字典、仓库国家/区域、多店铺与规则配置）并打通【渠道库存与平台上报】（中央库存、逻辑库存拆分与平台可售数量上报），再推进【财务】采购/存货成本核算与【平台延展】（导入导出扩域、`waves-stats`、真实平台对接）。
-4. **运维基线后置随业务演进（阶段 4）**：原阶段 1.3 运维基线（K8s 探针、网关限流、S3/MinIO 对象存储、`/ops/events` 动态元数据、按需 Nacos）不阻塞近期质量与业务迭代，放在阶段 3 之后，在实现业务的过程中按实际部署需求逐步完善。
+1. **生产底座与质量门禁已就绪**：阶段 0 稳态收口、阶段 1（RBAC + 可观测/Outbox/DLT）、阶段 2 质量与覆盖率门禁（全仓 14 模块 JaCoCo 阈值锁底 + 前端 14 套 Schema 单测）以及全站前端 B2 统一改造均已闭环。
+2. **阶段 3 第 1 站【基础数据】已落地**：`waves-base`（数据字典 + 多店铺主数据）、`waves-inventory` 仓库国家/区域属性与 `shop_inventory_rule` 规则配置已全部合入 `main`（PR #86–#89），为多店铺运营打好基础数据底座。
+3. **当前核心推进阶段 3 第 2 站【渠道库存与平台可售数量上报】**：围绕已定稿技术方案（[`docs/phase3-step2-channel-inventory-plan.md`](phase3-step2-channel-inventory-plan.md)），分 5 步打通商品/订单 `shopCode` 维度、中央/逻辑/可售三层计算与防超卖引擎、事件防抖重算以及 `waves-order-sync` 双向平台可售数上报闭环，随后推进【财务】成本核算与【平台延展】。
+4. **运维基线后置随业务演进（阶段 4）**：原阶段 1.3 运维基线（K8s 探针、网关限流、S3/MinIO 对象存储、`/ops/events` 动态元数据、按需 Nacos）不阻塞近期业务迭代，放在阶段 3 之后，在实现业务的过程中按实际部署需求逐步完善。
 
 ## 三、阶段 0：稳定基线（已完成）
 
@@ -106,32 +107,28 @@
 
 **出口标准（已达成）**：全部可运行业务模块与核心共享库均有单测、JaCoCo 覆盖率报告与 CI 门禁（`#71–#75` + `#81` 已全量合入）；高风险并发与事件幂等链路具备稳定单测保护；前端 `src/lib/schemas/` 全量覆盖且核心纯逻辑具备快速单测。
 
-## 六、阶段 3：业务增量与平台延展（进行中 · 当前推进第 1 站）
+## 六、阶段 3：业务增量与平台延展（进行中 · 第 1 站已完成，当前推进第 2 站）
 
-> 前置：阶段 2 质量与覆盖率门禁已落地。推进顺序：**【基础数据】→【渠道库存与平台可售数量上报】→【财务与结算】→【平台延展与新业务域】**。
+> 前置：阶段 2 质量与覆盖率门禁已落地。推进顺序：**【基础数据（已完成）】→【渠道库存与平台可售数量上报（当前第 2 站）】→【财务与结算】→【平台延展与新业务域】**。
 
-### 1. 基础数据（第 1 站，详细规划见 [`docs/phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md)）
+### 1. 基础数据（✅ 第 1 站已完成，PR #86–#89，详细规划见 [`docs/phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md)）
 
-- **【基础数据】数据字典设计**（拟启用 `waves-base`，端口 8084，网关已预留 `/api/base/**`）：建设跨服务共享的基础数据字典服务，统一管理国家/地区二字码、仓库区域、币种、费用/成本项类型、物流属性等字典定义与编码校验；提供标准查询契约与前端下拉/校验数据源，并与声明式导入/导出框架 `@SheetField` 的 `DICT` 数据源衔接（具体表结构、缓存与同步策略在独立设计文档中明确）。
-- **【基础数据】仓库新增国家与区域属性**（`waves-inventory`）：在 `Warehouse` 实体、仓库 API 契约及前端仓库表单中新增 ISO 3166-1 alpha-2 二字国家编码（`CHAR(2)`）及仓库区域/仓组属性，与数据字典联动校验，并与既有买家/收货人及运单 `destinationCountry` 口径对齐；支撑海外仓国别标识、按仓库区域筛选可售库存上报范围、调拨目的国自动推导，以及按仓库/国别维度的财务存货成本核算。
-- **【基础数据】平台多店铺主数据**（`waves-base`）：在既有 `SalesPlatform` 枚举基础上建立 **平台 → 多店铺（1:N）** 主数据模型（`shopCode`、所属 `salesPlatform`、站点国别、启用状态及平台凭证/对接配置占位），供商品刊登、拉单、销售订单、库存与统计多域共用。
-- **【库存策略】店铺库存与可售上报规则配置**（`waves-inventory`）：遵循「单域策略归属对应子系统」原则，在 `waves-inventory` 中承载 `shop_inventory_rule`（关联 `shopCode`），维护逻辑库存开关与模式（**店铺独占 / 按比例分配共享池 / 不开启**）、可售数量上报来源（物理/中央库存 vs 店铺逻辑库存）、仓库区域过滤及安全库存缓冲。
+- [x] **【基础数据】正式启用 `waves-base`（`:8084`）与 `clients/base-client`**：完成服务底座、双 Profile（`in-memory`/`db` + `waves_base` 库）、`BaseDomainPermission`、Dockerfile、Compose 接入与网关容器路由切换（PR #86）。
+- [x] **【基础数据】跨服务数据字典设计**（`waves-base`）：完成 `dict_type` / `dict_item` 实体、双实现仓储、内置 4 组种子字典（`COUNTRY_CODE` / `WAREHOUSE_REGION` / `CURRENCY` / `COST_ITEM_TYPE`）、`/options` 与 `/validate` 接口及前端字典管理页（PR #87）。
+- [x] **【基础数据】平台多店铺主数据**（`waves-base`）：在 `SalesPlatform` 枚举下建立 **平台 → 多店铺（1:N）** 主数据（`shop` 表及 `/api/base/shops` 接口、`BaseShopFeignClient` 契约与前端店铺管理页）（PR #88）。
+- [x] **【基础数据与库存策略】仓库国家/区域属性与店铺库存上报规则配置**（`waves-inventory`）：为 `Warehouse` 新增 `countryCode`（`VARCHAR(2)`）/ `regionCode`（`VARCHAR(32)`）并与字典联动校验；新增 `shop_inventory_rule`（`V4`）与 `/api/inventory/shop-rules/**` 及前端规则配置页（PR #89）。
 
-### 2. 渠道库存与平台可售数量上报（优先主线）
+### 2. 渠道库存与平台可售数量上报（🚧 第 2 站 · 规划中，详细技术方案见 [`docs/phase3-step2-channel-inventory-plan.md`](phase3-step2-channel-inventory-plan.md)）
 
-> 目标：打通「多店铺配置 → 中央库存聚合 → 逻辑库存动态拆分 → 平台侧可售数量上报」闭环。核心口径定义：
-> - **中央库存**：SKU 在所有仓库（或按规则限定仓库区域）的可用库存总和。
-> - **逻辑库存**：在中央库存基础上按规则拆分后的渠道库存，支持三种模式：**店铺独占**、**按比例分配共享池（入库、出库等变动操作触发动态重算）**、**不开启**。
-> - **可售库存**：实际上报到销售平台的销售数量，按店铺规则可取自中央库存（含区域过滤）或店铺逻辑库存。
+> 目标：在已落地的多店铺主数据、仓库区域及 `shop_inventory_rule` 底座之上，分 **5 步** 打通「多店铺刊登/订单透传 → 中央库存聚合 → 逻辑库存动态拆分 → 事件防抖重算 → 平台侧可售数量上报与台账闭环」。核心口径：
+> - **中央库存**：SKU 在启用状态物理仓库集合（全仓，或按规则限定仓库区域/白名单）的 `availableQty` 总和。
+> - **逻辑库存**：按规范化 `scopeKey` 分池核算渠道库存，支持店铺规则与 SKU 级覆写（`shop_sku_inventory_rule`），涵盖 `DISABLED`（不开启）、`EXCLUSIVE`（按优先级与配额独占优先扣减）与 `SHARED_POOL`（按比例分配，含留白缓冲、`floor` + 最大余数法及 $S > 1$ 归一化防超卖）。
+> - **可售库存**：按 `(shopCode, platformSku)` 结合 `sellableSource`（`CENTRAL` / `LOGICAL`）与安全库存缓冲算出 `max(0, baseQty - safetyStock)`。
 
-- **商品刊登与订单补齐店铺维度**（`waves-goods`、`waves-order-sync`、`waves-order`）：在 `Goods`（商品刊登）中补齐 `shopCode`（建立 `(shopCode, platformSku) → skuCode` 映射，支持同一内部 SKU 在同平台多个店铺分别刊登并独立上报）；在 `PlatformOrder` 与 `SalesOrder` 中透传 `shopCode`，支撑按店铺维度回溯库存扣减与渠道统计。
-- **中央库存与逻辑库存引擎**（`waves-inventory`）：
-  - 基于既有 Transactional Outbox 补齐物理库存可用量变动领域事件（如 `InventoryAvailableChanged`），作为逻辑库存重算与可售数上报的统一触发源；
-  - 建设 **中央库存** 聚合视图（按 SKU 汇总全仓或按仓库区域汇总 `availableQty`）；
-  - 建设 **逻辑库存** 拆分引擎，维护 `(skuCode, shopCode)` 渠道可用量与分配规则：优先扣减**店铺独占**配额，剩余中央库存进入**共享池按比例拆分**（明确取整/余数规则防超卖），**不开启**模式直通跳过；任何入库、出库（含锁库/释放/确认出库/盘点）均触发单 SKU 维度的防乱序动态重算。
-- **可售库存计算与平台侧上报闭环**（`waves-inventory` 计算 + `waves-order-sync` 双向扩展）：
-  - 在 `waves-inventory` 中按 `(shopCode, platformSku)` 结合本域 `shop_inventory_rule` 与 `waves-base` 店铺主数据计算**可售库存**，引入防抖合并（debounce/coalesce）与变化量判定，避免高频出入库引发上报风暴；
-  - 扩展 `waves-order-sync` 为渠道双向同步服务（拉单 + 推库存），抽象 `InventoryReporter` 上报端口（沿用 Mock + Amazon 占位模式，先落地 Mock 上报回执与上报流水台账，后续平滑接入真实平台 API），补齐全量/单 SKU 人工对账重推，失败进入既有 DLT 与 `/ops/events` 运维面板。
+- **商品刊登与订单补齐店铺维度**（`waves-base`、`waves-goods`、`clients/goods-client`、`waves-order-sync`、`waves-order`）：`waves-base` 预置默认店铺 `WAVESSHOP`（展示名 `WavesShop`）；`Goods` 与 `SalesOrder` 新增**非空** `shopCode`（历史存量统一回填 `WAVESSHOP`），建品与下单均必选店铺，`Goods` 改为 `(shopCode, platformSku)` 标准联合唯一约束并接入 `waves-base-client` 与 `waves-eventing` Outbox（发布 `GoodsListingChanged`）；扩展 `GoodsFeignClient` 按 `skuCode`/`shopCode` 查询契约；拉单 `PlatformOrder` 与 `SalesOrder` 强制透传 `shopCode` 并按 `(shopCode, platformSku)` 精确解析。
+- **中央库存、SKU 覆写与逻辑库存分配引擎**（`waves-inventory`）：落地 `CentralInventoryService`、`shop_sku_inventory_rule` 覆写、纯函数 `LogicalInventoryAllocator` 与 `logical_inventory` / `logical_inventory_flow`（`V6` 迁移）。
+- **事件驱动防抖重算与可售派发闭环**（`waves-inventory`）：`InventoryService` 8 条 `availableQty` 变动路径开启 Outbox 发布 `InventoryAvailableChanged`；域内消费结合 `GoodsListingChanged` 写入 `sellable_recalc_queue` 做防抖合并与条件版本号完结；`ChannelInventoryRecalcWorker` 单 SKU 全量重算、增量 Diff 剪枝并递增单调 `reportVersion`，经 Outbox 发布 `SellableInventoryReportRequested`；补齐人工/定时对账接口。
+- **平台侧双向同步上报闭环与前端监控**（`waves-order-sync`、`waves-gateway`、`waves-frontend`、`waves-test`）：`waves-order-sync` 升级双 Profile（`in-memory`/`db` + `waves_order_sync` 库）与 DLT 归档，抽象 `InventoryReporter`（`Mock` + `Amazon` 占位），实现消费幂等与单调版本号防乱序；网关补齐 `ops-goods` / `ops-order-sync` 运维路由（41 → 43 条）；前端新增 `/inventory/channel-stock` 三视图监控、SKU 覆写配置与 `/orders/sync` 上报台账 Tab；`waves-test` 补齐 11 库 `db-smoke` 与 `ChannelInventoryE2ETest`。
 
 ### 3. 财务与结算
 
@@ -141,8 +138,8 @@
 
 ### 4. 平台延展与新业务域
 
+- [x] **前端体验统一（已完成）**：将调拨域落地的 B2 设计体系与服务端筛选四件套推广至其余 6 个业务域及任务中心/平台同步，补齐仓库、采购退货、多包裹货件等缺失页面并完成旧组件退役（详见 [`docs/frontend-b2-unification-plan.md`](frontend-b2-unification-plan.md)）。
 - **导入/导出框架演进**：推进 Phase B 映射配置外部化（#48：`ImportBinding` 落库 + 管理页）；将声明式模板与批量预检查扩展至库存、采购、调拨配额导入等高频业务域。
-- **前端体验统一**：将调拨域落地的 B2 设计体系与服务端筛选四件套（stats / status 筛选 / DocRef）逐步推广至其余 6 个业务域。
 - **`waves-stats` + 首页看板**（端口 8089 预留）：消费 `PlatformOrderReceived`、`ShipmentCompleted`、`SalesOrderReceivableRequested`、`TransferCompleted`、采购入库/退货等既有事件，构建 SKU 销量、平台业绩、履约时效看板（规划 `/api/stats/*`）。
 - **真实平台同步**：接入 Amazon SP-API 或 Shopify，替换 `waves-order-sync` 占位拉单与可售库存上报适配器，补齐限流、游标断点与去重。
 
@@ -191,14 +188,15 @@ flowchart TB
 
     subgraph Core["核心业务域"]
         G["waves-goods :8081<br/>商品中心"]
-        I["waves-inventory :8086<br/>库存四量 + 出入库"]
+        I["waves-inventory :8086<br/>库存四量 + 出入库 + 店铺规则"]
         P["waves-purchase :8085<br/>采购 / 收货 / 退货"]
         O["waves-order :8082<br/>销售订单 / 履约 / 包裹"]
         TR["waves-transfer :8087<br/>调拨（计划/单/履约三聚合）"]
         L["waves-logistics :8088<br/>物流 / 运费 / 多包裹"]
     end
 
-    subgraph Support["支撑与异步域"]
+    subgraph Support["支撑与基础域"]
+        B["waves-base :8084<br/>数据字典 / 平台多店铺"]
         SE["waves-settlement :8083<br/>结算与收付款"]
         SY["waves-order-sync :8090<br/>外部平台拉单"]
         TK["waves-task :8091<br/>异步任务 / 导入导出"]
@@ -211,6 +209,7 @@ flowchart TB
     Core -. "启动异步上报 BasePermission" .-> AU
     Support -. "启动异步上报 BasePermission" .-> AU
 
+    I -->|"Feign 字典与店铺校验"| B
     P -->|Feign| G
     P -->|"Feign 出入库单"| I
     O -->|Feign| G
@@ -235,6 +234,7 @@ flowchart TB
 | 项目总览与快速开始 | [`README.md`](../README.md)、[`QUICKSTART.md`](../QUICKSTART.md)、[`PROJECT_SUMMARY.md`](../PROJECT_SUMMARY.md) |
 | 阶段 2 质量与覆盖率规划 | [`phase2-quality-and-coverage-plan.md`](phase2-quality-and-coverage-plan.md) |
 | 阶段 3 第 1 站基础数据规划 | [`phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md) |
+| 阶段 3 第 2 站渠道库存与可售上报方案 | [`phase3-step2-channel-inventory-plan.md`](phase3-step2-channel-inventory-plan.md) |
 | 运维与排障 | [`runbook.md`](runbook.md) |
 | 认证与 RBAC 权限 | [`rbac-auth-design.md`](rbac-auth-design.md) |
 | 商品中心 | [`product-center-design.md`](product-center-design.md) |
@@ -250,10 +250,12 @@ flowchart TB
 | 持久化与分页 | [`persistence-design.md`](persistence-design.md)、[`postgresql-jpa-flyway-design.md`](postgresql-jpa-flyway-design.md)、[`pagination-design.md`](pagination-design.md) |
 | Kafka 事件 | [`kafka-domain-event-design.md`](kafka-domain-event-design.md) |
 | 监控 | [`Prometheus-Grafana.md`](Prometheus-Grafana.md)、[`observability-and-event-reliability-design.md`](observability-and-event-reliability-design.md) |
-| 前端 | [`frontend-architecture-design.md`](frontend-architecture-design.md)、[`frontend-two-level-menu.md`](frontend-two-level-menu.md)、[`frontend-missing-endpoints-design.md`](frontend-missing-endpoints-design.md) |
+| 前端 | [`frontend-architecture-design.md`](frontend-architecture-design.md)、[`frontend-b2-unification-plan.md`](frontend-b2-unification-plan.md)、[`frontend-two-level-menu.md`](frontend-two-level-menu.md)、[`frontend-missing-endpoints-design.md`](frontend-missing-endpoints-design.md) |
 
 ## 十二、最近变更
 
+- **2026-12-06**：更新路线图同步阶段 3 第 1 站、全站前端 B2 统一改造与近期工程/CI 演进状态，并输出阶段 3 第 2 站详细技术方案 [`docs/phase3-step2-channel-inventory-plan.md`](phase3-step2-channel-inventory-plan.md)（涵盖 `waves-goods`/`waves-order`/`waves-order-sync` `shopCode` 维度补齐、`waves-inventory` 中央/逻辑/可售三层计算与防抖重算、`waves-order-sync` 双 Profile 持久化与双向可售上报闭环及 5 步实施拆单）。
+- **2026-11-30**：完成 **阶段 3 · 第 1 站【基础数据】**全部 4 步落地（PR #86–#89，含 `waves-base` 服务化与 `clients/base-client`、4 组内置种子字典、平台多店铺 `Shop`、仓库国家/区域属性与 `shop_inventory_rule` 及 PG 空关键词查询修复）；修复 `waves-auth` 启动引导与权限上报竞态（PR #90/#91）及采购并发断言竞态；将 Docker 编排与可观测配置统一收口至 `deploy/`（PR #84）；完成 GitHub Actions Node 24 升级、差异构建去重优化及全仓 14 模块 JaCoCo 行覆盖率门禁阈值按基线上调（PR #92–#94）；同步补记全站 7 域前端 B2 统一改造完成（[`docs/frontend-b2-unification-plan.md`](frontend-b2-unification-plan.md)）。
 - **2026-11-29**：标记阶段 2「质量与覆盖率」（`#71–#75` + `#81`）已完成，并输出阶段 3 第 1 站详细规划文档 [`docs/phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md)（涵盖 `waves-base` 服务化与 `clients/base-client`、数据字典与平台多店铺主数据、`waves-inventory` 仓库国家/区域属性与店铺库存上报规则 `shop_inventory_rule` 及 4 步实施拆单方案）。
 - **2026-11-28**：更新阶段 3 路线图，新增「**多店铺、逻辑库存与平台可售数量上报**」优先业务主线（置于【基础数据】之后、【财务与结算】之前）：明确 `waves-base` 承载平台多店铺与上报规则配置、`waves-inventory` 承载仓库区域属性与中央/逻辑/可售库存计算引擎（支持店铺独占、共享池按比例动态重算、不开启三种模式）、`waves-goods`/`waves-order` 补齐 `shopCode`、`waves-order-sync` 扩展双向可售库存上报闭环。
 - **2026-11-28**：调整路线图优先级并细化阶段 2 规划（[`docs/phase2-quality-and-coverage-plan.md`](phase2-quality-and-coverage-plan.md)）：将原阶段 1.3「运维基线」后置至阶段 4（随业务演进逐步完善），标记阶段 1 核心底座完成；优先推进阶段 2「质量与覆盖率」5 步实施计划，并明确前端测试坚持轻量 Node-only Vitest 纯单元测试路线（不做 UI/DOM 渲染测试与 Playwright）。
