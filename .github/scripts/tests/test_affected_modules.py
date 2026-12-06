@@ -79,6 +79,17 @@ def run_scenarios() -> None:
         f"affected={sorted(affected)}",
     )
 
+    # ---- 场景 3b：改 waves-logging-starter → 扩散到接入服务，但不影响 gateway / bom ----
+    affected, full, frontend = affected_of("waves-logging-starter/src/main/kotlin/cc/miaooo/waves/logging/config/WavesLoggingAutoConfiguration.kt")
+    check(
+        "logging-starter-spreads",
+        not full and not frontend
+        and {"waves-logging-starter", "waves-auth", "waves-goods", "waves-order", "waves-transfer"} <= affected
+        and "waves-gateway" not in affected
+        and "waves-bom" not in affected,
+        f"affected={sorted(affected)}",
+    )
+
     # ---- 场景 4：改 waves-bom → 全量 ----
     affected, full, frontend = affected_of("waves-bom/pom.xml")
     check("bom-forces-full", full and affected == set(am.MODULES))

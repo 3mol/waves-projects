@@ -118,6 +118,11 @@
             </dependency>
             <dependency>
                 <groupId>cc.miaooo</groupId>
+                <artifactId>waves-logging-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>cc.miaooo</groupId>
                 <artifactId>waves-auth</artifactId>
                 <version>${project.version}</version>
             </dependency>

@@ -7,7 +7,7 @@ description: 构建 Docker 镜像、修改 Dockerfile / deploy/docker/Dockerfile
 
 ## 1. 构建体系与入口
 
-- **`deploy/docker/Dockerfile.base`**：把 7 个共享模块（`waves-bom`、`waves-common`、`waves-eventing`、`clients/` 下 4 个 client）按依赖逐层 `install` 到 `/root/.m2`；变更频繁的 client 放后层以缩小重跑范围。
+- **`deploy/docker/Dockerfile.base`**：把 9 个共享模块（`waves-bom`、`waves-common`、`waves-logging-starter`、`waves-eventing`、`clients/` 下 5 个 client）按依赖逐层 `install` 到 `/root/.m2`；变更频繁的 client 放后层以缩小重跑范围。
 - **Build context**：所有后端 `waves-{service}/Dockerfile` 均 `FROM waves-base:local AS build`，context 为仓库根（`.`）；前端 `waves-frontend/Dockerfile` context 为 `waves-frontend/` 子目录。
 - **智能构建入口**：使用 `./scripts/docker-build.sh`（自动先构 `deploy/docker/Dockerfile.base` 再构服务）：
   - `./scripts/docker-build.sh`（fzf TUI 多选） / `waves-goods`（单服务） / `--all` / `--backend` / `--frontend` / `--no-base <svc>`
