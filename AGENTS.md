@@ -6,7 +6,7 @@ Guidance for all AI coding agents (Claude Code, Antigravity, Codex, Cursor, etc.
 
 - **Stack**: Java 21, Kotlin 2.1.20, Spring Boot 3.4.2, Spring Cloud 2024.0.0 (Gateway / OpenFeign), Kafka (KRaft), PostgreSQL 16 + Flyway (`db` profile), React 19 + pnpm 11 (`waves-frontend/`).
 - **10 Runnable Services**: `waves-gateway` (8080), `waves-goods` (8081), `waves-order` (8082), `waves-settlement` (8083), `waves-purchase` (8085), `waves-inventory` (8086), `waves-transfer` (8087), `waves-logistics` (8088), `waves-order-sync` (8090), `waves-task` (8091). `waves-base` (8084) is a non-runnable shared library.
-- **Support Modules**: `waves-bom`, `waves-common`, `waves-eventing`, `clients/` (`goods|inventory|logistics|settlement-client`), `waves-test` (9 `@Tag("integration")` + 3 `@Tag("db-smoke")` suites), `waves-frontend/` (7 business domains + task center + Storybook 8).
+- **Support Modules**: `waves-bom`, `waves-common`, `waves-logging-starter`, `waves-eventing`, `clients/` (`goods|inventory|logistics|settlement-client`), `waves-test` (9 `@Tag("integration")` + 3 `@Tag("db-smoke")` suites), `waves-frontend/` (7 business domains + task center + Storybook 8).
 - **No Root Reactor**: 根目录无 `pom.xml`；共享模块需按序 `install` 到 `~/.m2`，业务模块用 `-f <module>/pom.xml` 独立构建。
 - **Profiles**: 默认 `in-memory`（`ConcurrentHashMap`，重启清空）；`db` profile 使用 PostgreSQL 16 + JPA + Flyway（`docker compose -f deploy/docker-compose.yml up -d` 默认启用）。
 
@@ -17,7 +17,7 @@ Guidance for all AI coding agents (Claude Code, Antigravity, Codex, Cursor, etc.
 export JAVA_HOME=/home/huyujing/.sdkman/candidates/java/21.0.8-graal
 
 # 2. 先按序 install 共享模块，再构建/测单模块（禁止 ./mvnw clean install 或 -pl -am）
-for m in waves-bom waves-common waves-eventing clients; do
+for m in waves-bom waves-common waves-logging-starter waves-eventing clients; do
   ./mvnw -f "$m/pom.xml" install -DskipTests
 done
 ./mvnw -f waves-transfer/pom.xml install -DexcludedGroups=integration

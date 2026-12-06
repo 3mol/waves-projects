@@ -46,6 +46,7 @@ from collections import deque
 MODULES = {
     "waves-bom": "waves-bom",
     "waves-common": "waves-common",
+    "waves-logging-starter": "waves-logging-starter",
     "waves-eventing": "waves-eventing",
     "clients/base-client": "waves-base-client",
     "clients/goods-client": "waves-goods-client",
@@ -71,6 +72,7 @@ MODULES = {
 ORDER = [
     "waves-bom",
     "waves-common",
+    "waves-logging-starter",
     "waves-eventing",
     "clients/base-client",
     "clients/goods-client",
@@ -98,6 +100,7 @@ ORDER = [
 SHARED = [
     "waves-bom",
     "waves-common",
+    "waves-logging-starter",
     "waves-eventing",
     "clients/base-client",
     "clients/goods-client",

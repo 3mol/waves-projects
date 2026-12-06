@@ -29,6 +29,7 @@ LINE_THRESHOLD: dict[str, int] = {
     "waves-gateway": 79,     # 基线 81.0%
     "waves-goods": 82,       # 基线 84.1%（原规划达标线 45%）
     "waves-inventory": 76,   # 基线 78.5%（原 73%）
+    "waves-logging-starter": 93,  # 基线 95.2%
     "waves-logistics": 82,   # 基线 84.8%（原规划达标线 45%）
     "waves-order": 62,       # 基线 64.1%
     "waves-order-sync": 91,  # 基线 93.2%
