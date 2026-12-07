@@ -214,6 +214,11 @@ function SkuDetailPage() {
       <B2Table<GoodsResponse>
         columns={[
           {
+            key: "shopCode",
+            header: "所属店铺",
+            cell: (g) => <span className="font-mono text-xs">{g.shopCode}</span>,
+          },
+          {
             key: "platformSku",
             header: "平台 SKU",
             cell: (g) =>
@@ -256,7 +261,7 @@ function SkuDetailPage() {
         data={relatedGoods ?? []}
         loading={goodsLoading}
         error={goodsError as Error | null}
-        rowKey={(g) => String(g.id ?? g.platformSku)}
+        rowKey={(g) => String(g.id ?? `${g.shopCode}:${g.platformSku}`)}
         onRowClick={(g) => {
           if (g.id != null) {
             navigate({ to: "/goods/$id", params: { id: String(g.id) } })

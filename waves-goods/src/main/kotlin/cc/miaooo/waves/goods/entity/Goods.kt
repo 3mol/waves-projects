@@ -17,9 +17,12 @@ import jakarta.persistence.UniqueConstraint
 @Entity
 @Table(
     name = "goods",
-    uniqueConstraints = [UniqueConstraint(columnNames = ["platform_sku"])],
+    uniqueConstraints = [UniqueConstraint(name = "uk_goods_shop_platform_sku", columnNames = ["shop_code", "platform_sku"])],
 )
 class Goods : BaseEntity() {
+
+    @Column(name = "shop_code", nullable = false, length = 64)
+    var shopCode: String = ""
 
     @Column(name = "platform_sku", nullable = false)
     var platformSku: String = ""

@@ -37,23 +37,26 @@ class SalesOrderConcurrencyTest {
     fun setUp() {
         repository = InMemorySalesOrderRepository()
         service = SalesOrderService(repository, goodsFeignClient, fulfillmentOrderService, eventPublisher)
-        `when`(goodsFeignClient.listOnSaleGoods()).thenReturn(
+        `when`(goodsFeignClient.listGoodsByShop("WAVESSHOP", SalesStatus.ON_SALE)).thenReturn(
             cc.miaooo.waves.common.dto.ResponseDto.success(
                 listOf(
                     GoodsClientResponse(
+                        shopCode = "WAVESSHOP",
                         platformSku = "PSKU-1",
+                        salesPlatform = "INDEPENDENT",
                         salesStatus = SalesStatus.ON_SALE,
                         relatedSkuCode = "SKU-1",
-                    )
-                )
-            )
+                    ),
+                ),
+            ),
         )
     }
 
     private fun request(code: String) = CreateSalesOrderRequest(
         salesOrderCode = code,
         platformOrderNo = "PO-1",
-        items = listOf(SalesOrderItemRequest("PSKU-1", 1, BigDecimal("10.00")))
+        shopCode = "WAVESSHOP",
+        items = listOf(SalesOrderItemRequest("PSKU-1", 1, BigDecimal("10.00"))),
     )
 
     @Test

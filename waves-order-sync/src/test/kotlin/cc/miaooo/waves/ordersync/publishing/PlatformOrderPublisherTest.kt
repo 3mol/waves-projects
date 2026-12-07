@@ -38,10 +38,15 @@ class PlatformOrderPublisherTest {
         publisher = PlatformOrderPublisher(eventPublisher)
     }
 
-    private fun order(salesOrderCode: String, platformOrderNo: String = salesOrderCode) = PlatformOrder(
+    private fun order(
+        salesOrderCode: String,
+        platformOrderNo: String = salesOrderCode,
+        shopCode: String = "AMZ-US-1",
+    ) = PlatformOrder(
         salesOrderCode = salesOrderCode,
         platformOrderNo = platformOrderNo,
         salesPlatform = SalesPlatform.AMAZON,
+        shopCode = shopCode,
         items = listOf(PlatformOrderItem("PSKU-1", 2, BigDecimal("19.99"))),
         placedAt = LocalDateTime.now(),
     )
@@ -66,6 +71,7 @@ class PlatformOrderPublisherTest {
         assertThat(event.aggregateId).isEqualTo("AMZ-EXT-1")
         assertThat(event.payload.salesOrderCode).isEqualTo("SO-1")
         assertThat(event.payload.salesPlatform).isEqualTo(SalesPlatform.AMAZON)
+        assertThat(event.payload.shopCode).isEqualTo("AMZ-US-1")
         assertThat(event.payload.items).hasSize(1)
         assertThat(event.payload.items.single().platformSku).isEqualTo("PSKU-1")
         assertThat(event.payload.items.single().quantity).isEqualTo(2)

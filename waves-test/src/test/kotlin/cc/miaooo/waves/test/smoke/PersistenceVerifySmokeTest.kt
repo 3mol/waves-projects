@@ -49,6 +49,15 @@ class PersistenceVerifySmokeTest {
     }
 
     private fun seed(codes: PersistenceSeedCodes) {
+        val shopCode = "SHOP-${codes.seed}".uppercase()
+        gateway.post<Map<String, Any>>(
+            "/api/base/shops",
+            mapOf(
+                "shopCode" to shopCode,
+                "shopName" to "持久化冒烟店铺-${codes.seed}",
+                "salesPlatform" to "AMAZON",
+            ),
+        )
         // 1. waves-goods: 分类 → SPU → 单品 SKU → 平台商品关联上架
         gateway.post<Map<String, Any>>(
             "/api/category",
@@ -76,6 +85,7 @@ class PersistenceVerifySmokeTest {
         val createdGoods = gateway.post<GoodsResponse>(
             "/api/goods",
             mapOf(
+                "shopCode" to shopCode,
                 "platformSku" to codes.platformSku,
                 "salesId" to codes.salesId,
                 "name" to "持久化冒烟商品-${codes.seed}",
@@ -125,6 +135,7 @@ class PersistenceVerifySmokeTest {
             mapOf(
                 "salesOrderCode" to codes.salesOrderCode,
                 "platformOrderNo" to codes.platformOrderNo,
+                "shopCode" to shopCode,
                 "salesPlatform" to "AMAZON",
                 "items" to listOf(
                     mapOf(
@@ -165,7 +176,9 @@ class PersistenceVerifySmokeTest {
         assertThat(sku.spuCode).isEqualTo(codes.spuCode)
         assertThat(sku.price).isEqualByComparingTo(BigDecimal("88.50"))
 
+        val expectedShopCode = "SHOP-${codes.seed}".uppercase()
         val goods = gateway.get<GoodsResponse>("/api/goods/by-platform-sku/${codes.platformSku}")
+        assertThat(goods.shopCode).isEqualTo(expectedShopCode)
         assertThat(goods.platformSku).isEqualTo(codes.platformSku)
         assertThat(goods.relatedSkuCode).isEqualTo(codes.skuCode)
         assertThat(goods.salesStatus).isEqualTo("ON_SALE")
@@ -193,6 +206,7 @@ class PersistenceVerifySmokeTest {
         // 3. waves-order + 关联出库单
         val salesOrder = gateway.get<SalesOrderResponse>("/api/sales-order/code/${codes.salesOrderCode}")
         assertThat(salesOrder.salesOrderCode).isEqualTo(codes.salesOrderCode)
+        assertThat(salesOrder.shopCode).isEqualTo(expectedShopCode)
         assertThat(salesOrder.status).isEqualTo("FULFILLING")
         assertThat(salesOrder.items).hasSize(1)
         assertThat(salesOrder.items[0].platformSku).isEqualTo(codes.platformSku)

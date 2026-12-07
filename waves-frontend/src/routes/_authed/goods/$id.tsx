@@ -10,7 +10,7 @@ import {
   SectionTitle,
 } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
-import { LinkSkuDialog } from "@/features/goods/goods-dialog"
+import { BindShopDialog, LinkSkuDialog } from "@/features/goods/goods-dialog"
 import { ApiError } from "@/lib/api/client"
 import { updateGoodsStatus } from "@/lib/api/goods"
 import { useGoods } from "@/lib/queries/use-goods"
@@ -37,6 +37,7 @@ function GoodsDetailPage() {
   const queryClient = useQueryClient()
   const [pending, setPending] = useState<string | null>(null)
   const [linkOpen, setLinkOpen] = useState(false)
+  const [bindShopOpen, setBindShopOpen] = useState(false)
 
   async function runStatus(label: string, salesStatus: SalesStatus) {
     if (!data || data.id == null) return
@@ -70,6 +71,15 @@ function GoodsDetailPage() {
         actions={
           canModify ? (
             <>
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-lg"
+                disabled={pending !== null}
+                onClick={() => setBindShopOpen(true)}
+              >
+                变更所属店铺
+              </Button>
               <Button
                 size="sm"
                 variant="outline"
@@ -127,6 +137,9 @@ function GoodsDetailPage() {
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <InfoCard label="商品名称">{data.name}</InfoCard>
+        <InfoCard label="所属店铺">
+          <span className="font-mono">{data.shopCode}</span>
+        </InfoCard>
         <InfoCard label="平台 SKU">{data.platformSku}</InfoCard>
         <InfoCard label="销售平台">
           {SalesPlatformLabels[data.salesPlatform] ?? data.salesPlatform}
@@ -160,13 +173,23 @@ function GoodsDetailPage() {
       <AttributeCardsGrid items={data.platformAttributes} emptyText="暂无平台属性" />
 
       {data.id != null && (
-        <LinkSkuDialog
-          open={linkOpen}
-          onOpenChange={setLinkOpen}
-          goodsId={data.id}
-          platformSku={data.platformSku}
-          currentSkuCode={data.relatedSkuCode}
-        />
+        <>
+          <LinkSkuDialog
+            open={linkOpen}
+            onOpenChange={setLinkOpen}
+            goodsId={data.id}
+            platformSku={data.platformSku}
+            currentSkuCode={data.relatedSkuCode}
+          />
+          <BindShopDialog
+            open={bindShopOpen}
+            onOpenChange={setBindShopOpen}
+            goodsId={data.id}
+            platformSku={data.platformSku}
+            salesPlatform={data.salesPlatform}
+            currentShopCode={data.shopCode}
+          />
+        </>
       )}
     </div>
   )

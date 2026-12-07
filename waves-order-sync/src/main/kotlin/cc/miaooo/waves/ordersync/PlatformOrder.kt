@@ -12,6 +12,7 @@ import java.time.LocalDateTime
  *   天然幂等；Mock 用 `${prefix}${UUID}`。
  * @property platformOrderNo 平台侧的原始订单号，作为 Kafka 消息 key（保证同订单事件落到同 partition）。
  * @property salesPlatform 来源平台。
+ * @property shopCode 归属店铺编码（非空，全链路透传至销售订单）。
  * @property items 订单商品行，需保证 `platformSku` 在 goods 服务存在且 ON_SALE（消费侧会校验）。
  * @property placedAt 平台侧下单时间。
  */
@@ -19,6 +20,7 @@ data class PlatformOrder(
     val salesOrderCode: String,
     val platformOrderNo: String,
     val salesPlatform: SalesPlatform,
+    val shopCode: String,
     val items: List<PlatformOrderItem>,
     val placedAt: LocalDateTime,
 )

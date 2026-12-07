@@ -7,6 +7,7 @@ import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.SalesOrderStatus
 import cc.miaooo.waves.common.enum.SalesPlatform
+import cc.miaooo.waves.common.enum.SalesStatus
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.event.EventPublisher
@@ -80,7 +81,9 @@ class SalesOrderService(
     }
 
     private fun buildOrder(request: CreateSalesOrderRequest): SalesOrder {
+        val normalizedShopCode = request.shopCode.trim().uppercase()
         val platformToProduct = resolvePlatformSkus(
+            normalizedShopCode,
             request.items.map { it.platformSku }.toSet(),
             request.salesPlatform,
         )
@@ -88,6 +91,7 @@ class SalesOrderService(
         return SalesOrder().apply {
             salesOrderCode = request.salesOrderCode
             platformOrderNo = request.platformOrderNo
+            shopCode = normalizedShopCode
             salesPlatform = request.salesPlatform
             status = SalesOrderStatus.PENDING
             items = request.items.map {
@@ -113,12 +117,9 @@ class SalesOrderService(
     fun list(
         pageable: Pageable,
         statuses: List<SalesOrderStatus>? = null,
+        shopCode: String? = null,
     ): PageResponse<SalesOrderResponse> {
-        val page = if (statuses.isNullOrEmpty()) {
-            salesOrderRepository.findAll(pageable)
-        } else {
-            salesOrderRepository.findByStatusIn(statuses, pageable)
-        }
+        val page = salesOrderRepository.findByFilter(shopCode, statuses, pageable)
         return page.toResponse(::toResponse)
     }
 
@@ -234,53 +235,57 @@ class SalesOrderService(
     }
 
     /**
-     * 校验平台 SKU 存在且在售，并解析出对应的产品 SKU（relatedSkuCode）。
-     * 返回 platformSku → productSku 映射；下单时快照存入 SalesOrderItem（"实发产品"语义）。
-     *
-     * goods 服务保证 ON_SALE 状态的平台 SKU 一定有 relatedSkuCode（updateStatus 强制），
-     * 所以这里不再单独处理 productSku 为空的情况——若发生说明 goods 不变量被破坏，应暴露为错误。
+     * 按店铺精确查询在售商品刊登，校验存在性、在售态、店铺一致、平台一致，并解析出产品 SKU（relatedSkuCode）。
      */
     private fun resolvePlatformSkus(
+        shopCode: String,
         platformSkus: Set<String>,
         salesPlatform: SalesPlatform,
     ): Map<String, String> {
         if (platformSkus.isEmpty()) return emptyMap()
         return try {
-            // unwrapOrThrow 透传上游业务错误码（如 GOODS_UNAVAILABLE），
-            // 避免上游失败被空 map 兜底吞掉后误报本地 GOODS_NOT_FOUND
-            val onSaleGoods = goodsFeignClient.listOnSaleGoods().unwrapOrThrow()
+            val shopGoods = goodsFeignClient.listGoodsByShop(shopCode, SalesStatus.ON_SALE).unwrapOrThrow()
+                .filter { it.salesStatus == SalesStatus.ON_SALE }
                 .associateBy { it.platformSku }
-            val missing = platformSkus - onSaleGoods.keys
+            val missing = platformSkus - shopGoods.keys
             if (missing.isNotEmpty()) {
                 throw BusinessException(
                     BusinessException.GOODS_NOT_FOUND,
-                    "平台SKU不存在或未在售: ${missing.joinToString(", ")}"
+                    "店铺 $shopCode 下平台SKU不存在或未在售: ${missing.joinToString(", ")}",
+                )
+            }
+            val shopMismatched = platformSkus.filter { sku ->
+                val goodsShop = shopGoods[sku]?.shopCode.orEmpty()
+                goodsShop.isNotBlank() && !goodsShop.equals(shopCode, ignoreCase = true)
+            }
+            if (shopMismatched.isNotEmpty()) {
+                throw BusinessException(
+                    BusinessException.SALES_ORDER_SHOP_MISMATCH,
+                    "平台SKU与订单店铺($shopCode)不匹配: ${shopMismatched.joinToString(", ")}",
                 )
             }
             val mismatched = platformSkus.filter { sku ->
-                val goodsPlatform = onSaleGoods[sku]?.salesPlatform.orEmpty()
+                val goodsPlatform = shopGoods[sku]?.salesPlatform.orEmpty()
                 goodsPlatform.isNotBlank() && !goodsPlatform.equals(salesPlatform.name, ignoreCase = true)
             }
             if (mismatched.isNotEmpty()) {
                 throw BusinessException(
                     BusinessException.SALES_ORDER_PLATFORM_MISMATCH,
-                    "平台SKU与订单销售平台(${salesPlatform.name})不匹配: ${mismatched.joinToString(", ")}"
+                    "平台SKU与订单销售平台(${salesPlatform.name})不匹配: ${mismatched.joinToString(", ")}",
                 )
             }
-            val unresolved = platformSkus.filter { onSaleGoods[it]?.relatedSkuCode.isNullOrBlank() }
+            val unresolved = platformSkus.filter { shopGoods[it]?.relatedSkuCode.isNullOrBlank() }
             if (unresolved.isNotEmpty()) {
                 throw BusinessException(
                     BusinessException.GOODS_ON_SALE_REQUIRES_SKU,
-                    "平台SKU未关联产品SKU: ${unresolved.joinToString(", ")}"
+                    "平台SKU未关联产品SKU: ${unresolved.joinToString(", ")}",
                 )
             }
-            platformSkus.associateWith { onSaleGoods[it]!!.relatedSkuCode!! }
+            platformSkus.associateWith { shopGoods[it]!!.relatedSkuCode!! }
         } catch (e: FeignException) {
-            // 瞬时故障（连接拒绝/超时/下游 5xx）用独立错误码，与确定性失败（SKU 不存在等）
-            // 区分开：消费端可据此交给 DefaultErrorHandler 重试后进 DLT，而非混同为 GOODS_NOT_FOUND
             throw BusinessException(
                 BusinessException.GOODS_UNAVAILABLE,
-                "调用 goods 服务校验平台SKU失败: ${e.message}"
+                "调用 goods 服务校验平台SKU失败: ${e.message}",
             )
         }
     }
@@ -290,6 +295,7 @@ class SalesOrderService(
             id = order.id,
             salesOrderCode = order.salesOrderCode,
             platformOrderNo = order.platformOrderNo,
+            shopCode = order.shopCode,
             salesPlatform = order.salesPlatform,
             status = order.status,
             totalAmount = order.totalAmount,
@@ -298,9 +304,9 @@ class SalesOrderService(
                     platformSku = it.platformSku,
                     productSku = it.productSku,
                     quantity = it.quantity,
-                    unitPrice = it.unitPrice
+                    unitPrice = it.unitPrice,
                 )
-            }
+            },
         )
     }
 }

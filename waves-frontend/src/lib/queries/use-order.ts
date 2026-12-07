@@ -14,10 +14,10 @@ import {
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
 import { useQuery } from "@tanstack/react-query"
 
-export function useSalesOrderList(statuses?: string[]) {
+export function useSalesOrderList(statuses?: string[], shopCode?: string) {
   return usePagedQuery({
-    queryKey: ["sales-order", "list", statuses ?? []],
-    fetcher: (page, size) => listSalesOrders(page, size, statuses),
+    queryKey: ["sales-order", "list", statuses ?? [], shopCode ?? ""],
+    fetcher: (page, size) => listSalesOrders(page, size, statuses, shopCode),
   })
 }
 

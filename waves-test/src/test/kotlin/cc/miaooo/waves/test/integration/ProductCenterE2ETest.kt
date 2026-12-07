@@ -231,11 +231,13 @@ class ProductCenterE2ETest {
             .containsExactlyInAnyOrder(skuIp15Id, skuAirpodsId)
 
         // 6. 创建平台上架商品（Goods）：一个已关联 SKU，一个未关联 SKU
+        val shopCode = fixture.createShop(prefix, "AMAZON")
         val psLinked = fixture.code("AMZ-LINKED-$prefix")
         val psUnlinked = fixture.code("AMZ-NEW-$prefix")
         val goods1 = goods.post<GoodsResponse>(
             "/api/goods",
             mapOf(
+                "shopCode" to shopCode,
                 "platformSku" to psLinked,
                 "relatedSkuCode" to skuIp15,
                 "salesId" to fixture.code("SELL-1-$prefix"),
@@ -254,10 +256,12 @@ class ProductCenterE2ETest {
             )
         )
         val goods1Id = requireNotNull(goods1.id)
+        assertThat(goods1.shopCode).isEqualTo(shopCode)
 
         val goods2 = goods.post<GoodsResponse>(
             "/api/goods",
             mapOf(
+                "shopCode" to shopCode,
                 "platformSku" to psUnlinked,
                 "salesId" to fixture.code("SELL-2-$prefix"),
                 "name" to "New Product TBD",
@@ -335,9 +339,11 @@ class ProductCenterE2ETest {
                 "attributes" to emptyList<Any>()
             )
         )
+        val shopCode = fixture.createShop(prefix, "AMAZON")
         goods.post<GoodsResponse>(
             "/api/goods",
             mapOf(
+                "shopCode" to shopCode,
                 "platformSku" to platformSku,
                 "salesId" to fixture.code("SELL-$prefix"),
                 "name" to "Goods",
@@ -393,11 +399,12 @@ class ProductCenterE2ETest {
             )
         }
 
-        // 7. 重复平台 SKU → 1002
+        // 7. 同店铺重复平台 SKU → 1002
         assertErrorCode(BusinessException.PLATFORM_SKU_DUPLICATE) {
             goods.post<GoodsResponse>(
                 "/api/goods",
                 mapOf(
+                    "shopCode" to shopCode,
                     "platformSku" to platformSku,
                     "salesId" to fixture.code("S3-$prefix"),
                     "name" to "重复",
