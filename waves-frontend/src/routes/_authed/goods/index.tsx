@@ -3,8 +3,15 @@ import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { GoodsCreateDialog } from "@/features/goods/goods-dialog"
+import { useActiveShops } from "@/lib/queries/use-base"
 import { useGoodsList } from "@/lib/queries/use-goods"
-import { SalesPlatformLabels, SalesStatusLabels } from "@/lib/schemas/common"
+import {
+  SalesPlatformLabels,
+  SalesPlatformSchema,
+  type SalesStatus,
+  SalesStatusLabels,
+  SalesStatusSchema,
+} from "@/lib/schemas/common"
 import type { GoodsResponse } from "@/lib/schemas/goods"
 import { formatDateTime } from "@/lib/utils"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
@@ -15,7 +22,15 @@ export const Route = createFileRoute("/_authed/goods/")({
 })
 
 function GoodsListPage() {
-  const { content, pagination, isLoading, error } = useGoodsList()
+  const [shopFilter, setShopFilter] = useState("")
+  const [platformFilter, setPlatformFilter] = useState("")
+  const [statusFilter, setStatusFilter] = useState("")
+  const { data: activeShops } = useActiveShops()
+  const { content, pagination, setPage, isLoading, error } = useGoodsList({
+    shopCode: shopFilter || undefined,
+    salesPlatform: platformFilter || undefined,
+    salesStatus: (statusFilter as SalesStatus) || undefined,
+  })
   const navigate = useNavigate()
   const [createOpen, setCreateOpen] = useState(false)
 
@@ -32,8 +47,66 @@ function GoodsListPage() {
         }
       />
 
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          aria-label="按店铺筛选"
+          className="h-9 rounded-md border bg-background px-3 text-sm"
+          value={shopFilter}
+          onChange={(e) => {
+            setShopFilter(e.target.value)
+            setPage(0)
+          }}
+        >
+          <option value="">全部店铺</option>
+          {(activeShops ?? []).map((s) => (
+            <option key={s.shopCode} value={s.shopCode}>
+              {s.shopCode} - {s.shopName}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="按平台筛选"
+          className="h-9 rounded-md border bg-background px-3 text-sm"
+          value={platformFilter}
+          onChange={(e) => {
+            setPlatformFilter(e.target.value)
+            setPage(0)
+          }}
+        >
+          <option value="">全部平台</option>
+          {SalesPlatformSchema.options.map((p) => (
+            <option key={p} value={p}>
+              {SalesPlatformLabels[p] ?? p}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="按状态筛选"
+          className="h-9 rounded-md border bg-background px-3 text-sm"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value)
+            setPage(0)
+          }}
+        >
+          <option value="">全部状态</option>
+          {SalesStatusSchema.options.map((s) => (
+            <option key={s} value={s}>
+              {SalesStatusLabels[s] ?? s}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <B2Table<GoodsResponse>
         columns={[
+          {
+            key: "shopCode",
+            header: "所属店铺",
+            cell: (g) => <span className="font-mono text-xs">{g.shopCode}</span>,
+          },
           {
             key: "platformSku",
             header: "平台 SKU",
@@ -83,7 +156,7 @@ function GoodsListPage() {
         loading={isLoading}
         error={error as Error | null}
         pagination={pagination}
-        rowKey={(g) => String(g.id ?? g.platformSku)}
+        rowKey={(g) => String(g.id ?? `${g.shopCode}:${g.platformSku}`)}
         onRowClick={(g) => {
           if (g.id != null) {
             navigate({ to: "/goods/$id", params: { id: String(g.id) } })

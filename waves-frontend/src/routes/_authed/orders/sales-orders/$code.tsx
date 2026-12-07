@@ -118,7 +118,7 @@ function SalesOrderDetailPage() {
     })
   }
 
-  if (isLoading) return <B2DetailSkeleton cards={4} />
+  if (isLoading) return <B2DetailSkeleton cards={5} />
   if (error || !data) return <B2ErrorCard message={(error as Error | null)?.message} />
 
   const canCreateFulfillment =
@@ -134,7 +134,7 @@ function SalesOrderDetailPage() {
       <B2DetailHeader
         code={data.salesOrderCode}
         badge={<B2Badge status={data.status} labels={SalesOrderStatusLabels} />}
-        subtitle={`平台：${SalesPlatformLabels[data.salesPlatform]}`}
+        subtitle={`店铺：${data.shopCode} · 平台：${SalesPlatformLabels[data.salesPlatform]}`}
         actions={
           <>
             {data.status === "PENDING" && (
@@ -169,7 +169,10 @@ function SalesOrderDetailPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <InfoCard label="所属店铺">
+          <span className="font-mono">{data.shopCode}</span>
+        </InfoCard>
         <InfoCard label="平台订单号">{data.platformOrderNo || "—"}</InfoCard>
         <InfoCard label="销售平台">{SalesPlatformLabels[data.salesPlatform]}</InfoCard>
         <InfoCard label="总金额">{formatMoney(data.totalAmount)}</InfoCard>

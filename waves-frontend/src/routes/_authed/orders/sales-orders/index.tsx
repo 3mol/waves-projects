@@ -2,6 +2,7 @@ import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
 import { SalesOrderCreateDialog } from "@/features/orders/sales-order-create-dialog"
+import { useActiveShops } from "@/lib/queries/use-base"
 import { useSalesOrderList, useSalesOrderStats } from "@/lib/queries/use-order"
 import { SalesOrderStatusLabels, SalesPlatformLabels } from "@/lib/schemas/common"
 import type { SalesOrderResponse } from "@/lib/schemas/order"
@@ -24,10 +25,15 @@ const STATUS_FILTERS: { label: string; statuses?: string[] }[] = [
 
 function SalesOrderListPage() {
   const [activeFilter, setActiveFilter] = useState(0)
+  const [shopFilter, setShopFilter] = useState("")
   const [createOpen, setCreateOpen] = useState(false)
 
+  const { data: activeShops } = useActiveShops()
   const activeStatuses = STATUS_FILTERS[activeFilter]?.statuses
-  const { content, pagination, setPage, isLoading, error } = useSalesOrderList(activeStatuses)
+  const { content, pagination, setPage, isLoading, error } = useSalesOrderList(
+    activeStatuses,
+    shopFilter || undefined,
+  )
   const stats = useSalesOrderStats()
   const navigate = useNavigate()
 
@@ -86,11 +92,29 @@ function SalesOrderListPage() {
         ))}
       </div>
 
-      <FilterChips
-        items={STATUS_FILTERS.map((f) => f.label)}
-        active={activeFilter}
-        onChange={handleFilterChange}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <FilterChips
+          items={STATUS_FILTERS.map((f) => f.label)}
+          active={activeFilter}
+          onChange={handleFilterChange}
+        />
+        <select
+          aria-label="按店铺筛选销售订单"
+          className="h-9 rounded-md border bg-background px-3 text-sm"
+          value={shopFilter}
+          onChange={(e) => {
+            setShopFilter(e.target.value)
+            setPage(0)
+          }}
+        >
+          <option value="">全部店铺</option>
+          {(activeShops ?? []).map((s) => (
+            <option key={s.shopCode} value={s.shopCode}>
+              {s.shopCode} - {s.shopName}
+            </option>
+          ))}
+        </select>
+      </div>
 
       <B2Table<SalesOrderResponse>
         columns={[
@@ -98,6 +122,11 @@ function SalesOrderListPage() {
             key: "code",
             header: "销售单号",
             cell: (so) => <span className="font-mono text-xs">{so.salesOrderCode}</span>,
+          },
+          {
+            key: "shopCode",
+            header: "所属店铺",
+            cell: (so) => <span className="font-mono text-xs">{so.shopCode}</span>,
           },
           {
             key: "platformOrderNo",

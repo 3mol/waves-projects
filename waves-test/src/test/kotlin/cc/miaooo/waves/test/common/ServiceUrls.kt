@@ -42,6 +42,9 @@ object ServiceUrls {
     val AUTH: String
         get() = resolve("auth.url", "http://localhost:8092")
 
+    val BASE: String
+        get() = resolve("base.url", "http://localhost:8084")
+
     private fun resolve(prop: String, default: String): String =
         if (USE_GATEWAY) GATEWAY else System.getProperty(prop, default).trimEnd('/')
 }
@@ -58,7 +61,8 @@ class TestFixture(
     private val order: TestClient = TestClient.forService(ServiceUrls.ORDER),
     private val logistics: TestClient = TestClient.forService(ServiceUrls.LOGISTICS),
     private val settlement: TestClient = TestClient.forService(ServiceUrls.SETTLEMENT),
-    private val transfer: TestClient = TestClient.forService(ServiceUrls.TRANSFER)
+    private val transfer: TestClient = TestClient.forService(ServiceUrls.TRANSFER),
+    private val base: TestClient = TestClient.forService(ServiceUrls.BASE),
 ) {
     private val runId: String = System.currentTimeMillis().toString(36) +
         (1..4).map { ('a'..'z').random() }.joinToString("")
@@ -101,6 +105,19 @@ class TestFixture(
         return skuCode
     }
 
+    fun createShop(prefix: String, salesPlatform: String = "AMAZON"): String {
+        val shopCode = "SHOP-${code(prefix)}".uppercase()
+        base.post<Map<String, Any>>(
+            "/api/base/shops",
+            mapOf(
+                "shopCode" to shopCode,
+                "shopName" to "测试店铺-$prefix",
+                "salesPlatform" to salesPlatform,
+            ),
+        )
+        return shopCode
+    }
+
     /**
      * Create a platform Goods listing, link it to [relatedSkuCode], and transition it to ON_SALE.
      * Returns the generated `platformSku`.
@@ -109,17 +126,23 @@ class TestFixture(
         prefix: String,
         relatedSkuCode: String,
         salesPlatform: String = "INDEPENDENT",
+        shopCode: String = if (salesPlatform.equals("INDEPENDENT", ignoreCase = true)) {
+            "WAVESSHOP"
+        } else {
+            createShop(prefix, salesPlatform)
+        },
     ): String {
         val platformSku = "PSKU-${code(prefix)}"
         val salesId = "SID-${code(prefix)}"
         val created = goods.post<GoodsResponse>(
             "/api/goods",
             mapOf(
+                "shopCode" to shopCode,
                 "platformSku" to platformSku,
                 "salesId" to salesId,
                 "name" to "测试商品-$prefix",
                 "salesPlatform" to salesPlatform,
-            )
+            ),
         )
         val goodsId = requireNotNull(created.id) { "GoodsResponse.id must not be null for $platformSku" }
         goods.put<GoodsResponse>(
@@ -182,6 +205,11 @@ class TestFixture(
         prefix: String,
         items: List<Triple<String, Int, Int>>,
         salesPlatform: String = "INDEPENDENT",
+        shopCode: String = if (salesPlatform.equals("INDEPENDENT", ignoreCase = true)) {
+            "WAVESSHOP"
+        } else {
+            createShop(prefix, salesPlatform)
+        },
     ): String {
         val soCode = code("SO-$prefix")
         order.post<Map<String, Any>>(
@@ -189,11 +217,12 @@ class TestFixture(
             mapOf(
                 "salesOrderCode" to soCode,
                 "platformOrderNo" to "TEST-${code(prefix)}",
+                "shopCode" to shopCode,
                 "salesPlatform" to salesPlatform,
                 "items" to items.map { (platformSku, qty, price) ->
                     mapOf("platformSku" to platformSku, "quantity" to qty, "unitPrice" to BigDecimal(price))
-                }
-            )
+                },
+            ),
         )
         return soCode
     }
@@ -430,6 +459,7 @@ class TestFixture(
                 logistics = gateway,
                 settlement = gateway,
                 transfer = gateway,
+                base = gateway,
             )
     }
 }

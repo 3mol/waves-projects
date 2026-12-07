@@ -11,7 +11,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { ApiError } from "@/lib/api/client"
-import { createGoods, linkGoodsSku } from "@/lib/api/goods"
+import { bindGoodsShop, createGoods, linkGoodsSku } from "@/lib/api/goods"
+import { useActiveShops } from "@/lib/queries/use-base"
 import {
   useAllSkus,
   useAttributeDefOptions,
@@ -173,14 +174,16 @@ export function GoodsCreateDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const queryClient = useQueryClient()
+  const { data: activeShops } = useActiveShops(open)
   const { data: allSkus } = useAllSkus()
   const { data: groups } = useAttributeGroupOptions()
   const { data: defs } = useAttributeDefOptions()
 
+  const [shopCode, setShopCode] = useState("")
   const [platformSku, setPlatformSku] = useState("")
   const [salesId, setSalesId] = useState("")
   const [name, setName] = useState("")
-  const [salesPlatform, setSalesPlatform] = useState("AMAZON")
+  const [salesPlatform, setSalesPlatform] = useState("")
   const [salesStatus, setSalesStatus] = useState<SalesStatus>("DRAFT")
   const [relatedSkuCode, setRelatedSkuCode] = useState("")
 
@@ -197,10 +200,11 @@ export function GoodsCreateDialog({
 
   useEffect(() => {
     if (!open) return
+    setShopCode("")
     setPlatformSku("")
     setSalesId("")
     setName("")
-    setSalesPlatform("AMAZON")
+    setSalesPlatform("")
     setSalesStatus("DRAFT")
     setRelatedSkuCode("")
     setProductGroupCodes([])
@@ -211,6 +215,26 @@ export function GoodsCreateDialog({
     setPlatformAttrValues({})
     setError(null)
   }, [open])
+
+  const shopByCode = useMemo(
+    () => new Map((activeShops ?? []).map((s) => [s.shopCode, s])),
+    [activeShops],
+  )
+
+  const shopOptions: ComboboxOption[] = useMemo(
+    () =>
+      (activeShops ?? []).map((s) => ({
+        value: s.shopCode,
+        label: `${s.shopName}（${SalesPlatformLabels[s.salesPlatform] ?? s.salesPlatform}）`,
+      })),
+    [activeShops],
+  )
+
+  function handleShopChange(nextShopCode: string) {
+    setShopCode(nextShopCode)
+    const shop = shopByCode.get(nextShopCode)
+    setSalesPlatform(shop?.salesPlatform ?? "")
+  }
 
   const platformOptions: ComboboxOption[] = useMemo(
     () =>
@@ -268,6 +292,7 @@ export function GoodsCreateDialog({
   )
 
   const valid =
+    shopCode.trim() !== "" &&
     platformSku.trim() !== "" &&
     salesId.trim() !== "" &&
     name.trim() !== "" &&
@@ -280,6 +305,7 @@ export function GoodsCreateDialog({
     setError(null)
     try {
       await createGoods({
+        shopCode: shopCode.trim(),
         platformSku: platformSku.trim(),
         salesId: salesId.trim(),
         name: name.trim(),
@@ -321,6 +347,29 @@ export function GoodsCreateDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <span className="text-sm font-medium">所属店铺 *</span>
+              <Combobox
+                options={shopOptions}
+                value={shopCode}
+                onChange={handleShopChange}
+                placeholder="选择所属店铺"
+                emptyText="暂无活跃店铺，请先在基础数据新增店铺"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <span className="text-sm font-medium">销售平台（随店铺锁定）</span>
+              <Combobox
+                options={platformOptions}
+                value={salesPlatform}
+                onChange={setSalesPlatform}
+                placeholder="选择店铺后自动填充"
+                disabled
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
             <Field
               id="goods-platform-sku"
               label="平台 SKU"
@@ -339,25 +388,15 @@ export function GoodsCreateDialog({
             />
           </div>
 
-          <Field
-            id="goods-name"
-            label="商品名称"
-            required
-            value={name}
-            onChange={setName}
-            placeholder="平台商品展示名称"
-          />
-
           <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <span className="text-sm font-medium">销售平台 *</span>
-              <Combobox
-                options={platformOptions}
-                value={salesPlatform}
-                onChange={setSalesPlatform}
-                placeholder="选择销售平台"
-              />
-            </div>
+            <Field
+              id="goods-name"
+              label="商品名称"
+              required
+              value={name}
+              onChange={setName}
+              placeholder="平台商品展示名称"
+            />
             <div className="space-y-1.5">
               <span className="text-sm font-medium">销售状态</span>
               <Combobox
@@ -528,6 +567,105 @@ export function LinkSkuDialog({
             </Button>
             <Button type="submit" disabled={submitting || !selectedSkuCode}>
               {submitting ? "保存中…" : "确认绑定"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function BindShopDialog({
+  open,
+  onOpenChange,
+  goodsId,
+  platformSku,
+  salesPlatform,
+  currentShopCode,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  goodsId: number
+  platformSku: string
+  salesPlatform: string
+  currentShopCode: string
+}) {
+  const queryClient = useQueryClient()
+  const { data: activeShops } = useActiveShops(open)
+  const [selectedShopCode, setSelectedShopCode] = useState("")
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    setSelectedShopCode(currentShopCode)
+    setError(null)
+  }, [open, currentShopCode])
+
+  const shopOptions: ComboboxOption[] = useMemo(
+    () =>
+      (activeShops ?? [])
+        .filter((s) => s.salesPlatform === salesPlatform)
+        .map((s) => ({
+          value: s.shopCode,
+          label: `${s.shopName}（${SalesPlatformLabels[s.salesPlatform] ?? s.salesPlatform}）`,
+        })),
+    [activeShops, salesPlatform],
+  )
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!selectedShopCode) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      await bindGoodsShop(goodsId, selectedShopCode)
+      toast.success("已变更所属店铺")
+      onOpenChange(false)
+      await queryClient.invalidateQueries({ queryKey: ["goods"] })
+    } catch (err) {
+      setError(err instanceof ApiError || err instanceof Error ? err.message : String(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>变更所属店铺</DialogTitle>
+          <DialogDescription>
+            将平台商品 <span className="font-mono">{platformSku}</span> 改绑至同平台（
+            {SalesPlatformLabels[salesPlatform] ?? salesPlatform}）下的其他店铺
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <span className="text-sm font-medium">目标店铺 *</span>
+            <Combobox
+              options={shopOptions}
+              value={selectedShopCode}
+              onChange={setSelectedShopCode}
+              placeholder="选择目标店铺"
+              emptyText="当前平台暂无其他活跃店铺"
+            />
+          </div>
+
+          {error && <p className="text-destructive text-sm">{error}</p>}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={submitting}
+            >
+              取消
+            </Button>
+            <Button type="submit" disabled={submitting || !selectedShopCode}>
+              {submitting ? "保存中…" : "确认变更"}
             </Button>
           </DialogFooter>
         </form>

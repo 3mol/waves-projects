@@ -21,6 +21,7 @@ data class MockOrderProperties(
     var initialDelayMs: Long = 0L,
     var batchSize: Int = 1,
     var platforms: List<SalesPlatform> = listOf(SalesPlatform.INDEPENDENT),
+    var defaultShopCode: String = "WAVESSHOP",
     var skuPool: List<String> = emptyList(),
     var skuRefreshMs: Long = 60_000L,
     var priceMin: BigDecimal = BigDecimal.TEN,

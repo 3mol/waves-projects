@@ -27,9 +27,18 @@ class InMemorySalesOrderRepository : InMemoryRepository<SalesOrder>(), SalesOrde
     override fun findByStatusIn(
         statuses: List<SalesOrderStatus>,
         pageable: Pageable,
+    ): Page<SalesOrder> = findByFilter(shopCode = null, statuses = statuses, pageable = pageable)
+
+    override fun findByFilter(
+        shopCode: String?,
+        statuses: List<SalesOrderStatus>?,
+        pageable: Pageable,
     ): Page<SalesOrder> {
-        if (statuses.isEmpty()) return PageImpl(emptyList(), pageable, 0L)
-        val matched = store.values.filter { it.status in statuses }
+        if (statuses != null && statuses.isEmpty()) return PageImpl(emptyList(), pageable, 0L)
+        val normalizedShop = shopCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        val matched = store.values
+            .filter { normalizedShop == null || it.shopCode == normalizedShop }
+            .filter { statuses == null || it.status in statuses }
             .sortedByDescending { it.id }
         val from = pageable.offset.toInt().coerceAtMost(matched.size)
         val to = (from + pageable.pageSize).coerceAtMost(matched.size)

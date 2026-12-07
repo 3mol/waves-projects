@@ -42,4 +42,20 @@ class WavesBaseFoundationTest {
             .andExpect(jsonPath("$.data.capabilities[0]").value("dict"))
             .andExpect(jsonPath("$.data.capabilities[1]").value("shop"))
     }
+
+    @Test
+    fun defaultShopWavesShopIsSeededAndCaseNormalized() {
+        mockMvc.perform(get("/api/base/shops/WAVESSHOP"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(200))
+            .andExpect(jsonPath("$.data.shopCode").value("WAVESSHOP"))
+            .andExpect(jsonPath("$.data.shopName").value("WavesShop"))
+            .andExpect(jsonPath("$.data.salesPlatform").value("INDEPENDENT"))
+            .andExpect(jsonPath("$.data.status").value(1))
+
+        mockMvc.perform(get("/api/base/shops/WavesShop"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(200))
+            .andExpect(jsonPath("$.data.shopCode").value("WAVESSHOP"))
+    }
 }

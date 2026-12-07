@@ -15,6 +15,9 @@ data class CreateSalesOrderRequest(
 
     val platformOrderNo: String = "",
 
+    @field:NotBlank(message = "店铺编码不能为空")
+    val shopCode: String,
+
     val salesPlatform: SalesPlatform = SalesPlatform.INDEPENDENT,
 
     @field:NotEmpty(message = "订单项不能为空")
@@ -38,6 +41,7 @@ data class SalesOrderResponse(
     val id: Long?,
     val salesOrderCode: String,
     val platformOrderNo: String,
+    val shopCode: String,
     val salesPlatform: SalesPlatform,
     val status: SalesOrderStatus,
     val totalAmount: BigDecimal,

@@ -1,11 +1,10 @@
 package cc.miaooo.waves.ordersync.impl.mock
 
+import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.enum.SalesPlatform
+import cc.miaooo.waves.common.enum.SalesStatus
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import cc.miaooo.waves.goods.client.dto.GoodsClientResponse
-import cc.miaooo.waves.common.dto.ResponseDto
-import cc.miaooo.waves.common.enum.SalesStatus
-import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.ordersync.impl.amazon.AmazonOrderSynchronizer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -18,10 +17,6 @@ import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
 import java.math.BigDecimal
 
-/**
- * #73 同步器单测：Mock/Amazon 同步器的 SKU 池边界（空池返回空不抛异常）、
- * 批量条数下限保护（batchSize coerceAtLeast 1）与平台标识。
- */
 @Tag("order-sync")
 @ExtendWith(MockitoExtension::class)
 class MockOrderSynchronizerTest {
@@ -45,7 +40,7 @@ class MockOrderSynchronizerTest {
     ).apply { random = kotlin.random.Random(42L) }
 
     @Test
-    @DisplayName("pull：平台 SKU 池为空时返回空列表不抛异常（等 goods 就绪后自动恢复）")
+    @DisplayName("pull：平台 SKU 池为空时返回空列表不抛异常")
     fun shouldReturnEmptyWhenSkuPoolEmpty() {
         Mockito.`when`(goodsFeignClient.listOnSaleGoods()).thenReturn(ResponseDto.success(emptyList()))
 
@@ -55,13 +50,25 @@ class MockOrderSynchronizerTest {
     }
 
     @Test
-    @DisplayName("pull：SKU 池就绪时按 batchSize 生成订单，且每条编码唯一（天然幂等键）")
+    @DisplayName("pull：按 shopCode 分组生成订单且保留非空 shopCode 与对应平台")
     fun shouldGenerateBatchSizedUniqueOrders() {
         Mockito.`when`(goodsFeignClient.listOnSaleGoods()).thenReturn(
             ResponseDto.success(
                 listOf(
-                    GoodsClientResponse(platformSku = "PSKU-1", salesStatus = SalesStatus.ON_SALE, relatedSkuCode = "SKU-1"),
-                    GoodsClientResponse(platformSku = "PSKU-2", salesStatus = SalesStatus.ON_SALE, relatedSkuCode = "SKU-2"),
+                    GoodsClientResponse(
+                        shopCode = "AMZ-US-1",
+                        platformSku = "PSKU-1",
+                        salesPlatform = "AMAZON",
+                        salesStatus = SalesStatus.ON_SALE,
+                        relatedSkuCode = "SKU-1",
+                    ),
+                    GoodsClientResponse(
+                        shopCode = "AMZ-US-2",
+                        platformSku = "PSKU-2",
+                        salesPlatform = "AMAZON",
+                        salesStatus = SalesStatus.ON_SALE,
+                        relatedSkuCode = "SKU-2",
+                    ),
                 ),
             ),
         )
@@ -74,20 +81,30 @@ class MockOrderSynchronizerTest {
         val orders = synchronizer.pull()
 
         assertThat(orders).hasSize(4)
-        // 同批次内 salesOrderCode / platformOrderNo 均唯一——下游按码去重的前提
         assertThat(orders.map { it.salesOrderCode }.distinct()).hasSize(4)
         assertThat(orders.map { it.platformOrderNo }.distinct()).hasSize(4)
         assertThat(orders).allSatisfy { order ->
             assertThat(order.salesOrderCode).startsWith("MOCK-")
+            assertThat(order.shopCode).isIn("AMZ-US-1", "AMZ-US-2")
+            assertThat(order.salesPlatform).isEqualTo(SalesPlatform.AMAZON)
             assertThat(order.items).isNotEmpty()
         }
     }
 
     @Test
-    @DisplayName("pull：batchSize 配置为 0 时兜底生成 1 条，避免空转")
+    @DisplayName("pull：batchSize 配置为 0 时兜底生成 1 条")
     fun shouldGenerateAtLeastOneOrderWhenBatchSizeZero() {
         Mockito.`when`(goodsFeignClient.listOnSaleGoods()).thenReturn(
-            ResponseDto.success(listOf(GoodsClientResponse(platformSku = "PSKU-1", salesStatus = SalesStatus.ON_SALE))),
+            ResponseDto.success(
+                listOf(
+                    GoodsClientResponse(
+                        shopCode = "AMZ-US-1",
+                        platformSku = "PSKU-1",
+                        salesPlatform = "AMAZON",
+                        salesStatus = SalesStatus.ON_SALE,
+                    ),
+                ),
+            ),
         )
         val synchronizer = MockOrderSynchronizer(
             MockOrderProperties(enabled = true, batchSize = 0),
@@ -99,14 +116,20 @@ class MockOrderSynchronizerTest {
     }
 
     @Test
-    @DisplayName("pull：skuPool 显式配置优先于 goods 服务拉取，不触发 Feign 调用")
+    @DisplayName("pull：skuPool 显式配置优先于 goods 服务拉取，使用 defaultShopCode")
     fun shouldPreferConfiguredSkuPoolOverFeign() {
-        val props = MockOrderProperties(enabled = true, batchSize = 2, skuPool = listOf("PSKU-FIXED"))
-        val synchronizer = MockOrderSynchronizer(props, factory(SalesPlatform.AMAZON), PlatformSkuPoolLoader(goodsFeignClient, props))
+        val props = MockOrderProperties(
+            enabled = true,
+            batchSize = 2,
+            skuPool = listOf("PSKU-FIXED"),
+            defaultShopCode = "WAVESSHOP",
+        )
+        val synchronizer = MockOrderSynchronizer(props, factory(SalesPlatform.INDEPENDENT), PlatformSkuPoolLoader(goodsFeignClient, props))
 
         val orders = synchronizer.pull()
 
         assertThat(orders).hasSize(2)
+        assertThat(orders.all { it.shopCode == "WAVESSHOP" }).isTrue()
         assertThat(orders.flatMap { order -> order.items.map { it.platformSku } }).containsOnly("PSKU-FIXED")
         Mockito.verifyNoInteractions(goodsFeignClient)
     }

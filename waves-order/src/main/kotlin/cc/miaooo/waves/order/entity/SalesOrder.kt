@@ -22,6 +22,7 @@ import java.math.BigDecimal
     indexes = [
         Index(name = "idx_sales_order_code", columnList = "sales_order_code", unique = true),
         Index(name = "idx_sales_order_platform_order_no", columnList = "platform_order_no"),
+        Index(name = "idx_sales_order_shop_code", columnList = "shop_code"),
     ],
 )
 class SalesOrder : BaseEntity() {
@@ -31,6 +32,9 @@ class SalesOrder : BaseEntity() {
 
     @Column(name = "platform_order_no", nullable = false, length = 128)
     var platformOrderNo: String = ""
+
+    @Column(name = "shop_code", nullable = false, length = 64)
+    var shopCode: String = ""
 
     @Enumerated(EnumType.STRING)
     @Column(name = "sales_platform", nullable = false, length = 32)

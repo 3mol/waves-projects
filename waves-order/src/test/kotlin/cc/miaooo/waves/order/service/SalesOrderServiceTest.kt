@@ -130,7 +130,7 @@ class SalesOrderServiceTest {
     fun `goods upstream business error on create propagates its real code instead of misreporting GOODS_NOT_FOUND`() {
         // 上游 goods 返回 code=1019（GOODS_UNAVAILABLE）——修复前 data=null 被空 map 兜底吞掉，
         // 所有平台 SKU 被判定「不存在或未在售」而误报 GOODS_NOT_FOUND(1001)
-        `when`(goodsFeignClient.listOnSaleGoods()).thenReturn(
+        `when`(goodsFeignClient.listGoodsByShop("WAVESSHOP", cc.miaooo.waves.common.enum.SalesStatus.ON_SALE)).thenReturn(
             cc.miaooo.waves.common.dto.ResponseDto.error(1019, "goods 服务暂不可用")
         )
 
@@ -138,6 +138,7 @@ class SalesOrderServiceTest {
             service.create(
                 cc.miaooo.waves.order.dto.CreateSalesOrderRequest(
                     salesOrderCode = "SO-ERR",
+                    shopCode = "wavesshop",
                     items = listOf(
                         cc.miaooo.waves.order.dto.SalesOrderItemRequest(
                             platformSku = "PSKU-1", quantity = 1, unitPrice = BigDecimal.TEN
@@ -153,12 +154,27 @@ class SalesOrderServiceTest {
     }
 
     @Test
-    fun `stats counts sales orders by status and list supports multi-status filtering`() {
-        `when`(goodsFeignClient.listOnSaleGoods()).thenReturn(
+    fun `stats counts sales orders by status and list supports multi-status and shopCode filtering`() {
+        `when`(goodsFeignClient.listGoodsByShop("WAVESSHOP", cc.miaooo.waves.common.enum.SalesStatus.ON_SALE)).thenReturn(
             cc.miaooo.waves.common.dto.ResponseDto.success(
                 listOf(
                     cc.miaooo.waves.goods.client.dto.GoodsClientResponse(
+                        shopCode = "WAVESSHOP",
                         platformSku = "PSKU-1",
+                        salesPlatform = "INDEPENDENT",
+                        salesStatus = cc.miaooo.waves.common.enum.SalesStatus.ON_SALE,
+                        relatedSkuCode = "SKU-1",
+                    )
+                )
+            )
+        )
+        `when`(goodsFeignClient.listGoodsByShop("AMZ-US-1", cc.miaooo.waves.common.enum.SalesStatus.ON_SALE)).thenReturn(
+            cc.miaooo.waves.common.dto.ResponseDto.success(
+                listOf(
+                    cc.miaooo.waves.goods.client.dto.GoodsClientResponse(
+                        shopCode = "AMZ-US-1",
+                        platformSku = "PSKU-1",
+                        salesPlatform = "AMAZON",
                         salesStatus = cc.miaooo.waves.common.enum.SalesStatus.ON_SALE,
                         relatedSkuCode = "SKU-1",
                     )
@@ -170,10 +186,10 @@ class SalesOrderServiceTest {
             quantity = 1,
             unitPrice = BigDecimal.TEN,
         )
-        service.create(cc.miaooo.waves.order.dto.CreateSalesOrderRequest(salesOrderCode = "SO-S1", items = listOf(item)))
-        service.create(cc.miaooo.waves.order.dto.CreateSalesOrderRequest(salesOrderCode = "SO-S2", items = listOf(item)))
+        service.create(cc.miaooo.waves.order.dto.CreateSalesOrderRequest(salesOrderCode = "SO-S1", shopCode = "WAVESSHOP", items = listOf(item)))
+        service.create(cc.miaooo.waves.order.dto.CreateSalesOrderRequest(salesOrderCode = "SO-S2", shopCode = "amz-us-1", salesPlatform = cc.miaooo.waves.common.enum.SalesPlatform.AMAZON, items = listOf(item)))
         salesOrderRepository.findByCode("SO-S2")!!.status = SalesOrderStatus.CONFIRMED
-        service.create(cc.miaooo.waves.order.dto.CreateSalesOrderRequest(salesOrderCode = "SO-S3", items = listOf(item)))
+        service.create(cc.miaooo.waves.order.dto.CreateSalesOrderRequest(salesOrderCode = "SO-S3", shopCode = "WAVESSHOP", items = listOf(item)))
         service.cancel("SO-S3")
 
         val stats = service.stats()
@@ -191,21 +207,37 @@ class SalesOrderServiceTest {
         assertThat(multi.content.map { it.salesOrderCode })
             .containsExactlyInAnyOrder("SO-S1", "SO-S3")
 
+        val byShop = service.list(
+            org.springframework.data.domain.PageRequest.of(0, 10),
+            statuses = null,
+            shopCode = "amz-us-1",
+        )
+        assertThat(byShop.total).isEqualTo(1)
+        assertThat(byShop.content.single().shopCode).isEqualTo("AMZ-US-1")
+
         val empty = service.list(org.springframework.data.domain.PageRequest.of(0, 10), emptyList())
-        assertThat(empty.total).isEqualTo(3)
+        assertThat(empty.total).isEqualTo(0)
     }
 
     @Test
-    fun `create rejects goods whose salesPlatform mismatches the order salesPlatform`() {
-        `when`(goodsFeignClient.listOnSaleGoods()).thenReturn(
+    fun `create rejects goods whose shopCode or salesPlatform mismatches the order`() {
+        `when`(goodsFeignClient.listGoodsByShop("AMZ-US-1", cc.miaooo.waves.common.enum.SalesStatus.ON_SALE)).thenReturn(
             cc.miaooo.waves.common.dto.ResponseDto.success(
                 listOf(
                     cc.miaooo.waves.goods.client.dto.GoodsClientResponse(
+                        shopCode = "AMZ-US-1",
                         platformSku = "AMZ-SKU-1",
                         salesPlatform = "AMAZON",
                         salesStatus = cc.miaooo.waves.common.enum.SalesStatus.ON_SALE,
                         relatedSkuCode = "SKU-1",
-                    )
+                    ),
+                    cc.miaooo.waves.goods.client.dto.GoodsClientResponse(
+                        shopCode = "OTHER-SHOP",
+                        platformSku = "WRONG-SHOP-SKU",
+                        salesPlatform = "AMAZON",
+                        salesStatus = cc.miaooo.waves.common.enum.SalesStatus.ON_SALE,
+                        relatedSkuCode = "SKU-1",
+                    ),
                 )
             )
         )
@@ -215,10 +247,29 @@ class SalesOrderServiceTest {
             unitPrice = BigDecimal.TEN,
         )
 
+        val exShop = assertThrows(BusinessException::class.java) {
+            service.create(
+                cc.miaooo.waves.order.dto.CreateSalesOrderRequest(
+                    salesOrderCode = "SO-SHOP-MISMATCH",
+                    shopCode = "AMZ-US-1",
+                    salesPlatform = cc.miaooo.waves.common.enum.SalesPlatform.AMAZON,
+                    items = listOf(
+                        cc.miaooo.waves.order.dto.SalesOrderItemRequest(
+                            platformSku = "WRONG-SHOP-SKU",
+                            quantity = 1,
+                            unitPrice = BigDecimal.TEN,
+                        )
+                    ),
+                )
+            )
+        }
+        assertThat(exShop.code).isEqualTo(BusinessException.SALES_ORDER_SHOP_MISMATCH)
+
         val ex = assertThrows(BusinessException::class.java) {
             service.create(
                 cc.miaooo.waves.order.dto.CreateSalesOrderRequest(
                     salesOrderCode = "SO-MISMATCH",
+                    shopCode = "AMZ-US-1",
                     salesPlatform = cc.miaooo.waves.common.enum.SalesPlatform.INDEPENDENT,
                     items = listOf(item),
                 )
@@ -231,11 +282,13 @@ class SalesOrderServiceTest {
         val created = service.create(
             cc.miaooo.waves.order.dto.CreateSalesOrderRequest(
                 salesOrderCode = "SO-AMZ-OK",
+                shopCode = "amz-us-1",
                 salesPlatform = cc.miaooo.waves.common.enum.SalesPlatform.AMAZON,
                 items = listOf(item),
             )
         )
         assertThat(created.salesOrderCode).isEqualTo("SO-AMZ-OK")
+        assertThat(created.shopCode).isEqualTo("AMZ-US-1")
         assertThat(created.salesPlatform).isEqualTo(cc.miaooo.waves.common.enum.SalesPlatform.AMAZON)
     }
 

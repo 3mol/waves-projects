@@ -23,6 +23,12 @@ interface SalesOrderRepository : Repository<SalesOrder, Long> {
      */
     fun findByStatusIn(statuses: List<SalesOrderStatus>, pageable: Pageable): Page<SalesOrder>
 
+    fun findByFilter(
+        shopCode: String?,
+        statuses: List<SalesOrderStatus>?,
+        pageable: Pageable,
+    ): Page<SalesOrder>
+
     fun countByStatus(status: SalesOrderStatus): Long
 
     fun saveIfAbsent(entity: SalesOrder): SalesOrder
