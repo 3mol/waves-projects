@@ -1,5 +1,6 @@
 package cc.miaooo.waves.inventory.service
 
+import cc.miaooo.waves.common.enum.ChannelRecalcTriggerReason
 import cc.miaooo.waves.common.enum.LogicalStockMode
 import cc.miaooo.waves.common.enum.SellableStockSource
 import cc.miaooo.waves.common.exception.BusinessException
@@ -32,6 +33,7 @@ class ShopSkuInventoryRuleService @Autowired constructor(
     private val skuRuleRepository: ShopSkuInventoryRuleRepository,
     private val shopRuleRepository: ShopInventoryRuleRepository,
     private val baseReferenceValidator: BaseReferenceValidator = NoOpBaseReferenceValidator,
+    private val recalcTrigger: ChannelRecalcTrigger? = null,
 ) {
 
     @Transactional(readOnly = true)
@@ -83,7 +85,13 @@ class ShopSkuInventoryRuleService @Autowired constructor(
             safetyStockOverride = request.safetyStockOverride
             reportEnabledOverride = request.reportEnabledOverride
         }
-        return toResponse(skuRuleRepository.save(entity))
+        val saved = skuRuleRepository.save(entity)
+        recalcTrigger?.enqueueSku(
+            skuCode = normSku,
+            reason = ChannelRecalcTriggerReason.SKU_RULE_CHANGED,
+            referenceCode = "$normShop:$normSku",
+        )
+        return toResponse(saved)
     }
 
     fun delete(shopCode: String, skuCode: String) {
@@ -99,6 +107,11 @@ class ShopSkuInventoryRuleService @Autowired constructor(
                 "未找到 SKU 级渠道库存覆写规则: shopCode=$normShop, skuCode=$normSku",
             )
         }
+        recalcTrigger?.enqueueSku(
+            skuCode = normSku,
+            reason = ChannelRecalcTriggerReason.SKU_RULE_CHANGED,
+            referenceCode = "$normShop:$normSku",
+        )
     }
 
     fun resolveEffectiveRule(
