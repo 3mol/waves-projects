@@ -1,0 +1,74 @@
+package cc.miaooo.waves.inventory.service
+
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.toResponse
+import cc.miaooo.waves.inventory.dto.CrossPoolOverlapWarning
+import cc.miaooo.waves.inventory.dto.LogicalInventoryFlowResponse
+import cc.miaooo.waves.inventory.dto.LogicalInventoryResponse
+import cc.miaooo.waves.inventory.repository.LogicalInventoryFlowRepository
+import cc.miaooo.waves.inventory.repository.LogicalInventoryRepository
+import cc.miaooo.waves.inventory.repository.ShopInventoryRuleRepository
+import cc.miaooo.waves.inventory.repository.WarehouseRepository
+import org.springframework.data.domain.Pageable
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+
+@Service
+@Transactional(readOnly = true)
+class ChannelInventoryQueryService(
+    private val logicalInventoryRepository: LogicalInventoryRepository,
+    private val logicalInventoryFlowRepository: LogicalInventoryFlowRepository,
+    private val shopInventoryRuleRepository: ShopInventoryRuleRepository,
+    private val warehouseRepository: WarehouseRepository,
+    private val warehouseScopeResolver: WarehouseScopeResolver,
+) {
+
+    fun listLogicalInventory(
+        shopCode: String?,
+        skuCode: String?,
+        scopeKey: String?,
+        pageable: Pageable,
+    ): PageResponse<LogicalInventoryResponse> =
+        logicalInventoryRepository.search(shopCode, skuCode, scopeKey, pageable).toResponse { entity ->
+            LogicalInventoryResponse(
+                id = entity.id,
+                shopCode = entity.shopCode,
+                skuCode = entity.skuCode,
+                scopeKey = entity.scopeKey,
+                logicalMode = entity.logicalMode,
+                centralQty = entity.centralQty,
+                allocatedQty = entity.allocatedQty,
+                ratioNormalized = entity.ratioNormalized,
+                calcVersion = entity.calcVersion,
+                updatedAt = entity.updatedAt,
+            )
+        }
+
+    fun listLogicalFlows(
+        shopCode: String?,
+        skuCode: String?,
+        pageable: Pageable,
+    ): PageResponse<LogicalInventoryFlowResponse> =
+        logicalInventoryFlowRepository.search(shopCode, skuCode, pageable).toResponse { entity ->
+            LogicalInventoryFlowResponse(
+                id = entity.id,
+                shopCode = entity.shopCode,
+                skuCode = entity.skuCode,
+                scopeKey = entity.scopeKey,
+                logicalMode = entity.logicalMode,
+                qtyBefore = entity.qtyBefore,
+                qtyAfter = entity.qtyAfter,
+                delta = entity.delta,
+                centralQty = entity.centralQty,
+                triggerReason = entity.triggerReason,
+                referenceCode = entity.referenceCode,
+                createdAt = entity.createdAt,
+            )
+        }
+
+    fun listCrossPoolOverlaps(): List<CrossPoolOverlapWarning> =
+        warehouseScopeResolver.detectCrossPoolOverlaps(
+            shopInventoryRuleRepository.findAllOrdered(),
+            warehouseRepository.findAll(),
+        )
+}
