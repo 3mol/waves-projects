@@ -3,17 +3,24 @@ package cc.miaooo.waves.inventory.controller
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.enum.ChannelRecalcTriggerReason
 import cc.miaooo.waves.common.enum.LogicalStockMode
+import cc.miaooo.waves.common.enum.SalesPlatform
+import cc.miaooo.waves.common.enum.SellableStockSource
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.common.exception.CommonGlobalExceptionHandler
 import cc.miaooo.waves.inventory.dto.CentralInventoryResponse
+import cc.miaooo.waves.inventory.dto.ChannelReconcileRequest
+import cc.miaooo.waves.inventory.dto.ChannelReconcileResponse
 import cc.miaooo.waves.inventory.dto.CrossPoolOverlapWarning
 import cc.miaooo.waves.inventory.dto.LogicalInventoryFlowResponse
 import cc.miaooo.waves.inventory.dto.LogicalInventoryResponse
+import cc.miaooo.waves.inventory.dto.SellableInventoryQueryResponse
+import cc.miaooo.waves.inventory.dto.SellableInventorySnapshotResponse
 import cc.miaooo.waves.inventory.dto.ShopSkuInventoryRuleResponse
 import cc.miaooo.waves.inventory.dto.UpsertShopSkuInventoryRuleRequest
 import cc.miaooo.waves.inventory.dto.WarehouseStockBreakdown
 import cc.miaooo.waves.inventory.service.CentralInventoryService
 import cc.miaooo.waves.inventory.service.ChannelInventoryQueryService
+import cc.miaooo.waves.inventory.service.ChannelInventoryRecalcWorker
 import cc.miaooo.waves.inventory.service.ShopSkuInventoryRuleService
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.BeforeEach
@@ -27,11 +34,12 @@ import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
-import java.math.BigDecimal
+import java.time.LocalDateTime
 
 @ExtendWith(MockitoExtension::class)
 class ChannelInventoryControllerTest {
@@ -39,6 +47,7 @@ class ChannelInventoryControllerTest {
     @Mock private lateinit var skuRuleService: ShopSkuInventoryRuleService
     @Mock private lateinit var centralInventoryService: CentralInventoryService
     @Mock private lateinit var channelInventoryQueryService: ChannelInventoryQueryService
+    @Mock private lateinit var channelInventoryRecalcWorker: ChannelInventoryRecalcWorker
 
     private lateinit var mockMvc: MockMvc
     private val objectMapper = ObjectMapper()
@@ -47,7 +56,11 @@ class ChannelInventoryControllerTest {
     fun setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(
             ShopSkuInventoryRuleController(skuRuleService),
-            ChannelInventoryController(centralInventoryService, channelInventoryQueryService),
+            ChannelInventoryController(
+                centralInventoryService,
+                channelInventoryQueryService,
+                channelInventoryRecalcWorker,
+            ),
         )
             .setControllerAdvice(CommonGlobalExceptionHandler())
             .build()
@@ -108,7 +121,7 @@ class ChannelInventoryControllerTest {
     }
 
     @Test
-    fun `channel central, logical, flow and overlap endpoints forward filters and return pages`() {
+    fun `channel central, logical, flow, overlap, sellable and reconcile endpoints work cleanly`() {
         val pageable = PageRequest.of(0, 20)
         val centralPage = PageResponse(
             content = listOf(
@@ -214,5 +227,68 @@ class ChannelInventoryControllerTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.code").value(200))
             .andExpect(jsonPath("$.data[0].overlappingWarehouseCodes[0]").value("WH-US-1"))
+
+        val now = LocalDateTime.of(2026, 12, 7, 12, 0)
+        val sellableResp = SellableInventoryQueryResponse(
+            snapshots = PageResponse(
+                content = listOf(
+                    SellableInventorySnapshotResponse(
+                        id = 1L,
+                        shopCode = "SHOP-A",
+                        platformSku = "PSKU-1",
+                        skuCode = "SKU-1",
+                        salesPlatform = SalesPlatform.AMAZON,
+                        sellableSource = SellableStockSource.LOGICAL,
+                        scopeKey = "GLOBAL",
+                        baseQty = 60,
+                        safetyStock = 5,
+                        sellableQty = 55,
+                        lastDispatchedQty = 55,
+                        reportVersion = 2L,
+                        lastCalculatedAt = now,
+                        lastDispatchedAt = now,
+                        updatedAt = now,
+                    ),
+                ),
+                total = 1L,
+                page = 0,
+                size = 20,
+            ),
+            crossPoolWarnings = emptyList(),
+        )
+        Mockito.`when`(channelInventoryQueryService.querySellableSnapshots("SHOP-A", "SKU-1", "PSKU-1", pageable))
+            .thenReturn(sellableResp)
+
+        mockMvc.perform(get("/api/inventory/channel/sellable?shopCode=SHOP-A&skuCode=SKU-1&platformSku=PSKU-1"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(200))
+            .andExpect(jsonPath("$.data.snapshots.content[0].sellableQty").value(55))
+            .andExpect(jsonPath("$.data.snapshots.content[0].reportVersion").value(2))
+
+        val reconcileReq = ChannelReconcileRequest(skuCode = "SKU-1", forceReport = true)
+        Mockito.`when`(channelInventoryRecalcWorker.reconcile(reconcileReq)).thenReturn(
+            ChannelReconcileResponse(
+                triggeredSkus = 1,
+                recalculatedSkus = 1,
+                dispatchedReports = 2,
+                skippedReports = 0,
+                failedSkus = emptyList(),
+            ),
+        )
+
+        mockMvc.perform(
+            post("/api/inventory/channel/reconcile")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(reconcileReq)),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(200))
+            .andExpect(jsonPath("$.data.dispatchedReports").value(2))
+
+        Mockito.`when`(channelInventoryRecalcWorker.reconcile(ChannelReconcileRequest()))
+            .thenThrow(BusinessException(BusinessException.CHANNEL_RECONCILE_IN_PROGRESS, "busy"))
+        mockMvc.perform(post("/api/inventory/channel/reconcile"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(BusinessException.CHANNEL_RECONCILE_IN_PROGRESS))
     }
 }
