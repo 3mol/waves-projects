@@ -1,7 +1,10 @@
 package cc.miaooo.waves.inventory.dto
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.enum.ChannelRecalcTriggerReason
 import cc.miaooo.waves.common.enum.LogicalStockMode
+import cc.miaooo.waves.common.enum.SalesPlatform
+import cc.miaooo.waves.common.enum.SellableStockSource
 import java.time.LocalDateTime
 
 data class WarehouseStockBreakdown(
@@ -58,4 +61,41 @@ data class CrossPoolOverlapWarning(
     val scopeKeyB: String,
     val shopCodesB: List<String>,
     val overlappingWarehouseCodes: List<String>,
+)
+
+data class SellableInventorySnapshotResponse(
+    val id: Long?,
+    val shopCode: String,
+    val platformSku: String,
+    val skuCode: String,
+    val salesPlatform: SalesPlatform,
+    val sellableSource: SellableStockSource,
+    val scopeKey: String,
+    val baseQty: Int,
+    val safetyStock: Int,
+    val sellableQty: Int,
+    val lastDispatchedQty: Int?,
+    val reportVersion: Long,
+    val lastCalculatedAt: LocalDateTime,
+    val lastDispatchedAt: LocalDateTime?,
+    val updatedAt: LocalDateTime?,
+)
+
+data class SellableInventoryQueryResponse(
+    val snapshots: PageResponse<SellableInventorySnapshotResponse>,
+    val crossPoolWarnings: List<CrossPoolOverlapWarning>,
+)
+
+data class ChannelReconcileRequest(
+    val skuCode: String? = null,
+    val shopCode: String? = null,
+    val forceReport: Boolean = false,
+)
+
+data class ChannelReconcileResponse(
+    val triggeredSkus: Int,
+    val recalculatedSkus: Int,
+    val dispatchedReports: Int,
+    val skippedReports: Int,
+    val failedSkus: List<String>,
 )

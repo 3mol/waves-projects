@@ -2,6 +2,7 @@ package cc.miaooo.waves.inventory.service
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
+import cc.miaooo.waves.common.enum.ChannelRecalcTriggerReason
 import cc.miaooo.waves.common.enum.WarehouseType
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.dto.CreateWarehouseRequest
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional
 class WarehouseService @Autowired constructor(
     private val warehouseRepository: WarehouseRepository,
     private val baseReferenceValidator: BaseReferenceValidator = NoOpBaseReferenceValidator,
+    private val recalcTrigger: ChannelRecalcTrigger? = null,
 ) {
 
     fun create(request: CreateWarehouseRequest): WarehouseResponse {
@@ -51,6 +53,8 @@ class WarehouseService @Autowired constructor(
             )
         val normalizedCountry = normalizeAndValidateCountry(request.countryCode)
         val normalizedRegion = normalizeAndValidateRegion(request.regionCode)
+        val previousRegion = w.regionCode
+        val previousStatus = w.status
         w.apply {
             name = request.name
             address = request.address
@@ -60,6 +64,13 @@ class WarehouseService @Autowired constructor(
             status = request.status
         }
         warehouseRepository.save(w)
+        if (previousRegion != normalizedRegion || previousStatus != request.status) {
+            recalcTrigger?.enqueueWarehouseSkus(
+                warehouseCode = w.code,
+                reason = ChannelRecalcTriggerReason.WAREHOUSE_CHANGED,
+                referenceCode = w.code,
+            )
+        }
         return toResponse(w)
     }
 
