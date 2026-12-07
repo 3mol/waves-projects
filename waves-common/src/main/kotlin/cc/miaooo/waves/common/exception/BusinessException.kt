@@ -25,6 +25,8 @@ class BusinessException(
         const val CATEGORY_CODE_DUPLICATE = 1017
         const val GOODS_ON_SALE_REQUIRES_SKU = 1018
         const val GOODS_UNAVAILABLE = 1019
+        const val GOODS_SHOP_PLATFORM_MISMATCH = 1020
+        const val GOODS_PLATFORM_SKU_AMBIGUOUS = 1021
 
         const val SALES_ORDER_NOT_FOUND = 2001
         const val SALES_ORDER_CODE_DUPLICATE = 2002
@@ -38,6 +40,7 @@ class BusinessException(
         const val PACKAGE_QTY_EXCEED = 2010
         const val SALES_ORDER_HAS_SHIPPED_FULFILLMENT = 2011
         const val SALES_ORDER_PLATFORM_MISMATCH = 2012
+        const val SALES_ORDER_SHOP_MISMATCH = 2013
 
         const val SETTLEMENT_NOT_FOUND = 3001
         const val SETTLEMENT_CODE_DUPLICATE = 3002
@@ -107,6 +110,9 @@ class BusinessException(
         const val WAREHOUSE_DICT_INVALID = 5038
         const val SHOP_RULE_INVALID = 5039
         const val SHOP_RULE_NOT_FOUND = 5040
+        const val SHOP_SKU_RULE_INVALID = 5041
+        const val SHOP_SKU_RULE_NOT_FOUND = 5042
+        const val CHANNEL_RECONCILE_IN_PROGRESS = 5043
 
         const val CHANNEL_NOT_FOUND = 6001
         const val CHANNEL_CODE_DUPLICATE = 6002

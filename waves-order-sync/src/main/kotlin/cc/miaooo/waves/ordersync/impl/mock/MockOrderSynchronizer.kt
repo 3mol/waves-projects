@@ -27,9 +27,9 @@ class MockOrderSynchronizer(
     override val initialDelayMs: Long get() = props.initialDelayMs
 
     override fun pull(): List<PlatformOrder> {
-        val platformSkuPool = platformSkuPoolLoader.platformSkus()
-        if (platformSkuPool.isEmpty()) return emptyList()
+        val listings = platformSkuPoolLoader.listings()
+        if (listings.isEmpty()) return emptyList()
         val count = props.batchSize.coerceAtLeast(1)
-        return (1..count).map { factory.build(platformSkuPool) }
+        return (1..count).map { factory.build(listings) }
     }
 }

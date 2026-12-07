@@ -20,7 +20,8 @@ import {
 } from "@/components/ui/table"
 import { ApiError } from "@/lib/api/client"
 import { createSalesOrder } from "@/lib/api/order"
-import { useAllSkus, useOnSaleGoods } from "@/lib/queries/use-goods"
+import { useActiveShops } from "@/lib/queries/use-base"
+import { useAllSkus, useGoodsByShop } from "@/lib/queries/use-goods"
 import { SalesPlatformLabels, SalesPlatformSchema } from "@/lib/schemas/common"
 import { formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
@@ -52,24 +53,46 @@ export function SalesOrderCreateDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const queryClient = useQueryClient()
-  const { data: onSaleGoods } = useOnSaleGoods(open)
+  const { data: activeShops } = useActiveShops(open)
   const { data: allSkus } = useAllSkus()
 
   const [code, setCode] = useState("")
+  const [shopCode, setShopCode] = useState("")
   const [salesPlatform, setSalesPlatform] = useState<SalesPlatform>("INDEPENDENT")
   const [platformOrderNo, setPlatformOrderNo] = useState("")
   const [rows, setRows] = useState<SoItemRow[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const { data: shopOnSaleGoods } = useGoodsByShop(
+    shopCode || undefined,
+    "ON_SALE",
+    open && Boolean(shopCode),
+  )
+
   useEffect(() => {
     if (!open) return
     setError(null)
     setCode(defaultSoCode())
+    setShopCode("")
     setSalesPlatform("INDEPENDENT")
     setPlatformOrderNo("")
     setRows([{ key: Date.now(), platformSku: "", quantity: 1, unitPrice: "0" }])
   }, [open])
+
+  const shopByCode = useMemo(
+    () => new Map((activeShops ?? []).map((s) => [s.shopCode, s])),
+    [activeShops],
+  )
+
+  const shopOptions: ComboboxOption[] = useMemo(
+    () =>
+      (activeShops ?? []).map((s) => ({
+        value: s.shopCode,
+        label: `${s.shopName}（${SalesPlatformLabels[s.salesPlatform] ?? s.salesPlatform}）`,
+      })),
+    [activeShops],
+  )
 
   const platformOptions: ComboboxOption[] = useMemo(
     () => SalesPlatformSchema.options.map((p) => ({ value: p, label: SalesPlatformLabels[p] })),
@@ -82,13 +105,8 @@ export function SalesOrderCreateDialog({
   )
 
   const eligibleGoods = useMemo(
-    () =>
-      (onSaleGoods ?? []).filter(
-        (g) =>
-          Boolean(g.relatedSkuCode?.trim()) &&
-          g.salesPlatform.trim().toUpperCase() === salesPlatform,
-      ),
-    [onSaleGoods, salesPlatform],
+    () => (shopOnSaleGoods ?? []).filter((g) => Boolean(g.relatedSkuCode?.trim())),
+    [shopOnSaleGoods],
   )
 
   const goodsByPlatformSku = useMemo(
@@ -105,24 +123,13 @@ export function SalesOrderCreateDialog({
     [eligibleGoods],
   )
 
-  function handlePlatformChange(nextPlatform: SalesPlatform) {
-    setSalesPlatform(nextPlatform)
-    const allowedSkus = new Set(
-      (onSaleGoods ?? [])
-        .filter(
-          (g) =>
-            Boolean(g.relatedSkuCode?.trim()) &&
-            g.salesPlatform.trim().toUpperCase() === nextPlatform,
-        )
-        .map((g) => g.platformSku),
-    )
-    setRows((prev) =>
-      prev.map((r) =>
-        r.platformSku && !allowedSkus.has(r.platformSku)
-          ? { ...r, platformSku: "", unitPrice: "0" }
-          : r,
-      ),
-    )
+  function handleShopChange(nextShopCode: string) {
+    setShopCode(nextShopCode)
+    const shop = shopByCode.get(nextShopCode)
+    if (shop) {
+      setSalesPlatform(shop.salesPlatform)
+    }
+    setRows((prev) => prev.map((r) => ({ ...r, platformSku: "", unitPrice: "0" })))
   }
 
   function updateRow(key: number, patch: Partial<SoItemRow>) {
@@ -159,7 +166,7 @@ export function SalesOrderCreateDialog({
       )
     })
 
-  const valid = code.trim() !== "" && rowsValid
+  const valid = code.trim() !== "" && shopCode.trim() !== "" && rowsValid
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -170,6 +177,7 @@ export function SalesOrderCreateDialog({
       await createSalesOrder({
         salesOrderCode: code.trim(),
         platformOrderNo: platformOrderNo.trim(),
+        shopCode: shopCode.trim(),
         salesPlatform,
         items: rows.map((r) => ({
           platformSku: r.platformSku,
@@ -193,12 +201,13 @@ export function SalesOrderCreateDialog({
         <DialogHeader>
           <DialogTitle>手工建销售订单</DialogTitle>
           <DialogDescription>
-            选择销售平台后仅展示该平台下已上架并关联 SKU 的商品；切换平台会清空不匹配的已选商品。
+            选择所属店铺后自动锁定销售平台并仅展示该店铺下在售且已关联 SKU
+            的商品；切换店铺会重置已选商品。
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field
               id="so-code"
               label="销售单号"
@@ -207,15 +216,6 @@ export function SalesOrderCreateDialog({
               onChange={setCode}
               placeholder="SO-20261122-001"
             />
-            <div className="space-y-1.5">
-              <span className="text-sm font-medium">销售平台 *</span>
-              <Combobox
-                options={platformOptions}
-                value={salesPlatform}
-                onChange={(v) => handlePlatformChange((v as SalesPlatform) || "INDEPENDENT")}
-                placeholder="选择销售平台"
-              />
-            </div>
             <Field
               id="so-platform-no"
               label="平台订单号"
@@ -223,6 +223,29 @@ export function SalesOrderCreateDialog({
               onChange={setPlatformOrderNo}
               placeholder="可选，如平台流水号"
             />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <span className="text-sm font-medium">所属店铺 *</span>
+              <Combobox
+                options={shopOptions}
+                value={shopCode}
+                onChange={handleShopChange}
+                placeholder="选择所属店铺"
+                emptyText="暂无活跃店铺"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <span className="text-sm font-medium">销售平台（随店铺锁定）</span>
+              <Combobox
+                options={platformOptions}
+                value={shopCode ? salesPlatform : ""}
+                onChange={() => {}}
+                placeholder="选择店铺后自动填充"
+                disabled
+              />
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -261,6 +284,7 @@ export function SalesOrderCreateDialog({
                           <Combobox
                             options={rowOptions}
                             value={r.platformSku}
+                            disabled={!shopCode}
                             onChange={(platformSku) => {
                               const goods = goodsByPlatformSku.get(platformSku)
                               const defaultPrice = goods?.relatedSkuCode
@@ -271,8 +295,8 @@ export function SalesOrderCreateDialog({
                                 unitPrice: defaultPrice ?? r.unitPrice,
                               })
                             }}
-                            placeholder="选择在售平台商品"
-                            emptyText={`当前平台（${SalesPlatformLabels[salesPlatform]}）暂无在售商品（请先在「商品管理」上架并关联 SKU）`}
+                            placeholder={shopCode ? "选择在售平台商品" : "请先选择所属店铺"}
+                            emptyText={`店铺 ${shopCode} 暂无在售商品（请先在「商品管理」上架并关联 SKU）`}
                           />
                         </TableCell>
                         <TableCell>

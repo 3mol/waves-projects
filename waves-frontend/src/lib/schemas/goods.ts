@@ -22,6 +22,7 @@ export type AttributeTriple = z.infer<typeof AttributeTripleSchema>
 export const GoodsResponseSchema = z
   .object({
     id: z.number().nullable(),
+    shopCode: z.string(),
     platformSku: z.string(),
     relatedSkuCode: z.string().nullable(),
     relatedSkuName: z.string().nullable(),
@@ -117,18 +118,23 @@ export type UpdateSpuRequest = {
 }
 
 export type CreateGoodsRequest = {
+  shopCode: string
   platformSku: string
   relatedSkuCode?: string | null
   salesId: string
   name: string
   salesStatus?: SalesStatus
-  salesPlatform: string
+  salesPlatform?: string
   productAttributeGroupCodes?: string[]
   extraProductAttributeCodes?: string[]
   productAttributes?: AttributeRequest[]
   platformAttributeGroupCodes?: string[]
   extraPlatformAttributeCodes?: string[]
   platformAttributes?: AttributeRequest[]
+}
+
+export type BindShopRequest = {
+  shopCode: string
 }
 
 // SKU

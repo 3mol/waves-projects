@@ -1,4 +1,5 @@
 import {
+  type GoodsListFilters,
   getAttributeDefByCode,
   getAttributeGroupByCode,
   getGoods,
@@ -10,6 +11,7 @@ import {
   listAttributeGroups,
   listCategories,
   listGoods,
+  listGoodsByShop,
   listGoodsBySku,
   listOnSaleGoods,
   listSkus,
@@ -17,12 +19,25 @@ import {
   listSpus,
 } from "@/lib/api/goods"
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
+import type { SalesStatus } from "@/lib/schemas/common"
 import { useQuery } from "@tanstack/react-query"
 
-export function useGoodsList() {
+export function useGoodsList(filters?: GoodsListFilters) {
   return usePagedQuery({
-    queryKey: "goods",
-    fetcher: (page, size) => listGoods(page, size),
+    queryKey: ["goods", "list", filters ?? {}],
+    fetcher: (page, size) => listGoods(page, size, filters),
+  })
+}
+
+export function useGoodsByShop(
+  shopCode: string | undefined,
+  salesStatus?: SalesStatus,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["goods", "by-shop", shopCode, salesStatus ?? null],
+    queryFn: () => listGoodsByShop(shopCode as string, salesStatus),
+    enabled: enabled && Boolean(shopCode?.trim()),
   })
 }
 

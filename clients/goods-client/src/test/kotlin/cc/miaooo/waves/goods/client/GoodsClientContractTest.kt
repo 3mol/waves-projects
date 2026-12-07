@@ -11,6 +11,7 @@ import org.springframework.core.annotation.AnnotatedElementUtils
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMethod
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import java.math.BigDecimal
 import kotlin.reflect.KClass
 import kotlin.reflect.full.memberProperties
@@ -42,13 +43,28 @@ class GoodsClientContractTest {
         val methods = GoodsFeignClient::class.java.declaredMethods.associateBy { it.name }
 
         assertThat(methods.keys).containsExactlyInAnyOrder(
-            "listSkus", "getSkuById", "createSingleSku", "listOnSaleGoods", "getGoodsByPlatformSku",
+            "listSkus",
+            "getSkuById",
+            "createSingleSku",
+            "listOnSaleGoods",
+            "getGoodsByPlatformSku",
+            "listGoodsBySkuCode",
+            "listGoodsByShop",
+            "getGoodsByShopAndPlatformSku",
         )
         assertThatEndpoint(methods, "listSkus", RequestMethod.GET, "/api/sku")
         assertThatEndpoint(methods, "getSkuById", RequestMethod.GET, "/api/sku/{id}")
         assertThatEndpoint(methods, "createSingleSku", RequestMethod.POST, "/api/sku/single")
         assertThatEndpoint(methods, "listOnSaleGoods", RequestMethod.GET, "/api/goods/on-sale")
         assertThatEndpoint(methods, "getGoodsByPlatformSku", RequestMethod.GET, "/api/goods/by-platform-sku/{platformSku}")
+        assertThatEndpoint(methods, "listGoodsBySkuCode", RequestMethod.GET, "/api/goods/by-sku/{skuCode}")
+        assertThatEndpoint(methods, "listGoodsByShop", RequestMethod.GET, "/api/goods/by-shop/{shopCode}")
+        assertThatEndpoint(
+            methods,
+            "getGoodsByShopAndPlatformSku",
+            RequestMethod.GET,
+            "/api/goods/by-shop/{shopCode}/platform-sku/{platformSku}",
+        )
     }
 
     @Test
@@ -57,6 +73,12 @@ class GoodsClientContractTest {
 
         assertThat(pathVariableNames(methods["getSkuById"]!!)).containsExactly("id")
         assertThat(pathVariableNames(methods["getGoodsByPlatformSku"]!!)).containsExactly("platformSku")
+        assertThat(pathVariableNames(methods["listGoodsBySkuCode"]!!)).containsExactly("skuCode")
+        assertThat(pathVariableNames(methods["listGoodsByShop"]!!)).containsExactly("shopCode")
+        assertThat(methods["listGoodsByShop"]!!.parameters[1].getAnnotation(RequestParam::class.java)?.value)
+            .isEqualTo("salesStatus")
+        assertThat(pathVariableNames(methods["getGoodsByShopAndPlatformSku"]!!))
+            .containsExactly("shopCode", "platformSku")
     }
 
     // ---- 2. DTO 字段快照 ----
@@ -69,7 +91,7 @@ class GoodsClientContractTest {
         )
         assertThatFieldNames(
             GoodsClientResponse::class,
-            listOf("id", "platformSku", "salesPlatform", "salesStatus", "relatedSkuCode", "name"),
+            listOf("id", "shopCode", "platformSku", "salesPlatform", "salesStatus", "relatedSkuCode", "name"),
         )
         assertThatFieldNames(
             CreateSingleSkuClientRequest::class,
@@ -84,8 +106,9 @@ class GoodsClientContractTest {
         val sku = SkuClientResponse(id = 7, skuCode = "SKU-1", name = "测试SKU", price = BigDecimal("12.34"))
         val goods = GoodsClientResponse(
             id = 9,
+            shopCode = "AMZ-US-1",
             platformSku = "PS-1",
-            salesPlatform = "TAOBAO",
+            salesPlatform = "AMAZON",
             salesStatus = cc.miaooo.waves.common.enum.SalesStatus.ON_SALE,
             relatedSkuCode = "SKU-1",
             name = "测试商品",

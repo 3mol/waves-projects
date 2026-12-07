@@ -2,51 +2,110 @@ package cc.miaooo.waves.goods.service
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
+import cc.miaooo.waves.common.enum.GoodsListingChangeType
 import cc.miaooo.waves.common.enum.SalesStatus
+import cc.miaooo.waves.common.event.DomainEvent
+import cc.miaooo.waves.common.event.EventPublisher
+import cc.miaooo.waves.common.event.GoodsListingChanged
+import cc.miaooo.waves.common.event.GoodsListingChangedPayload
 import cc.miaooo.waves.common.exception.BusinessException
-import cc.miaooo.waves.goods.dto.*
+import cc.miaooo.waves.goods.dto.AttributeRequest
+import cc.miaooo.waves.goods.dto.AttributeTripleResponse
+import cc.miaooo.waves.goods.dto.BindShopRequest
+import cc.miaooo.waves.goods.dto.CreateGoodsRequest
+import cc.miaooo.waves.goods.dto.GoodsResponse
+import cc.miaooo.waves.goods.entity.AttributeGroupItem
 import cc.miaooo.waves.goods.entity.AttributeTriple
 import cc.miaooo.waves.goods.entity.Goods
 import cc.miaooo.waves.goods.repository.GoodsRepository
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
+
+object NoOpGoodsEventPublisher : EventPublisher {
+    override fun publish(event: DomainEvent<*, *>) = Unit
+}
 
 @Service
 @Transactional
-class GoodsService(
+class GoodsService @Autowired constructor(
     private val goodsRepository: GoodsRepository,
     private val attributeDefService: AttributeDefService,
     private val attributeGroupService: AttributeGroupService,
-    private val skuService: SkuService
+    private val skuService: SkuService,
+    private val baseShopValidator: GoodsBaseShopValidator = NoOpGoodsBaseShopValidator,
+    private val eventPublisher: EventPublisher = NoOpGoodsEventPublisher,
 ) {
 
+    private val log = LoggerFactory.getLogger(javaClass)
+
     fun createGoods(request: CreateGoodsRequest): GoodsResponse {
-        if (goodsRepository.existsByPlatformSku(request.platformSku)) {
-            throw BusinessException(BusinessException.PLATFORM_SKU_DUPLICATE, "平台SKU已存在: ${request.platformSku}")
+        val normalizedShopCode = request.shopCode.trim().uppercase()
+        val normalizedPlatformSku = request.platformSku.trim()
+        val shop = baseShopValidator.resolveShop(normalizedShopCode)
+
+        val resolvedPlatform = if (shop != null) {
+            if (request.salesPlatform.isNotBlank() &&
+                !request.salesPlatform.trim().equals(shop.salesPlatform.name, ignoreCase = true)
+            ) {
+                throw BusinessException(
+                    BusinessException.GOODS_SHOP_PLATFORM_MISMATCH,
+                    "店铺 $normalizedShopCode 所属平台为 ${shop.salesPlatform.name}，与请求平台 ${request.salesPlatform} 不一致",
+                )
+            }
+            shop.salesPlatform.name
+        } else {
+            if (request.salesPlatform.isBlank()) {
+                throw BusinessException(
+                    BusinessException.GOODS_SHOP_PLATFORM_MISMATCH,
+                    "未启用基础店铺校验时必须显式指定销售平台",
+                )
+            }
+            request.salesPlatform.trim().uppercase()
         }
-        if (request.relatedSkuCode != null) {
-            skuService.findBySkuCode(request.relatedSkuCode)
-                ?: throw BusinessException(BusinessException.SKU_NOT_FOUND, "关联SKU不存在: ${request.relatedSkuCode}")
+
+        if (goodsRepository.existsByShopCodeAndPlatformSku(normalizedShopCode, normalizedPlatformSku)) {
+            throw BusinessException(
+                BusinessException.PLATFORM_SKU_DUPLICATE,
+                "店铺 $normalizedShopCode 下平台SKU已存在: $normalizedPlatformSku",
+            )
+        }
+        val normalizedRelatedSku = request.relatedSkuCode?.trim()?.takeIf { it.isNotEmpty() }
+        if (normalizedRelatedSku != null) {
+            skuService.findBySkuCode(normalizedRelatedSku)
+                ?: throw BusinessException(BusinessException.SKU_NOT_FOUND, "关联SKU不存在: $normalizedRelatedSku")
+        }
+        if (request.salesStatus == SalesStatus.ON_SALE && normalizedRelatedSku == null) {
+            throw BusinessException(
+                BusinessException.GOODS_ON_SALE_REQUIRES_SKU,
+                "上架前必须关联产品 SKU: $normalizedPlatformSku",
+            )
         }
 
         val productItems = attributeGroupService.resolveAttributeCodes(
-            request.productAttributeGroupCodes, request.extraProductAttributeCodes
+            request.productAttributeGroupCodes,
+            request.extraProductAttributeCodes,
         )
         val productAttrs = resolveAndFillAttributes(productItems, request.productAttributes)
 
         val platformItems = attributeGroupService.resolveAttributeCodes(
-            request.platformAttributeGroupCodes, request.extraPlatformAttributeCodes
+            request.platformAttributeGroupCodes,
+            request.extraPlatformAttributeCodes,
         )
         val platformAttrs = resolveAndFillAttributes(platformItems, request.platformAttributes)
 
         val goods = Goods().apply {
-            platformSku = request.platformSku
-            relatedSkuCode = request.relatedSkuCode
+            shopCode = normalizedShopCode
+            platformSku = normalizedPlatformSku
+            relatedSkuCode = normalizedRelatedSku
             salesId = request.salesId
             name = request.name
             salesStatus = request.salesStatus
-            salesPlatform = request.salesPlatform
+            salesPlatform = resolvedPlatform
             productAttributeGroupCodes = request.productAttributeGroupCodes.toMutableList()
             extraProductAttributeCodes = request.extraProductAttributeCodes.toMutableList()
             this.productAttributes = productAttrs
@@ -54,9 +113,13 @@ class GoodsService(
             extraPlatformAttributeCodes = request.extraPlatformAttributeCodes.toMutableList()
             this.platformAttributes = platformAttrs
         }
-        goodsRepository.save(goods)
+        val saved = goodsRepository.save(goods)
 
-        return toResponse(goods)
+        if (saved.salesStatus == SalesStatus.ON_SALE || !saved.relatedSkuCode.isNullOrBlank()) {
+            publishListingChanged(saved, previousRelatedSkuCode = null, changeType = GoodsListingChangeType.CREATED)
+        }
+
+        return toResponse(saved)
     }
 
     fun getGoodsById(id: Long): GoodsResponse {
@@ -65,8 +128,16 @@ class GoodsService(
         return toResponse(goods)
     }
 
-    fun listGoods(pageable: Pageable): PageResponse<GoodsResponse> =
-        goodsRepository.findAll(pageable).toResponse(::toResponse)
+    fun listGoods(
+        pageable: Pageable,
+        shopCode: String? = null,
+        salesPlatform: String? = null,
+        salesStatus: SalesStatus? = null,
+    ): PageResponse<GoodsResponse> {
+        val normalizedShop = shopCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        val normalizedPlatform = salesPlatform?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        return goodsRepository.search(normalizedShop, normalizedPlatform, salesStatus, pageable).toResponse(::toResponse)
+    }
 
     fun listGoodsBySkuCode(skuCode: String): List<GoodsResponse> {
         return goodsRepository.listByRelatedSkuCode(skuCode).map { toResponse(it) }
@@ -76,10 +147,34 @@ class GoodsService(
         return goodsRepository.listBySalesStatus(SalesStatus.ON_SALE).map { toResponse(it) }
     }
 
-    fun findByPlatformSku(platformSku: String): GoodsResponse {
-        val goods = goodsRepository.findByPlatformSku(platformSku)
-            ?: throw BusinessException(BusinessException.GOODS_NOT_FOUND, "商品不存在: $platformSku")
+    fun listGoodsByShop(shopCode: String, salesStatus: SalesStatus? = null): List<GoodsResponse> {
+        val normalizedShop = shopCode.trim().uppercase()
+        return goodsRepository.listByShopCode(normalizedShop, salesStatus).map { toResponse(it) }
+    }
+
+    fun findByShopAndPlatformSku(shopCode: String, platformSku: String): GoodsResponse {
+        val normalizedShop = shopCode.trim().uppercase()
+        val normalizedSku = platformSku.trim()
+        val goods = goodsRepository.findByShopCodeAndPlatformSku(normalizedShop, normalizedSku)
+            ?: throw BusinessException(
+                BusinessException.GOODS_NOT_FOUND,
+                "店铺 $normalizedShop 下商品不存在: $normalizedSku",
+            )
         return toResponse(goods)
+    }
+
+    fun findByPlatformSku(platformSku: String): GoodsResponse {
+        val matches = goodsRepository.listByPlatformSku(platformSku.trim())
+        if (matches.isEmpty()) {
+            throw BusinessException(BusinessException.GOODS_NOT_FOUND, "商品不存在: $platformSku")
+        }
+        if (matches.size > 1) {
+            throw BusinessException(
+                BusinessException.GOODS_PLATFORM_SKU_AMBIGUOUS,
+                "平台SKU $platformSku 在多个店铺存在刊登（${matches.joinToString(",") { it.shopCode }}），请改用按店铺与平台SKU精确查询",
+            )
+        }
+        return toResponse(matches.single())
     }
 
     fun updateStatus(id: Long, salesStatus: SalesStatus): GoodsResponse {
@@ -88,25 +183,119 @@ class GoodsService(
         if (salesStatus == SalesStatus.ON_SALE && goods.relatedSkuCode.isNullOrBlank()) {
             throw BusinessException(
                 BusinessException.GOODS_ON_SALE_REQUIRES_SKU,
-                "上架前必须关联产品 SKU: ${goods.platformSku}"
+                "上架前必须关联产品 SKU: ${goods.platformSku}",
             )
         }
+        val previousStatus = goods.salesStatus
         goods.salesStatus = salesStatus
-        return toResponse(goods)
+        val saved = goodsRepository.save(goods)
+        if (previousStatus != salesStatus && (previousStatus == SalesStatus.ON_SALE || salesStatus == SalesStatus.ON_SALE)) {
+            publishListingChanged(saved, previousRelatedSkuCode = null, changeType = GoodsListingChangeType.STATUS_CHANGED)
+        }
+        return toResponse(saved)
     }
 
     fun linkSku(id: Long, skuCode: String): GoodsResponse {
         val goods = goodsRepository.findById(id)
             ?: throw BusinessException(BusinessException.GOODS_NOT_FOUND, "商品不存在: $id")
-        skuService.findBySkuCode(skuCode)
-            ?: throw BusinessException(BusinessException.SKU_NOT_FOUND, "关联SKU不存在: $skuCode")
-        goods.relatedSkuCode = skuCode
-        return toResponse(goods)
+        val normalizedSku = skuCode.trim()
+        skuService.findBySkuCode(normalizedSku)
+            ?: throw BusinessException(BusinessException.SKU_NOT_FOUND, "关联SKU不存在: $normalizedSku")
+        val previousSkuCode = goods.relatedSkuCode
+        goods.relatedSkuCode = normalizedSku
+        val saved = goodsRepository.save(goods)
+        if (previousSkuCode != normalizedSku) {
+            publishListingChanged(
+                goods = saved,
+                previousRelatedSkuCode = previousSkuCode,
+                changeType = GoodsListingChangeType.SKU_LINKED,
+                aggregateOverride = normalizedSku,
+            )
+            if (!previousSkuCode.isNullOrBlank()) {
+                publishListingChanged(
+                    goods = saved,
+                    previousRelatedSkuCode = previousSkuCode,
+                    changeType = GoodsListingChangeType.SKU_LINKED,
+                    aggregateOverride = previousSkuCode,
+                )
+            }
+        }
+        return toResponse(saved)
+    }
+
+    fun bindShop(id: Long, request: BindShopRequest): GoodsResponse {
+        val goods = goodsRepository.findById(id)
+            ?: throw BusinessException(BusinessException.GOODS_NOT_FOUND, "商品不存在: $id")
+        val targetShopCode = request.shopCode.trim().uppercase()
+        val shop = baseShopValidator.resolveShop(targetShopCode)
+        if (shop != null && !goods.salesPlatform.equals(shop.salesPlatform.name, ignoreCase = true)) {
+            throw BusinessException(
+                BusinessException.GOODS_SHOP_PLATFORM_MISMATCH,
+                "目标店铺 $targetShopCode 平台为 ${shop.salesPlatform.name}，与商品平台 ${goods.salesPlatform} 不一致",
+            )
+        }
+        if (targetShopCode == goods.shopCode) {
+            return toResponse(goods)
+        }
+        if (goodsRepository.existsByShopCodeAndPlatformSku(targetShopCode, goods.platformSku)) {
+            throw BusinessException(
+                BusinessException.PLATFORM_SKU_DUPLICATE,
+                "目标店铺 $targetShopCode 已存在平台SKU: ${goods.platformSku}",
+            )
+        }
+        goods.shopCode = targetShopCode
+        val saved = goodsRepository.save(goods)
+        publishListingChanged(saved, previousRelatedSkuCode = null, changeType = GoodsListingChangeType.SHOP_BOUND)
+        return toResponse(saved)
+    }
+
+    private fun publishListingChanged(
+        goods: Goods,
+        previousRelatedSkuCode: String?,
+        changeType: GoodsListingChangeType,
+        aggregateOverride: String? = null,
+    ) {
+        val aggregateId = aggregateOverride
+            ?: goods.relatedSkuCode
+            ?: previousRelatedSkuCode
+            ?: goods.platformSku
+        val event = GoodsListingChanged(
+            aggregateId = aggregateId,
+            payload = GoodsListingChangedPayload(
+                goodsId = goods.id,
+                shopCode = goods.shopCode,
+                platformSku = goods.platformSku,
+                salesPlatform = goods.salesPlatform,
+                salesStatus = goods.salesStatus,
+                relatedSkuCode = goods.relatedSkuCode,
+                previousRelatedSkuCode = previousRelatedSkuCode,
+                changeType = changeType,
+            ),
+        )
+        if (eventPublisher.isTransactional) {
+            eventPublisher.publish(event)
+            return
+        }
+        val publish: () -> Unit = {
+            runCatching { eventPublisher.publish(event) }
+                .onFailure { log.warn("发布商品刊登变更事件失败 aggregate={}: {}", aggregateId, it.message) }
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                object : TransactionSynchronization {
+                    override fun afterCommit() {
+                        publish()
+                    }
+                },
+            )
+        } else {
+            publish()
+        }
     }
 
     private fun resolveAndFillAttributes(
-        resolvedItems: List<cc.miaooo.waves.goods.entity.AttributeGroupItem>,
-        fillValues: List<AttributeRequest>
+        resolvedItems: List<AttributeGroupItem>,
+        fillValues: List<AttributeRequest>,
     ): MutableList<AttributeTriple> {
         val fillMap = fillValues.associateBy { it.code }
 
@@ -120,12 +309,15 @@ class GoodsService(
                 throw BusinessException(BusinessException.ATTR_REQUIRED_MISSING, "必填属性缺失: ${attrDef.name}")
             }
 
-            if (attrDef.valueType == cc.miaooo.waves.common.enum.AttributeValueType.ENUM
-                && filledValue.isNotBlank()
-                && attrDef.options.isNotEmpty()
-                && filledValue !in attrDef.options
+            if (attrDef.valueType == cc.miaooo.waves.common.enum.AttributeValueType.ENUM &&
+                filledValue.isNotBlank() &&
+                attrDef.options.isNotEmpty() &&
+                filledValue !in attrDef.options
             ) {
-                throw BusinessException(BusinessException.ATTR_ENUM_VALUE_INVALID, "枚举属性值无效: ${attrDef.name}, 可选值: ${attrDef.options}")
+                throw BusinessException(
+                    BusinessException.ATTR_ENUM_VALUE_INVALID,
+                    "枚举属性值无效: ${attrDef.name}, 可选值: ${attrDef.options}",
+                )
             }
 
             AttributeTriple(
@@ -133,7 +325,7 @@ class GoodsService(
                 name = attrDef.name,
                 value = filledValue,
                 unit = attrDef.unit,
-                valueType = attrDef.valueType
+                valueType = attrDef.valueType,
             )
         }.toMutableList()
     }
@@ -150,6 +342,7 @@ class GoodsService(
 
         return GoodsResponse(
             id = goods.id,
+            shopCode = goods.shopCode,
             platformSku = goods.platformSku,
             relatedSkuCode = goods.relatedSkuCode,
             relatedSkuName = relatedSku?.name,
@@ -160,8 +353,7 @@ class GoodsService(
             productAttributes = productAttrs,
             platformAttributes = platformAttrs,
             createdAt = goods.createdAt,
-            updatedAt = goods.updatedAt
+            updatedAt = goods.updatedAt,
         )
     }
-
 }

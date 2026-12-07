@@ -20,10 +20,14 @@ function listWithStatusQuery(
   page: number,
   size: number,
   statuses?: string[],
+  shopCode?: string,
 ): string {
   const qs = new URLSearchParams({ page: String(page), size: String(size) })
   if (statuses?.length) {
     for (const s of statuses) qs.append("status", s)
+  }
+  if (shopCode?.trim()) {
+    qs.set("shopCode", shopCode.trim())
   }
   return `${basePath}?${qs.toString()}`
 }
@@ -32,8 +36,12 @@ export function listSalesOrders(
   page = 0,
   size = 20,
   statuses?: string[],
+  shopCode?: string,
 ): Promise<Page<SalesOrderResponse>> {
-  return apiGet(listWithStatusQuery("/sales-order", page, size, statuses), SalesOrderPageSchema)
+  return apiGet(
+    listWithStatusQuery("/sales-order", page, size, statuses, shopCode),
+    SalesOrderPageSchema,
+  )
 }
 
 export function getSalesOrderStats(): Promise<StatusStats> {

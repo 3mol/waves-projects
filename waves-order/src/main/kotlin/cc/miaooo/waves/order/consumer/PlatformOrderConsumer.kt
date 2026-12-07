@@ -28,6 +28,7 @@ class PlatformOrderConsumer(
         val req = CreateSalesOrderRequest(
             salesOrderCode = p.salesOrderCode,
             platformOrderNo = p.platformOrderNo,
+            shopCode = p.shopCode,
             salesPlatform = p.salesPlatform,
             items = p.items.map {
                 SalesOrderItemRequest(

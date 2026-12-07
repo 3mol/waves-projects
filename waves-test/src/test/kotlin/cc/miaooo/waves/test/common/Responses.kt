@@ -100,6 +100,7 @@ data class SkuResponse(
 
 data class GoodsResponse(
     val id: Long? = null,
+    val shopCode: String = "",
     val platformSku: String = "",
     val relatedSkuCode: String? = null,
     val relatedSkuName: String? = null,
@@ -171,6 +172,7 @@ data class SalesOrderResponse(
     val id: Long? = null,
     val salesOrderCode: String = "",
     val platformOrderNo: String = "",
+    val shopCode: String = "",
     val salesPlatform: String = "",
     val status: String = "",
     val totalAmount: java.math.BigDecimal = java.math.BigDecimal.ZERO,

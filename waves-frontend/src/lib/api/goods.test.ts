@@ -1,7 +1,10 @@
 import {
+  bindGoodsShop,
   createGoods,
   getGoods,
+  getGoodsByShopAndPlatformSku,
   listGoods,
+  listGoodsByShop,
   listGoodsBySku,
   updateGoodsStatus,
 } from "@/lib/api/goods"
@@ -11,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 const goodsPayload = {
   id: 1,
+  shopCode: "AMZ-US-1",
   platformSku: "P-001",
   relatedSkuCode: null,
   relatedSkuName: null,
@@ -47,10 +51,33 @@ describe("goods API 请求构造与解包", () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/goods?page=0&size=20")
   })
 
-  it("listGoods：自定义分页透传", async () => {
+  it("listGoods：自定义分页与多维筛选透传", async () => {
     const fetchMock = stubFetchOk(goodsPagePayload)
-    await listGoods(3, 50)
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/goods?page=3&size=50")
+    await listGoods(3, 50, {
+      shopCode: "AMZ-US-1",
+      salesPlatform: "AMAZON",
+      salesStatus: "ON_SALE",
+    })
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "/api/goods?page=3&size=50&shopCode=AMZ-US-1&salesPlatform=AMAZON&salesStatus=ON_SALE",
+    )
+  })
+
+  it("listGoodsByShop / getGoodsByShopAndPlatformSku / bindGoodsShop 构造正确请求", async () => {
+    const fetchMock = stubFetchOk([goodsPayload])
+    await listGoodsByShop("AMZ-US-1", "ON_SALE")
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/goods/by-shop/AMZ-US-1?salesStatus=ON_SALE")
+
+    const fetchDetail = stubFetchOk(goodsPayload)
+    await getGoodsByShopAndPlatformSku("AMZ-US-1", "P-001")
+    expect(fetchDetail.mock.calls[0]?.[0]).toBe("/api/goods/by-shop/AMZ-US-1/platform-sku/P-001")
+
+    const fetchBind = stubFetchOk(goodsPayload)
+    await bindGoodsShop(1, "AMZ-US-2")
+    const [path, init] = fetchBind.mock.calls[0] ?? []
+    expect(path).toBe("/api/goods/1/bind-shop")
+    expect(init?.method).toBe("PUT")
+    expect(init?.body).toBe(JSON.stringify({ shopCode: "AMZ-US-2" }))
   })
 
   it("getGoods：路径参数拼进 URL 片段", async () => {
@@ -77,9 +104,10 @@ describe("goods API 请求构造与解包", () => {
     expect((init?.headers as Record<string, string>)["X-Requested-With"]).toBe("WavesUI")
   })
 
-  it("createGoods：POST 请求体序列化与解包", async () => {
+  it("createGoods：POST 请求体序列化与解包（含必填 shopCode）", async () => {
     const fetchMock = stubFetchOk(goodsPayload)
     const body = {
+      shopCode: "AMZ-US-1",
       platformSku: "P-001",
       salesId: "S-001",
       name: "测试商品",

@@ -11,25 +11,21 @@ import kotlin.random.Random
 
 /**
  * 按 [MockOrderProperties] 配置的区间随机生成单条 [PlatformOrder]。
- *
- * [random] 默认 `Random.Default`，测试时可注入固定种子的 [Random] 让结果可重现
- * （见 `MockOrderFactoryTest`）。
- *
- * 单订单内平台 SKU 经 `distinctBy { platformSku }` 去重——若 [MockOrderProperties.itemsPerOrderMax]
- * 大于池容量，实际 item 数会被压缩到池容量。
+ * 按 `shopCode` 分组抽取同一店铺在售刊登集合，保证单笔订单内所有明细同属一个非空 `shopCode` 与对应平台。
  */
 @Component
 class MockOrderFactory(private val props: MockOrderProperties) {
 
     var random: Random = Random.Default
 
-    /**
-     * @param platformSkuPool 当前在售平台 SKU 编码池（由 [PlatformSkuPoolLoader] 提供）。不能为空。
-     */
-    fun build(platformSkuPool: List<String>): PlatformOrder {
-        require(platformSkuPool.isNotEmpty()) { "mock platform sku pool is empty" }
+    fun build(listings: List<ListingEntry>): PlatformOrder {
+        require(listings.isNotEmpty()) { "mock platform listing pool is empty" }
 
-        val platform = props.platforms.random(random)
+        val groupedByShop = listings.groupBy { it.shopCode }
+        val shopCode = groupedByShop.keys.sorted().random(random)
+        val shopListings = groupedByShop.getValue(shopCode)
+        val platform = shopListings.first().salesPlatform
+
         val platformOrderNo = "${platform.name}-${UUID.randomUUID()}"
         val salesOrderCode = "${props.codePrefix}${UUID.randomUUID()}"
 
@@ -38,15 +34,16 @@ class MockOrderFactory(private val props: MockOrderProperties) {
             props.itemsPerOrderMax + 1,
         )
         val items = (1..itemCount).map {
-            val sku = platformSkuPool.random(random)
+            val entry = shopListings.random(random)
             val qty = random.nextInt(props.qtyMin, props.qtyMax + 1)
-            PlatformOrderItem(platformSku = sku, quantity = qty, unitPrice = randomPrice())
+            PlatformOrderItem(platformSku = entry.platformSku, quantity = qty, unitPrice = randomPrice())
         }.distinctBy { it.platformSku }
 
         return PlatformOrder(
             salesOrderCode = salesOrderCode,
             platformOrderNo = platformOrderNo,
             salesPlatform = platform,
+            shopCode = shopCode,
             items = items,
             placedAt = LocalDateTime.now(),
         )

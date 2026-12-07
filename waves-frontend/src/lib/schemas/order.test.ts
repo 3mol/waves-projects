@@ -13,6 +13,7 @@ describe("order 域响应契约", () => {
       id: 1,
       salesOrderCode: "SO-001",
       platformOrderNo: "AMZ-12345",
+      shopCode: "AMZ-US-1",
       salesPlatform: "AMAZON",
       status: "CONFIRMED",
       totalAmount: "299.90",
@@ -20,6 +21,8 @@ describe("order 域响应契约", () => {
     }
     expect(SalesOrderResponseSchema.parse(payload)).toEqual(payload)
     expect(SalesOrderResponseSchema.safeParse({ ...payload, extra: 1 }).success).toBe(false)
+    const { shopCode: _omit, ...withoutShop } = payload
+    expect(SalesOrderResponseSchema.safeParse(withoutShop).success).toBe(false)
   })
 
   it("FulfillmentOrderResponse 与 List 严格解析含关联单据与包裹列表", () => {
