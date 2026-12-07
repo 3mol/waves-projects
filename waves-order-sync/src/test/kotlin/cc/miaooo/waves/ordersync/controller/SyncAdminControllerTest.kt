@@ -43,6 +43,7 @@ class SyncAdminControllerTest {
         salesOrderCode = code,
         platformOrderNo = code,
         salesPlatform = SalesPlatform.AMAZON,
+        shopCode = "AMZ-US-1",
         items = listOf(PlatformOrderItem("PSKU-1", 1, BigDecimal.TEN)),
         placedAt = LocalDateTime.now(),
     )

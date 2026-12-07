@@ -33,12 +33,44 @@ import {
 } from "@/lib/schemas/goods"
 import { apiGet, apiPost, apiPut } from "./client"
 
-export function listGoods(page = 0, size = 20): Promise<Page<GoodsResponse>> {
-  return apiGet(`/goods?page=${page}&size=${size}`, GoodsPageSchema)
+export interface GoodsListFilters {
+  shopCode?: string
+  salesPlatform?: string
+  salesStatus?: SalesStatus
+}
+
+export function listGoods(
+  page = 0,
+  size = 20,
+  filters?: GoodsListFilters,
+): Promise<Page<GoodsResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (filters?.shopCode?.trim()) qs.set("shopCode", filters.shopCode.trim())
+  if (filters?.salesPlatform?.trim()) qs.set("salesPlatform", filters.salesPlatform.trim())
+  if (filters?.salesStatus) qs.set("salesStatus", filters.salesStatus)
+  return apiGet(`/goods?${qs.toString()}`, GoodsPageSchema)
 }
 
 export function listOnSaleGoods(): Promise<GoodsResponse[]> {
   return apiGet("/goods/on-sale", GoodsListSchema)
+}
+
+export function listGoodsByShop(
+  shopCode: string,
+  salesStatus?: SalesStatus,
+): Promise<GoodsResponse[]> {
+  const qs = salesStatus ? `?salesStatus=${encodeURIComponent(salesStatus)}` : ""
+  return apiGet(`/goods/by-shop/${encodeURIComponent(shopCode)}${qs}`, GoodsListSchema)
+}
+
+export function getGoodsByShopAndPlatformSku(
+  shopCode: string,
+  platformSku: string,
+): Promise<GoodsResponse> {
+  return apiGet(
+    `/goods/by-shop/${encodeURIComponent(shopCode)}/platform-sku/${encodeURIComponent(platformSku)}`,
+    GoodsResponseSchema,
+  )
 }
 
 export function getGoods(id: number | string): Promise<GoodsResponse> {
@@ -58,6 +90,10 @@ export function updateGoodsStatus(
 
 export function linkGoodsSku(id: number | string, relatedSkuCode: string): Promise<GoodsResponse> {
   return apiPut(`/goods/${id}/link-sku`, GoodsResponseSchema, { relatedSkuCode })
+}
+
+export function bindGoodsShop(id: number | string, shopCode: string): Promise<GoodsResponse> {
+  return apiPut(`/goods/${id}/bind-shop`, GoodsResponseSchema, { shopCode })
 }
 
 export function listGoodsBySku(skuCode: string): Promise<GoodsResponse[]> {

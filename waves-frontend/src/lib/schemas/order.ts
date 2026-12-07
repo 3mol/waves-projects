@@ -24,6 +24,7 @@ export const SalesOrderResponseSchema = z
     id: z.number().nullable(),
     salesOrderCode: z.string(),
     platformOrderNo: z.string(),
+    shopCode: z.string(),
     salesPlatform: SalesPlatformSchema,
     status: SalesOrderStatusSchema,
     totalAmount: BigDecimal,
@@ -43,6 +44,7 @@ export interface SalesOrderItemRequest {
 export interface CreateSalesOrderRequest {
   salesOrderCode: string
   platformOrderNo?: string
+  shopCode: string
   salesPlatform: z.infer<typeof SalesPlatformSchema>
   items: SalesOrderItemRequest[]
 }

@@ -45,8 +45,9 @@ class SalesOrderController(private val salesOrderService: SalesOrderService) {
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
         @RequestParam(name = "status", required = false) statuses: List<SalesOrderStatus>?,
+        @RequestParam(required = false) shopCode: String? = null,
     ): ResponseDto<PageResponse<SalesOrderResponse>> =
-        ResponseDto.success(salesOrderService.list(PageRequest.of(page, size), statuses))
+        ResponseDto.success(salesOrderService.list(PageRequest.of(page, size), statuses, shopCode))
 
     @RequirePermission(OrderPermission.SALES_CONFIRM)
     @PutMapping("/code/{salesOrderCode}/confirm")

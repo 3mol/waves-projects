@@ -42,10 +42,16 @@ class OrderE2ETest {
     fun `sales order with mismatched salesPlatform fails with 2012`() {
         val prefix = "OrdPlatMismatch"
         val sku = fixture.createSku(prefix)
-        val platformSku = fixture.createOnSaleGoods(prefix, sku, salesPlatform = "AMAZON")
+        val shopCode = fixture.createShop(prefix, "AMAZON")
+        val platformSku = fixture.createOnSaleGoods(prefix, sku, salesPlatform = "AMAZON", shopCode = shopCode)
 
         assertErrorCode(BusinessException.SALES_ORDER_PLATFORM_MISMATCH) {
-            fixture.createSalesOrder(prefix, listOf(Triple(platformSku, 1, 100)), salesPlatform = "INDEPENDENT")
+            fixture.createSalesOrder(
+                prefix,
+                listOf(Triple(platformSku, 1, 100)),
+                salesPlatform = "INDEPENDENT",
+                shopCode = shopCode,
+            )
         }
     }
 

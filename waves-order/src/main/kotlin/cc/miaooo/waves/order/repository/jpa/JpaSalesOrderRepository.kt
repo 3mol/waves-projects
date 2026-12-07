@@ -23,6 +23,12 @@ interface JpaSalesOrderRepositoryInner : JpaRepository<SalesOrder, Long> {
     fun findBySalesOrderCode(code: String): SalesOrder?
     fun existsBySalesOrderCode(code: String): Boolean
     fun findByStatusIn(statuses: List<SalesOrderStatus>, pageable: Pageable): Page<SalesOrder>
+    fun findByShopCode(shopCode: String, pageable: Pageable): Page<SalesOrder>
+    fun findByShopCodeAndStatusIn(
+        shopCode: String,
+        statuses: List<SalesOrderStatus>,
+        pageable: Pageable,
+    ): Page<SalesOrder>
     fun countByStatus(status: SalesOrderStatus): Long
 }
 
@@ -61,6 +67,25 @@ class JpaSalesOrderRepositoryAdapter(
     ): Page<SalesOrder> {
         if (statuses.isEmpty()) return PageImpl(emptyList(), pageable, 0L)
         return inner.findByStatusIn(statuses, pageable)
+    }
+
+    override fun findByFilter(
+        shopCode: String?,
+        statuses: List<SalesOrderStatus>?,
+        pageable: Pageable,
+    ): Page<SalesOrder> {
+        if (statuses != null && statuses.isEmpty()) return PageImpl(emptyList(), pageable, 0L)
+        val normalizedShop = shopCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        return when {
+            normalizedShop != null && statuses != null ->
+                inner.findByShopCodeAndStatusIn(normalizedShop, statuses, pageable)
+            normalizedShop != null ->
+                inner.findByShopCode(normalizedShop, pageable)
+            statuses != null ->
+                inner.findByStatusIn(statuses, pageable)
+            else ->
+                inner.findAll(pageable)
+        }
     }
 
     override fun countByStatus(status: SalesOrderStatus): Long = inner.countByStatus(status)

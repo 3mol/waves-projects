@@ -36,6 +36,7 @@ class PlatformOrderConsumerTest {
             salesPlatform = SalesPlatform.AMAZON,
             items = listOf(PlatformOrderItemPayload("PSKU-1", 2, BigDecimal.TEN)),
             placedAt = LocalDateTime.now(),
+            shopCode = "AMZ-US-1",
         ),
     )
 
@@ -43,6 +44,7 @@ class PlatformOrderConsumerTest {
     private fun expectedRequest(salesOrderCode: String = "SO-1") = CreateSalesOrderRequest(
         salesOrderCode = salesOrderCode,
         platformOrderNo = "PO-EXT-1",
+        shopCode = "AMZ-US-1",
         salesPlatform = SalesPlatform.AMAZON,
         items = listOf(SalesOrderItemRequest("PSKU-1", 2, BigDecimal.TEN)),
     )

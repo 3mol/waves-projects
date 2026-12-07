@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest"
 
 const goodsPayload = {
   id: 1,
+  shopCode: "AMZ-US-1",
   platformSku: "P-001",
   relatedSkuCode: null,
   relatedSkuName: null,
@@ -42,10 +43,13 @@ describe("goods 域响应契约", () => {
     expect(GoodsResponseSchema.parse(goodsPayload)).toEqual(goodsPayload)
   })
 
-  it("GoodsResponse.strict()：后端新增字段立刻暴露而非静默丢弃", () => {
+  it("GoodsResponse.strict()：后端新增字段立刻暴露而非静默丢弃，缺少 shopCode 校验失败", () => {
     const drifted = { ...goodsPayload, newBackendField: "surprise" }
     const parsed = GoodsResponseSchema.safeParse(drifted)
     expect(parsed.success).toBe(false)
+
+    const { shopCode: _omit, ...withoutShop } = goodsPayload
+    expect(GoodsResponseSchema.safeParse(withoutShop).success).toBe(false)
   })
 
   it("GoodsPageSchema 解析分页包装", () => {

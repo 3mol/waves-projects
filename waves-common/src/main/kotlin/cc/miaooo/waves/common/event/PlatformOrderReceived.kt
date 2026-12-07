@@ -28,6 +28,7 @@ class PlatformOrderReceived(
  * @property salesPlatform 来源平台。
  * @property items 订单商品行。
  * @property placedAt 平台侧下单时间。
+ * @property shopCode 归属店铺编码（兼容旧在途消息默认回落 WAVESSHOP）。
  */
 data class PlatformOrderPayload(
     val salesOrderCode: String,
@@ -35,6 +36,7 @@ data class PlatformOrderPayload(
     val salesPlatform: SalesPlatform,
     val items: List<PlatformOrderItemPayload>,
     val placedAt: LocalDateTime,
+    val shopCode: String = "WAVESSHOP",
 )
 
 /**

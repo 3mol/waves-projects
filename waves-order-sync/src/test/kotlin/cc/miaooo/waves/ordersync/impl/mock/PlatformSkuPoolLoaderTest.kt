@@ -1,6 +1,7 @@
 package cc.miaooo.waves.ordersync.impl.mock
 
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.enum.SalesPlatform
 import cc.miaooo.waves.common.enum.SalesStatus
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import cc.miaooo.waves.goods.client.dto.GoodsClientResponse
@@ -14,10 +15,6 @@ import org.mockito.Mock
 import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
 
-/**
- * #73 平台 SKU 池加载单测：配置优先、goods 不可达保旧缓存、
- * 上游业务失败不被空列表兜底吞掉（unwrapOrThrow 语义）。
- */
 @Tag("order-sync")
 @ExtendWith(MockitoExtension::class)
 class PlatformSkuPoolLoaderTest {
@@ -28,79 +25,103 @@ class PlatformSkuPoolLoaderTest {
 
     @BeforeEach
     fun setUp() {
-        // skuRefreshMs=0：缓存立即过期，便于逐次验证 refresh 行为
         loader = PlatformSkuPoolLoader(goodsFeignClient, MockOrderProperties(skuRefreshMs = 0L))
     }
 
-    private fun stubOnSale(vararg skus: String) {
+    private fun stubOnSale(vararg entries: Triple<String, String, String>) {
         Mockito.`when`(goodsFeignClient.listOnSaleGoods()).thenReturn(
-            ResponseDto.success(skus.map { GoodsClientResponse(platformSku = it, salesStatus = SalesStatus.ON_SALE) }),
+            ResponseDto.success(
+                entries.map { (sku, shop, platform) ->
+                    GoodsClientResponse(
+                        shopCode = shop,
+                        platformSku = sku,
+                        salesPlatform = platform,
+                        salesStatus = SalesStatus.ON_SALE,
+                    )
+                },
+            ),
         )
     }
 
     @Test
-    @DisplayName("platformSkus：skuPool 显式配置非空时直接返回，不访问 goods")
+    @DisplayName("listings：skuPool 显式配置非空时映射为 defaultShopCode 下的 ListingEntry，不访问 goods")
     fun shouldReturnConfiguredPoolWithoutFeign() {
         val configured = PlatformSkuPoolLoader(
             goodsFeignClient,
-            MockOrderProperties(skuPool = listOf("PSKU-A", "PSKU-B")),
+            MockOrderProperties(
+                skuPool = listOf("PSKU-A", " ", "PSKU-B"),
+                defaultShopCode = "amz-us-1",
+                platforms = listOf(SalesPlatform.AMAZON),
+            ),
         )
 
-        assertThat(configured.platformSkus()).containsExactly("PSKU-A", "PSKU-B")
+        assertThat(configured.listings()).containsExactly(
+            ListingEntry("PSKU-A", "AMZ-US-1", SalesPlatform.AMAZON),
+            ListingEntry("PSKU-B", "AMZ-US-1", SalesPlatform.AMAZON),
+        )
         Mockito.verifyNoInteractions(goodsFeignClient)
     }
 
     @Test
-    @DisplayName("platformSkus：从 goods 拉取在售平台 SKU 并过滤空白编码")
-    fun shouldLoadAndFilterSkusFromGoods() {
-        stubOnSale("PSKU-1", "PSKU-2")
+    @DisplayName("listings：从 goods 拉取在售刊登并过滤空白编码与未知平台")
+    fun shouldLoadAndFilterListingsFromGoods() {
+        stubOnSale(
+            Triple("PSKU-1", "amz-us-1", "amazon"),
+            Triple("PSKU-2", "wavesshop", "INDEPENDENT"),
+            Triple("", "WAVESSHOP", "INDEPENDENT"),
+            Triple("PSKU-3", "", "AMAZON"),
+            Triple("PSKU-4", "SHOP-4", "UNKNOWN_PLATFORM"),
+        )
 
-        val skus = loader.platformSkus()
+        val entries = loader.listings()
 
-        assertThat(skus).containsExactly("PSKU-1", "PSKU-2")
+        assertThat(entries).containsExactly(
+            ListingEntry("PSKU-1", "AMZ-US-1", SalesPlatform.AMAZON),
+            ListingEntry("PSKU-2", "WAVESSHOP", SalesPlatform.INDEPENDENT),
+        )
     }
 
     @Test
-    @DisplayName("platformSkus：goods 不可达且无缓存时返回空列表，不向上抛异常")
+    @DisplayName("listings：goods 不可达且无缓存时返回空列表，不向上抛异常")
     fun shouldReturnEmptyWhenGoodsDownWithoutCache() {
         Mockito.`when`(goodsFeignClient.listOnSaleGoods())
             .thenThrow(RuntimeException("connect refused"))
 
-        assertThat(loader.platformSkus()).isEmpty()
+        assertThat(loader.listings()).isEmpty()
     }
 
     @Test
-    @DisplayName("platformSkus：缓存过期后 goods 不可达时保留上一次成功缓存")
+    @DisplayName("listings：缓存过期后 goods 不可达时保留上一次成功缓存")
     fun shouldKeepLastGoodCacheWhenGoodsDown() {
-        stubOnSale("PSKU-1")
-        assertThat(loader.platformSkus()).containsExactly("PSKU-1")
+        stubOnSale(Triple("PSKU-1", "WAVESSHOP", "INDEPENDENT"))
+        assertThat(loader.listings()).containsExactly(ListingEntry("PSKU-1", "WAVESSHOP", SalesPlatform.INDEPENDENT))
 
         Mockito.`when`(goodsFeignClient.listOnSaleGoods()).thenThrow(RuntimeException("connect refused"))
-        assertThat(loader.platformSkus()).containsExactly("PSKU-1")
+        assertThat(loader.listings()).containsExactly(ListingEntry("PSKU-1", "WAVESSHOP", SalesPlatform.INDEPENDENT))
     }
 
     @Test
-    @DisplayName("platformSkus：上游业务失败（code!=200）走异常分支保旧缓存，不误刷空池")
+    @DisplayName("listings：上游业务失败（code!=200）走异常分支保旧缓存，不误刷空池")
     fun shouldKeepCacheWhenUpstreamBusinessError() {
-        stubOnSale("PSKU-1")
-        assertThat(loader.platformSkus()).containsExactly("PSKU-1")
+        stubOnSale(Triple("PSKU-1", "WAVESSHOP", "INDEPENDENT"))
+        assertThat(loader.listings()).containsExactly(ListingEntry("PSKU-1", "WAVESSHOP", SalesPlatform.INDEPENDENT))
 
         Mockito.`when`(goodsFeignClient.listOnSaleGoods())
             .thenReturn(ResponseDto.error(500, "goods internal error"))
-        assertThat(loader.platformSkus()).containsExactly("PSKU-1")
+        assertThat(loader.listings()).containsExactly(ListingEntry("PSKU-1", "WAVESSHOP", SalesPlatform.INDEPENDENT))
     }
 
     @Test
-    @DisplayName("platformSkus：缓存有效期内重复调用不重复打 goods")
+    @DisplayName("listings：缓存有效期内重复调用不重复打 goods")
     fun shouldHitCacheWithinRefreshWindow() {
-        stubOnSale("PSKU-1")
+        stubOnSale(Triple("PSKU-1", "WAVESSHOP", "INDEPENDENT"))
         val cached = PlatformSkuPoolLoader(
             goodsFeignClient,
             MockOrderProperties(skuRefreshMs = 600_000L),
         )
 
-        assertThat(cached.platformSkus()).containsExactly("PSKU-1")
-        assertThat(cached.platformSkus()).containsExactly("PSKU-1")
+        assertThat(cached.listings()).containsExactly(ListingEntry("PSKU-1", "WAVESSHOP", SalesPlatform.INDEPENDENT))
+        assertThat(cached.listings()).containsExactly(ListingEntry("PSKU-1", "WAVESSHOP", SalesPlatform.INDEPENDENT))
         Mockito.verify(goodsFeignClient, Mockito.times(1)).listOnSaleGoods()
     }
 }

@@ -82,7 +82,8 @@ class GatewayHappyPathE2ETest {
                 "enabled" to true,
             )
         )
-        val platformSku = fixture.createOnSaleGoods(prefix, sku, salesPlatform = "AMAZON")
+        val shopCode = fixture.createShop(prefix, "AMAZON")
+        val platformSku = fixture.createOnSaleGoods(prefix, sku, salesPlatform = "AMAZON", shopCode = shopCode)
 
         // 2. 采购单：建单 → 提交 → 确认 → 发货
         val po = fixture.code("PO-$prefix")
@@ -125,7 +126,8 @@ class GatewayHappyPathE2ETest {
         val so = fixture.createSalesOrder(
             prefix,
             listOf(Triple(platformSku, 10, 100)),
-            salesPlatform = "AMAZON"
+            salesPlatform = "AMAZON",
+            shopCode = shopCode,
         )
         assertThat(gateway.put<SalesOrderResponse>("/api/sales-order/code/$so/confirm").status)
             .isEqualTo("CONFIRMED")

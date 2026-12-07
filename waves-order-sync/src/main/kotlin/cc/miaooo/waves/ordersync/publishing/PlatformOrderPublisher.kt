@@ -52,6 +52,7 @@ class PlatformOrderPublisher(
                     )
                 },
                 placedAt = order.placedAt,
+                shopCode = order.shopCode,
             ),
         )
         eventPublisher.publish(event)

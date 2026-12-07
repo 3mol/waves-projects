@@ -17,6 +17,7 @@ data class SkuClientResponse(
  */
 data class GoodsClientResponse(
     val id: Long? = null,
+    val shopCode: String = "",
     val platformSku: String = "",
     val salesPlatform: String = "",
     val salesStatus: SalesStatus = SalesStatus.DRAFT,

@@ -1,24 +1,26 @@
 package cc.miaooo.waves.ordersync.impl.mock
 
 import cc.miaooo.waves.common.dto.unwrapOrThrow
+import cc.miaooo.waves.common.enum.SalesPlatform
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicReference
 
+data class ListingEntry(
+    val platformSku: String,
+    val shopCode: String,
+    val salesPlatform: SalesPlatform,
+)
+
 /**
- * Mock 同步器的平台 SKU 来源。
+ * Mock 同步器的平台刊登来源（含 `shopCode` 与 `salesPlatform`）。
  *
  * 优先级：
- * 1. [MockOrderProperties.skuPool] 配置非空 → 直接用配置（便于压测固定平台 SKU 集）。
- * 2. 否则通过 [GoodsFeignClient.listOnSaleGoods] 从 goods 服务拉取在售平台 SKU，并用
- *    [AtomicReference] 缓存 [MockOrderProperties.skuRefreshMs] 毫秒，避免每轮拉单都打 goods。
- *
- * goods 服务不可达时返回上一次成功缓存（如有），保证 Mock 同步器本身不被下游拖死。
- *
- * 注意：goods 服务保证 ON_SALE 状态的平台 SKU 都已关联产品 SKU（relatedSkuCode 非空），
- * 所以这里不需要再过滤——所有拉到的平台 SKU 都能被订单服务解析成可履约的产品 SKU。
+ * 1. [MockOrderProperties.skuPool] 配置非空 → 映射为 [MockOrderProperties.defaultShopCode] 下的模拟刊登；
+ * 2. 否则通过 [GoodsFeignClient.listOnSaleGoods] 从 goods 服务拉取在售商品刊登，并用
+ *    [AtomicReference] 缓存 [MockOrderProperties.skuRefreshMs] 毫秒。
  */
 @Component
 class PlatformSkuPoolLoader(
@@ -29,34 +31,50 @@ class PlatformSkuPoolLoader(
     private val log = LoggerFactory.getLogger(PlatformSkuPoolLoader::class.java)
     private val cacheRef = AtomicReference(Cache(emptyList(), Instant.EPOCH))
 
-    /** 当前在售平台 SKU 编码列表。goods 不可达且无缓存时返回空列表（调用方需处理）。 */
-    fun platformSkus(): List<String> {
-        if (props.skuPool.isNotEmpty()) return props.skuPool
+    /** 当前在售平台刊登列表。goods 不可达且无缓存时返回空列表。 */
+    fun listings(): List<ListingEntry> {
+        if (props.skuPool.isNotEmpty()) {
+            val shopCode = props.defaultShopCode.trim().uppercase().ifBlank { "WAVESSHOP" }
+            val platform = props.platforms.firstOrNull() ?: SalesPlatform.INDEPENDENT
+            return props.skuPool
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .map { ListingEntry(platformSku = it, shopCode = shopCode, salesPlatform = platform) }
+        }
         val cached = cacheRef.get()
         val now = Instant.now()
-        if (cached.skus.isNotEmpty() &&
+        if (cached.entries.isNotEmpty() &&
             now.isBefore(cached.fetchedAt.plusMillis(props.skuRefreshMs))
         ) {
-            return cached.skus
+            return cached.entries
         }
         return refresh()?.let {
             cacheRef.set(Cache(it, now))
             it
-        } ?: cached.skus
+        } ?: cached.entries
     }
 
-    private fun refresh(): List<String>? {
+    private fun refresh(): List<ListingEntry>? {
         return runCatching {
-            // unwrapOrThrow：上游业务失败（code!=200）时抛错走 warn + 保留旧缓存，
-            // 避免失败响应的空 data 被当成「在售 SKU 为空」刷进缓存
             val list = goodsFeignClient.listOnSaleGoods().unwrapOrThrow()
-                .map { it.platformSku }.filter { it.isNotBlank() }
-            log.info("platform sku pool refreshed from goods: size=${list.size}")
+                .mapNotNull { goods ->
+                    val sku = goods.platformSku.trim()
+                    val shopCode = goods.shopCode.trim().uppercase()
+                    val platform = runCatching {
+                        SalesPlatform.valueOf(goods.salesPlatform.trim().uppercase())
+                    }.getOrNull()
+                    if (sku.isBlank() || shopCode.isBlank() || platform == null) {
+                        null
+                    } else {
+                        ListingEntry(platformSku = sku, shopCode = shopCode, salesPlatform = platform)
+                    }
+                }
+            log.info("platform listing pool refreshed from goods: size=${list.size}")
             list
         }.onFailure {
-            log.warn("refresh platform sku pool from goods failed: ${it.message}")
+            log.warn("refresh platform listing pool from goods failed: ${it.message}")
         }.getOrNull()
     }
 
-    private data class Cache(val skus: List<String>, val fetchedAt: Instant)
+    private data class Cache(val entries: List<ListingEntry>, val fetchedAt: Instant)
 }
