@@ -22,6 +22,8 @@ enum class InventoryPermission(
     OUTBOUND_CONFIRM("inventory:outbound:confirm", "确认出库单", group = "出库单"),
     SHOP_RULE_READ("inventory:shop_rule:read", "查看店铺库存规则", group = "店铺库存规则"),
     SHOP_RULE_WRITE("inventory:shop_rule:write", "管理店铺库存规则", group = "店铺库存规则"),
+    CHANNEL_READ("inventory:channel:read", "查看渠道中央/逻辑/可售库存", group = "渠道库存"),
+    CHANNEL_RECONCILE("inventory:channel:reconcile", "触发渠道库存重算与对账", group = "渠道库存"),
 }
 
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
