@@ -479,12 +479,17 @@ services:
       - "8090:8090"
     environment:
       TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_order_sync
+      SPRING_DATASOURCE_USERNAME: waves_order_sync_app
+      SPRING_DATASOURCE_PASSWORD: waves_order_sync_pwd
       GOODS_SERVICE_URL: http://waves-goods:8081
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       # 启用 Mock 同步器（默认 false）
       WAVES_SYNC_MOCK_ENABLED: "true"
       WAVES_SYNC_MOCK_BATCH_SIZE: "1"
       WAVES_SYNC_MOCK_INTERVAL_MS: "5000"
+      WAVES_SYNC_INVENTORY_REPORT_MOCK_ENABLED: "true"
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
       WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
@@ -496,6 +501,8 @@ services:
       kafka:
         condition: service_healthy
       waves-goods:
+        condition: service_healthy
+      waves-postgres:
         condition: service_healthy
     restart: unless-stopped
     mem_limit: 512m

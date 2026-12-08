@@ -29,6 +29,7 @@ import cc.miaooo.waves.inventory.repository.SellableRecalcQueueRepository
 import cc.miaooo.waves.inventory.repository.ShopInventoryRuleRepository
 import cc.miaooo.waves.inventory.repository.ShopSkuInventoryRuleRepository
 import cc.miaooo.waves.inventory.repository.WarehouseRepository
+import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Tags
 import org.slf4j.LoggerFactory
@@ -119,6 +120,16 @@ class ChannelInventoryRecalcWorker(
 
     private val log = LoggerFactory.getLogger(javaClass)
     private val fullReconcileRunning = AtomicBoolean(false)
+
+    init {
+        if (meterRegistry != null) {
+            Gauge.builder("waves_channel_recalc_queue_pending", queueRepository) { repo ->
+                runCatching { repo.countPending().toDouble() }.getOrDefault(0.0)
+            }
+                .description("当前待重算渠道库存 SKU 队列深度")
+                .register(meterRegistry)
+        }
+    }
 
     private data class SingleRecalcStats(
         val executed: Boolean,
