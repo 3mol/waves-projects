@@ -9,7 +9,7 @@ export const DLT_OPS_SERVICES = [
   {
     code: "waves-inventory",
     label: "库存服务",
-    topics: ["ShipmentCompleted"],
+    topics: ["ShipmentCompleted", "InventoryAvailableChanged", "GoodsListingChanged"],
   },
   {
     code: "waves-settlement",
@@ -37,9 +37,24 @@ export const DLT_OPS_SERVICES = [
       "TransferOrderCancelled",
     ],
   },
+  {
+    code: "waves-order-sync",
+    label: "订单同步服务",
+    topics: ["SellableInventoryReportRequested"],
+  },
 ] as const
 
 export const OUTBOX_OPS_SERVICES = [
+  {
+    code: "waves-goods",
+    label: "商品服务",
+    topics: ["GoodsListingChanged"],
+  },
+  {
+    code: "waves-inventory",
+    label: "库存服务",
+    topics: ["InventoryAvailableChanged", "SellableInventoryReportRequested"],
+  },
   {
     code: "waves-order",
     label: "订单服务",

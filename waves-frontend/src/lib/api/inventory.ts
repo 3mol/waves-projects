@@ -1,10 +1,17 @@
 import { type Page, type StatusStats, StatusStatsSchema } from "@/lib/schemas/common"
 import {
   type AdjustmentRequest,
+  CentralInventoryPageSchema,
+  type CentralInventoryResponse,
+  type ChannelReconcileRequest,
+  type ChannelReconcileResponse,
+  ChannelReconcileResponseSchema,
   type ConfirmPartialRequest,
   type CreateInboundOrderRequest,
   type CreateOutboundOrderRequest,
   type CreateWarehouseRequest,
+  type CrossPoolOverlapWarning,
+  CrossPoolOverlapWarningSchema,
   InboundOrderPageSchema,
   type InboundOrderResponse,
   InboundOrderResponseSchema,
@@ -13,20 +20,29 @@ import {
   InventoryResponseSchema,
   type InventoryTransaction,
   InventoryTransactionPageSchema,
+  LogicalInventoryFlowPageSchema,
+  type LogicalInventoryFlowResponse,
+  LogicalInventoryPageSchema,
+  type LogicalInventoryResponse,
   OutboundOrderPageSchema,
   type OutboundOrderResponse,
   OutboundOrderResponseSchema,
   type QualityRequest,
+  type SellableInventoryQueryResponse,
+  SellableInventoryQueryResponseSchema,
   type ShopInventoryRuleResponse,
   ShopInventoryRuleResponseSchema,
+  type ShopSkuInventoryRuleResponse,
+  ShopSkuInventoryRuleResponseSchema,
   type UpdateWarehouseRequest,
   type UpsertShopInventoryRuleRequest,
+  type UpsertShopSkuInventoryRuleRequest,
   WarehousePageSchema,
   type WarehouseResponse,
   WarehouseResponseSchema,
 } from "@/lib/schemas/inventory"
 import { z } from "zod"
-import { apiGet, apiPost, apiPut } from "./client"
+import { apiDelete, apiGet, apiPost, apiPut } from "./client"
 
 export function listInventory(page = 0, size = 20): Promise<Page<InventoryResponse>> {
   return apiGet(`/inventory?page=${page}&size=${size}`, InventoryPageSchema)
@@ -178,4 +194,95 @@ export function upsertShopInventoryRule(
     ShopInventoryRuleResponseSchema,
     body,
   )
+}
+
+export function listShopSkuInventoryRules(
+  shopCode?: string,
+  skuCode?: string,
+): Promise<ShopSkuInventoryRuleResponse[]> {
+  const qs = new URLSearchParams()
+  if (shopCode?.trim()) qs.set("shopCode", shopCode.trim())
+  if (skuCode?.trim()) qs.set("skuCode", skuCode.trim())
+  const suffix = qs.toString() ? `?${qs}` : ""
+  return apiGet(`/inventory/shop-sku-rules${suffix}`, z.array(ShopSkuInventoryRuleResponseSchema))
+}
+
+export function upsertShopSkuInventoryRule(
+  shopCode: string,
+  skuCode: string,
+  body: UpsertShopSkuInventoryRuleRequest,
+): Promise<ShopSkuInventoryRuleResponse> {
+  return apiPut(
+    `/inventory/shop-sku-rules/${encodeURIComponent(shopCode)}/${encodeURIComponent(skuCode)}`,
+    ShopSkuInventoryRuleResponseSchema,
+    body,
+  )
+}
+
+export function deleteShopSkuInventoryRule(shopCode: string, skuCode: string): Promise<null> {
+  return apiDelete(
+    `/inventory/shop-sku-rules/${encodeURIComponent(shopCode)}/${encodeURIComponent(skuCode)}`,
+    z.null(),
+  )
+}
+
+export function listCentralInventory(
+  page = 0,
+  size = 20,
+  filters?: { skuCode?: string; warehouseRegions?: string[]; warehouseCodes?: string[] },
+): Promise<Page<CentralInventoryResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (filters?.skuCode?.trim()) qs.set("skuCode", filters.skuCode.trim())
+  for (const r of filters?.warehouseRegions ?? []) {
+    if (r.trim()) qs.append("warehouseRegions", r.trim())
+  }
+  for (const w of filters?.warehouseCodes ?? []) {
+    if (w.trim()) qs.append("warehouseCodes", w.trim())
+  }
+  return apiGet(`/inventory/channel/central?${qs}`, CentralInventoryPageSchema)
+}
+
+export function listLogicalInventory(
+  page = 0,
+  size = 20,
+  filters?: { shopCode?: string; skuCode?: string; scopeKey?: string },
+): Promise<Page<LogicalInventoryResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (filters?.shopCode?.trim()) qs.set("shopCode", filters.shopCode.trim())
+  if (filters?.skuCode?.trim()) qs.set("skuCode", filters.skuCode.trim())
+  if (filters?.scopeKey?.trim()) qs.set("scopeKey", filters.scopeKey.trim())
+  return apiGet(`/inventory/channel/logical?${qs}`, LogicalInventoryPageSchema)
+}
+
+export function listLogicalInventoryFlows(
+  page = 0,
+  size = 20,
+  filters?: { shopCode?: string; skuCode?: string },
+): Promise<Page<LogicalInventoryFlowResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (filters?.shopCode?.trim()) qs.set("shopCode", filters.shopCode.trim())
+  if (filters?.skuCode?.trim()) qs.set("skuCode", filters.skuCode.trim())
+  return apiGet(`/inventory/channel/logical/flows?${qs}`, LogicalInventoryFlowPageSchema)
+}
+
+export function listCrossPoolOverlaps(): Promise<CrossPoolOverlapWarning[]> {
+  return apiGet("/inventory/channel/overlaps", z.array(CrossPoolOverlapWarningSchema))
+}
+
+export function listSellableInventory(
+  page = 0,
+  size = 20,
+  filters?: { shopCode?: string; skuCode?: string; platformSku?: string },
+): Promise<SellableInventoryQueryResponse> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (filters?.shopCode?.trim()) qs.set("shopCode", filters.shopCode.trim())
+  if (filters?.skuCode?.trim()) qs.set("skuCode", filters.skuCode.trim())
+  if (filters?.platformSku?.trim()) qs.set("platformSku", filters.platformSku.trim())
+  return apiGet(`/inventory/channel/sellable?${qs}`, SellableInventoryQueryResponseSchema)
+}
+
+export function reconcileChannelInventory(
+  body: ChannelReconcileRequest = {},
+): Promise<ChannelReconcileResponse> {
+  return apiPost("/inventory/channel/reconcile", ChannelReconcileResponseSchema, body)
 }

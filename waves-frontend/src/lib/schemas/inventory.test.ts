@@ -6,14 +6,23 @@ import {
   WarehouseTypeSchema,
 } from "@/lib/schemas/common"
 import {
+  CentralInventoryResponseSchema,
+  ChannelRecalcTriggerReasonSchema,
+  ChannelReconcileResponseSchema,
+  CrossPoolOverlapWarningSchema,
   InboundOrderResponseSchema,
   InventoryResponseSchema,
   InventoryTransactionSchema,
+  LogicalInventoryFlowResponseSchema,
+  LogicalInventoryResponseSchema,
   LogicalStockModeSchema,
   OutboundOrderResponseSchema,
+  SellableInventoryQueryResponseSchema,
   SellableStockSourceSchema,
   ShopInventoryRuleResponseSchema,
+  ShopSkuInventoryRuleResponseSchema,
   WarehouseResponseSchema,
+  detectSharedPoolRatioOverflow,
 } from "@/lib/schemas/inventory"
 import { describe, expect, it } from "vitest"
 
@@ -214,5 +223,171 @@ describe("inventory 店铺库存上报规则与仓库国家/区域 Schema", () =
       configured: true,
     }
     expect(ShopInventoryRuleResponseSchema.parse(rule)).toEqual(rule)
+  })
+
+  it("strictly validates channel inventory, SKU overrides, flows, sellable query, reconcile response, and pool ratio overflow", () => {
+    expect(ChannelRecalcTriggerReasonSchema.options).toContain("MANUAL_RECONCILE")
+
+    const skuRule = {
+      id: 10,
+      shopCode: "SHOP-A",
+      skuCode: "SKU-1",
+      modeOverride: "EXCLUSIVE",
+      exclusiveQuota: 50,
+      exclusivePriority: 10,
+      shareRatioOverride: null,
+      safetyStockOverride: 2,
+      reportEnabledOverride: true,
+      createdAt: null,
+      updatedAt: null,
+    }
+    expect(ShopSkuInventoryRuleResponseSchema.parse(skuRule)).toEqual(skuRule)
+    expect(ShopSkuInventoryRuleResponseSchema.safeParse({ ...skuRule, extra: 1 }).success).toBe(
+      false,
+    )
+
+    const central = {
+      skuCode: "SKU-1",
+      scopeKey: "REGION:NA",
+      centralAvailableQty: 100,
+      totalLockedQty: 5,
+      totalInTransitQty: 2,
+      totalUnavailableQty: 1,
+      warehouses: [
+        {
+          warehouseCode: "WH-US-1",
+          warehouseName: "美西仓",
+          regionCode: "NA",
+          availableQty: 100,
+          lockedQty: 5,
+          inTransitQty: 2,
+          unavailableQty: 1,
+        },
+      ],
+    }
+    expect(CentralInventoryResponseSchema.parse(central)).toEqual(central)
+
+    const logical = {
+      id: 1,
+      shopCode: "SHOP-A",
+      skuCode: "SKU-1",
+      scopeKey: "GLOBAL",
+      logicalMode: "SHARED_POOL",
+      centralQty: 100,
+      allocatedQty: 60,
+      ratioNormalized: true,
+      calcVersion: 2,
+      updatedAt: "2026-12-08T10:00:00",
+    }
+    expect(LogicalInventoryResponseSchema.parse(logical)).toEqual(logical)
+
+    const flow = {
+      id: 2,
+      shopCode: "SHOP-A",
+      skuCode: "SKU-1",
+      scopeKey: "GLOBAL",
+      logicalMode: "SHARED_POOL",
+      qtyBefore: 0,
+      qtyAfter: 60,
+      delta: 60,
+      centralQty: 100,
+      triggerReason: "INVENTORY_CHANGED",
+      referenceCode: "IB-1",
+      createdAt: "2026-12-08T10:00:00",
+    }
+    expect(LogicalInventoryFlowResponseSchema.parse(flow)).toEqual(flow)
+
+    const warning = {
+      scopeKeyA: "GLOBAL",
+      shopCodesA: ["SHOP-B"],
+      scopeKeyB: "REGION:NA",
+      shopCodesB: ["SHOP-A"],
+      overlappingWarehouseCodes: ["WH-US-1"],
+    }
+    expect(CrossPoolOverlapWarningSchema.parse(warning)).toEqual(warning)
+
+    const sellableQuery = {
+      snapshots: {
+        content: [
+          {
+            id: 3,
+            shopCode: "SHOP-A",
+            platformSku: "PSKU-1",
+            skuCode: "SKU-1",
+            salesPlatform: "AMAZON",
+            sellableSource: "LOGICAL",
+            scopeKey: "GLOBAL",
+            baseQty: 60,
+            safetyStock: 5,
+            sellableQty: 55,
+            lastDispatchedQty: 55,
+            reportVersion: 1,
+            lastCalculatedAt: "2026-12-08T10:00:00",
+            lastDispatchedAt: "2026-12-08T10:00:01",
+            updatedAt: "2026-12-08T10:00:01",
+          },
+        ],
+        total: 1,
+        page: 0,
+        size: 20,
+      },
+      crossPoolWarnings: [warning],
+    }
+    expect(SellableInventoryQueryResponseSchema.parse(sellableQuery)).toEqual(sellableQuery)
+
+    const reconcileResp = {
+      triggeredSkus: 2,
+      recalculatedSkus: 2,
+      dispatchedReports: 3,
+      skippedReports: 1,
+      failedSkus: [],
+    }
+    expect(ChannelReconcileResponseSchema.parse(reconcileResp)).toEqual(reconcileResp)
+
+    const warnings = detectSharedPoolRatioOverflow([
+      {
+        id: 1,
+        shopCode: "SHOP-A",
+        logicalStockMode: "SHARED_POOL",
+        shareRatio: 0.7,
+        sellableSource: "LOGICAL",
+        warehouseRegions: ["NA"],
+        warehouseCodes: [],
+        safetyStock: 0,
+        reportEnabled: true,
+        configured: true,
+      },
+      {
+        id: 2,
+        shopCode: "SHOP-B",
+        logicalStockMode: "SHARED_POOL",
+        shareRatio: 0.5,
+        sellableSource: "LOGICAL",
+        warehouseRegions: ["NA"],
+        warehouseCodes: [],
+        safetyStock: 0,
+        reportEnabled: true,
+        configured: true,
+      },
+      {
+        id: 3,
+        shopCode: "SHOP-C",
+        logicalStockMode: "SHARED_POOL",
+        shareRatio: 0.4,
+        sellableSource: "LOGICAL",
+        warehouseRegions: [],
+        warehouseCodes: ["WH-1"],
+        safetyStock: 0,
+        reportEnabled: true,
+        configured: true,
+      },
+    ])
+    expect(warnings).toEqual([
+      {
+        scopeKey: "REGION:NA",
+        totalRatio: 1.2,
+        shopCodes: ["SHOP-A", "SHOP-B"],
+      },
+    ])
   })
 })

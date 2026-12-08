@@ -48,6 +48,7 @@ import { Route as AuthedInventoryTransactionsIndexRouteImport } from './routes/_
 import { Route as AuthedInventoryShopRulesIndexRouteImport } from './routes/_authed/inventory/shop-rules/index'
 import { Route as AuthedInventoryOutboundOrdersIndexRouteImport } from './routes/_authed/inventory/outbound-orders/index'
 import { Route as AuthedInventoryInboundOrdersIndexRouteImport } from './routes/_authed/inventory/inbound-orders/index'
+import { Route as AuthedInventoryChannelStockIndexRouteImport } from './routes/_authed/inventory/channel-stock/index'
 import { Route as AuthedGoodsSpusIndexRouteImport } from './routes/_authed/goods/spus/index'
 import { Route as AuthedGoodsSkusIndexRouteImport } from './routes/_authed/goods/skus/index'
 import { Route as AuthedGoodsCategoriesIndexRouteImport } from './routes/_authed/goods/categories/index'
@@ -288,6 +289,12 @@ const AuthedInventoryInboundOrdersIndexRoute =
     path: '/inventory/inbound-orders/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedInventoryChannelStockIndexRoute =
+  AuthedInventoryChannelStockIndexRouteImport.update({
+    id: '/inventory/channel-stock/',
+    path: '/inventory/channel-stock/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedGoodsSpusIndexRoute = AuthedGoodsSpusIndexRouteImport.update({
   id: '/goods/spus/',
   path: '/goods/spus/',
@@ -457,6 +464,7 @@ export interface FileRoutesByFullPath {
   '/goods/categories/': typeof AuthedGoodsCategoriesIndexRoute
   '/goods/skus/': typeof AuthedGoodsSkusIndexRoute
   '/goods/spus/': typeof AuthedGoodsSpusIndexRoute
+  '/inventory/channel-stock/': typeof AuthedInventoryChannelStockIndexRoute
   '/inventory/inbound-orders/': typeof AuthedInventoryInboundOrdersIndexRoute
   '/inventory/outbound-orders/': typeof AuthedInventoryOutboundOrdersIndexRoute
   '/inventory/shop-rules/': typeof AuthedInventoryShopRulesIndexRoute
@@ -520,6 +528,7 @@ export interface FileRoutesByTo {
   '/goods/categories': typeof AuthedGoodsCategoriesIndexRoute
   '/goods/skus': typeof AuthedGoodsSkusIndexRoute
   '/goods/spus': typeof AuthedGoodsSpusIndexRoute
+  '/inventory/channel-stock': typeof AuthedInventoryChannelStockIndexRoute
   '/inventory/inbound-orders': typeof AuthedInventoryInboundOrdersIndexRoute
   '/inventory/outbound-orders': typeof AuthedInventoryOutboundOrdersIndexRoute
   '/inventory/shop-rules': typeof AuthedInventoryShopRulesIndexRoute
@@ -585,6 +594,7 @@ export interface FileRoutesById {
   '/_authed/goods/categories/': typeof AuthedGoodsCategoriesIndexRoute
   '/_authed/goods/skus/': typeof AuthedGoodsSkusIndexRoute
   '/_authed/goods/spus/': typeof AuthedGoodsSpusIndexRoute
+  '/_authed/inventory/channel-stock/': typeof AuthedInventoryChannelStockIndexRoute
   '/_authed/inventory/inbound-orders/': typeof AuthedInventoryInboundOrdersIndexRoute
   '/_authed/inventory/outbound-orders/': typeof AuthedInventoryOutboundOrdersIndexRoute
   '/_authed/inventory/shop-rules/': typeof AuthedInventoryShopRulesIndexRoute
@@ -650,6 +660,7 @@ export interface FileRouteTypes {
     | '/goods/categories/'
     | '/goods/skus/'
     | '/goods/spus/'
+    | '/inventory/channel-stock/'
     | '/inventory/inbound-orders/'
     | '/inventory/outbound-orders/'
     | '/inventory/shop-rules/'
@@ -713,6 +724,7 @@ export interface FileRouteTypes {
     | '/goods/categories'
     | '/goods/skus'
     | '/goods/spus'
+    | '/inventory/channel-stock'
     | '/inventory/inbound-orders'
     | '/inventory/outbound-orders'
     | '/inventory/shop-rules'
@@ -777,6 +789,7 @@ export interface FileRouteTypes {
     | '/_authed/goods/categories/'
     | '/_authed/goods/skus/'
     | '/_authed/goods/spus/'
+    | '/_authed/inventory/channel-stock/'
     | '/_authed/inventory/inbound-orders/'
     | '/_authed/inventory/outbound-orders/'
     | '/_authed/inventory/shop-rules/'
@@ -1087,6 +1100,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedInventoryInboundOrdersIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/inventory/channel-stock/': {
+      id: '/_authed/inventory/channel-stock/'
+      path: '/inventory/channel-stock'
+      fullPath: '/inventory/channel-stock/'
+      preLoaderRoute: typeof AuthedInventoryChannelStockIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/goods/spus/': {
       id: '/_authed/goods/spus/'
       path: '/goods/spus'
@@ -1284,6 +1304,7 @@ interface AuthedRouteChildren {
   AuthedGoodsCategoriesIndexRoute: typeof AuthedGoodsCategoriesIndexRoute
   AuthedGoodsSkusIndexRoute: typeof AuthedGoodsSkusIndexRoute
   AuthedGoodsSpusIndexRoute: typeof AuthedGoodsSpusIndexRoute
+  AuthedInventoryChannelStockIndexRoute: typeof AuthedInventoryChannelStockIndexRoute
   AuthedInventoryInboundOrdersIndexRoute: typeof AuthedInventoryInboundOrdersIndexRoute
   AuthedInventoryOutboundOrdersIndexRoute: typeof AuthedInventoryOutboundOrdersIndexRoute
   AuthedInventoryShopRulesIndexRoute: typeof AuthedInventoryShopRulesIndexRoute
@@ -1350,6 +1371,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedGoodsCategoriesIndexRoute: AuthedGoodsCategoriesIndexRoute,
   AuthedGoodsSkusIndexRoute: AuthedGoodsSkusIndexRoute,
   AuthedGoodsSpusIndexRoute: AuthedGoodsSpusIndexRoute,
+  AuthedInventoryChannelStockIndexRoute: AuthedInventoryChannelStockIndexRoute,
   AuthedInventoryInboundOrdersIndexRoute:
     AuthedInventoryInboundOrdersIndexRoute,
   AuthedInventoryOutboundOrdersIndexRoute:

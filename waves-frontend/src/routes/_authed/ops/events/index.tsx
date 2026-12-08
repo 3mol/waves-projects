@@ -45,7 +45,7 @@ import {
 import { paginationSearchSchema } from "@/lib/search"
 import { cn, formatDateTime } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, redirect } from "@tanstack/react-router"
 import { RefreshCwIcon, SearchIcon, XIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
@@ -105,7 +105,7 @@ function formatOpsError(error: Error | null): Error | null {
 
 function OpsEventsPage() {
   const search = Route.useSearch()
-  const navigate = useNavigate()
+  const navigate = Route.useNavigate()
   const queryClient = useQueryClient()
 
   const activeTab = search.tab ?? "dlt"

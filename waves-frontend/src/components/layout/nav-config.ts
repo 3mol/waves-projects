@@ -95,6 +95,11 @@ export const navSections: NavSection[] = [
             permission: "inventory:shop_rule:read",
           },
           {
+            label: "渠道库存与可售监控",
+            to: "/inventory/channel-stock",
+            permission: "inventory:channel:read",
+          },
+          {
             label: "入库单",
             to: "/inventory/inbound-orders",
             permission: "inventory:inbound:read",
