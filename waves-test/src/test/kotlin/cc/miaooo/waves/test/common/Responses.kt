@@ -1,5 +1,7 @@
 package cc.miaooo.waves.test.common
 
+import cc.miaooo.waves.common.dto.PageResponse
+
 /** Local response DTOs. Only fields the tests actually assert on. */
 
 data class CategoryResponse(
@@ -367,4 +369,99 @@ data class ImportQuotaBatchResultResponse(
     val succeeded: Boolean = false,
     val code: Int? = null,
     val message: String? = null
+)
+
+data class CentralInventoryDto(
+    val skuCode: String = "",
+    val scopeKey: String = "",
+    val centralAvailableQty: Int = 0,
+    val totalLockedQty: Int = 0,
+    val totalInTransitQty: Int = 0,
+    val totalUnavailableQty: Int = 0,
+)
+
+data class LogicalInventoryDto(
+    val id: Long? = null,
+    val shopCode: String = "",
+    val skuCode: String = "",
+    val scopeKey: String = "",
+    val logicalMode: String = "DISABLED",
+    val centralQty: Int = 0,
+    val allocatedQty: Int = 0,
+    val ratioNormalized: Boolean = false,
+    val calcVersion: Long = 0L,
+)
+
+data class LogicalInventoryFlowDto(
+    val id: Long? = null,
+    val shopCode: String = "",
+    val skuCode: String = "",
+    val scopeKey: String = "",
+    val qtyBefore: Int = 0,
+    val qtyAfter: Int = 0,
+    val delta: Int = 0,
+    val triggerReason: String = "",
+    val referenceCode: String? = null,
+)
+
+data class SellableInventorySnapshotDto(
+    val id: Long? = null,
+    val shopCode: String = "",
+    val platformSku: String = "",
+    val skuCode: String = "",
+    val salesPlatform: String = "",
+    val sellableSource: String = "",
+    val scopeKey: String = "",
+    val baseQty: Int = 0,
+    val safetyStock: Int = 0,
+    val sellableQty: Int = 0,
+    val lastDispatchedQty: Int? = null,
+    val reportVersion: Long = 0L,
+)
+
+data class SellableInventoryQueryDto(
+    val snapshots: PageResponse<SellableInventorySnapshotDto> = PageResponse(emptyList(), 0, 0, 20),
+)
+
+data class ChannelReconcileDto(
+    val triggeredSkus: Int = 0,
+    val recalculatedSkus: Int = 0,
+    val dispatchedReports: Int = 0,
+    val skippedReports: Int = 0,
+    val failedSkus: List<String> = emptyList(),
+)
+
+data class InventoryReportStateDto(
+    val id: Long? = null,
+    val shopCode: String = "",
+    val platformSku: String = "",
+    val salesPlatform: String = "",
+    val skuCode: String = "",
+    val lastAppliedVersion: Long = 0L,
+    val lastReportedQty: Int? = null,
+    val lastStatus: String = "",
+    val lastExternalRequestId: String? = null,
+)
+
+data class InventoryReportRecordDto(
+    val id: Long? = null,
+    val reportRequestId: String = "",
+    val shopCode: String = "",
+    val platformSku: String = "",
+    val skuCode: String = "",
+    val sellableQty: Int = 0,
+    val reportVersion: Long = 0L,
+    val forceReport: Boolean = false,
+    val status: String = "",
+    val adapterName: String = "",
+)
+
+data class MockPlatformStockDto(
+    val shopCode: String = "",
+    val platformSku: String = "",
+    val skuCode: String = "",
+    val salesPlatform: String = "",
+    val sellableQty: Int = 0,
+    val reportVersion: Long = 0L,
+    val externalRequestId: String = "",
 )

@@ -1,6 +1,8 @@
 import {
+  DLT_OPS_SERVICES,
   DeadLetterRecordSchema,
   DltReplayBatchResultSchema,
+  OUTBOX_OPS_SERVICES,
   OutboxRecordSchema,
   extractTraceIdFromTraceparent,
   formatPayloadJson,
@@ -84,5 +86,20 @@ describe("ops schemas and helpers", () => {
       "BusinessException",
     )
     expect(shortExceptionClass(null)).toBe("—")
+  })
+
+  it("includes waves-goods, waves-inventory and waves-order-sync in ops service registries", () => {
+    const outboxMap = Object.fromEntries(OUTBOX_OPS_SERVICES.map((s) => [s.code, s.topics]))
+    expect(outboxMap["waves-goods"]).toContain("GoodsListingChanged")
+    expect(outboxMap["waves-inventory"]).toContain("InventoryAvailableChanged")
+    expect(outboxMap["waves-inventory"]).toContain("SellableInventoryReportRequested")
+
+    const dltMap = Object.fromEntries(DLT_OPS_SERVICES.map((s) => [s.code, s.topics]))
+    expect(dltMap["waves-inventory"]).toEqual([
+      "ShipmentCompleted",
+      "InventoryAvailableChanged",
+      "GoodsListingChanged",
+    ])
+    expect(dltMap["waves-order-sync"]).toEqual(["SellableInventoryReportRequested"])
   })
 })

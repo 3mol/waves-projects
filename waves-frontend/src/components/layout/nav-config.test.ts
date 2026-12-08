@@ -51,6 +51,19 @@ describe("filterNavSections & findFirstPermittedRoute", () => {
     expect(iamFiltered[0]?.groups.map((g) => g.label)).toEqual(["权限与账号"])
     expect(iamFiltered[0]?.groups[0]?.children.map((c) => c.to)).toEqual(["/system/users"])
     expect(findFirstPermittedRoute(iamUsersOnly)).toBe("/system/users")
+
+    const channelOnly = {
+      userCode: "U-CH",
+      username: "channel_viewer",
+      displayName: "渠道库存查看",
+      roles: ["CUSTOM"],
+      permissions: ["inventory:channel:read"],
+    }
+    const chFiltered = filterNavSections(navSections, channelOnly)
+    expect(chFiltered[0]?.groups[0]?.children.map((c) => c.to)).toEqual([
+      "/inventory/channel-stock",
+    ])
+    expect(findFirstPermittedRoute(channelOnly)).toBe("/inventory/channel-stock")
   })
 
   it("returns empty list and /403 fallback for unauthenticated or zero-permission users", () => {

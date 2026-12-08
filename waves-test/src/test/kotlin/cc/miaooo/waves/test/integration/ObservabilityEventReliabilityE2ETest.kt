@@ -61,9 +61,12 @@ class ObservabilityEventReliabilityE2ETest {
             .isEqualTo(403)
 
         val opsReadPaths = listOf(
+            "/api/ops/waves-goods/outbox?page=0&size=5",
+            "/api/ops/waves-inventory/outbox?page=0&size=5",
+            "/api/ops/waves-inventory/dlt?page=0&size=5",
             "/api/ops/waves-order/outbox?page=0&size=5",
             "/api/ops/waves-order/dlt?page=0&size=5",
-            "/api/ops/waves-inventory/dlt?page=0&size=5",
+            "/api/ops/waves-order-sync/dlt?page=0&size=5",
             "/api/ops/waves-settlement/dlt?page=0&size=5",
             "/api/ops/waves-transfer/outbox?page=0&size=5",
             "/api/ops/waves-purchase/outbox?page=0&size=5",
