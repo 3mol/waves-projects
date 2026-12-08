@@ -51,6 +51,8 @@ services:
   waves-postgres:
     image: postgres:16-alpine
     container_name: waves-postgres
+    # 11 个持久化微服务 × Hikari 默认 10 连接 = 110，超过 Postgres 默认 max_connections=100（非超管仅 97）
+    command: ["postgres", "-c", "max_connections=300"]
     ports:
       - "5432:5432"
     environment:
