@@ -69,10 +69,12 @@ data class PersistencePlan(
 object SmokeConfig {
     val EXPECTED_DATABASES: List<String> = listOf(
         "waves_auth",
+        "waves_base",
         "waves_goods",
         "waves_inventory",
         "waves_logistics",
         "waves_order",
+        "waves_order_sync",
         "waves_purchase",
         "waves_settlement",
         "waves_task",

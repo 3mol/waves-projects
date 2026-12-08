@@ -1,11 +1,20 @@
 import {
   adjustInventory,
+  deleteShopSkuInventoryRule,
   getInventory,
   getShopInventoryRule,
+  listCentralInventory,
+  listCrossPoolOverlaps,
   listInboundOrders,
+  listLogicalInventory,
+  listLogicalInventoryFlows,
+  listSellableInventory,
   listShopInventoryRules,
+  listShopSkuInventoryRules,
   listWarehouses,
+  reconcileChannelInventory,
   upsertShopInventoryRule,
+  upsertShopSkuInventoryRule,
 } from "@/lib/api/inventory"
 import type { AdjustmentRequest } from "@/lib/schemas/inventory"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -149,5 +158,85 @@ describe("inventory 店铺库存规则与仓库国家/区域 API", () => {
     })
     expect(String(putMock.mock.calls[0]?.[0])).toBe("/api/inventory/shop-rules/AMZ-US-01")
     expect(putMock.mock.calls[0]?.[1]?.method).toBe("PUT")
+  })
+
+  it("SKU 级覆写与渠道库存查询/对账 API 路由及参数正确", async () => {
+    const skuRule = {
+      id: 1,
+      shopCode: "SHOP-A",
+      skuCode: "SKU-1",
+      modeOverride: "EXCLUSIVE",
+      exclusiveQuota: 50,
+      exclusivePriority: 10,
+      shareRatioOverride: null,
+      safetyStockOverride: 2,
+      reportEnabledOverride: true,
+      createdAt: null,
+      updatedAt: null,
+    }
+    const listSkuMock = stubFetchOk([skuRule])
+    expect(await listShopSkuInventoryRules("SHOP-A", "SKU-1")).toEqual([skuRule])
+    expect(String(listSkuMock.mock.calls[0]?.[0])).toBe(
+      "/api/inventory/shop-sku-rules?shopCode=SHOP-A&skuCode=SKU-1",
+    )
+
+    const putSkuMock = stubFetchOk(skuRule)
+    await upsertShopSkuInventoryRule("SHOP-A", "SKU-1", {
+      modeOverride: "EXCLUSIVE",
+      exclusiveQuota: 50,
+      exclusivePriority: 10,
+    })
+    expect(String(putSkuMock.mock.calls[0]?.[0])).toBe("/api/inventory/shop-sku-rules/SHOP-A/SKU-1")
+    expect(putSkuMock.mock.calls[0]?.[1]?.method).toBe("PUT")
+
+    const delSkuMock = stubFetchOk(null)
+    await expect(deleteShopSkuInventoryRule("SHOP-A", "SKU-1")).resolves.toBeNull()
+    expect(delSkuMock.mock.calls[0]?.[1]?.method).toBe("DELETE")
+
+    const centralMock = stubFetchOk({ content: [], total: 0, page: 0, size: 20 })
+    await listCentralInventory(0, 20, { skuCode: "SKU-1", warehouseRegions: ["NA", "EU"] })
+    expect(String(centralMock.mock.calls[0]?.[0])).toBe(
+      "/api/inventory/channel/central?page=0&size=20&skuCode=SKU-1&warehouseRegions=NA&warehouseRegions=EU",
+    )
+
+    const logicalMock = stubFetchOk({ content: [], total: 0, page: 0, size: 20 })
+    await listLogicalInventory(0, 20, { shopCode: "SHOP-A", scopeKey: "GLOBAL" })
+    expect(String(logicalMock.mock.calls[0]?.[0])).toBe(
+      "/api/inventory/channel/logical?page=0&size=20&shopCode=SHOP-A&scopeKey=GLOBAL",
+    )
+
+    const flowMock = stubFetchOk({ content: [], total: 0, page: 0, size: 10 })
+    await listLogicalInventoryFlows(0, 10, { skuCode: "SKU-1" })
+    expect(String(flowMock.mock.calls[0]?.[0])).toBe(
+      "/api/inventory/channel/logical/flows?page=0&size=10&skuCode=SKU-1",
+    )
+
+    const overlapMock = stubFetchOk([])
+    expect(await listCrossPoolOverlaps()).toEqual([])
+    expect(String(overlapMock.mock.calls[0]?.[0])).toBe("/api/inventory/channel/overlaps")
+
+    const sellablePayload = {
+      snapshots: { content: [], total: 0, page: 0, size: 20 },
+      crossPoolWarnings: [],
+    }
+    const sellableMock = stubFetchOk(sellablePayload)
+    expect(await listSellableInventory(0, 20, { shopCode: "SHOP-A" })).toEqual(sellablePayload)
+    expect(String(sellableMock.mock.calls[0]?.[0])).toBe(
+      "/api/inventory/channel/sellable?page=0&size=20&shopCode=SHOP-A",
+    )
+
+    const reconcileResp = {
+      triggeredSkus: 1,
+      recalculatedSkus: 1,
+      dispatchedReports: 1,
+      skippedReports: 0,
+      failedSkus: [],
+    }
+    const recMock = stubFetchOk(reconcileResp)
+    expect(await reconcileChannelInventory({ skuCode: "SKU-1", forceReport: true })).toEqual(
+      reconcileResp,
+    )
+    expect(String(recMock.mock.calls[0]?.[0])).toBe("/api/inventory/channel/reconcile")
+    expect(recMock.mock.calls[0]?.[1]?.method).toBe("POST")
   })
 })

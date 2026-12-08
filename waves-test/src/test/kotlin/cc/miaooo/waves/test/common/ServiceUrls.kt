@@ -45,6 +45,9 @@ object ServiceUrls {
     val BASE: String
         get() = resolve("base.url", "http://localhost:8084")
 
+    val ORDER_SYNC: String
+        get() = resolve("order-sync.url", "http://localhost:8090")
+
     private fun resolve(prop: String, default: String): String =
         if (USE_GATEWAY) GATEWAY else System.getProperty(prop, default).trimEnd('/')
 }
@@ -63,6 +66,7 @@ class TestFixture(
     private val settlement: TestClient = TestClient.forService(ServiceUrls.SETTLEMENT),
     private val transfer: TestClient = TestClient.forService(ServiceUrls.TRANSFER),
     private val base: TestClient = TestClient.forService(ServiceUrls.BASE),
+    private val orderSync: TestClient = TestClient.forService(ServiceUrls.ORDER_SYNC),
 ) {
     private val runId: String = System.currentTimeMillis().toString(36) +
         (1..4).map { ('a'..'z').random() }.joinToString("")
@@ -131,8 +135,8 @@ class TestFixture(
         } else {
             createShop(prefix, salesPlatform)
         },
+        platformSku: String = "PSKU-${code(prefix)}",
     ): String {
-        val platformSku = "PSKU-${code(prefix)}"
         val salesId = "SID-${code(prefix)}"
         val created = goods.post<GoodsResponse>(
             "/api/goods",
@@ -156,12 +160,22 @@ class TestFixture(
         return platformSku
     }
 
-    fun createWarehouse(prefix: String, name: String = prefix): String {
+    fun createWarehouse(
+        prefix: String,
+        name: String = prefix,
+        countryCode: String? = null,
+        regionCode: String? = null,
+    ): String {
         val whCode = "WH-${code(prefix)}"
-        inventory.post<Map<String, Any>>(
-            "/api/warehouse",
-            mapOf("code" to whCode, "name" to name, "address" to "测试地址", "type" to "SELF_OWNED")
+        val payload = linkedMapOf<String, Any>(
+            "code" to whCode,
+            "name" to name,
+            "address" to "测试地址",
+            "type" to "SELF_OWNED",
         )
+        if (!countryCode.isNullOrBlank()) payload["countryCode"] = countryCode
+        if (!regionCode.isNullOrBlank()) payload["regionCode"] = regionCode
+        inventory.post<Map<String, Any>>("/api/warehouse", payload)
         return whCode
     }
 
@@ -460,6 +474,7 @@ class TestFixture(
                 settlement = gateway,
                 transfer = gateway,
                 base = gateway,
+                orderSync = gateway,
             )
     }
 }

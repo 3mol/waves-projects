@@ -11,17 +11,20 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { B2Badge, B2PageHeader } from "@/features/common/b2"
+import { ShopSkuRulesSheet } from "@/features/inventory/shop-sku-rules-sheet"
 import { ApiError } from "@/lib/api/client"
 import { upsertShopInventoryRule } from "@/lib/api/inventory"
 import { useActiveShops, useDictOptions } from "@/lib/queries/use-base"
-import { useShopInventoryRuleList } from "@/lib/queries/use-inventory"
-import type {
-  LogicalStockMode,
-  SellableStockSource,
-  ShopInventoryRuleResponse,
+import { useCrossPoolOverlaps, useShopInventoryRuleList } from "@/lib/queries/use-inventory"
+import {
+  type LogicalStockMode,
+  type SellableStockSource,
+  type ShopInventoryRuleResponse,
+  detectSharedPoolRatioOverflow,
 } from "@/lib/schemas/inventory"
 import { useQueryClient } from "@tanstack/react-query"
-import { createFileRoute } from "@tanstack/react-router"
+import { Link, createFileRoute } from "@tanstack/react-router"
+import { AlertTriangleIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
@@ -49,18 +52,22 @@ function ShopInventoryRulesPage() {
   const queryClient = useQueryClient()
   const shopsQuery = useActiveShops()
   const rulesQuery = useShopInventoryRuleList()
+  const overlapsQuery = useCrossPoolOverlaps()
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editShopCode, setEditShopCode] = useState<string>("")
   const [editInitial, setEditInitial] = useState<ShopInventoryRuleResponse | null>(null)
+  const [skuSheetShop, setSkuSheetShop] = useState<string>("")
+  const [skuSheetOpen, setSkuSheetOpen] = useState(false)
 
-  const ruleMap = new Map((rulesQuery.data ?? []).map((r) => [r.shopCode, r]))
+  const rules = rulesQuery.data ?? []
+  const ruleMap = new Map(rules.map((r) => [r.shopCode, r]))
   const shopCodes = Array.from(
-    new Set([
-      ...(shopsQuery.data ?? []).map((s) => s.shopCode),
-      ...(rulesQuery.data ?? []).map((r) => r.shopCode),
-    ]),
+    new Set([...(shopsQuery.data ?? []).map((s) => s.shopCode), ...rules.map((r) => r.shopCode)]),
   ).sort()
+
+  const ratioOverflows = detectSharedPoolRatioOverflow(rules)
+  const crossPoolOverlaps = overlapsQuery.data ?? []
 
   function openEdit(shopCode: string) {
     setEditShopCode(shopCode)
@@ -68,8 +75,14 @@ function ShopInventoryRulesPage() {
     setDialogOpen(true)
   }
 
+  function openSkuSheet(shopCode: string) {
+    setSkuSheetShop(shopCode)
+    setSkuSheetOpen(true)
+  }
+
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: ["inventory-shop-rules"] })
+    void queryClient.invalidateQueries({ queryKey: ["inventory-channel-overlaps"] })
   }
 
   return (
@@ -77,19 +90,54 @@ function ShopInventoryRulesPage() {
       <B2PageHeader
         title="店铺库存上报规则"
         actions={
-          <PermissionGate permission="inventory:shop_rule:write">
-            <Button
-              onClick={() => {
-                setEditShopCode("")
-                setEditInitial(null)
-                setDialogOpen(true)
-              }}
-            >
-              配置店铺规则
+          <>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/inventory/channel-stock">渠道库存监控</Link>
             </Button>
-          </PermissionGate>
+            <PermissionGate permission="inventory:shop_rule:write">
+              <Button
+                onClick={() => {
+                  setEditShopCode("")
+                  setEditInitial(null)
+                  setDialogOpen(true)
+                }}
+              >
+                配置店铺规则
+              </Button>
+            </PermissionGate>
+          </>
         }
       />
+
+      {ratioOverflows.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 space-y-1">
+          <div className="flex items-center gap-1.5 font-semibold">
+            <AlertTriangleIcon className="size-4 text-amber-600" />
+            同池共享比例和超限提醒（分配引擎将自动按比例归一化防止超卖，建议检查修正）
+          </div>
+          {ratioOverflows.map((w) => (
+            <div key={w.scopeKey} className="font-mono">
+              分池 [{w.scopeKey}] 比例合计 = {w.totalRatio}（&gt; 1.0），涉及店铺：
+              {w.shopCodes.join(", ")}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {crossPoolOverlaps.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 space-y-1">
+          <div className="flex items-center gap-1.5 font-semibold">
+            <AlertTriangleIcon className="size-4 text-amber-600" />
+            跨池物理仓重叠提示（同一物理仓被多个不同 scopeKey 逻辑池重复覆盖，存在超卖风险）
+          </div>
+          {crossPoolOverlaps.map((o) => (
+            <div key={`${o.scopeKeyA}::${o.scopeKeyB}`} className="font-mono">
+              [{o.scopeKeyA}]（{o.shopCodesA.join(", ")}）与 [{o.scopeKeyB}]（
+              {o.shopCodesB.join(", ")}）共享启用仓：{o.overlappingWarehouseCodes.join(", ")}
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="rounded-lg border bg-card p-4">
         {rulesQuery.isLoading || shopsQuery.isLoading ? (
@@ -140,7 +188,12 @@ function ShopInventoryRulesPage() {
                           labels={REPORT_LABELS}
                         />
                       </td>
-                      <td className="px-3 py-2 text-right">
+                      <td className="px-3 py-2 text-right whitespace-nowrap">
+                        <PermissionGate permission="inventory:shop_rule:read">
+                          <Button variant="ghost" size="sm" onClick={() => openSkuSheet(code)}>
+                            SKU 覆写
+                          </Button>
+                        </PermissionGate>
                         <PermissionGate permission="inventory:shop_rule:write">
                           <Button variant="ghost" size="sm" onClick={() => openEdit(code)}>
                             配置
@@ -162,6 +215,12 @@ function ShopInventoryRulesPage() {
         shopCode={editShopCode}
         initial={editInitial}
         onSaved={refresh}
+      />
+
+      <ShopSkuRulesSheet
+        shopCode={skuSheetShop}
+        open={skuSheetOpen}
+        onOpenChange={setSkuSheetOpen}
       />
     </div>
   )

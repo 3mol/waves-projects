@@ -4,15 +4,23 @@ import {
   getInboundOrderStats,
   getOutboundOrder,
   getOutboundOrderStats,
+  listCentralInventory,
+  listCrossPoolOverlaps,
   listInboundOrders,
   listInventory,
   listInventoryTransactions,
+  listLogicalInventory,
+  listLogicalInventoryFlows,
   listOutboundOrders,
+  listSellableInventory,
   listShopInventoryRules,
+  listShopSkuInventoryRules,
   listWarehouses,
+  reconcileChannelInventory,
 } from "@/lib/api/inventory"
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
-import { useQuery } from "@tanstack/react-query"
+import type { ChannelReconcileRequest } from "@/lib/schemas/inventory"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 export function useInventoryList() {
   return usePagedQuery({
@@ -108,5 +116,116 @@ export function useShopInventoryRuleList() {
   return useQuery({
     queryKey: ["inventory-shop-rules"],
     queryFn: () => listShopInventoryRules(),
+  })
+}
+
+export function useShopSkuInventoryRuleList(shopCode?: string, skuCode?: string, enabled = true) {
+  return useQuery({
+    queryKey: ["inventory-shop-sku-rules", { shopCode: shopCode ?? "", skuCode: skuCode ?? "" }],
+    queryFn: () => listShopSkuInventoryRules(shopCode, skuCode),
+    enabled,
+  })
+}
+
+export function useCrossPoolOverlaps(enabled = true) {
+  return useQuery({
+    queryKey: ["inventory-channel-overlaps"],
+    queryFn: () => listCrossPoolOverlaps(),
+    enabled,
+  })
+}
+
+export function useCentralInventoryList(
+  filters: { skuCode?: string; warehouseRegions?: string[]; warehouseCodes?: string[] },
+  enabled = true,
+) {
+  return usePagedQuery({
+    queryKey: [
+      "inventory-channel-central",
+      {
+        skuCode: filters.skuCode ?? "",
+        regions: (filters.warehouseRegions ?? []).join(","),
+        warehouses: (filters.warehouseCodes ?? []).join(","),
+      },
+    ],
+    fetcher: (page, size) => listCentralInventory(page, size, filters),
+    enabled,
+  })
+}
+
+export function useLogicalInventoryList(
+  filters: { shopCode?: string; skuCode?: string; scopeKey?: string },
+  enabled = true,
+) {
+  return usePagedQuery({
+    queryKey: [
+      "inventory-channel-logical",
+      {
+        shopCode: filters.shopCode ?? "",
+        skuCode: filters.skuCode ?? "",
+        scopeKey: filters.scopeKey ?? "",
+      },
+    ],
+    fetcher: (page, size) => listLogicalInventory(page, size, filters),
+    enabled,
+  })
+}
+
+export function useLogicalInventoryFlowList(
+  page: number,
+  size: number,
+  filters: { shopCode?: string; skuCode?: string },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [
+      "inventory-channel-logical-flows",
+      {
+        page,
+        size,
+        shopCode: filters.shopCode ?? "",
+        skuCode: filters.skuCode ?? "",
+      },
+    ],
+    queryFn: () => listLogicalInventoryFlows(page, size, filters),
+    enabled,
+  })
+}
+
+export function useSellableInventoryList(
+  page: number,
+  size: number,
+  filters: { shopCode?: string; skuCode?: string; platformSku?: string },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [
+      "inventory-channel-sellable",
+      {
+        page,
+        size,
+        shopCode: filters.shopCode ?? "",
+        skuCode: filters.skuCode ?? "",
+        platformSku: filters.platformSku ?? "",
+      },
+    ],
+    queryFn: () => listSellableInventory(page, size, filters),
+    enabled,
+  })
+}
+
+export function useReconcileChannelInventory() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (request: ChannelReconcileRequest) => reconcileChannelInventory(request),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["inventory-channel-central"] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-channel-logical"] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-channel-logical-flows"] }),
+        queryClient.invalidateQueries({ queryKey: ["inventory-channel-sellable"] }),
+        queryClient.invalidateQueries({ queryKey: ["order-sync", "inventory-reports"] }),
+      ])
+    },
   })
 }
