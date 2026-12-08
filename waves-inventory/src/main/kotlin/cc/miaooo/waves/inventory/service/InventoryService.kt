@@ -4,22 +4,32 @@ import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.InventoryQtyType
 import cc.miaooo.waves.common.enum.InventoryTxType
+import cc.miaooo.waves.common.event.EventPublisher
+import cc.miaooo.waves.common.event.InventoryAvailableChanged
+import cc.miaooo.waves.common.event.InventoryAvailableChangedPayload
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.entity.Inventory
 import cc.miaooo.waves.inventory.entity.InventoryTransaction
 import cc.miaooo.waves.inventory.repository.InventoryRepository
 import cc.miaooo.waves.inventory.repository.InventoryTransactionRepository
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 
 @Service
 @Transactional
-class InventoryService(
+class InventoryService @Autowired constructor(
     private val inventoryRepository: InventoryRepository,
-    private val transactionRepository: InventoryTransactionRepository
+    private val transactionRepository: InventoryTransactionRepository,
+    private val eventPublisher: EventPublisher? = null,
 ) {
+
+    private val log = LoggerFactory.getLogger(javaClass)
 
     fun list(): List<Inventory> = inventoryRepository.findAll()
 
@@ -407,5 +417,59 @@ class InventoryService(
             this.referenceType = referenceType
         }
         transactionRepository.save(tx)
+        if (qtyType == InventoryQtyType.AVAILABLE && eventPublisher != null) {
+            publishAvailableChanged(
+                warehouseCode = inv.warehouseCode,
+                skuCode = inv.skuCode,
+                txType = txType,
+                availableBefore = balanceBefore,
+                availableAfter = balanceAfter,
+                referenceCode = referenceCode,
+                referenceType = referenceType,
+            )
+        }
+    }
+
+    private fun publishAvailableChanged(
+        warehouseCode: String,
+        skuCode: String,
+        txType: InventoryTxType,
+        availableBefore: Int,
+        availableAfter: Int,
+        referenceCode: String,
+        referenceType: String,
+    ) {
+        val publisher = eventPublisher ?: return
+        val event = InventoryAvailableChanged(
+            aggregateId = skuCode,
+            payload = InventoryAvailableChangedPayload(
+                warehouseCode = warehouseCode,
+                skuCode = skuCode,
+                txType = txType,
+                availableBefore = availableBefore,
+                availableAfter = availableAfter,
+                referenceCode = referenceCode,
+                referenceType = referenceType,
+            ),
+        )
+        if (publisher.isTransactional) {
+            publisher.publish(event)
+            return
+        }
+        val publish: () -> Unit = {
+            runCatching { publisher.publish(event) }
+                .onFailure { log.warn("发布库存可用变动事件失败 sku={}, ref={}: {}", skuCode, referenceCode, it.message) }
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                object : TransactionSynchronization {
+                    override fun afterCommit() {
+                        publish()
+                    }
+                },
+            )
+        } else {
+            publish()
+        }
     }
 }

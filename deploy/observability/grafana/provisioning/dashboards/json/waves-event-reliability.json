@@ -214,6 +214,56 @@
       ],
       "title": "DLT 死信触发、积压与人工重放",
       "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "short" },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 21 },
+      "id": 8,
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "max by (application) (waves_channel_recalc_queue_pending{application=~\"$application\"}) or vector(0)",
+          "legendFormat": "待重算 SKU ({{application}})",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum by (reason, outcome) (increase(waves_channel_recalc_total{application=~\"$application\"}[5m]))",
+          "legendFormat": "重算 {{reason}} ({{outcome}})",
+          "refId": "B"
+        }
+      ],
+      "title": "渠道库存防抖队列与重算吞吐",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "short" },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 21 },
+      "id": 9,
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum by (platform, status) (increase(waves_inventory_report_total{application=~\"$application\"}[5m]))",
+          "legendFormat": "{{platform}} / {{status}}",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum(increase(waves_inventory_report_stale_skipped_total{application=~\"$application\"}[5m])) or vector(0)",
+          "legendFormat": "过期版本跳过",
+          "refId": "B"
+        }
+      ],
+      "title": "平台可售库存上报吞吐与状态",
+      "type": "timeseries"
     }
   ],
   "refresh": "15s",

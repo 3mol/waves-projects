@@ -1,6 +1,6 @@
 # E2E / db-smoke 环境覆盖（配合 deploy/docker-compose.yml 使用）：
 #   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml up -d --wait \
-#     kafka waves-postgres waves-redis waves-auth \
+#     kafka waves-postgres waves-redis waves-auth waves-base \
 #     waves-goods waves-inventory waves-logistics waves-transfer \
 #     waves-order waves-settlement waves-purchase waves-order-sync \
 #     waves-task waves-gateway
@@ -37,6 +37,7 @@ services:
   waves-order-sync:
     environment:
       WAVES_SYNC_MOCK_ENABLED: "false"
+      WAVES_SYNC_INVENTORY_REPORT_MOCK_ENABLED: "true"
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
   waves-task:
     environment:
