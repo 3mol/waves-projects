@@ -1,16 +1,43 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { B2Badge, B2ErrorCard, B2PageHeader, B2Table, SectionTitle } from "@/features/common/b2"
-import { useSyncStatus, useTriggerPlatformSync } from "@/lib/queries/use-sync"
+import { DocRef } from "@/features/common/doc-ref"
+import {
+  useInventoryReportRecords,
+  useInventoryReportStates,
+  useMockPlatformStocks,
+  useSyncStatus,
+  useTriggerPlatformSync,
+} from "@/lib/queries/use-sync"
 import { SalesPlatformLabels } from "@/lib/schemas/common"
-import { SYNC_PLATFORMS, type SalesPlatform, type SyncSnapshot } from "@/lib/schemas/sync"
-import { cn } from "@/lib/utils"
-import { Link, createFileRoute } from "@tanstack/react-router"
-import { Loader2Icon, PlayIcon, RefreshCwIcon } from "lucide-react"
+import {
+  type InventoryReportRecordResponse,
+  type InventoryReportStateResponse,
+  type InventoryReportStatus,
+  InventoryReportStatusLabels,
+  type MockPlatformStockResponse,
+  SYNC_PLATFORMS,
+  type SalesPlatform,
+  type SyncSnapshot,
+} from "@/lib/schemas/sync"
+import { paginationSearchSchema } from "@/lib/search"
+import { cn, formatDateTime } from "@/lib/utils"
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
+import { Loader2Icon, PlayIcon, RefreshCwIcon, SearchIcon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { z } from "zod"
+
+const orderSyncSearchSchema = paginationSearchSchema.extend({
+  tab: z.enum(["orders", "inventory-reports"]).optional(),
+  shopCode: z.string().optional(),
+  platformSku: z.string().optional(),
+  status: z.string().optional(),
+})
 
 export const Route = createFileRoute("/_authed/orders/sync/")({
+  validateSearch: orderSyncSearchSchema,
   component: OrderSyncPage,
 })
 
@@ -50,21 +77,85 @@ function formatDateTimeWithSeconds(iso: string | null | undefined): string {
 }
 
 function OrderSyncPage() {
+  const search = Route.useSearch()
+  const navigate = useNavigate()
+  const activeTab = search.tab ?? "orders"
+
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [triggerLogs, setTriggerLogs] = useState<TriggerLogEntry[]>([])
 
-  const statusQuery = useSyncStatus(autoRefresh)
+  const [shopInput, setShopInput] = useState(search.shopCode ?? "")
+  const [platformSkuInput, setPlatformSkuInput] = useState(search.platformSku ?? "")
+  const [statusInput, setStatusInput] = useState(search.status ?? "")
+  const [statePage, setStatePage] = useState(0)
+  const [stateSize, setStateSize] = useState(10)
+
+  const statusQuery = useSyncStatus(autoRefresh && activeTab === "orders")
   const triggerMutation = useTriggerPlatformSync()
   const triggeringPlatform = triggerMutation.isPending ? triggerMutation.variables : undefined
 
+  const reportStatesQuery = useInventoryReportStates(
+    statePage,
+    stateSize,
+    {
+      shopCode: search.shopCode,
+      platformSku: search.platformSku,
+    },
+    activeTab === "inventory-reports",
+  )
+
+  const parsedRecordStatus =
+    search.status === "SUCCESS" ||
+    search.status === "FAILED" ||
+    search.status === "SKIPPED_STALE" ||
+    search.status === "SKIPPED_UNSUPPORTED"
+      ? (search.status as InventoryReportStatus)
+      : undefined
+
+  const reportRecordsQuery = useInventoryReportRecords(
+    {
+      shopCode: search.shopCode,
+      platformSku: search.platformSku,
+      status: parsedRecordStatus,
+    },
+    activeTab === "inventory-reports",
+  )
+
+  const mockStockQuery = useMockPlatformStocks(
+    {
+      shopCode: search.shopCode,
+      platformSku: search.platformSku,
+    },
+    activeTab === "inventory-reports",
+  )
+
   const statusMap = statusQuery.data ?? {}
-  // 有最近快照的平台优先展示，其余按枚举顺序排列
   const orderedPlatforms = [...SYNC_PLATFORMS].sort((a, b) => {
     const hasA = Boolean(statusMap[a])
     const hasB = Boolean(statusMap[b])
     if (hasA === hasB) return 0
     return hasA ? -1 : 1
   })
+
+  function updateSearch(patch: Partial<z.infer<typeof orderSyncSearchSchema>>) {
+    setStatePage(0)
+    void navigate({
+      to: ".",
+      search: (prev) => ({
+        ...prev,
+        ...patch,
+        page: undefined,
+      }),
+    })
+  }
+
+  function refreshCurrentTab() {
+    if (activeTab === "orders") {
+      void statusQuery.refetch()
+    } else {
+      void Promise.all([reportStatesQuery.refetch(), mockStockQuery.refetch()])
+    }
+  }
 
   async function handleTrigger(platform: SalesPlatform) {
     const label = SalesPlatformLabels[platform] ?? platform
@@ -113,127 +204,435 @@ function OrderSyncPage() {
   return (
     <div className="space-y-5">
       <B2PageHeader
-        title="平台订单同步"
+        title="平台双向同步控制台"
         actions={
           <>
+            {activeTab === "orders" && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-lg"
+                onClick={() => setAutoRefresh((v) => !v)}
+              >
+                <span
+                  className={cn(
+                    "mr-1.5 inline-block size-2 rounded-full",
+                    autoRefresh ? "bg-emerald-500" : "bg-muted-foreground/40",
+                  )}
+                />
+                {autoRefresh ? "自动刷新（5s）" : "自动刷新：关"}
+              </Button>
+            )}
             <Button
               size="sm"
               variant="outline"
               className="rounded-lg"
-              onClick={() => setAutoRefresh((v) => !v)}
-            >
-              <span
-                className={cn(
-                  "mr-1.5 inline-block size-2 rounded-full",
-                  autoRefresh ? "bg-emerald-500" : "bg-muted-foreground/40",
-                )}
-              />
-              {autoRefresh ? "自动刷新（5s）" : "自动刷新：关"}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-lg"
-              disabled={statusQuery.isFetching}
-              onClick={() => statusQuery.refetch()}
+              disabled={statusQuery.isFetching || reportStatesQuery.isFetching}
+              onClick={refreshCurrentTab}
             >
               <RefreshCwIcon
-                className={cn("mr-1.5 size-3.5", statusQuery.isFetching && "animate-spin")}
+                className={cn(
+                  "mr-1.5 size-3.5",
+                  (statusQuery.isFetching || reportStatesQuery.isFetching) && "animate-spin",
+                )}
               />
               刷新状态
             </Button>
             <Button size="sm" variant="outline" className="rounded-lg" asChild>
               <Link to="/orders/sales-orders">查看销售订单</Link>
             </Button>
+            <Button size="sm" variant="outline" className="rounded-lg" asChild>
+              <Link to="/inventory/channel-stock">渠道库存监控</Link>
+            </Button>
           </>
         }
       />
 
-      {statusQuery.isLoading ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 骨架占位卡片
-            <div key={i} className="rounded-xl border bg-card p-5 space-y-4">
-              <div className="bg-muted h-5 w-1/2 animate-pulse rounded" />
-              <div className="bg-muted h-16 animate-pulse rounded-lg" />
-              <div className="bg-muted h-8 w-full animate-pulse rounded" />
+      {/* 双 Tab 切换 */}
+      <div className="border-b2-line flex items-center gap-2 border-b pb-3">
+        <button
+          type="button"
+          onClick={() => updateSearch({ tab: "orders" })}
+          className={cn(
+            "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+            activeTab === "orders"
+              ? "bg-primary text-primary-foreground shadow-xs"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          )}
+        >
+          订单拉取同步
+        </button>
+        <button
+          type="button"
+          onClick={() => updateSearch({ tab: "inventory-reports" })}
+          className={cn(
+            "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+            activeTab === "inventory-reports"
+              ? "bg-primary text-primary-foreground shadow-xs"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          )}
+        >
+          可售库存上报台账
+        </button>
+      </div>
+
+      {/* Tab 1 · 订单拉取同步 */}
+      {activeTab === "orders" && (
+        <>
+          {statusQuery.isLoading ? (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: 骨架占位卡片
+                <div key={i} className="rounded-xl border bg-card p-5 space-y-4">
+                  <div className="bg-muted h-5 w-1/2 animate-pulse rounded" />
+                  <div className="bg-muted h-16 animate-pulse rounded-lg" />
+                  <div className="bg-muted h-8 w-full animate-pulse rounded" />
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      ) : statusQuery.error ? (
-        <B2ErrorCard
-          message={
-            statusQuery.error instanceof Error ? statusQuery.error.message : "加载平台同步状态失败"
-          }
-        />
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {orderedPlatforms.map((platform) => (
-            <PlatformSyncCard
-              key={platform}
-              platform={platform}
-              snapshot={statusMap[platform]}
-              busy={triggerMutation.isPending}
-              triggering={triggeringPlatform === platform}
-              onTrigger={() => handleTrigger(platform)}
+          ) : statusQuery.error ? (
+            <B2ErrorCard
+              message={
+                statusQuery.error instanceof Error
+                  ? statusQuery.error.message
+                  : "加载平台同步状态失败"
+              }
             />
-          ))}
-        </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {orderedPlatforms.map((platform) => (
+                <PlatformSyncCard
+                  key={platform}
+                  platform={platform}
+                  snapshot={statusMap[platform]}
+                  busy={triggerMutation.isPending}
+                  triggering={triggeringPlatform === platform}
+                  onTrigger={() => handleTrigger(platform)}
+                />
+              ))}
+            </div>
+          )}
+
+          <div>
+            <SectionTitle note="当前会话内手动触发记录；投递至 Kafka 后由订单服务异步消费生成销售订单">
+              手动触发记录
+            </SectionTitle>
+            <B2Table<TriggerLogEntry>
+              columns={[
+                {
+                  key: "triggeredAt",
+                  header: "触发时间",
+                  cell: (row) => (
+                    <span className="whitespace-nowrap font-mono text-xs">
+                      {formatDateTimeWithSeconds(row.triggeredAt)}
+                    </span>
+                  ),
+                },
+                {
+                  key: "platform",
+                  header: "销售平台",
+                  cell: (row) => (
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium">
+                        {SalesPlatformLabels[row.platform] ?? row.platform}
+                      </span>
+                      <span className="text-muted-foreground font-mono text-xs">
+                        {row.platform}
+                      </span>
+                    </div>
+                  ),
+                },
+                {
+                  key: "status",
+                  header: "执行结果",
+                  cell: (row) => <B2Badge status={row.status} labels={TRIGGER_LOG_LABELS} />,
+                },
+                {
+                  key: "published",
+                  header: "投递订单数",
+                  className: "text-right",
+                  cell: (row) => (
+                    <span className="font-mono text-xs">
+                      {row.published !== null ? row.published : "—"}
+                    </span>
+                  ),
+                },
+                {
+                  key: "note",
+                  header: "结果说明",
+                  cell: (row) => <span className="text-muted-foreground text-xs">{row.note}</span>,
+                },
+              ]}
+              data={triggerLogs}
+              rowKey={(row) => row.id}
+              emptyText="点击上方平台卡片中的「触发一轮拉单」可立即拉取并投递订单"
+            />
+          </div>
+        </>
       )}
 
-      <div>
-        <SectionTitle note="当前会话内手动触发记录；投递至 Kafka 后由订单服务异步消费生成销售订单">
-          手动触发记录
-        </SectionTitle>
-        <B2Table<TriggerLogEntry>
-          columns={[
-            {
-              key: "triggeredAt",
-              header: "触发时间",
-              cell: (row) => (
-                <span className="whitespace-nowrap font-mono text-xs">
-                  {formatDateTimeWithSeconds(row.triggeredAt)}
-                </span>
-              ),
-            },
-            {
-              key: "platform",
-              header: "销售平台",
-              cell: (row) => (
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium">
-                    {SalesPlatformLabels[row.platform] ?? row.platform}
-                  </span>
-                  <span className="text-muted-foreground font-mono text-xs">{row.platform}</span>
-                </div>
-              ),
-            },
-            {
-              key: "status",
-              header: "执行结果",
-              cell: (row) => <B2Badge status={row.status} labels={TRIGGER_LOG_LABELS} />,
-            },
-            {
-              key: "published",
-              header: "投递订单数",
-              className: "text-right",
-              cell: (row) => (
-                <span className="font-mono text-xs">
-                  {row.published !== null ? row.published : "—"}
-                </span>
-              ),
-            },
-            {
-              key: "note",
-              header: "结果说明",
-              cell: (row) => <span className="text-muted-foreground text-xs">{row.note}</span>,
-            },
-          ]}
-          data={triggerLogs}
-          rowKey={(row) => row.id}
-          emptyText="点击上方平台卡片中的「触发一轮拉单」可立即拉取并投递订单"
-        />
-      </div>
+      {/* Tab 2 · 可售库存上报 */}
+      {activeTab === "inventory-reports" && (
+        <div className="space-y-5">
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              updateSearch({
+                shopCode: shopInput.trim().toUpperCase() || undefined,
+                platformSku: platformSkuInput.trim() || undefined,
+                status: statusInput || undefined,
+              })
+            }}
+          >
+            <Input
+              className="w-40"
+              value={shopInput}
+              onChange={(e) => setShopInput(e.target.value)}
+              placeholder="店铺编码"
+            />
+            <Input
+              className="w-44"
+              value={platformSkuInput}
+              onChange={(e) => setPlatformSkuInput(e.target.value)}
+              placeholder="平台 SKU"
+            />
+            <select
+              className="h-9 rounded-md border bg-background px-3 text-sm"
+              value={statusInput}
+              onChange={(e) => setStatusInput(e.target.value)}
+            >
+              <option value="">全部上报状态</option>
+              <option value="SUCCESS">上报成功</option>
+              <option value="SKIPPED_STALE">过期跳过</option>
+              <option value="SKIPPED_UNSUPPORTED">未启用适配器</option>
+              <option value="FAILED">上报失败</option>
+            </select>
+            <Button type="submit" size="sm" variant="outline">
+              <SearchIcon className="mr-1.5 size-3.5" />
+              筛选
+            </Button>
+          </form>
+
+          <div>
+            <SectionTitle note="严格保持各 (shopCode, platformSku) 单调版本号水位，拒绝过期回放覆盖">
+              平台最新上报状态水位
+            </SectionTitle>
+            <B2Table<InventoryReportStateResponse>
+              columns={[
+                {
+                  key: "shopCode",
+                  header: "店铺",
+                  cell: (r) => <span className="font-mono text-xs font-medium">{r.shopCode}</span>,
+                },
+                {
+                  key: "platformSku",
+                  header: "平台 SKU",
+                  cell: (r) => <span className="font-mono text-xs">{r.platformSku}</span>,
+                },
+                {
+                  key: "skuCode",
+                  header: "产品 SKU",
+                  cell: (r) => <DocRef type="sku" code={r.skuCode} />,
+                },
+                {
+                  key: "salesPlatform",
+                  header: "平台",
+                  cell: (r) => (
+                    <span className="text-xs">
+                      {SalesPlatformLabels[r.salesPlatform] ?? r.salesPlatform}
+                    </span>
+                  ),
+                },
+                {
+                  key: "lastAppliedVersion",
+                  header: "已应用水位 / 数量",
+                  className: "text-right",
+                  cell: (r) => (
+                    <span className="font-mono text-xs">
+                      v{r.lastAppliedVersion} · <strong>{r.lastReportedQty ?? "—"}</strong>
+                    </span>
+                  ),
+                },
+                {
+                  key: "lastStatus",
+                  header: "最新状态",
+                  cell: (r) => (
+                    <B2Badge status={r.lastStatus} labels={InventoryReportStatusLabels} />
+                  ),
+                },
+                {
+                  key: "lastExternalRequestId",
+                  header: "外部请求号",
+                  cell: (r) => (
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {r.lastExternalRequestId ?? "—"}
+                    </span>
+                  ),
+                },
+                {
+                  key: "lastReportedAt",
+                  header: "最后上报时间",
+                  cell: (r) => (
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {r.lastReportedAt ? formatDateTime(r.lastReportedAt) : "—"}
+                    </span>
+                  ),
+                },
+              ]}
+              data={reportStatesQuery.data?.content ?? []}
+              loading={reportStatesQuery.isLoading}
+              error={reportStatesQuery.error as Error | null}
+              pagination={
+                reportStatesQuery.data
+                  ? {
+                      page: statePage,
+                      size: stateSize,
+                      total: reportStatesQuery.data.total,
+                      onPageChange: setStatePage,
+                      onSizeChange: (nextSize) => {
+                        setStatePage(0)
+                        setStateSize(nextSize)
+                      },
+                    }
+                  : undefined
+              }
+              rowKey={(r) => `${r.shopCode}:${r.platformSku}`}
+              emptyText="暂无平台可售库存上报状态记录"
+            />
+          </div>
+
+          <div>
+            <SectionTitle note="MockInventoryReporter 内存当前已落地的模拟平台侧即时库存">
+              Mock 模拟平台实时库存对照
+            </SectionTitle>
+            <B2Table<MockPlatformStockResponse>
+              columns={[
+                {
+                  key: "shopCode",
+                  header: "店铺",
+                  cell: (r) => <span className="font-mono text-xs">{r.shopCode}</span>,
+                },
+                {
+                  key: "platformSku",
+                  header: "平台 SKU",
+                  cell: (r) => <span className="font-mono text-xs">{r.platformSku}</span>,
+                },
+                {
+                  key: "skuCode",
+                  header: "产品 SKU",
+                  cell: (r) => <DocRef type="sku" code={r.skuCode} />,
+                },
+                {
+                  key: "sellableQty",
+                  header: "平台模拟库存",
+                  className: "text-right",
+                  cell: (r) => (
+                    <span className="font-mono text-xs font-semibold text-emerald-700">
+                      {r.sellableQty}
+                    </span>
+                  ),
+                },
+                {
+                  key: "reportVersion",
+                  header: "版本",
+                  className: "text-right",
+                  cell: (r) => <span className="font-mono text-xs">v{r.reportVersion}</span>,
+                },
+                {
+                  key: "externalRequestId",
+                  header: "回执单号",
+                  cell: (r) => (
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {r.externalRequestId}
+                    </span>
+                  ),
+                },
+                {
+                  key: "updatedAt",
+                  header: "应用时间",
+                  cell: (r) => (
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {formatDateTime(r.updatedAt)}
+                    </span>
+                  ),
+                },
+              ]}
+              data={mockStockQuery.data ?? []}
+              loading={mockStockQuery.isLoading}
+              error={mockStockQuery.error as Error | null}
+              rowKey={(r) => `${r.shopCode}:${r.platformSku}`}
+              emptyText="当前 Mock 上报器尚无接收到的库存记录（需开启 Mock 上报或触发一次上报）"
+            />
+          </div>
+
+          <div>
+            <SectionTitle note="含每次上报的适配器回执、强制对账标记与过期跳过说明">
+              可售库存上报回执流水
+            </SectionTitle>
+            <B2Table<InventoryReportRecordResponse>
+              columns={[
+                {
+                  key: "createdAt",
+                  header: "上报时间",
+                  cell: (r) => (
+                    <span className="font-mono text-xs whitespace-nowrap">
+                      {r.createdAt ? formatDateTime(r.createdAt) : "—"}
+                    </span>
+                  ),
+                },
+                {
+                  key: "shopCode",
+                  header: "店铺 / 平台 SKU",
+                  cell: (r) => (
+                    <span className="font-mono text-xs">
+                      {r.shopCode} / {r.platformSku}
+                    </span>
+                  ),
+                },
+                {
+                  key: "sellableQty",
+                  header: "数量 / 版本",
+                  className: "text-right",
+                  cell: (r) => (
+                    <span className="font-mono text-xs">
+                      {r.sellableQty} (v{r.reportVersion}
+                      {r.forceReport ? " · 强制" : ""})
+                    </span>
+                  ),
+                },
+                {
+                  key: "status",
+                  header: "状态",
+                  cell: (r) => <B2Badge status={r.status} labels={InventoryReportStatusLabels} />,
+                },
+                {
+                  key: "adapterName",
+                  header: "适配器",
+                  cell: (r) => (
+                    <span className="font-mono text-xs text-muted-foreground">{r.adapterName}</span>
+                  ),
+                },
+                {
+                  key: "responseMessage",
+                  header: "回执 / 原因",
+                  cell: (r) => (
+                    <span className="text-xs text-muted-foreground">
+                      {r.responseMessage ?? r.externalRequestId ?? "—"}
+                    </span>
+                  ),
+                },
+              ]}
+              data={reportRecordsQuery.content ?? []}
+              loading={reportRecordsQuery.isLoading}
+              error={reportRecordsQuery.error as Error | null}
+              pagination={reportRecordsQuery.pagination}
+              rowKey={(r) => r.reportRequestId || String(r.id ?? "")}
+              emptyText="暂无可售库存上报回执流水"
+            />
+          </div>
+        </div>
+      )}
     </div>
   )
 }
