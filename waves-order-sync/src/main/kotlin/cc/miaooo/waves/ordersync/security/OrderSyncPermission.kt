@@ -12,6 +12,8 @@ enum class OrderSyncPermission(
 ) : BasePermission {
     SYNC_READ("order:sync:read", "查看平台同步状态", group = "平台同步"),
     SYNC_TRIGGER("order:sync:trigger", "手动触发平台拉单", group = "平台同步"),
+    INVENTORY_REPORT_READ("order:sync:inventory_report:read", "查看可售库存上报状态与台账", group = "可售库存上报"),
+    INVENTORY_REPORT_WRITE("order:sync:inventory_report:write", "管理可售库存上报配置", group = "可售库存上报"),
 }
 
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)

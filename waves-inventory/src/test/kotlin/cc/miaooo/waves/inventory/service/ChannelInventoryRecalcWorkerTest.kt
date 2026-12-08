@@ -196,11 +196,13 @@ class ChannelInventoryRecalcWorkerTest {
 
         // 1. Enqueue and advance clock past debounceMs
         trigger.enqueueSku("SKU-1", ChannelRecalcTriggerReason.INVENTORY_CHANGED, "IB-1")
+        assertEquals(1.0, meterRegistry.get("waves_channel_recalc_queue_pending").gauge().value())
         assertEquals(0, worker.pollAndProcessDueEntries()) // not due yet at t=0
 
         clock.advanceSeconds(3)
         assertEquals(1, worker.pollAndProcessDueEntries())
         assertEquals(0L, queueRepo.countPending())
+        assertEquals(0.0, meterRegistry.get("waves_channel_recalc_queue_pending").gauge().value())
 
         // Logical allocations: 60 & 40, two flows created
         assertEquals(60, logicalRepo.findByShopCodeAndSkuCode("SHOP-A", "SKU-1")!!.allocatedQty)

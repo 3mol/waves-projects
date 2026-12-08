@@ -57,3 +57,24 @@ groups:
         annotations:
           summary: "Kafka 消费组积压过高: {{ $labels.consumergroup }} / {{ $labels.topic }}"
           description: "消费组 {{ $labels.consumergroup }} 在 Topic {{ $labels.topic }} 的 Lag 连续 3 分钟超过 100。"
+
+      - alert: WavesChannelRecalcQueueBacklog
+        expr: max by (application) (waves_channel_recalc_queue_pending) > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "渠道库存重算队列积压: {{ $labels.application }}"
+          description: "{{ $labels.application }} 待重算防抖队列 PENDING SKU 数持续 5 分钟超过 100，请检查 Worker 消费与下游 HTTP 耗时。"
+
+      - alert: WavesInventoryReportDltDetected
+        expr: |
+          (sum by (application) (increase(waves_event_dlt_published_total{original_topic="SellableInventoryReportRequested"}[5m])) > 0)
+          or
+          (sum by (application) (waves_event_dlt_open_count{topic="SellableInventoryReportRequested"}) > 0)
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "平台可售库存上报出现 DLT 死信: {{ $labels.application }}"
+          description: "SellableInventoryReportRequested 消费重试失败进入 DLT 或存在未处理 OPEN 死信，请排查平台接口后在事件运维页重放。"

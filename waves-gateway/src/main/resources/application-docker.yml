@@ -293,6 +293,20 @@ spring:
             - 'Path=/api/ops/waves-settlement/**'
           filters:
             - 'RewritePath=/api/ops/waves-settlement/(?<segment>.*), /api/ops/waves-settlement/${segment}'
+        # ops-goods-service
+        - id: ops-goods-service
+          uri: http://waves-goods:8081
+          predicates:
+            - 'Path=/api/ops/waves-goods/**'
+          filters:
+            - 'RewritePath=/api/ops/waves-goods/(?<segment>.*), /api/ops/waves-goods/${segment}'
+        # ops-order-sync-service
+        - id: ops-order-sync-service
+          uri: http://waves-order-sync:8090
+          predicates:
+            - 'Path=/api/ops/waves-order-sync/**'
+          filters:
+            - 'RewritePath=/api/ops/waves-order-sync/(?<segment>.*), /api/ops/waves-order-sync/${segment}'
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:waves-redis}
