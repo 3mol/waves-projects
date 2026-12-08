@@ -1,5 +1,6 @@
 package cc.miaooo.waves.inventory.service
 
+import cc.miaooo.waves.common.enum.ChannelRecalcTriggerReason
 import cc.miaooo.waves.common.enum.LogicalStockMode
 import cc.miaooo.waves.common.enum.SellableStockSource
 import cc.miaooo.waves.common.exception.BusinessException
@@ -22,6 +23,7 @@ class ShopInventoryRuleService @Autowired constructor(
     private val warehouseRepository: WarehouseRepository,
     private val baseReferenceValidator: BaseReferenceValidator = NoOpBaseReferenceValidator,
     private val objectMapper: ObjectMapper = ObjectMapper(),
+    private val recalcTrigger: ChannelRecalcTrigger? = null,
 ) {
 
     @Transactional(readOnly = true)
@@ -93,7 +95,9 @@ class ShopInventoryRuleService @Autowired constructor(
             safetyStock = request.safetyStock
             reportEnabled = request.reportEnabled
         }
-        return toResponse(ruleRepository.save(entity))
+        val saved = ruleRepository.save(entity)
+        recalcTrigger?.enqueueAllKnownSkus(ChannelRecalcTriggerReason.SHOP_RULE_CHANGED, normalizedShop)
+        return toResponse(saved)
     }
 
     private fun validateBusinessInvariants(request: UpsertShopInventoryRuleRequest) {
