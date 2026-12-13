@@ -18,6 +18,8 @@ import cc.miaooo.waves.inventory.client.dto.InboundOrderItemDto
 import cc.miaooo.waves.purchase.dto.CreateReceiveOrderRequest
 import cc.miaooo.waves.purchase.dto.ReceiveOrderItemResponse
 import cc.miaooo.waves.purchase.dto.ReceiveOrderResponse
+import cc.miaooo.waves.purchase.entity.PurchaseOrder
+import cc.miaooo.waves.purchase.entity.PurchaseOrderItem
 import cc.miaooo.waves.purchase.entity.ReceiveOrder
 import cc.miaooo.waves.purchase.entity.ReceiveOrderItem
 import cc.miaooo.waves.purchase.repository.ReceiveOrderRepository
@@ -123,41 +125,27 @@ class ReceiveOrderService(
 
         // 1. 确认前重跑收货数量校验：多张收货单在 create 时各自通过校验、依次确认后会累计超收，
         //    必须以 confirm 时点的剩余待收量为准；也让「失败后重试」在 receivedQuantity 未变的基础上
-        //    重新校验，不会重复累加
-        ro.items.forEach { validateReceiveItem(it.purchaseOrderCode, it.skuCode, it.quantity) }
+        //    重新校验，不会重复累加。同时解析每行对应的采购单行（采购单按编码去重只查一次）
+        val sources = resolveLineSources(ro.items)
 
-        // 2. 调用库存模块：创建并确认入库单。失败则直接抛出——下面的采购单变更尚未发生，
-        //    不会留下「PO 显示已收货、库存从未入库」的幻影收货
-        createAndConfirmInboundOrder(ro)
+        // 2. 到仓成本固化计划：校验跨采购单币种一致并算出每行成本（纯计算，不改任何实体）。
+        //    尾差吸收需要此前其他已确认收货单已入账的成本，数据在入口处一次查好
+        val purchaseOrderCodes = sources.map { it.purchaseOrder.purchaseOrderCode }.toSet()
+        val ledger = ReceivedCostLedger.of(
+            receiveOrderRepository.findConfirmedByPurchaseOrderCodes(purchaseOrderCodes),
+        )
+        val costPlan = ReceiveCostPlanner.plan(sources, ledger)
 
-        // 3. 入库成功后，更新对应采购单项的已收货量，并推进采购单状态
-        val poStatusUpdates = mutableMapOf<String, PurchaseOrderStatus>()
-        ro.items.forEach { item ->
-            val po = purchaseOrderService.findByCode(item.purchaseOrderCode)
-                ?: throw BusinessException(
-                    BusinessException.PO_NOT_FOUND,
-                    "采购单不存在: ${item.purchaseOrderCode}"
-                )
-            val poItem = po.items.find { it.skuCode == item.skuCode }
-                ?: throw BusinessException(
-                    BusinessException.PO_NOT_FOUND,
-                    "采购单项不存在: PO=${item.purchaseOrderCode}, SKU=${item.skuCode}"
-                )
-            poItem.receivedQuantity += item.quantity
-            poStatusUpdates[item.purchaseOrderCode] = computePoStatus(po)
-        }
-        poStatusUpdates.forEach { (poCode, status) ->
-            val po = purchaseOrderService.findByCode(poCode)!!
-            po.status = status
-        }
-        // 显式落盘 PO 推进（#81）：触发 @Version 乐观锁检查，多实例并发 confirm 同一 PO 时
-        // 后提交者版本冲突 → 9001；in-memory 下为同引用保存，行为不变
-        poStatusUpdates.keys.forEach { poCode ->
-            purchaseOrderService.save(purchaseOrderService.findByCode(poCode)!!)
-        }
+        // 3. 调用库存模块：创建并确认入库单，透传到仓成本。失败则直接抛出——下面的成本固化与
+        //    采购单变更尚未发生，不会留下「PO 显示已收货、库存从未入库」的幻影收货
+        createAndConfirmInboundOrder(ro, costPlan)
 
-        // 4. 调用结算模块：生成应付明细
-        generateSettlementItem(ro)
+        // 4. 入库成功后固化本行到仓成本，再更新对应采购单项的已收货量并推进采购单状态
+        applyLandedCost(costPlan)
+        advancePurchaseOrders(sources)
+
+        // 5. 调用结算模块：生成应付明细
+        generateSettlementItem(ro, costPlan)
 
         ro.status = ReceiveOrderStatus.CONFIRMED
         receiveOrderRepository.save(ro)
@@ -168,7 +156,53 @@ class ReceiveOrderService(
         return receiveOrderRepository.findByCode(code)
     }
 
-    private fun computePoStatus(po: cc.miaooo.waves.purchase.entity.PurchaseOrder): PurchaseOrderStatus {
+    /** 收货行及其对应的采购单行：先全部校验通过再返回，校验顺序与 create 一致（状态 → 行存在 → 不超收）。 */
+    private fun resolveLineSources(items: List<ReceiveOrderItem>): List<ReceiveLineSource> {
+        val purchaseOrders = HashMap<String, PurchaseOrder>()
+        val sources = ArrayList<ReceiveLineSource>(items.size)
+        for (item in items) {
+            var purchaseOrder = purchaseOrders[item.purchaseOrderCode]
+            if (purchaseOrder == null) {
+                purchaseOrder = purchaseOrderService.findByCode(item.purchaseOrderCode)
+                    ?: throw BusinessException(
+                        BusinessException.PO_NOT_FOUND,
+                        "采购单不存在: ${item.purchaseOrderCode}"
+                    )
+                purchaseOrders[item.purchaseOrderCode] = purchaseOrder
+            }
+            val poItem = requireReceivablePoItem(purchaseOrder, item.skuCode, item.quantity)
+            sources += ReceiveLineSource(item, purchaseOrder, poItem)
+        }
+        return sources
+    }
+
+    private fun applyLandedCost(costPlan: ReceiveCostPlan) {
+        for (line in costPlan.lines) {
+            line.item.unitGoodsCostBase = line.unitGoodsCostBase
+            line.item.unitExtraCostBase = line.unitExtraCostBase
+            line.item.unitLandedCostBase = line.unitLandedCostBase
+            line.item.totalCostBase = line.totalCostBase
+            line.item.currencyCode = line.currency.code
+            line.item.exchangeRate = line.currency.exchangeRate
+        }
+    }
+
+    /** 累加采购单行已收量并推进状态；同一采购单的全部行累加完后再计算状态。 */
+    private fun advancePurchaseOrders(sources: List<ReceiveLineSource>) {
+        val touched = LinkedHashMap<String, PurchaseOrder>()
+        for (source in sources) {
+            source.poItem.receivedQuantity += source.item.quantity
+            touched[source.purchaseOrder.purchaseOrderCode] = source.purchaseOrder
+        }
+        for (purchaseOrder in touched.values) {
+            purchaseOrder.status = computePoStatus(purchaseOrder)
+            // 显式落盘 PO 推进（#81）：触发 @Version 乐观锁检查，多实例并发 confirm 同一 PO 时
+            // 后提交者版本冲突 → 9001；in-memory 下为同引用保存，行为不变
+            purchaseOrderService.save(purchaseOrder)
+        }
+    }
+
+    private fun computePoStatus(po: PurchaseOrder): PurchaseOrderStatus {
         val allFullyReceived = po.items.all { it.receivedQuantity >= it.quantity }
         val anyReceived = po.items.any { it.receivedQuantity > 0 }
         return when {
@@ -184,6 +218,10 @@ class ReceiveOrderService(
                 BusinessException.PO_NOT_FOUND,
                 "采购单不存在: $purchaseOrderCode"
             )
+        requireReceivablePoItem(po, skuCode, quantity)
+    }
+
+    private fun requireReceivablePoItem(po: PurchaseOrder, skuCode: String, quantity: Int): PurchaseOrderItem {
         if (po.status != PurchaseOrderStatus.SHIPPED &&
             po.status != PurchaseOrderStatus.PARTIAL_RECEIVED
         ) {
@@ -195,15 +233,16 @@ class ReceiveOrderService(
         val poItem = po.items.find { it.skuCode == skuCode }
             ?: throw BusinessException(
                 BusinessException.PO_NOT_FOUND,
-                "采购单项不存在: PO=$purchaseOrderCode, SKU=$skuCode"
+                "采购单项不存在: PO=${po.purchaseOrderCode}, SKU=$skuCode"
             )
         val remaining = poItem.quantity - poItem.receivedQuantity
         if (quantity > remaining) {
             throw BusinessException(
                 BusinessException.RECEIVE_QTY_EXCEED,
-                "收货数量超过待收量: PO=$purchaseOrderCode, SKU=$skuCode, 待收=$remaining, 本次=$quantity"
+                "收货数量超过待收量: PO=${po.purchaseOrderCode}, SKU=$skuCode, 待收=$remaining, 本次=$quantity"
             )
         }
+        return poItem
     }
 
     private fun warehouseExists(warehouseCode: String): Boolean {
@@ -218,12 +257,18 @@ class ReceiveOrderService(
         }
     }
 
-    private fun createAndConfirmInboundOrder(ro: ReceiveOrder) {
-        // 按 SKU 聚合本次入库数量
-        val aggregated = ro.items.groupBy { it.skuCode }
-            .map { (skuCode, items) ->
-                InboundOrderItemDto(skuCode, items.sumOf { it.quantity })
-            }
+    private fun createAndConfirmInboundOrder(ro: ReceiveOrder, costPlan: ReceiveCostPlan) {
+        // 按 SKU 聚合本次入库数量与到仓成本（多采购单同 SKU 已在成本计划里按数量加权汇聚）
+        val aggregated = costPlan.inboundLines.map { line ->
+            InboundOrderItemDto(
+                skuCode = line.skuCode,
+                quantity = line.quantity,
+                unitCostBase = line.unitCostBase,
+                totalCostBase = line.totalCostBase,
+                currencyCode = line.currency.code,
+                exchangeRate = line.currency.exchangeRate,
+            )
+        }
 
         val request = CreateInboundOrderRequest(
             inboundOrderCode = "IB-${ro.receiveOrderCode}",
@@ -256,17 +301,12 @@ class ReceiveOrderService(
         }
     }
 
-    private fun generateSettlementItem(ro: ReceiveOrder) {
-        // amount = Σ (quantity × unitPrice) from each linked PO item
-        var total = BigDecimal.ZERO
-        ro.items.forEach { item ->
-            val po = purchaseOrderService.findByCode(item.purchaseOrderCode) ?: return@forEach
-            val poItem = po.items.find { it.skuCode == item.skuCode } ?: return@forEach
-            total = total.add(poItem.unitPrice.multiply(BigDecimal(item.quantity)))
-        }
-        if (total.compareTo(BigDecimal.ZERO) == 0) return
+    /** 应付明细按原币含税总额生成；零金额入库（免费样品）不生成。 */
+    private fun generateSettlementItem(ro: ReceiveOrder, costPlan: ReceiveCostPlan) {
+        if (costPlan.settlementAmount.signum() == 0) return
 
         val sourceCode = "IB-${ro.receiveOrderCode}"
+        val currency = costPlan.currency
         val payload = SettlementItemPayload(
             itemCode = "SI-IB-${ro.receiveOrderCode}",
             direction = SettlementDirection.PAYABLE,
@@ -274,19 +314,14 @@ class ReceiveOrderService(
             counterpartyCode = ro.supplierCode,
             sourceType = SettlementSourceType.PURCHASE_INBOUND,
             sourceCode = sourceCode,
-            amount = total,
+            amount = costPlan.settlementAmount,
             remark = "采购入库自动生成: RO=${ro.receiveOrderCode}",
+            currencyCode = currency.code,
+            exchangeRate = currency.exchangeRate,
+            amountBase = PurchaseCostCalculator.roundAmount(costPlan.settlementAmount.multiply(currency.exchangeRate)),
+            taxAmount = costPlan.settlementTaxAmount,
         )
-        val event = PurchaseInboundSettlementRequested(sourceCode, payload)
-        if (eventPublisher.isTransactional) {
-            eventPublisher.publish(event)
-        } else {
-            try {
-                eventPublisher.publish(event)
-            } catch (e: Exception) {
-                log.warn("发布采购入库结算事件失败（不影响主流程）: RO=${ro.receiveOrderCode}, ${e.message}")
-            }
-        }
+        eventPublisher.publishOrWarn(PurchaseInboundSettlementRequested(sourceCode, payload), log)
     }
 
     private fun toResponse(ro: ReceiveOrder): ReceiveOrderResponse {

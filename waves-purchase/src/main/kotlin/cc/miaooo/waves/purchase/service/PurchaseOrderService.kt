@@ -8,23 +8,25 @@ import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import cc.miaooo.waves.purchase.dto.CreatePurchaseOrderRequest
+import cc.miaooo.waves.purchase.dto.PurchaseOrderCostInput
 import cc.miaooo.waves.purchase.dto.PurchaseOrderItemResponse
 import cc.miaooo.waves.purchase.dto.PurchaseOrderResponse
 import cc.miaooo.waves.purchase.dto.UpdatePurchaseOrderRequest
 import cc.miaooo.waves.purchase.entity.PurchaseOrder
-import cc.miaooo.waves.purchase.entity.PurchaseOrderItem
 import cc.miaooo.waves.purchase.repository.PurchaseOrderRepository
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.math.BigDecimal
 
 @Service
 @Transactional
-class PurchaseOrderService(
+class PurchaseOrderService @Autowired constructor(
     private val purchaseOrderRepository: PurchaseOrderRepository,
     private val supplierService: SupplierService,
-    private val goodsFeignClient: GoodsFeignClient
+    private val goodsFeignClient: GoodsFeignClient,
+    // 默认值仅为兼容既有 3 参构造（单测直接 new）：Spring 经 @Autowired 主构造器注入 Feign 实现
+    private val baseFinanceClient: PurchaseBaseFinanceClient = NoOpPurchaseBaseFinanceClient,
 ) {
 
     fun create(request: CreatePurchaseOrderRequest): PurchaseOrderResponse {
@@ -35,26 +37,17 @@ class PurchaseOrderService(
             )
         }
 
-        if (supplierService.findByCode(request.supplierCode) == null) {
-            throw BusinessException(
-                BusinessException.SUPPLIER_NOT_FOUND,
-                "供应商不存在: ${request.supplierCode}"
-            )
-        }
-
+        requireSupplier(request.supplierCode)
         validateSkuCodes(request.items.map { it.skuCode }.toSet())
+        // 币种/税率校验与含税换算全部通过后才构建实体，失败不会留下半成品单据
+        val pricing = price(request)
 
         val po = PurchaseOrder().apply {
             purchaseOrderCode = request.purchaseOrderCode
             supplierCode = request.supplierCode
             status = PurchaseOrderStatus.DRAFT
-            items = request.items.map {
-                PurchaseOrderItem(it.skuCode, it.quantity, it.unitPrice)
-            }.toMutableList()
-            totalAmount = request.items.fold(BigDecimal.ZERO) { acc, item ->
-                acc.add(item.unitPrice.multiply(BigDecimal(item.quantity)))
-            }
         }
+        pricing.applyTo(po)
         purchaseOrderRepository.save(po)
         return toResponse(po)
     }
@@ -69,25 +62,14 @@ class PurchaseOrderService(
                 "仅DRAFT状态可编辑，当前状态: ${po.status}"
             )
         }
+        requireNoPostedExtraCost(po, "编辑")
 
-        if (supplierService.findByCode(request.supplierCode) == null) {
-            throw BusinessException(
-                BusinessException.SUPPLIER_NOT_FOUND,
-                "供应商不存在: ${request.supplierCode}"
-            )
-        }
-
+        requireSupplier(request.supplierCode)
         validateSkuCodes(request.items.map { it.skuCode }.toSet())
+        val pricing = price(request)
 
-        po.apply {
-            supplierCode = request.supplierCode
-            items = request.items.map {
-                PurchaseOrderItem(it.skuCode, it.quantity, it.unitPrice)
-            }.toMutableList()
-            totalAmount = request.items.fold(BigDecimal.ZERO) { acc, item ->
-                acc.add(item.unitPrice.multiply(BigDecimal(item.quantity)))
-            }
-        }
+        po.supplierCode = request.supplierCode
+        pricing.applyTo(po)
         return toResponse(po)
     }
 
@@ -167,6 +149,7 @@ class PurchaseOrderService(
                 "仅DRAFT/SUBMITTED状态可取消，当前状态: ${po.status}"
             )
         }
+        requireNoPostedExtraCost(po, "取消")
         po.status = PurchaseOrderStatus.CANCELLED
         return toResponse(po)
     }
@@ -180,6 +163,29 @@ class PurchaseOrderService(
     /** 跨单据聚合推进后的显式落盘（#81）：ReceiveOrderService.confirm 累加已收量/推进状态后调用，
      *  显式 save 触发 @Version 乐观锁检查——多实例并发 confirm 时后提交者撞版本冲突（9001 可重试）。 */
     fun save(po: PurchaseOrder): PurchaseOrder = purchaseOrderRepository.save(po)
+
+    /**
+     * 已分摊过账附加费的采购单不可编辑或取消：整体替换行集合会丢掉已摊到行上的附加费，
+     * 取消则会给一张从未履约的采购单留下孤立的应付与存货成本调整，必须先红冲相关费用单。
+     */
+    private fun requireNoPostedExtraCost(po: PurchaseOrder, action: String) {
+        if (po.extraCostTotalBase.signum() != 0) {
+            throw BusinessException(
+                BusinessException.PO_STATUS_INVALID,
+                "采购单已分摊过账附加费用(本位币=${po.extraCostTotalBase})，不可${action}，请先红冲相关费用单: " +
+                    "PO=${po.purchaseOrderCode}"
+            )
+        }
+    }
+
+    private fun requireSupplier(supplierCode: String) {
+        if (supplierService.findByCode(supplierCode) == null) {
+            throw BusinessException(
+                BusinessException.SUPPLIER_NOT_FOUND,
+                "供应商不存在: $supplierCode"
+            )
+        }
+    }
 
     private fun validateSkuCodes(skuCodes: Set<String>) {
         if (skuCodes.isEmpty()) return
@@ -195,6 +201,28 @@ class PurchaseOrderService(
         }
     }
 
+    /** 校验税率、锁定币种与汇率快照，并把各行录入单价换算为含税/未税金额构成。 */
+    private fun price(input: PurchaseOrderCostInput): PurchaseOrderPricing {
+        val taxRate = PurchaseCostCalculator.normalizeTaxRate(input.taxRate)
+        if (taxRate.signum() < 0) {
+            throw BusinessException(
+                BusinessException.PURCHASE_PRICE_ADJUSTMENT_INVALID,
+                "税率不能为负数: ${input.taxRate}"
+            )
+        }
+        val currency = baseFinanceClient.lockCurrency(input.currencyCode, input.exchangeRate)
+        val lines = input.items.map { item ->
+            PricedPurchaseLine(
+                skuCode = item.skuCode,
+                quantity = item.quantity,
+                unitPrice = item.unitPrice,
+                currency = currency,
+                taxed = PurchaseCostCalculator.taxLine(item.unitPrice, item.quantity, input.taxIncluded, taxRate),
+            )
+        }
+        return PurchaseOrderPricing(currency, input.taxIncluded, taxRate, lines)
+    }
+
     private fun toResponse(po: PurchaseOrder): PurchaseOrderResponse {
         return PurchaseOrderResponse(
             id = po.id,
@@ -207,9 +235,20 @@ class PurchaseOrderService(
                     skuCode = it.skuCode,
                     quantity = it.quantity,
                     unitPrice = it.unitPrice,
-                    receivedQuantity = it.receivedQuantity
+                    receivedQuantity = it.receivedQuantity,
+                    unitPriceExclTax = it.unitPriceExclTax,
+                    unitTaxAmount = it.unitTaxAmount,
+                    allocatedExtraCostBase = it.allocatedExtraCostBase,
+                    landedUnitCostBase = it.landedUnitCostBase,
                 )
-            }
+            },
+            currencyCode = po.currencyCode,
+            exchangeRate = po.exchangeRate,
+            taxIncluded = po.taxIncluded,
+            taxRate = po.taxRate,
+            goodsAmountExclTax = po.goodsAmountExclTax,
+            taxAmount = po.taxAmount,
+            extraCostTotalBase = po.extraCostTotalBase,
         )
     }
 }
