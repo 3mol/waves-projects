@@ -59,6 +59,14 @@
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
         </dependency>
+        <!-- 仅供 @DataJpaTest 在无 Docker 环境下真实执行 JPA 适配器的查询；
+             PostgreSQL 上的真实行为（Flyway 迁移、ddl-auto=validate、方言）不在该测试覆盖范围内，
+             由 db profile 启动与 waves-test 的 db-smoke 套件保障 -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.jetbrains.kotlin</groupId>
             <artifactId>kotlin-reflect</artifactId>

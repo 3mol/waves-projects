@@ -22,7 +22,7 @@ class BaseMetaController {
         return ResponseDto.success(
             BaseServiceMetaResponse(
                 service = "waves-base",
-                capabilities = listOf("dict", "shop"),
+                capabilities = listOf("dict", "shop", "exchange-rate"),
             ),
         )
     }

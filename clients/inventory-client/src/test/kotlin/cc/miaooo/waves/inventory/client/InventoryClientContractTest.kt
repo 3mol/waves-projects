@@ -1,19 +1,25 @@
 package cc.miaooo.waves.inventory.client
 
+import cc.miaooo.waves.common.dto.SkuQty
+import cc.miaooo.waves.inventory.client.dto.ConfirmPartialRequest
 import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
 import cc.miaooo.waves.inventory.client.dto.CreateOutboundOrderRequest
 import cc.miaooo.waves.inventory.client.dto.InboundOrderClientResponse
+import cc.miaooo.waves.inventory.client.dto.InboundOrderItemDto
 import cc.miaooo.waves.inventory.client.dto.InventoryClientResponse
 import cc.miaooo.waves.inventory.client.dto.OutboundOrderClientResponse
+import cc.miaooo.waves.inventory.client.dto.OutboundOrderItemDto
 import cc.miaooo.waves.inventory.client.dto.WarehouseClientResponse
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.cloud.openfeign.FeignClient
 import org.springframework.core.annotation.AnnotatedElementUtils
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMethod
 import org.springframework.web.bind.annotation.RequestMapping
+import java.math.BigDecimal
 import kotlin.reflect.KClass
 import kotlin.reflect.full.memberProperties
 
@@ -84,16 +90,16 @@ class InventoryClientContractTest {
             listOf("inboundOrderCode", "warehouseCode", "sourceType", "sourceCode", "items"),
         )
         assertThatFieldNames(
-            cc.miaooo.waves.inventory.client.dto.InboundOrderItemDto::class,
-            listOf("skuCode", "quantity"),
+            InboundOrderItemDto::class,
+            listOf("skuCode", "quantity", "unitCostBase", "totalCostBase", "currencyCode", "exchangeRate"),
         )
         assertThatFieldNames(
             CreateOutboundOrderRequest::class,
             listOf("outboundOrderCode", "warehouseCode", "sourceType", "sourceCode", "items"),
         )
         assertThatFieldNames(
-            cc.miaooo.waves.inventory.client.dto.OutboundOrderItemDto::class,
-            listOf("skuCode", "quantity"),
+            OutboundOrderItemDto::class,
+            listOf("skuCode", "quantity", "unitCostBase", "totalCostBase", "currencyCode", "exchangeRate"),
         )
         assertThatFieldNames(
             InboundOrderClientResponse::class,
@@ -102,6 +108,10 @@ class InventoryClientContractTest {
         assertThatFieldNames(
             OutboundOrderClientResponse::class,
             listOf("id", "outboundOrderCode", "warehouseCode", "sourceType", "sourceCode", "status", "items"),
+        )
+        assertThatFieldNames(
+            ConfirmPartialRequest::class,
+            listOf("items", "shipmentCode", "destinationWarehouseCode"),
         )
     }
 
@@ -116,11 +126,11 @@ class InventoryClientContractTest {
         )
         val inbound = CreateInboundOrderRequest(
             inboundOrderCode = "IB-1", warehouseCode = "WH-1", sourceType = "MANUAL", sourceCode = "SRC-1",
-            items = listOf(cc.miaooo.waves.inventory.client.dto.InboundOrderItemDto("SKU-1", 10)),
+            items = listOf(InboundOrderItemDto("SKU-1", 10)),
         )
         val outbound = CreateOutboundOrderRequest(
             outboundOrderCode = "OB-1", warehouseCode = "WH-1", sourceType = "SALES_ORDER", sourceCode = "SO-1",
-            items = listOf(cc.miaooo.waves.inventory.client.dto.OutboundOrderItemDto("SKU-1", 5)),
+            items = listOf(OutboundOrderItemDto("SKU-1", 5)),
         )
 
         listOf(warehouse, inventory, inbound, outbound).forEach { original ->
@@ -129,6 +139,110 @@ class InventoryClientContractTest {
             val roundTripped = mapper.readValue(json, original::class.java as Class<Any>)
             assertThat(roundTripped).isEqualTo(original)
         }
+    }
+
+    @Test
+    @DisplayName("按老写法 (skuCode, quantity) 位置参数构造的行项目，成本字段全部为 null")
+    fun positionalConstructionLeavesCostFieldsNull() {
+        val inboundItem = InboundOrderItemDto("SKU-1", 10)
+        val outboundItem = OutboundOrderItemDto("SKU-1", 5)
+
+        assertThat(inboundItem).isEqualTo(
+            InboundOrderItemDto(skuCode = "SKU-1", quantity = 10, unitCostBase = null, totalCostBase = null, currencyCode = null, exchangeRate = null),
+        )
+        assertThat(outboundItem.unitCostBase).isNull()
+        assertThat(outboundItem.totalCostBase).isNull()
+        assertThat(outboundItem.currencyCode).isNull()
+        assertThat(outboundItem.exchangeRate).isNull()
+        assertThat(ConfirmPartialRequest(listOf(SkuQty("SKU-1", 5)))).isEqualTo(
+            ConfirmPartialRequest(items = listOf(SkuQty("SKU-1", 5)), shipmentCode = null, destinationWarehouseCode = null),
+        )
+    }
+
+    @Test
+    @DisplayName("旧版精简 JSON（不含成本与调拨字段）可正常反序列化，新增字段回退为 null")
+    fun legacyJsonWithoutNewFieldsDeserializes() {
+        // 升级前 purchase / order / transfer 发出的请求形状，以及 waves-inventory 返回的响应形状
+        val legacyInbound = mapper.readValue(
+            """
+            {"inboundOrderCode":"IB-1","warehouseCode":"WH-1","sourceType":"MANUAL","sourceCode":"SRC-1",
+             "items":[{"skuCode":"SKU-1","quantity":10}]}
+            """.trimIndent(),
+            CreateInboundOrderRequest::class.java,
+        )
+        assertThat(legacyInbound.items).containsExactly(InboundOrderItemDto("SKU-1", 10))
+
+        val legacyOutbound = mapper.readValue(
+            """
+            {"outboundOrderCode":"OB-1","warehouseCode":"WH-1","sourceType":"SALES_ORDER","sourceCode":"SO-1",
+             "items":[{"skuCode":"SKU-1","quantity":5}]}
+            """.trimIndent(),
+            CreateOutboundOrderRequest::class.java,
+        )
+        assertThat(legacyOutbound.items).containsExactly(OutboundOrderItemDto("SKU-1", 5))
+
+        val legacyInboundResponse = mapper.readValue(
+            """
+            {"id":7,"inboundOrderCode":"IB-1","warehouseCode":"WH-1","sourceType":"MANUAL","sourceCode":"SRC-1",
+             "status":"CONFIRMED","items":[{"skuCode":"SKU-1","quantity":10}]}
+            """.trimIndent(),
+            InboundOrderClientResponse::class.java,
+        )
+        assertThat(legacyInboundResponse.status).isEqualTo("CONFIRMED")
+        assertThat(legacyInboundResponse.items.single()).isEqualTo(InboundOrderItemDto("SKU-1", 10))
+
+        val legacyOutboundResponse = mapper.readValue(
+            """
+            {"id":8,"outboundOrderCode":"OB-1","warehouseCode":"WH-1","sourceType":"SALES_ORDER","sourceCode":"SO-1",
+             "status":"CONFIRMED","items":[{"skuCode":"SKU-1","quantity":5}]}
+            """.trimIndent(),
+            OutboundOrderClientResponse::class.java,
+        )
+        assertThat(legacyOutboundResponse.items.single()).isEqualTo(OutboundOrderItemDto("SKU-1", 5))
+
+        val legacyPartial = mapper.readValue("""{"items":[{"skuCode":"SKU-1","quantity":6}]}""", ConfirmPartialRequest::class.java)
+        assertThat(legacyPartial).isEqualTo(ConfirmPartialRequest(listOf(SkuQty("SKU-1", 6))))
+    }
+
+    @Test
+    @DisplayName("携带成本与调拨字段的请求和响应可无损 JSON 往返")
+    fun costAndTransferFieldsRoundTrip() {
+        val inboundItem = InboundOrderItemDto(
+            skuCode = "SKU-1", quantity = 100,
+            unitCostBase = BigDecimal("100.123456"), totalCostBase = BigDecimal("10012.3456"), currencyCode = "CNY", exchangeRate = BigDecimal("1.000000"),
+        )
+        val outboundItem = OutboundOrderItemDto(
+            skuCode = "SKU-1", quantity = 30,
+            unitCostBase = BigDecimal("98.500000"), totalCostBase = BigDecimal("2955.0000"), currencyCode = "USD", exchangeRate = BigDecimal("7.200000"),
+        )
+        val partial = ConfirmPartialRequest(
+            items = listOf(SkuQty("SKU-1", 6)),
+            shipmentCode = "MPS-1",
+            destinationWarehouseCode = "WH-2",
+        )
+        val carriers = listOf(
+            CreateInboundOrderRequest("IB-1", "WH-1", "PURCHASE_RECEIVE", "RO-1", listOf(inboundItem)),
+            CreateOutboundOrderRequest("OB-1", "WH-1", "PURCHASE_RETURN", "PR-1", listOf(outboundItem)),
+            InboundOrderClientResponse(7L, "IB-1", "WH-1", "PURCHASE_RECEIVE", "RO-1", "CONFIRMED", listOf(inboundItem)),
+            OutboundOrderClientResponse(8L, "OB-1", "WH-1", "PURCHASE_RETURN", "PR-1", "CONFIRMED", listOf(outboundItem)),
+            partial,
+        )
+
+        carriers.forEach { original ->
+            @Suppress("UNCHECKED_CAST")
+            val roundTripped = mapper.readValue(mapper.writeValueAsString(original), original::class.java as Class<Any>)
+            assertThat(roundTripped).isEqualTo(original)
+        }
+
+        // 新字段的 JSON 名称即驼峰字段名，waves-inventory 后续接入成本列时按名对齐
+        val json = mapper.readTree(mapper.writeValueAsString(partial))
+        assertThat(json["shipmentCode"].asText()).isEqualTo("MPS-1")
+        assertThat(json["destinationWarehouseCode"].asText()).isEqualTo("WH-2")
+        val itemJson = mapper.readTree(mapper.writeValueAsString(inboundItem))
+        assertThat(itemJson["unitCostBase"].decimalValue()).isEqualByComparingTo("100.123456")
+        assertThat(itemJson["totalCostBase"].decimalValue()).isEqualByComparingTo("10012.3456")
+        assertThat(itemJson["currencyCode"].asText()).isEqualTo("CNY")
+        assertThat(itemJson["exchangeRate"].decimalValue()).isEqualByComparingTo("1")
     }
 }
 
