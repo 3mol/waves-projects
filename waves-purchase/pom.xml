@@ -46,6 +46,11 @@
         </dependency>
         <dependency>
             <groupId>cc.miaooo</groupId>
+            <artifactId>waves-base-client</artifactId>
+            <version>0.0.1-SNAPSHOT</version>
+        </dependency>
+        <dependency>
+            <groupId>cc.miaooo</groupId>
             <artifactId>waves-eventing</artifactId>
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
@@ -92,6 +97,14 @@
         <dependency>
             <groupId>com.fasterxml.jackson.module</groupId>
             <artifactId>jackson-module-kotlin</artifactId>
+        </dependency>
+        <!-- 仅供 @DataJpaTest 在无 Docker 环境下真实执行成本仓储适配器的 JPQL 与 JPA 映射校验；
+             PostgreSQL 上的真实行为（Flyway V1-V3 迁移、ddl-auto=validate、方言）不在该测试覆盖范围内，
+             由 db profile 启动与 waves-test 的 db-smoke 套件保障 -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

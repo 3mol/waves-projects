@@ -22,6 +22,10 @@ enum class PurchasePermission(
     RETURN_READ("purchase:return:read", "查看采购退货单", group = "采购退货"),
     RETURN_WRITE("purchase:return:write", "管理采购退货单", group = "采购退货"),
     RETURN_CONFIRM("purchase:return:confirm", "确认采购退货单", group = "采购退货"),
+    // 阶段 3 第 3 站财务职责分离（SoD）：查看成本、录入与分摊、过账与红冲三权分立
+    COST_READ("purchase:cost:read", "查看采购成本与调账", group = "采购成本"),
+    COST_WRITE("purchase:cost:write", "录入与分摊采购成本", group = "采购成本"),
+    COST_ADJUST("purchase:cost:adjust", "过账与红冲采购调账", group = "采购成本"),
 }
 
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)

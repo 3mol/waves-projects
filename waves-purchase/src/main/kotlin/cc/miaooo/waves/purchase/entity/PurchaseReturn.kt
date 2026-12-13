@@ -41,6 +41,24 @@ class PurchaseReturn : BaseEntity() {
     @Column(nullable = false)
     var status: PurchaseReturnStatus = PurchaseReturnStatus.DRAFT
 
+    // —— 阶段 3 第 3 站多币种（V3）：确认退货时继承关联采购单，用于退货出库成本与本位币结算金额折算 ——
+
+    /** 原币币种代码，继承自关联采购单；未关联采购单时为 CNY。 */
+    @Column(name = "currency_code", nullable = false, length = 16)
+    var currencyCode: String = DEFAULT_CURRENCY_CODE
+
+    /** 锁定汇率，继承自关联采购单；未关联采购单时为 1.000000。 */
+    @Column(name = "exchange_rate", nullable = false, precision = 19, scale = 6)
+    var exchangeRate: BigDecimal = IDENTITY_EXCHANGE_RATE
+
+    /** 退货单价口径，继承自关联采购单。 */
+    @Column(name = "tax_included", nullable = false)
+    var taxIncluded: Boolean = false
+
+    /** 税率，继承自关联采购单。 */
+    @Column(name = "tax_rate", nullable = false, precision = 7, scale = 4)
+    var taxRate: BigDecimal = BigDecimal.ZERO
+
     @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
     @JoinColumn(name = "purchase_return_id", nullable = false)
     var items: MutableList<ReturnItem> = mutableListOf()
