@@ -3,6 +3,7 @@ package cc.miaooo.waves.settlement.service
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.SettlementDirection
+import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.settlement.dto.CreateSettlementItemRequest
 import cc.miaooo.waves.settlement.dto.SettlementItemResponse
 import cc.miaooo.waves.settlement.entity.SettlementItem
@@ -24,6 +25,17 @@ class SettlementItemService(private val settlementItemRepository: SettlementItem
             return toResponse(existing)
         }
 
+        val normCurrency = SettlementBaseFinanceClient.normalizeCurrency(request.currencyCode)
+        val normRate = SettlementBaseFinanceClient.roundRate(request.exchangeRate)
+        if (normRate.signum() <= 0) {
+            throw BusinessException(
+                BusinessException.EXCHANGE_RATE_INVALID,
+                "结算明细汇率必须大于 0: exchangeRate=${request.exchangeRate}",
+            )
+        }
+        val computedBase = request.amountBase?.let { SettlementBaseFinanceClient.roundAmount(it) }
+            ?: SettlementBaseFinanceClient.roundAmount(request.amount.multiply(normRate))
+
         val item = SettlementItem().apply {
             itemCode = request.itemCode
             direction = request.direction
@@ -36,6 +48,11 @@ class SettlementItemService(private val settlementItemRepository: SettlementItem
             unitPrice = request.unitPrice
             remark = request.remark
             billedAt = LocalDateTime.now()
+            currencyCode = normCurrency
+            exchangeRate = normRate
+            amountBase = computedBase
+            taxAmount = SettlementBaseFinanceClient.roundAmount(request.taxAmount)
+            skuCode = request.skuCode?.trim()?.takeIf { it.isNotEmpty() }
         }
         // 原子按来源落库（#81）：并发窗口内同来源只落一条，后到者拿到已存在实体原样返回
         val persisted = settlementItemRepository.saveIfAbsentBySource(item)
@@ -89,6 +106,19 @@ class SettlementItemService(private val settlementItemRepository: SettlementItem
     fun findUnbilled(direction: SettlementDirection, counterpartyType: cc.miaooo.waves.common.enum.CounterpartyType, counterpartyCode: String): List<SettlementItem> =
         settlementItemRepository.findUnbilled(direction, counterpartyType, counterpartyCode)
 
+    fun findUnbilledByCurrency(
+        direction: SettlementDirection,
+        counterpartyType: cc.miaooo.waves.common.enum.CounterpartyType,
+        counterpartyCode: String,
+        currencyCode: String,
+    ): List<SettlementItem> =
+        settlementItemRepository.findUnbilledByCurrency(
+            direction,
+            counterpartyType,
+            counterpartyCode,
+            SettlementBaseFinanceClient.normalizeCurrency(currencyCode),
+        )
+
     internal fun rawAll(): List<SettlementItem> = settlementItemRepository.findAll()
 
     fun toResponse(it: SettlementItem): SettlementItemResponse = SettlementItemResponse(
@@ -104,6 +134,11 @@ class SettlementItemService(private val settlementItemRepository: SettlementItem
         unitPrice = it.unitPrice,
         remark = it.remark,
         settlementOrderCode = it.settlementOrderCode,
-        billedAt = it.billedAt
+        billedAt = it.billedAt,
+        currencyCode = it.currencyCode,
+        exchangeRate = it.exchangeRate,
+        amountBase = it.amountBase,
+        taxAmount = it.taxAmount,
+        skuCode = it.skuCode,
     )
 }

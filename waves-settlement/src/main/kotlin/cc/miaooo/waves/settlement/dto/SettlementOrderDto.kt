@@ -17,7 +17,9 @@ data class CreateSettlementOrderRequest(
     val counterpartyName: String = "",
     @field:NotNull val periodStart: LocalDate,
     @field:NotNull val periodEnd: LocalDate,
-    val remark: String? = null
+    val remark: String? = null,
+    val currencyCode: String = "CNY",
+    val itemCodes: List<String>? = null,
 )
 
 data class SettlementOrderResponse(
@@ -38,5 +40,12 @@ data class SettlementOrderResponse(
     val createdAt: LocalDateTime = LocalDateTime.now(),
     val confirmedAt: LocalDateTime? = null,
     val reconciledAt: LocalDateTime? = null,
-    val closedAt: LocalDateTime? = null
+    val closedAt: LocalDateTime? = null,
+    val currencyCode: String = "CNY",
+    val exchangeRate: BigDecimal = BigDecimal.ONE,
+    val totalAmountBase: BigDecimal = BigDecimal.ZERO,
+    val paidAmountBase: BigDecimal = BigDecimal.ZERO,
+    val fxGainLossBase: BigDecimal = BigDecimal.ZERO,
+    val dueDate: LocalDate? = null,
+    val creditTermCode: String? = null,
 )

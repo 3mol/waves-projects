@@ -19,7 +19,12 @@ data class CreateSettlementItemRequest(
     @field:NotNull val amount: BigDecimal,
     val quantity: BigDecimal? = null,
     val unitPrice: BigDecimal? = null,
-    val remark: String? = null
+    val remark: String? = null,
+    val currencyCode: String = "CNY",
+    val exchangeRate: BigDecimal = BigDecimal.ONE,
+    val amountBase: BigDecimal? = null,
+    val taxAmount: BigDecimal = BigDecimal.ZERO,
+    val skuCode: String? = null,
 )
 
 data class SettlementItemResponse(
@@ -35,5 +40,10 @@ data class SettlementItemResponse(
     val unitPrice: BigDecimal? = null,
     val remark: String? = null,
     val settlementOrderCode: String? = null,
-    val billedAt: LocalDateTime = LocalDateTime.now()
+    val billedAt: LocalDateTime = LocalDateTime.now(),
+    val currencyCode: String = "CNY",
+    val exchangeRate: BigDecimal = BigDecimal.ONE,
+    val amountBase: BigDecimal = BigDecimal.ZERO,
+    val taxAmount: BigDecimal = BigDecimal.ZERO,
+    val skuCode: String? = null,
 )
