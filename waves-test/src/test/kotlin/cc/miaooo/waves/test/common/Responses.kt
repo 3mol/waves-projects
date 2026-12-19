@@ -613,3 +613,152 @@ data class TaskExportDto(
     val type: String = "",
     val status: String = "",
 )
+
+data class StatsStatusDto(
+    val service: String = "",
+    val journalCount: Long = 0L,
+    val cacheEnabled: Boolean = false,
+)
+
+data class StatsOverviewPreviousDto(
+    val fromDate: String = "",
+    val toDate: String = "",
+    val receivableBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val gmvEstimateBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val cogsBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val freightBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val grossProfitBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val grossMarginRate: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val orderCount: Int = 0,
+    val orderUnits: Int = 0,
+)
+
+data class StatsOverviewDto(
+    val fromDate: String = "",
+    val toDate: String = "",
+    val receivableBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val gmvEstimateBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val cogsBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val freightBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val grossProfitBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val grossMarginRate: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val orderCount: Int = 0,
+    val orderUnits: Int = 0,
+    val purchaseInBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val purchaseReturnBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val extraCostBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val priceAdjustBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val costAdjustBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val inventoryTotalValueBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val inventoryTotalQty: Int = 0,
+    val previous: StatsOverviewPreviousDto = StatsOverviewPreviousDto(),
+)
+
+data class StatsTrendPointDto(
+    val statDate: String = "",
+    val receivableBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val gmvEstimateBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val cogsBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val freightBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val grossProfitBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val orderCount: Int = 0,
+    val orderUnits: Int = 0,
+)
+
+data class StatsTrendsDto(
+    val fromDate: String = "",
+    val toDate: String = "",
+    val points: List<StatsTrendPointDto> = emptyList(),
+)
+
+data class StatsShopItemDto(
+    val salesPlatform: String = "",
+    val shopCode: String = "",
+    val orderCount: Int = 0,
+    val orderUnits: Int = 0,
+    val gmvEstimateBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val averageOrderValueBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val shareRate: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+)
+
+data class StatsShopsDto(
+    val fromDate: String = "",
+    val toDate: String = "",
+    val salesPlatform: String? = null,
+    val totalGmvEstimateBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val totalOrderCount: Int = 0,
+    val totalOrderUnits: Int = 0,
+    val shops: List<StatsShopItemDto> = emptyList(),
+)
+
+data class StatsTopSkuItemDto(
+    val skuKey: String = "",
+    val salesQty: Int = 0,
+    val revenueBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val cogsBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val adjustBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+)
+
+data class StatsTopSkusDto(
+    val fromDate: String = "",
+    val toDate: String = "",
+    val dimension: String = "",
+    val sort: String = "",
+    val limit: Int = 20,
+    val items: List<StatsTopSkuItemDto> = emptyList(),
+)
+
+data class StatsWarehouseValuationDto(
+    val warehouseCode: String = "",
+    val skuCount: Int = 0,
+    val onHandQty: Int = 0,
+    val totalCostBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val shareRate: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+)
+
+data class StatsInventoryValuationItemDto(
+    val warehouseCode: String = "",
+    val skuCode: String = "",
+    val onHandQty: Int = 0,
+    val totalCostBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val movingAvgUnitCost: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val lastLedgerSeq: Long = 0L,
+    val lastEventAt: String = "",
+)
+
+data class StatsInventoryValuationPageDto(
+    val content: List<StatsInventoryValuationItemDto> = emptyList(),
+    val total: Long = 0L,
+    val page: Int = 0,
+    val size: Int = 20,
+)
+
+data class StatsInventoryValuationDto(
+    val warehouseCode: String? = null,
+    val totalOnHandQty: Int = 0,
+    val totalCostBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val skuCount: Int = 0,
+    val warehouses: List<StatsWarehouseValuationDto> = emptyList(),
+    val items: StatsInventoryValuationPageDto = StatsInventoryValuationPageDto(),
+)
+
+data class StatsFulfillmentDto(
+    val fromDate: String = "",
+    val toDate: String = "",
+    val shipmentsCompletedCount: Int = 0,
+    val transfersCompletedCount: Int = 0,
+    val transferItemsQty: Int = 0,
+    val purchaseInBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val purchaseReturnBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val netPurchaseBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val extraCostBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val priceAdjustBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+)
+
+data class StatsRebuildResultDto(
+    val fromDate: String? = null,
+    val toDate: String? = null,
+    val fullRebuild: Boolean = false,
+    val replayedFacts: Int = 0,
+    val durationMs: Long = 0L,
+)
