@@ -40,7 +40,7 @@ class InventoryCostLedger : BaseEntity() {
     @Column(name = "period_key", nullable = false, length = 7)
     var periodKey: String = ""
 
-    @Column(name = "idempotency_key", nullable = false, length = 128)
+    @Column(name = "idempotency_key", nullable = false, length = 256)
     var idempotencyKey: String = ""
 
     @Enumerated(EnumType.STRING)
