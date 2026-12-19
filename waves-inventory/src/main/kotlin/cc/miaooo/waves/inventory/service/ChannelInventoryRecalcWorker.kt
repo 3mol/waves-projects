@@ -188,6 +188,7 @@ class ChannelInventoryRecalcWorker(
     }
 
     fun reconcile(request: ChannelReconcileRequest): ChannelReconcileResponse {
+        activeShopProvider.invalidate()
         val normSku = request.skuCode?.trim()?.takeIf { it.isNotEmpty() }
         val normShop = request.shopCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
 
