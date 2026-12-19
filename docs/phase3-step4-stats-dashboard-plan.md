@@ -52,6 +52,20 @@
 
 当前 `waves-frontend` 未安装任何图表依赖（无 Recharts/ECharts）。本站采用**零依赖轻量 React + SVG 组件**，直接复用 B2 `b2-stone-white` 令牌与 `src/index.css` 中的 `--chart-1..5`，规避 React 19 peer-dependency 冲突并保持 Node-only Vitest 轻量快速。
 
+#### 决策 5：写侧微批合并降频 + 读侧复用 `waves-redis` 版本化缓存
+
+针对「增量消息高频到达导致当日统计行（如 `stats_daily_overview` 当天 1 行）频繁 `UPDATE` 引发热点行锁与 MVCC 写放大」以及「首页看板多用户并发刷新」问题，采用读写分离优化：
+
+1. **写侧降频（Kafka Batch Listener + 内存合并 Coalescing）**：
+   - Consumer 启用批量拉取（每批最多 200 条或 500ms–1s 窗口）。
+   - 批内事件先经 ACL Translator 转为 `StatsFactEvent` → 批量 `ON CONFLICT (event_id, fact_seq) DO NOTHING` 写入 `stats_fact_journal` 过滤重复消息（天然幂等） → **在内存中先按 `statDate` / `(statDate, shop)` / `(statDate, dim, sku)` 合并求和，`(warehouse, sku)` 存货快照仅保留同批最大 `ledgerSeq`** → 同事务对 4 张宽表执行 **1 次批量 UPSERT**。
+   - **明确不使用 Redis `HINCRBYFLOAT` 做写累加器**：避免 IEEE 754 浮点漂移破坏 4 位小数财务精度，也避免与 PG 事实日志跨存储事务撕裂。
+2. **读侧加速（复用现有 `waves-redis` Redis 7 分层版本化缓存）**：
+   - `db` profile 启用缓存，Redis 异常时自动 `try/catch` 降级直查 PostgreSQL；`in-memory` profile 默认关闭。
+   - Key 规范：`stats:v{cacheVersion}:{endpoint}:{paramsHash}`。
+   - 分时 TTL：**含当日实时区间（`to >= today`）15–30 秒**（准实时、挡住并发刷新）；**纯历史区间（`to < today`）15–30 分钟**（高命中率）。
+   - O(1) 逻辑失效：执行 `POST /api/stats/admin/rebuild` 或收到历史日期（`< today`）成本补录/红冲时，仅需 `INCR stats:cache:version` 即可瞬间失效旧缓存，无需扫描 `KEYS *`。
+
 ### 1.2 事件驱动统计与防腐层架构图
 
 ```mermaid
@@ -261,7 +275,7 @@ CREATE TABLE stats_inventory_valuation_snapshot (
 2. **Docker 与可观测性**：
    - `waves-stats/Dockerfile`（`FROM waves-base:local AS build` + 拷贝 `db/migration/waves-stats`）
    - `scripts/docker-build.sh`：`BACKEND_SERVICES` 追加 `waves-stats`
-   - `deploy/docker-compose.yml`：注册 `waves-stats`（`:8089`、`db` profile、Kafka/Postgres 健康依赖、RBAC、Logstash JSON、OTLP、`mem_limit: 512m`），并在 `waves-gateway.depends_on` 追加 `waves-stats`
+   - `deploy/docker-compose.yml`：注册 `waves-stats`（`:8089`、`db` profile、Kafka/Postgres/**Redis** 健康依赖、`SPRING_DATA_REDIS_HOST: waves-redis`、RBAC、Logstash JSON、OTLP、`mem_limit: 512m`），并在 `waves-gateway.depends_on` 追加 `waves-stats`
    - `deploy/docker-compose.e2e.yml`：追加 `waves-stats`（关闭 OTLP 导出）
    - `deploy/observability/prometheus/prometheus.yml`：追加 `waves-stats:8089` `/actuator/prometheus` 抓取任务
 3. **API Gateway 双 YAML（46 → 48 条路由）**：
