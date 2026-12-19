@@ -28,8 +28,10 @@ import { Route as AuthedTransfersFulfillmentsIndexRouteImport } from './routes/_
 import { Route as AuthedSystemUsersIndexRouteImport } from './routes/_authed/system/users/index'
 import { Route as AuthedSystemRolesIndexRouteImport } from './routes/_authed/system/roles/index'
 import { Route as AuthedSettlementsSettlementOrdersIndexRouteImport } from './routes/_authed/settlements/settlement-orders/index'
+import { Route as AuthedSettlementsReconciliationsIndexRouteImport } from './routes/_authed/settlements/reconciliations/index'
 import { Route as AuthedSettlementsPaymentsIndexRouteImport } from './routes/_authed/settlements/payments/index'
 import { Route as AuthedSettlementsItemsIndexRouteImport } from './routes/_authed/settlements/items/index'
+import { Route as AuthedSettlementsCreditTermsIndexRouteImport } from './routes/_authed/settlements/credit-terms/index'
 import { Route as AuthedPurchaseSuppliersIndexRouteImport } from './routes/_authed/purchase/suppliers/index'
 import { Route as AuthedPurchaseReturnsIndexRouteImport } from './routes/_authed/purchase/returns/index'
 import { Route as AuthedPurchaseReceiveOrdersIndexRouteImport } from './routes/_authed/purchase/receive-orders/index'
@@ -48,6 +50,7 @@ import { Route as AuthedInventoryTransactionsIndexRouteImport } from './routes/_
 import { Route as AuthedInventoryShopRulesIndexRouteImport } from './routes/_authed/inventory/shop-rules/index'
 import { Route as AuthedInventoryOutboundOrdersIndexRouteImport } from './routes/_authed/inventory/outbound-orders/index'
 import { Route as AuthedInventoryInboundOrdersIndexRouteImport } from './routes/_authed/inventory/inbound-orders/index'
+import { Route as AuthedInventoryCostLedgerIndexRouteImport } from './routes/_authed/inventory/cost-ledger/index'
 import { Route as AuthedInventoryChannelStockIndexRouteImport } from './routes/_authed/inventory/channel-stock/index'
 import { Route as AuthedGoodsSpusIndexRouteImport } from './routes/_authed/goods/spus/index'
 import { Route as AuthedGoodsSkusIndexRouteImport } from './routes/_authed/goods/skus/index'
@@ -55,6 +58,7 @@ import { Route as AuthedGoodsCategoriesIndexRouteImport } from './routes/_authed
 import { Route as AuthedGoodsAttributeGroupsIndexRouteImport } from './routes/_authed/goods/attribute-groups/index'
 import { Route as AuthedGoodsAttributeDefsIndexRouteImport } from './routes/_authed/goods/attribute-defs/index'
 import { Route as AuthedBaseShopsIndexRouteImport } from './routes/_authed/base/shops/index'
+import { Route as AuthedBaseExchangeRatesIndexRouteImport } from './routes/_authed/base/exchange-rates/index'
 import { Route as AuthedBaseDictsIndexRouteImport } from './routes/_authed/base/dicts/index'
 import { Route as AuthedTransfersTransferPlansCodeRouteImport } from './routes/_authed/transfers/transfer-plans/$code'
 import { Route as AuthedTransfersTransferOrdersCodeRouteImport } from './routes/_authed/transfers/transfer-orders/$code'
@@ -171,6 +175,12 @@ const AuthedSettlementsSettlementOrdersIndexRoute =
     path: '/settlements/settlement-orders/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedSettlementsReconciliationsIndexRoute =
+  AuthedSettlementsReconciliationsIndexRouteImport.update({
+    id: '/settlements/reconciliations/',
+    path: '/settlements/reconciliations/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedSettlementsPaymentsIndexRoute =
   AuthedSettlementsPaymentsIndexRouteImport.update({
     id: '/settlements/payments/',
@@ -181,6 +191,12 @@ const AuthedSettlementsItemsIndexRoute =
   AuthedSettlementsItemsIndexRouteImport.update({
     id: '/settlements/items/',
     path: '/settlements/items/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedSettlementsCreditTermsIndexRoute =
+  AuthedSettlementsCreditTermsIndexRouteImport.update({
+    id: '/settlements/credit-terms/',
+    path: '/settlements/credit-terms/',
     getParentRoute: () => AuthedRoute,
   } as any)
 const AuthedPurchaseSuppliersIndexRoute =
@@ -289,6 +305,12 @@ const AuthedInventoryInboundOrdersIndexRoute =
     path: '/inventory/inbound-orders/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedInventoryCostLedgerIndexRoute =
+  AuthedInventoryCostLedgerIndexRouteImport.update({
+    id: '/inventory/cost-ledger/',
+    path: '/inventory/cost-ledger/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedInventoryChannelStockIndexRoute =
   AuthedInventoryChannelStockIndexRouteImport.update({
     id: '/inventory/channel-stock/',
@@ -328,6 +350,12 @@ const AuthedBaseShopsIndexRoute = AuthedBaseShopsIndexRouteImport.update({
   path: '/base/shops/',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedBaseExchangeRatesIndexRoute =
+  AuthedBaseExchangeRatesIndexRouteImport.update({
+    id: '/base/exchange-rates/',
+    path: '/base/exchange-rates/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedBaseDictsIndexRoute = AuthedBaseDictsIndexRouteImport.update({
   id: '/base/dicts/',
   path: '/base/dicts/',
@@ -458,6 +486,7 @@ export interface FileRoutesByFullPath {
   '/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
   '/transfers/transfer-plans/$code': typeof AuthedTransfersTransferPlansCodeRoute
   '/base/dicts/': typeof AuthedBaseDictsIndexRoute
+  '/base/exchange-rates/': typeof AuthedBaseExchangeRatesIndexRoute
   '/base/shops/': typeof AuthedBaseShopsIndexRoute
   '/goods/attribute-defs/': typeof AuthedGoodsAttributeDefsIndexRoute
   '/goods/attribute-groups/': typeof AuthedGoodsAttributeGroupsIndexRoute
@@ -465,6 +494,7 @@ export interface FileRoutesByFullPath {
   '/goods/skus/': typeof AuthedGoodsSkusIndexRoute
   '/goods/spus/': typeof AuthedGoodsSpusIndexRoute
   '/inventory/channel-stock/': typeof AuthedInventoryChannelStockIndexRoute
+  '/inventory/cost-ledger/': typeof AuthedInventoryCostLedgerIndexRoute
   '/inventory/inbound-orders/': typeof AuthedInventoryInboundOrdersIndexRoute
   '/inventory/outbound-orders/': typeof AuthedInventoryOutboundOrdersIndexRoute
   '/inventory/shop-rules/': typeof AuthedInventoryShopRulesIndexRoute
@@ -483,8 +513,10 @@ export interface FileRoutesByFullPath {
   '/purchase/receive-orders/': typeof AuthedPurchaseReceiveOrdersIndexRoute
   '/purchase/returns/': typeof AuthedPurchaseReturnsIndexRoute
   '/purchase/suppliers/': typeof AuthedPurchaseSuppliersIndexRoute
+  '/settlements/credit-terms/': typeof AuthedSettlementsCreditTermsIndexRoute
   '/settlements/items/': typeof AuthedSettlementsItemsIndexRoute
   '/settlements/payments/': typeof AuthedSettlementsPaymentsIndexRoute
+  '/settlements/reconciliations/': typeof AuthedSettlementsReconciliationsIndexRoute
   '/settlements/settlement-orders/': typeof AuthedSettlementsSettlementOrdersIndexRoute
   '/system/roles/': typeof AuthedSystemRolesIndexRoute
   '/system/users/': typeof AuthedSystemUsersIndexRoute
@@ -522,6 +554,7 @@ export interface FileRoutesByTo {
   '/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
   '/transfers/transfer-plans/$code': typeof AuthedTransfersTransferPlansCodeRoute
   '/base/dicts': typeof AuthedBaseDictsIndexRoute
+  '/base/exchange-rates': typeof AuthedBaseExchangeRatesIndexRoute
   '/base/shops': typeof AuthedBaseShopsIndexRoute
   '/goods/attribute-defs': typeof AuthedGoodsAttributeDefsIndexRoute
   '/goods/attribute-groups': typeof AuthedGoodsAttributeGroupsIndexRoute
@@ -529,6 +562,7 @@ export interface FileRoutesByTo {
   '/goods/skus': typeof AuthedGoodsSkusIndexRoute
   '/goods/spus': typeof AuthedGoodsSpusIndexRoute
   '/inventory/channel-stock': typeof AuthedInventoryChannelStockIndexRoute
+  '/inventory/cost-ledger': typeof AuthedInventoryCostLedgerIndexRoute
   '/inventory/inbound-orders': typeof AuthedInventoryInboundOrdersIndexRoute
   '/inventory/outbound-orders': typeof AuthedInventoryOutboundOrdersIndexRoute
   '/inventory/shop-rules': typeof AuthedInventoryShopRulesIndexRoute
@@ -547,8 +581,10 @@ export interface FileRoutesByTo {
   '/purchase/receive-orders': typeof AuthedPurchaseReceiveOrdersIndexRoute
   '/purchase/returns': typeof AuthedPurchaseReturnsIndexRoute
   '/purchase/suppliers': typeof AuthedPurchaseSuppliersIndexRoute
+  '/settlements/credit-terms': typeof AuthedSettlementsCreditTermsIndexRoute
   '/settlements/items': typeof AuthedSettlementsItemsIndexRoute
   '/settlements/payments': typeof AuthedSettlementsPaymentsIndexRoute
+  '/settlements/reconciliations': typeof AuthedSettlementsReconciliationsIndexRoute
   '/settlements/settlement-orders': typeof AuthedSettlementsSettlementOrdersIndexRoute
   '/system/roles': typeof AuthedSystemRolesIndexRoute
   '/system/users': typeof AuthedSystemUsersIndexRoute
@@ -588,6 +624,7 @@ export interface FileRoutesById {
   '/_authed/transfers/transfer-orders/$code': typeof AuthedTransfersTransferOrdersCodeRoute
   '/_authed/transfers/transfer-plans/$code': typeof AuthedTransfersTransferPlansCodeRoute
   '/_authed/base/dicts/': typeof AuthedBaseDictsIndexRoute
+  '/_authed/base/exchange-rates/': typeof AuthedBaseExchangeRatesIndexRoute
   '/_authed/base/shops/': typeof AuthedBaseShopsIndexRoute
   '/_authed/goods/attribute-defs/': typeof AuthedGoodsAttributeDefsIndexRoute
   '/_authed/goods/attribute-groups/': typeof AuthedGoodsAttributeGroupsIndexRoute
@@ -595,6 +632,7 @@ export interface FileRoutesById {
   '/_authed/goods/skus/': typeof AuthedGoodsSkusIndexRoute
   '/_authed/goods/spus/': typeof AuthedGoodsSpusIndexRoute
   '/_authed/inventory/channel-stock/': typeof AuthedInventoryChannelStockIndexRoute
+  '/_authed/inventory/cost-ledger/': typeof AuthedInventoryCostLedgerIndexRoute
   '/_authed/inventory/inbound-orders/': typeof AuthedInventoryInboundOrdersIndexRoute
   '/_authed/inventory/outbound-orders/': typeof AuthedInventoryOutboundOrdersIndexRoute
   '/_authed/inventory/shop-rules/': typeof AuthedInventoryShopRulesIndexRoute
@@ -613,8 +651,10 @@ export interface FileRoutesById {
   '/_authed/purchase/receive-orders/': typeof AuthedPurchaseReceiveOrdersIndexRoute
   '/_authed/purchase/returns/': typeof AuthedPurchaseReturnsIndexRoute
   '/_authed/purchase/suppliers/': typeof AuthedPurchaseSuppliersIndexRoute
+  '/_authed/settlements/credit-terms/': typeof AuthedSettlementsCreditTermsIndexRoute
   '/_authed/settlements/items/': typeof AuthedSettlementsItemsIndexRoute
   '/_authed/settlements/payments/': typeof AuthedSettlementsPaymentsIndexRoute
+  '/_authed/settlements/reconciliations/': typeof AuthedSettlementsReconciliationsIndexRoute
   '/_authed/settlements/settlement-orders/': typeof AuthedSettlementsSettlementOrdersIndexRoute
   '/_authed/system/roles/': typeof AuthedSystemRolesIndexRoute
   '/_authed/system/users/': typeof AuthedSystemUsersIndexRoute
@@ -654,6 +694,7 @@ export interface FileRouteTypes {
     | '/transfers/transfer-orders/$code'
     | '/transfers/transfer-plans/$code'
     | '/base/dicts/'
+    | '/base/exchange-rates/'
     | '/base/shops/'
     | '/goods/attribute-defs/'
     | '/goods/attribute-groups/'
@@ -661,6 +702,7 @@ export interface FileRouteTypes {
     | '/goods/skus/'
     | '/goods/spus/'
     | '/inventory/channel-stock/'
+    | '/inventory/cost-ledger/'
     | '/inventory/inbound-orders/'
     | '/inventory/outbound-orders/'
     | '/inventory/shop-rules/'
@@ -679,8 +721,10 @@ export interface FileRouteTypes {
     | '/purchase/receive-orders/'
     | '/purchase/returns/'
     | '/purchase/suppliers/'
+    | '/settlements/credit-terms/'
     | '/settlements/items/'
     | '/settlements/payments/'
+    | '/settlements/reconciliations/'
     | '/settlements/settlement-orders/'
     | '/system/roles/'
     | '/system/users/'
@@ -718,6 +762,7 @@ export interface FileRouteTypes {
     | '/transfers/transfer-orders/$code'
     | '/transfers/transfer-plans/$code'
     | '/base/dicts'
+    | '/base/exchange-rates'
     | '/base/shops'
     | '/goods/attribute-defs'
     | '/goods/attribute-groups'
@@ -725,6 +770,7 @@ export interface FileRouteTypes {
     | '/goods/skus'
     | '/goods/spus'
     | '/inventory/channel-stock'
+    | '/inventory/cost-ledger'
     | '/inventory/inbound-orders'
     | '/inventory/outbound-orders'
     | '/inventory/shop-rules'
@@ -743,8 +789,10 @@ export interface FileRouteTypes {
     | '/purchase/receive-orders'
     | '/purchase/returns'
     | '/purchase/suppliers'
+    | '/settlements/credit-terms'
     | '/settlements/items'
     | '/settlements/payments'
+    | '/settlements/reconciliations'
     | '/settlements/settlement-orders'
     | '/system/roles'
     | '/system/users'
@@ -783,6 +831,7 @@ export interface FileRouteTypes {
     | '/_authed/transfers/transfer-orders/$code'
     | '/_authed/transfers/transfer-plans/$code'
     | '/_authed/base/dicts/'
+    | '/_authed/base/exchange-rates/'
     | '/_authed/base/shops/'
     | '/_authed/goods/attribute-defs/'
     | '/_authed/goods/attribute-groups/'
@@ -790,6 +839,7 @@ export interface FileRouteTypes {
     | '/_authed/goods/skus/'
     | '/_authed/goods/spus/'
     | '/_authed/inventory/channel-stock/'
+    | '/_authed/inventory/cost-ledger/'
     | '/_authed/inventory/inbound-orders/'
     | '/_authed/inventory/outbound-orders/'
     | '/_authed/inventory/shop-rules/'
@@ -808,8 +858,10 @@ export interface FileRouteTypes {
     | '/_authed/purchase/receive-orders/'
     | '/_authed/purchase/returns/'
     | '/_authed/purchase/suppliers/'
+    | '/_authed/settlements/credit-terms/'
     | '/_authed/settlements/items/'
     | '/_authed/settlements/payments/'
+    | '/_authed/settlements/reconciliations/'
     | '/_authed/settlements/settlement-orders/'
     | '/_authed/system/roles/'
     | '/_authed/system/users/'
@@ -960,6 +1012,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettlementsSettlementOrdersIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/settlements/reconciliations/': {
+      id: '/_authed/settlements/reconciliations/'
+      path: '/settlements/reconciliations'
+      fullPath: '/settlements/reconciliations/'
+      preLoaderRoute: typeof AuthedSettlementsReconciliationsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/settlements/payments/': {
       id: '/_authed/settlements/payments/'
       path: '/settlements/payments'
@@ -972,6 +1031,13 @@ declare module '@tanstack/react-router' {
       path: '/settlements/items'
       fullPath: '/settlements/items/'
       preLoaderRoute: typeof AuthedSettlementsItemsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/settlements/credit-terms/': {
+      id: '/_authed/settlements/credit-terms/'
+      path: '/settlements/credit-terms'
+      fullPath: '/settlements/credit-terms/'
+      preLoaderRoute: typeof AuthedSettlementsCreditTermsIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/purchase/suppliers/': {
@@ -1100,6 +1166,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedInventoryInboundOrdersIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/inventory/cost-ledger/': {
+      id: '/_authed/inventory/cost-ledger/'
+      path: '/inventory/cost-ledger'
+      fullPath: '/inventory/cost-ledger/'
+      preLoaderRoute: typeof AuthedInventoryCostLedgerIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/inventory/channel-stock/': {
       id: '/_authed/inventory/channel-stock/'
       path: '/inventory/channel-stock'
@@ -1147,6 +1220,13 @@ declare module '@tanstack/react-router' {
       path: '/base/shops'
       fullPath: '/base/shops/'
       preLoaderRoute: typeof AuthedBaseShopsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/base/exchange-rates/': {
+      id: '/_authed/base/exchange-rates/'
+      path: '/base/exchange-rates'
+      fullPath: '/base/exchange-rates/'
+      preLoaderRoute: typeof AuthedBaseExchangeRatesIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/base/dicts/': {
@@ -1298,6 +1378,7 @@ interface AuthedRouteChildren {
   AuthedTransfersTransferOrdersCodeRoute: typeof AuthedTransfersTransferOrdersCodeRoute
   AuthedTransfersTransferPlansCodeRoute: typeof AuthedTransfersTransferPlansCodeRoute
   AuthedBaseDictsIndexRoute: typeof AuthedBaseDictsIndexRoute
+  AuthedBaseExchangeRatesIndexRoute: typeof AuthedBaseExchangeRatesIndexRoute
   AuthedBaseShopsIndexRoute: typeof AuthedBaseShopsIndexRoute
   AuthedGoodsAttributeDefsIndexRoute: typeof AuthedGoodsAttributeDefsIndexRoute
   AuthedGoodsAttributeGroupsIndexRoute: typeof AuthedGoodsAttributeGroupsIndexRoute
@@ -1305,6 +1386,7 @@ interface AuthedRouteChildren {
   AuthedGoodsSkusIndexRoute: typeof AuthedGoodsSkusIndexRoute
   AuthedGoodsSpusIndexRoute: typeof AuthedGoodsSpusIndexRoute
   AuthedInventoryChannelStockIndexRoute: typeof AuthedInventoryChannelStockIndexRoute
+  AuthedInventoryCostLedgerIndexRoute: typeof AuthedInventoryCostLedgerIndexRoute
   AuthedInventoryInboundOrdersIndexRoute: typeof AuthedInventoryInboundOrdersIndexRoute
   AuthedInventoryOutboundOrdersIndexRoute: typeof AuthedInventoryOutboundOrdersIndexRoute
   AuthedInventoryShopRulesIndexRoute: typeof AuthedInventoryShopRulesIndexRoute
@@ -1323,8 +1405,10 @@ interface AuthedRouteChildren {
   AuthedPurchaseReceiveOrdersIndexRoute: typeof AuthedPurchaseReceiveOrdersIndexRoute
   AuthedPurchaseReturnsIndexRoute: typeof AuthedPurchaseReturnsIndexRoute
   AuthedPurchaseSuppliersIndexRoute: typeof AuthedPurchaseSuppliersIndexRoute
+  AuthedSettlementsCreditTermsIndexRoute: typeof AuthedSettlementsCreditTermsIndexRoute
   AuthedSettlementsItemsIndexRoute: typeof AuthedSettlementsItemsIndexRoute
   AuthedSettlementsPaymentsIndexRoute: typeof AuthedSettlementsPaymentsIndexRoute
+  AuthedSettlementsReconciliationsIndexRoute: typeof AuthedSettlementsReconciliationsIndexRoute
   AuthedSettlementsSettlementOrdersIndexRoute: typeof AuthedSettlementsSettlementOrdersIndexRoute
   AuthedSystemRolesIndexRoute: typeof AuthedSystemRolesIndexRoute
   AuthedSystemUsersIndexRoute: typeof AuthedSystemUsersIndexRoute
@@ -1365,6 +1449,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
     AuthedTransfersTransferOrdersCodeRoute,
   AuthedTransfersTransferPlansCodeRoute: AuthedTransfersTransferPlansCodeRoute,
   AuthedBaseDictsIndexRoute: AuthedBaseDictsIndexRoute,
+  AuthedBaseExchangeRatesIndexRoute: AuthedBaseExchangeRatesIndexRoute,
   AuthedBaseShopsIndexRoute: AuthedBaseShopsIndexRoute,
   AuthedGoodsAttributeDefsIndexRoute: AuthedGoodsAttributeDefsIndexRoute,
   AuthedGoodsAttributeGroupsIndexRoute: AuthedGoodsAttributeGroupsIndexRoute,
@@ -1372,6 +1457,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedGoodsSkusIndexRoute: AuthedGoodsSkusIndexRoute,
   AuthedGoodsSpusIndexRoute: AuthedGoodsSpusIndexRoute,
   AuthedInventoryChannelStockIndexRoute: AuthedInventoryChannelStockIndexRoute,
+  AuthedInventoryCostLedgerIndexRoute: AuthedInventoryCostLedgerIndexRoute,
   AuthedInventoryInboundOrdersIndexRoute:
     AuthedInventoryInboundOrdersIndexRoute,
   AuthedInventoryOutboundOrdersIndexRoute:
@@ -1396,8 +1482,12 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedPurchaseReceiveOrdersIndexRoute: AuthedPurchaseReceiveOrdersIndexRoute,
   AuthedPurchaseReturnsIndexRoute: AuthedPurchaseReturnsIndexRoute,
   AuthedPurchaseSuppliersIndexRoute: AuthedPurchaseSuppliersIndexRoute,
+  AuthedSettlementsCreditTermsIndexRoute:
+    AuthedSettlementsCreditTermsIndexRoute,
   AuthedSettlementsItemsIndexRoute: AuthedSettlementsItemsIndexRoute,
   AuthedSettlementsPaymentsIndexRoute: AuthedSettlementsPaymentsIndexRoute,
+  AuthedSettlementsReconciliationsIndexRoute:
+    AuthedSettlementsReconciliationsIndexRoute,
   AuthedSettlementsSettlementOrdersIndexRoute:
     AuthedSettlementsSettlementOrdersIndexRoute,
   AuthedSystemRolesIndexRoute: AuthedSystemRolesIndexRoute,

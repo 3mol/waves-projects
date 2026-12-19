@@ -110,6 +110,11 @@ export const navSections: NavSection[] = [
             permission: "inventory:outbound:read",
           },
           { label: "库存日志", to: "/inventory/transactions", permission: "inventory:stock:read" },
+          {
+            label: "存货成本台账",
+            to: "/inventory/cost-ledger",
+            permission: "inventory:cost:read",
+          },
         ],
       },
       {
@@ -173,6 +178,16 @@ export const navSections: NavSection[] = [
           },
           { label: "结算明细", to: "/settlements/items", permission: "settlement:item:read" },
           { label: "付款记录", to: "/settlements/payments", permission: "settlement:payment:read" },
+          {
+            label: "对账单管理",
+            to: "/settlements/reconciliations",
+            permission: "settlement:reconciliation:read",
+          },
+          {
+            label: "账期与账龄",
+            to: "/settlements/credit-terms",
+            permission: "settlement:credit_term:read",
+          },
         ],
       },
     ],
@@ -193,6 +208,11 @@ export const navSections: NavSection[] = [
         children: [
           { label: "数据字典", to: "/base/dicts", permission: "base:dict:read" },
           { label: "店铺管理", to: "/base/shops", permission: "base:shop:read" },
+          {
+            label: "汇率管理",
+            to: "/base/exchange-rates",
+            permission: "base:exchange_rate:read",
+          },
         ],
       },
       {

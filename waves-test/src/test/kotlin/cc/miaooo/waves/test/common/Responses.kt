@@ -465,3 +465,151 @@ data class MockPlatformStockDto(
     val reportVersion: Long = 0L,
     val externalRequestId: String = "",
 )
+
+// ---- 阶段 3 第 3 站：财务成本与结算增强 DTO ----
+
+data class ExchangeRateDto(
+    val id: Long? = null,
+    val fromCurrency: String = "",
+    val toCurrency: String = "",
+    val rate: java.math.BigDecimal = java.math.BigDecimal.ONE,
+    val effectiveDate: String = "",
+    val source: String = "",
+    val status: Int = 1,
+)
+
+data class ResolvedExchangeRateDto(
+    val fromCurrency: String = "",
+    val toCurrency: String = "",
+    val rate: java.math.BigDecimal = java.math.BigDecimal.ONE,
+    val effectiveDate: String = "",
+    val asOfDate: String = "",
+    val inverted: Boolean = false,
+    val source: String = "",
+)
+
+data class PurchaseCostChargeDto(
+    val chargeCode: String = "",
+    val purchaseOrderCode: String = "",
+    val costItemType: String = "",
+    val allocationMethod: String = "",
+    val capitalizable: Boolean = true,
+    val currencyCode: String = "CNY",
+    val exchangeRate: java.math.BigDecimal = java.math.BigDecimal.ONE,
+    val amount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val amountBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val status: String = "",
+)
+
+data class PurchasePriceAdjustmentDto(
+    val adjustmentCode: String = "",
+    val purchaseOrderCode: String = "",
+    val receiveOrderCode: String = "",
+    val warehouseCode: String = "",
+    val adjustmentType: String = "",
+    val snapshotMode: String = "",
+    val totalDeltaAmount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val totalDeltaCostBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val status: String = "",
+)
+
+data class InventoryCostSnapshotDto(
+    val warehouseCode: String = "",
+    val skuCode: String = "",
+    val onHandQty: Int = 0,
+    val totalCostBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val movingAvgUnitCost: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val lastLedgerSeq: Long = 0L,
+    val snapshotVersion: Long = 0L,
+    val projectionEpoch: Int = 1,
+)
+
+data class InventoryCostLedgerDto(
+    val id: Long? = null,
+    val ledgerCode: String = "",
+    val warehouseCode: String = "",
+    val skuCode: String = "",
+    val ledgerSeq: Long = 0L,
+    val periodKey: String = "",
+    val entryType: String = "",
+    val sourceDocType: String = "",
+    val sourceDocCode: String = "",
+    val qtyDelta: Int = 0,
+    val costDeltaBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val unitCostApplied: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+)
+
+data class AuditChainVerificationDto(
+    val warehouseCode: String = "",
+    val skuCode: String = "",
+    val valid: Boolean = false,
+    val recordCount: Int = 0,
+    val brokenAtAuditCode: String? = null,
+)
+
+data class CostAdjustmentExecutionDto(
+    val dryRun: Boolean = false,
+    val adjustmentCode: String = "",
+    val warehouseCode: String = "",
+    val skuCode: String = "",
+    val adjustmentType: String = "",
+    val adjustmentMode: String = "",
+    val absorbedCostBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val newProjectionEpoch: Int? = null,
+)
+
+data class CreditTermDto(
+    val termCode: String = "",
+    val counterpartyType: String = "",
+    val counterpartyCode: String = "",
+    val termType: String = "",
+    val netDays: Int = 0,
+    val defaultCurrency: String = "CNY",
+    val status: Int = 1,
+)
+
+data class AgingAnalysisDto(
+    val asOfDate: String = "",
+    val totalCount: Int = 0,
+    val totalUnpaidAmountBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+)
+
+data class ReconciliationDiscrepancyDto(
+    val discrepancyCode: String = "",
+    val discrepancyType: String = "",
+    val systemAmount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val counterpartyAmount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val diffAmount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val resolution: String? = null,
+    val generatedItemCode: String? = null,
+)
+
+data class ReconciliationStatementDto(
+    val statementCode: String = "",
+    val settlementOrderCode: String = "",
+    val currencyCode: String = "CNY",
+    val systemAmount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val counterpartyAmount: java.math.BigDecimal? = null,
+    val discrepancyAmount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val status: String = "",
+    val discrepancies: List<ReconciliationDiscrepancyDto> = emptyList(),
+)
+
+data class FinanceSettlementOrderDto(
+    val settlementOrderCode: String = "",
+    val direction: String = "PAYABLE",
+    val currencyCode: String = "CNY",
+    val exchangeRate: java.math.BigDecimal = java.math.BigDecimal.ONE,
+    val totalAmount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val totalAmountBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val paidAmount: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val fxGainLossBase: java.math.BigDecimal = java.math.BigDecimal.ZERO,
+    val status: String = "DRAFT",
+)
+
+data class TaskExportDto(
+    val taskCode: String = "",
+    val category: String = "",
+    val type: String = "",
+    val status: String = "",
+)
