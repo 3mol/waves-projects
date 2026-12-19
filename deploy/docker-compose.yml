@@ -261,7 +261,7 @@ services:
       waves-postgres:
         condition: service_healthy
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 768m
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8086/actuator/health"]
       interval: 10s
@@ -340,7 +340,7 @@ services:
       waves-postgres:
         condition: service_healthy
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 768m
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8087/actuator/health"]
       interval: 10s
@@ -425,7 +425,7 @@ services:
       waves-postgres:
         condition: service_healthy
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 768m
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8083/actuator/health"]
       interval: 10s
@@ -471,7 +471,7 @@ services:
       waves-postgres:
         condition: service_healthy
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 768m
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8085/actuator/health"]
       interval: 10s
