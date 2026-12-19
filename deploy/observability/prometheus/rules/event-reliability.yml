@@ -78,3 +78,33 @@ groups:
         annotations:
           summary: "平台可售库存上报出现 DLT 死信: {{ $labels.application }}"
           description: "SellableInventoryReportRequested 消费重试失败进入 DLT 或存在未处理 OPEN 死信，请排查平台接口后在事件运维页重放。"
+
+      - alert: WavesInventoryCostVarianceSpike
+        expr: sum by (application, variance_type) (increase(waves_inventory_cost_variance_amount_base_total[15m])) > 10000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "存货成本差异金额异常突增: {{ $labels.application }} ({{ $labels.variance_type }})"
+          description: "近 15 分钟内 {{ $labels.variance_type }} 类存货成本差异本位币绝对额增量超过 10000，请及时核对成本台账。"
+
+      - alert: WavesFinanceSettlementDltDetected
+        expr: |
+          (sum by (application, original_topic) (increase(waves_event_dlt_published_total{original_topic=~"PurchaseCostAdjusted|SettlementAdjustmentRequested"}[5m])) > 0)
+          or
+          (sum by (application, topic) (waves_event_dlt_open_count{topic=~"PurchaseCostAdjusted|SettlementAdjustmentRequested"}) > 0)
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "财务调账事件出现 DLT 死信: {{ $labels.application }}"
+          description: "PurchaseCostAdjusted 或 SettlementAdjustmentRequested 消费失败进入 DLT 或存在未处理 OPEN 死信，请立即排查后重放。"
+
+      - alert: WavesTransferTransitCostStranded
+        expr: sum by (application) (increase(waves_inventory_cost_stranded_transit_total[15m])) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "调拨完结存在滞留未核销在途成本: {{ $labels.application }}"
+          description: "TransferCompleted 事件消费检测到仍处于 IN_TRANSIT 状态的调拨在途成本记录，请核对对应货件入库状态。"

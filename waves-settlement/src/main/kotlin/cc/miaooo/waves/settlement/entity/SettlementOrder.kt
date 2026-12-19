@@ -13,6 +13,7 @@ import jakarta.persistence.JoinColumn
 import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
+import jakarta.persistence.Version
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -76,4 +77,29 @@ class SettlementOrder : BaseEntity() {
 
     @Column(name = "closed_at")
     var closedAt: LocalDateTime? = null
+
+    @Column(name = "currency_code", nullable = false, length = 16)
+    var currencyCode: String = "CNY"
+
+    @Column(name = "exchange_rate", nullable = false, precision = 19, scale = 6)
+    var exchangeRate: BigDecimal = BigDecimal.ONE
+
+    @Column(name = "total_amount_base", nullable = false, precision = 19, scale = 4)
+    var totalAmountBase: BigDecimal = BigDecimal.ZERO
+
+    @Column(name = "paid_amount_base", nullable = false, precision = 19, scale = 4)
+    var paidAmountBase: BigDecimal = BigDecimal.ZERO
+
+    @Column(name = "fx_gain_loss_base", nullable = false, precision = 19, scale = 4)
+    var fxGainLossBase: BigDecimal = BigDecimal.ZERO
+
+    @Column(name = "due_date")
+    var dueDate: LocalDate? = null
+
+    @Column(name = "credit_term_code", length = 64)
+    var creditTermCode: String? = null
+
+    @Version
+    @Column(name = "version", nullable = false)
+    var version: Long = 0
 }

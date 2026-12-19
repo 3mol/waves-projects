@@ -6,14 +6,17 @@ import cc.miaooo.waves.common.dto.StatusStatsResponse
 import cc.miaooo.waves.common.enum.CounterpartyType
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementOrderStatus
+import cc.miaooo.waves.settlement.dto.AgingAnalysisResponse
+import cc.miaooo.waves.settlement.dto.AgingRowResponse
 import cc.miaooo.waves.settlement.dto.CreateSettlementOrderRequest
 import cc.miaooo.waves.settlement.dto.SettlementOrderResponse
 import cc.miaooo.waves.settlement.security.RequirePermission
 import cc.miaooo.waves.settlement.security.SettlementPermission
 import cc.miaooo.waves.settlement.service.SettlementOrderService
 import jakarta.validation.Valid
-import org.springframework.data.domain.PageRequest
+import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.web.bind.annotation.*
+import java.time.LocalDate
 
 @RestController
 @RequestMapping("/api/settlement-order")
@@ -30,6 +33,40 @@ class SettlementOrderController(
     @GetMapping("/stats")
     fun stats(): ResponseDto<StatusStatsResponse> =
         ResponseDto.success(settlementOrderService.stats())
+
+    @RequirePermission(SettlementPermission.ORDER_READ)
+    @GetMapping("/aging")
+    fun aging(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) asOfDate: LocalDate?,
+        @RequestParam(required = false) direction: SettlementDirection?,
+        @RequestParam(required = false) counterpartyType: CounterpartyType?,
+    ): ResponseDto<AgingAnalysisResponse> =
+        ResponseDto.success(
+            settlementOrderService.getAgingAnalysis(
+                asOfDate = asOfDate ?: LocalDate.now(),
+                direction = direction,
+                counterpartyType = counterpartyType,
+            ),
+        )
+
+    @RequirePermission(SettlementPermission.ORDER_READ, SettlementPermission.REPORT_EXPORT)
+    @GetMapping("/aging/rows")
+    fun agingRows(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) asOfDate: LocalDate?,
+        @RequestParam(required = false) direction: SettlementDirection?,
+        @RequestParam(required = false) counterpartyType: CounterpartyType?,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "200") size: Int,
+    ): ResponseDto<PageResponse<AgingRowResponse>> =
+        ResponseDto.success(
+            settlementOrderService.listAgingRows(
+                asOfDate = asOfDate ?: LocalDate.now(),
+                direction = direction,
+                counterpartyType = counterpartyType,
+                page = page,
+                size = size,
+            ),
+        )
 
     @RequirePermission(SettlementPermission.ORDER_READ)
     @GetMapping("/code/{code}")

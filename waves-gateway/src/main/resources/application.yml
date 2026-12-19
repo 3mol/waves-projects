@@ -313,6 +313,27 @@ spring:
             - 'Path=/api/ops/waves-order-sync/**'
           filters:
             - 'RewritePath=/api/ops/waves-order-sync/(?<segment>.*), /api/ops/waves-order-sync/${segment}'
+        # purchase-cost-service
+        - id: purchase-cost-service
+          uri: http://localhost:8085
+          predicates:
+            - 'Path=/api/purchase-cost/**'
+          filters:
+            - 'RewritePath=/api/purchase-cost/(?<segment>.*), /api/purchase-cost/${segment}'
+        # credit-term-service
+        - id: credit-term-service
+          uri: http://localhost:8083
+          predicates:
+            - 'Path=/api/credit-term/**'
+          filters:
+            - 'RewritePath=/api/credit-term/(?<segment>.*), /api/credit-term/${segment}'
+        # reconciliation-statement-service
+        - id: reconciliation-statement-service
+          uri: http://localhost:8083
+          predicates:
+            - 'Path=/api/reconciliation-statement/**'
+          filters:
+            - 'RewritePath=/api/reconciliation-statement/(?<segment>.*), /api/reconciliation-statement/${segment}'
 
 waves:
   gateway:
