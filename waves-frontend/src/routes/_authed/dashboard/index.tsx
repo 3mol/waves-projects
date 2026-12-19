@@ -1,12 +1,6 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Input } from "@/components/ui/input"
-import {
-  B2PageHeader,
-  B2Table,
-  ConfirmActionButton,
-  FilterChips,
-  SectionTitle,
-} from "@/features/common/b2"
+import { B2PageHeader, B2Table, ConfirmActionButton, SectionTitle } from "@/features/common/b2"
 import { StatsBarBreakdown } from "@/features/stats/stats-bar-breakdown"
 import { StatsKpiCard } from "@/features/stats/stats-kpi-card"
 import { StatsTrendChart } from "@/features/stats/stats-trend-chart"
@@ -36,7 +30,7 @@ import {
   formatPercent,
   resolveStatsDateRange,
 } from "@/lib/schemas/stats"
-import { formatDateTime, formatMoney } from "@/lib/utils"
+import { cn, formatDateTime, formatMoney } from "@/lib/utils"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
@@ -57,7 +51,43 @@ export const Route = createFileRoute("/_authed/dashboard/")({
 
 const RANGE_OPTIONS: StatsRangePreset[] = ["7d", "30d", "90d"]
 const PLATFORM_OPTIONS = SalesPlatformSchema.options
-const TAB_ITEMS = ["经营总览", "SKU 与履约"] as const
+const VIEW_TABS: Array<{ key: "overview" | "detail"; label: string }> = [
+  { key: "overview", label: "经营总览" },
+  { key: "detail", label: "SKU 与履约" },
+]
+
+function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: Array<{ value: T; label: string }>
+  value: T
+  onChange: (value: T) => void
+}) {
+  return (
+    <div className="border-b2-line bg-b2-paper inline-flex items-center rounded-lg border p-0.5">
+      {options.map((opt) => {
+        const active = opt.value === value
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => onChange(opt.value)}
+            className={cn(
+              "rounded-md px-2.5 py-1 text-xs transition-all",
+              active
+                ? "bg-card text-b2-accent font-semibold shadow-xs"
+                : "text-b2-muted hover:text-b2-ink font-medium",
+            )}
+          >
+            {opt.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 function DashboardPage() {
   const search = Route.useSearch()
@@ -157,27 +187,58 @@ function DashboardPage() {
         </PermissionGate>
       </div>
 
-      {/* 顶部筛选栏：时间范围 + 平台 + Tab 切换 */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <FilterChips
-            items={RANGE_OPTIONS.map((r) => StatsRangeLabels[r])}
-            active={RANGE_OPTIONS.indexOf(range)}
-            onChange={(idx) => updateSearch({ range: RANGE_OPTIONS[idx] ?? "7d" })}
-          />
-          <FilterChips
-            items={["全部平台", ...PLATFORM_OPTIONS.map((p) => SalesPlatformLabels[p] ?? p)]}
-            active={platform ? PLATFORM_OPTIONS.indexOf(platform) + 1 : 0}
-            onChange={(idx) =>
-              updateSearch({ platform: idx === 0 ? undefined : PLATFORM_OPTIONS[idx - 1] })
-            }
-          />
+      {/* 顶部筛选栏：独立视图 Tab + 分组筛选轨道 */}
+      <div className="border-b2-line flex flex-wrap items-end justify-between gap-4 border-b">
+        <div className="-mb-px flex items-center gap-6">
+          {VIEW_TABS.map((item) => {
+            const active = tab === item.key
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => updateSearch({ tab: item.key })}
+                className={cn(
+                  "border-b-2 px-0.5 pb-2.5 text-sm transition-colors",
+                  active
+                    ? "border-b2-accent text-b2-accent font-semibold"
+                    : "text-b2-muted hover:text-b2-ink border-transparent font-medium",
+                )}
+              >
+                {item.label}
+              </button>
+            )
+          })}
         </div>
-        <FilterChips
-          items={[...TAB_ITEMS]}
-          active={tab === "detail" ? 1 : 0}
-          onChange={(idx) => updateSearch({ tab: idx === 1 ? "detail" : "overview" })}
-        />
+        <div className="flex flex-wrap items-center gap-3 pb-2">
+          <div className="flex items-center gap-2">
+            <span className="text-b2-muted text-xs font-medium">时间范围</span>
+            <SegmentedControl
+              options={RANGE_OPTIONS.map((r) => ({ value: r, label: StatsRangeLabels[r] }))}
+              value={range}
+              onChange={(nextRange) => updateSearch({ range: nextRange })}
+            />
+          </div>
+          <div className="bg-b2-line hidden h-5 w-px sm:block" aria-hidden="true" />
+          <div className="flex items-center gap-2">
+            <span className="text-b2-muted text-xs font-medium">销售平台</span>
+            <SegmentedControl
+              options={[
+                { value: "ALL", label: "全部" },
+                ...PLATFORM_OPTIONS.map((p) => ({
+                  value: p,
+                  label: SalesPlatformLabels[p] ?? p,
+                })),
+              ]}
+              value={platform ?? "ALL"}
+              onChange={(next) =>
+                updateSearch({
+                  platform:
+                    next === "ALL" ? undefined : (next as (typeof PLATFORM_OPTIONS)[number]),
+                })
+              }
+            />
+          </div>
+        </div>
       </div>
 
       {tab === "overview" ? (
@@ -341,26 +402,36 @@ function DashboardPage() {
               >
                 Top SKU 排行
               </SectionTitle>
-              <div className="flex flex-wrap items-center gap-2">
-                <FilterChips
-                  items={["平台 SKU 销量", "内部 SKU 成本"]}
-                  active={dimension === "SKU" ? 1 : 0}
-                  onChange={(idx) =>
-                    updateSearch({
-                      dimension: idx === 1 ? "SKU" : "PLATFORM_SKU",
-                      sort: idx === 1 ? "cogs" : "revenue",
-                    })
-                  }
-                />
-                <FilterChips
-                  items={["按营收", "按销量", "按 COGS"]}
-                  active={sort === "qty" ? 1 : sort === "cogs" ? 2 : 0}
-                  onChange={(idx) =>
-                    updateSearch({
-                      sort: idx === 1 ? "qty" : idx === 2 ? "cogs" : "revenue",
-                    })
-                  }
-                />
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-b2-muted text-xs font-medium">统计维度</span>
+                  <SegmentedControl<StatsSkuDimension>
+                    options={[
+                      { value: "PLATFORM_SKU", label: "平台 SKU 销量" },
+                      { value: "SKU", label: "内部 SKU 成本" },
+                    ]}
+                    value={dimension}
+                    onChange={(nextDim) =>
+                      updateSearch({
+                        dimension: nextDim,
+                        sort: nextDim === "SKU" ? "cogs" : "revenue",
+                      })
+                    }
+                  />
+                </div>
+                <div className="bg-b2-line hidden h-5 w-px sm:block" aria-hidden="true" />
+                <div className="flex items-center gap-2">
+                  <span className="text-b2-muted text-xs font-medium">排序</span>
+                  <SegmentedControl<StatsSkuSort>
+                    options={[
+                      { value: "revenue", label: "按营收" },
+                      { value: "qty", label: "按销量" },
+                      { value: "cogs", label: "按 COGS" },
+                    ]}
+                    value={sort}
+                    onChange={(nextSort) => updateSearch({ sort: nextSort })}
+                  />
+                </div>
               </div>
             </div>
             <B2Table<StatsTopSkuItem>
