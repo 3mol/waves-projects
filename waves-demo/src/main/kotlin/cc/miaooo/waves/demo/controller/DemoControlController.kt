@@ -6,8 +6,11 @@ import cc.miaooo.waves.demo.client.RoleHttpClient
 import cc.miaooo.waves.demo.config.DemoConfigManager
 import cc.miaooo.waves.demo.config.DemoConfigSnapshot
 import cc.miaooo.waves.demo.config.DemoProperties
+import cc.miaooo.waves.demo.config.ExportScenarioYamlResponse
 import cc.miaooo.waves.demo.config.GlobalConfigPatchRequest
+import cc.miaooo.waves.demo.config.ImportScenarioYamlRequest
 import cc.miaooo.waves.demo.config.RoleConfigPatchRequest
+import cc.miaooo.waves.demo.config.SaveScenarioRequest
 import cc.miaooo.waves.demo.config.ScenarioSummary
 import cc.miaooo.waves.demo.engine.DemoRunState
 import cc.miaooo.waves.demo.engine.RoleEngine
@@ -23,6 +26,8 @@ import cc.miaooo.waves.demo.tracker.InvariantChecker
 import cc.miaooo.waves.demo.tracker.InvariantViolation
 import cc.miaooo.waves.demo.tracker.StuckDocumentDto
 import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import org.springframework.web.bind.annotation.DeleteMapping
 import java.time.Instant
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
@@ -80,6 +85,7 @@ class DemoControlController(
     private val http: RoleHttpClient,
     private val documentTracker: DocumentTracker,
     private val invariantChecker: InvariantChecker,
+    private val objectMapper: ObjectMapper,
 ) {
 
     @PublicEndpoint
@@ -145,6 +151,28 @@ class DemoControlController(
     @PostMapping("/scenarios/{name}/apply")
     fun applyScenario(@PathVariable name: String): ResponseDto<DemoConfigSnapshot> =
         ResponseDto.success(configManager.applyScenario(name))
+
+    @RequirePermission(DemoPermission.DEMO_OPERATE)
+    @PostMapping("/scenarios")
+    fun saveScenario(@RequestBody request: SaveScenarioRequest): ResponseDto<ScenarioSummary> =
+        ResponseDto.success(configManager.saveCurrentAsScenario(request))
+
+    @RequirePermission(DemoPermission.DEMO_OPERATE)
+    @DeleteMapping("/scenarios/{name}")
+    fun deleteScenario(@PathVariable name: String): ResponseDto<Unit> {
+        configManager.deleteCustomScenario(name)
+        return ResponseDto.success()
+    }
+
+    @RequirePermission(DemoPermission.DEMO_VIEW)
+    @GetMapping("/scenarios/export")
+    fun exportScenario(): ResponseDto<ExportScenarioYamlResponse> =
+        ResponseDto.success(configManager.exportCurrentAsYaml(objectMapper))
+
+    @RequirePermission(DemoPermission.DEMO_OPERATE)
+    @PostMapping("/scenarios/import")
+    fun importScenario(@RequestBody request: ImportScenarioYamlRequest): ResponseDto<DemoConfigSnapshot> =
+        ResponseDto.success(configManager.importFromYaml(request, objectMapper))
 
     @RequirePermission(DemoPermission.DEMO_VIEW)
     @GetMapping("/docs/{code}/timeline")
