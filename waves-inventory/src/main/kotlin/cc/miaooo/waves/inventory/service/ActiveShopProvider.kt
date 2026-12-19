@@ -16,6 +16,11 @@ interface ActiveShopProvider {
      * 返回当前启用店铺编码集合；返回 null 表示未启用店铺状态过滤（放行全部店铺）。
      */
     fun getActiveShopCodes(): Set<String>?
+
+    /**
+     * 主动令缓存过期，强制下次查询向 `waves-base` 刷新（仍保留旧快照作降级兜底）。
+     */
+    fun invalidate() {}
 }
 
 object NoOpActiveShopProvider : ActiveShopProvider {
@@ -45,20 +50,26 @@ class FeignActiveShopProvider(
     private var cachedShopCodes: Set<String>? = null
 
     @Volatile
-    private var cachedAtMillis: Long = Long.MIN_VALUE
+    private var cachedExpiresAtMillis: Long = Long.MIN_VALUE
+
+    override fun invalidate() {
+        lock.withLock {
+            cachedExpiresAtMillis = Long.MIN_VALUE
+        }
+    }
 
     override fun getActiveShopCodes(): Set<String>? {
         if (!validationEnabled) return null
         val nowMillis = clock.millis()
         val ttl = properties.activeShopCacheTtlMs.coerceAtLeast(0L)
         val snapshot = cachedShopCodes
-        if (snapshot != null && ttl > 0L && (nowMillis - cachedAtMillis) < ttl) {
+        if (snapshot != null && nowMillis < cachedExpiresAtMillis) {
             return snapshot
         }
         return lock.withLock {
             val rechecked = cachedShopCodes
             val lockedNow = clock.millis()
-            if (rechecked != null && ttl > 0L && (lockedNow - cachedAtMillis) < ttl) {
+            if (rechecked != null && lockedNow < cachedExpiresAtMillis) {
                 return@withLock rechecked
             }
             try {
@@ -68,7 +79,7 @@ class FeignActiveShopProvider(
                     .filter { it.isNotEmpty() }
                     .toSet()
                 cachedShopCodes = activeCodes
-                cachedAtMillis = lockedNow
+                cachedExpiresAtMillis = if (ttl > 0L) lockedNow + ttl else Long.MIN_VALUE
                 activeCodes
             } catch (ex: Exception) {
                 if (rechecked != null) {

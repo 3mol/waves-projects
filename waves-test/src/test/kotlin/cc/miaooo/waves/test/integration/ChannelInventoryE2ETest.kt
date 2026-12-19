@@ -22,7 +22,7 @@ import java.time.Duration
  * 阶段 3 第 2 站渠道库存与可售上报全链路端到端验证：
  * 1. 多店铺同名 `platformSku` 刊登隔离（`waves-base` + `waves-goods`）；
  * 2. 物理仓入库 → 中央库存聚合 → 共享池比例分配（60%/40%）→ 防抖重算 → Outbox/Kafka 派发 → `waves-order-sync` 状态机落库与 Mock 平台库存对照；
- * 3. SKU 级 `EXCLUSIVE` 覆写规则实时变更驱动重算（独占 70 + 共享兜底 30），验证平台水位版本号严格单调递增；
+ * 3. SKU 级 `EXCLUSIVE` 覆写规则实时变更驱动重算（独占 70 + 共享池 0.40 比例取整 12），验证平台水位版本号严格单调递增；
  * 4. 人工强制对账重推 `POST /api/inventory/channel/reconcile (forceReport=true)`。
  */
 @Tag("integration")
@@ -110,7 +110,7 @@ class ChannelInventoryE2ETest {
         val versionV1 = stateBeforeOverrideA.lastAppliedVersion
         assertThat(versionV1).isGreaterThanOrEqualTo(1L)
 
-        // SKU 级覆写：shopA 切为独占 70 件、安全库存覆写为 0；shopB 共享池仅得剩余 30（可售 30 - 2 = 28）
+        // SKU 级覆写：shopA 切为独占 70 件、安全库存覆写为 0；剩余 30 件按 shopB 0.40 比例向下取整分得 12 件（S=0.4<1 保留余量），扣安全库存 2 后可售 10
         inventory.put<Map<String, Any>>(
             "/api/inventory/shop-sku-rules/$shopA/$skuCode",
             mapOf(
@@ -127,7 +127,7 @@ class ChannelInventoryE2ETest {
             )
             val byShop = mockStocks.associateBy { it.shopCode }
             assertThat(byShop[shopA]?.sellableQty).isEqualTo(70)
-            assertThat(byShop[shopB]?.sellableQty).isEqualTo(28)
+            assertThat(byShop[shopB]?.sellableQty).isEqualTo(10)
             assertThat(byShop[shopA]!!.reportVersion).isGreaterThan(versionV1)
         }
 
