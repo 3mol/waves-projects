@@ -58,6 +58,8 @@ class JpaStatsRepositoryAdaptersTest {
         assertEquals(ov, ovAdapter.save(ov))
         ovAdapter.deleteByDateRange(d, d)
         verify(ovJpa).deleteByStatDateBetween(d, d)
+        ovAdapter.deleteAll()
+        verify(ovJpa).deleteAllRows()
 
         val shJpa = mock(SpringStatsDailyShopSalesJpaRepository::class.java)
         val shAdapter = JpaStatsDailyShopSalesRepositoryAdapter(shJpa)
@@ -73,6 +75,8 @@ class JpaStatsRepositoryAdaptersTest {
         assertEquals(sh, shAdapter.save(sh))
         shAdapter.deleteByDateRange(d, d)
         verify(shJpa).deleteByStatDateBetween(d, d)
+        shAdapter.deleteAll()
+        verify(shJpa).deleteAllRows()
 
         val skJpa = mock(SpringStatsDailySkuSalesJpaRepository::class.java)
         val skAdapter = JpaStatsDailySkuSalesRepositoryAdapter(skJpa)
@@ -85,6 +89,8 @@ class JpaStatsRepositoryAdaptersTest {
         assertEquals(sk, skAdapter.save(sk))
         skAdapter.deleteByDateRange(d, d)
         verify(skJpa).deleteByStatDateBetween(d, d)
+        skAdapter.deleteAll()
+        verify(skJpa).deleteAllRows()
     }
 
     @Test
@@ -117,6 +123,6 @@ class JpaStatsRepositoryAdaptersTest {
         assertEquals(1, adapter.findAll("WH-1").size)
         assertEquals(existing, adapter.findByWarehouseAndSku("WH-1", "SKU-1"))
         adapter.deleteAll()
-        verify(jpa).deleteAll()
+        verify(jpa).deleteAllRows()
     }
 }
