@@ -192,7 +192,7 @@ export function Sidebar() {
     <aside className="border-b2-line bg-card text-b2-ink flex h-screen w-60 shrink-0 flex-col border-r select-none">
       {/* 品牌头部 */}
       <div className="border-b2-line flex h-15 shrink-0 items-center justify-between gap-2 border-b px-4">
-        <Link to="/goods" className="flex min-w-0 items-center gap-2.5">
+        <Link to="/" className="flex min-w-0 items-center gap-2.5">
           <WavesLogo size={32} />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">

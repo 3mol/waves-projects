@@ -21,6 +21,7 @@ import { Route as AuthedOrdersIndexRouteImport } from './routes/_authed/orders/i
 import { Route as AuthedLogisticsIndexRouteImport } from './routes/_authed/logistics/index'
 import { Route as AuthedInventoryIndexRouteImport } from './routes/_authed/inventory/index'
 import { Route as AuthedGoodsIndexRouteImport } from './routes/_authed/goods/index'
+import { Route as AuthedDashboardIndexRouteImport } from './routes/_authed/dashboard/index'
 import { Route as AuthedGoodsIdRouteImport } from './routes/_authed/goods/$id'
 import { Route as AuthedTransfersTransferPlansIndexRouteImport } from './routes/_authed/transfers/transfer-plans/index'
 import { Route as AuthedTransfersTransferOrdersIndexRouteImport } from './routes/_authed/transfers/transfer-orders/index'
@@ -134,6 +135,11 @@ const AuthedInventoryIndexRoute = AuthedInventoryIndexRouteImport.update({
 const AuthedGoodsIndexRoute = AuthedGoodsIndexRouteImport.update({
   id: '/goods/',
   path: '/goods/',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedDashboardIndexRoute = AuthedDashboardIndexRouteImport.update({
+  id: '/dashboard/',
+  path: '/dashboard/',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedGoodsIdRoute = AuthedGoodsIdRouteImport.update({
@@ -461,6 +467,7 @@ export interface FileRoutesByFullPath {
   '/403': typeof R403Route
   '/login': typeof LoginRoute
   '/goods/$id': typeof AuthedGoodsIdRoute
+  '/dashboard/': typeof AuthedDashboardIndexRoute
   '/goods/': typeof AuthedGoodsIndexRoute
   '/inventory/': typeof AuthedInventoryIndexRoute
   '/logistics/': typeof AuthedLogisticsIndexRoute
@@ -529,6 +536,7 @@ export interface FileRoutesByTo {
   '/403': typeof R403Route
   '/login': typeof LoginRoute
   '/goods/$id': typeof AuthedGoodsIdRoute
+  '/dashboard': typeof AuthedDashboardIndexRoute
   '/goods': typeof AuthedGoodsIndexRoute
   '/inventory': typeof AuthedInventoryIndexRoute
   '/logistics': typeof AuthedLogisticsIndexRoute
@@ -599,6 +607,7 @@ export interface FileRoutesById {
   '/_authed': typeof AuthedRouteWithChildren
   '/login': typeof LoginRoute
   '/_authed/goods/$id': typeof AuthedGoodsIdRoute
+  '/_authed/dashboard/': typeof AuthedDashboardIndexRoute
   '/_authed/goods/': typeof AuthedGoodsIndexRoute
   '/_authed/inventory/': typeof AuthedInventoryIndexRoute
   '/_authed/logistics/': typeof AuthedLogisticsIndexRoute
@@ -669,6 +678,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/login'
     | '/goods/$id'
+    | '/dashboard/'
     | '/goods/'
     | '/inventory/'
     | '/logistics/'
@@ -737,6 +747,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/login'
     | '/goods/$id'
+    | '/dashboard'
     | '/goods'
     | '/inventory'
     | '/logistics'
@@ -806,6 +817,7 @@ export interface FileRouteTypes {
     | '/_authed'
     | '/login'
     | '/_authed/goods/$id'
+    | '/_authed/dashboard/'
     | '/_authed/goods/'
     | '/_authed/inventory/'
     | '/_authed/logistics/'
@@ -961,6 +973,13 @@ declare module '@tanstack/react-router' {
       path: '/goods'
       fullPath: '/goods/'
       preLoaderRoute: typeof AuthedGoodsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/dashboard/': {
+      id: '/_authed/dashboard/'
+      path: '/dashboard'
+      fullPath: '/dashboard/'
+      preLoaderRoute: typeof AuthedDashboardIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/goods/$id': {
@@ -1353,6 +1372,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthedRouteChildren {
   AuthedGoodsIdRoute: typeof AuthedGoodsIdRoute
+  AuthedDashboardIndexRoute: typeof AuthedDashboardIndexRoute
   AuthedGoodsIndexRoute: typeof AuthedGoodsIndexRoute
   AuthedInventoryIndexRoute: typeof AuthedInventoryIndexRoute
   AuthedLogisticsIndexRoute: typeof AuthedLogisticsIndexRoute
@@ -1419,6 +1439,7 @@ interface AuthedRouteChildren {
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedGoodsIdRoute: AuthedGoodsIdRoute,
+  AuthedDashboardIndexRoute: AuthedDashboardIndexRoute,
   AuthedGoodsIndexRoute: AuthedGoodsIndexRoute,
   AuthedInventoryIndexRoute: AuthedInventoryIndexRoute,
   AuthedLogisticsIndexRoute: AuthedLogisticsIndexRoute,

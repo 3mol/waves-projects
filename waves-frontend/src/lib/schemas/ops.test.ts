@@ -104,5 +104,7 @@ describe("ops schemas and helpers", () => {
     ])
     expect(dltMap["waves-settlement"]).toContain("SettlementAdjustmentRequested")
     expect(dltMap["waves-order-sync"]).toEqual(["SellableInventoryReportRequested"])
+    expect(dltMap["waves-stats"]).toHaveLength(9)
+    expect(dltMap["waves-stats"]).not.toContain("PurchaseCostAdjusted")
   })
 })
