@@ -58,7 +58,14 @@ class OutboundOrderController(private val outboundOrderService: OutboundOrderSer
         @PathVariable outboundOrderCode: String,
         @Valid @RequestBody request: ConfirmPartialRequest
     ): ResponseDto<OutboundOrderResponse> {
-        return ResponseDto.success(outboundOrderService.confirmPartial(outboundOrderCode, request.items))
+        return ResponseDto.success(
+            outboundOrderService.confirmPartial(
+                outboundOrderCode,
+                request.items,
+                request.shipmentCode,
+                request.destinationWarehouseCode,
+            ),
+        )
     }
 
     @RequirePermission(InventoryPermission.OUTBOUND_WRITE)

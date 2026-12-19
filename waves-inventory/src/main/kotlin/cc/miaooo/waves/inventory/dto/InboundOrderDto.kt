@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.NotNull
+import java.math.BigDecimal
 
 data class CreateInboundOrderRequest(
     @field:NotBlank(message = "入库单编码不能为空")
@@ -30,7 +31,12 @@ data class InboundOrderItemRequest(
 
     @field:NotNull(message = "入库数量不能为空")
     @field:Min(value = 1, message = "入库数量必须大于0")
-    val quantity: Int
+    val quantity: Int,
+
+    val unitCostBase: BigDecimal? = null,
+    val totalCostBase: BigDecimal? = null,
+    val currencyCode: String? = null,
+    val exchangeRate: BigDecimal? = null,
 )
 
 data class InboundOrderResponse(
@@ -45,5 +51,9 @@ data class InboundOrderResponse(
 
 data class InboundOrderItemResponse(
     val skuCode: String,
-    val quantity: Int
+    val quantity: Int,
+    val unitCostBase: BigDecimal? = null,
+    val totalCostBase: BigDecimal? = null,
+    val currencyCode: String? = null,
+    val exchangeRate: BigDecimal? = null,
 )
