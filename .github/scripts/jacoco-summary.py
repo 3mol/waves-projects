@@ -35,6 +35,7 @@ LINE_THRESHOLD: dict[str, int] = {
     "waves-order-sync": 91,  # 基线 93.2%
     "waves-purchase": 78,    # 基线 79.8%（保持不回退）
     "waves-settlement": 73,  # 基线 75.5%（原待补厚门禁 23%）
+    "waves-stats": 75,       # 阶段 3 第 4 站 1/4 新增底座
     "waves-task": 71,        # 基线 73.1%（原 70%）
     "waves-transfer": 74,    # 基线 76.6%
 }
