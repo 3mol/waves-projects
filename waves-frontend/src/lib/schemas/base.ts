@@ -101,3 +101,57 @@ export type UpdateShopRequest = {
   status: number
   platformConfigJson?: string | null
 }
+
+// 阶段 3 第 3 站：汇率主数据
+const BigDecimal = z.union([z.number(), z.string()])
+
+export const ExchangeRateSourceSchema = z.enum(["MANUAL", "SYSTEM_SEED", "IDENTITY"])
+export type ExchangeRateSource = z.infer<typeof ExchangeRateSourceSchema>
+export const ExchangeRateSourceLabels: Record<ExchangeRateSource, string> = {
+  MANUAL: "手工维护",
+  SYSTEM_SEED: "系统预置",
+  IDENTITY: "同币种恒等",
+}
+
+export const ExchangeRateResponseSchema = z
+  .object({
+    id: z.number().nullable(),
+    fromCurrency: z.string(),
+    toCurrency: z.string(),
+    rate: BigDecimal,
+    effectiveDate: z.string(),
+    source: ExchangeRateSourceSchema,
+    remark: z.string().nullable().optional(),
+    status: z.number(),
+  })
+  .strict()
+export type ExchangeRateResponse = z.infer<typeof ExchangeRateResponseSchema>
+export const ExchangeRatePageSchema = pageSchema(ExchangeRateResponseSchema)
+
+export const ResolvedExchangeRateResponseSchema = z
+  .object({
+    fromCurrency: z.string(),
+    toCurrency: z.string(),
+    rate: BigDecimal,
+    effectiveDate: z.string(),
+    asOfDate: z.string(),
+    inverted: z.boolean(),
+    source: ExchangeRateSourceSchema,
+  })
+  .strict()
+export type ResolvedExchangeRateResponse = z.infer<typeof ResolvedExchangeRateResponseSchema>
+
+export type CreateExchangeRateRequest = {
+  fromCurrency: string
+  toCurrency: string
+  rate: number
+  effectiveDate: string
+  remark?: string | null
+}
+
+export type UpdateExchangeRateRequest = {
+  rate: number
+  effectiveDate: string
+  status: number
+  remark?: string | null
+}

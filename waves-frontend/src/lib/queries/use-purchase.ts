@@ -8,7 +8,9 @@ import {
   getPurchaseReturnStats,
   getReceiveOrder,
   getReceiveOrderStats,
+  listPurchaseCostCharges,
   listPurchaseOrders,
+  listPurchasePriceAdjustments,
   listPurchaseReturns,
   listReceiveOrders,
   listSuppliers,
@@ -128,5 +130,23 @@ export function usePurchaseAnalysisBySku(enabled = true) {
     queryKey: ["purchase-analysis", "by-sku"],
     queryFn: () => getPurchaseAnalysisBySku(),
     enabled,
+  })
+}
+
+export function usePurchaseCostCharges(purchaseOrderCode: string | undefined) {
+  return useQuery({
+    queryKey: ["purchase-cost-charges", purchaseOrderCode],
+    queryFn: () => listPurchaseCostCharges(0, 100, { purchaseOrderCode }),
+    select: (p) => p.content,
+    enabled: Boolean(purchaseOrderCode),
+  })
+}
+
+export function usePurchasePriceAdjustments(purchaseOrderCode: string | undefined) {
+  return useQuery({
+    queryKey: ["purchase-price-adjustments", purchaseOrderCode],
+    queryFn: () => listPurchasePriceAdjustments(0, 100, { purchaseOrderCode }),
+    select: (p) => p.content,
+    enabled: Boolean(purchaseOrderCode),
   })
 }

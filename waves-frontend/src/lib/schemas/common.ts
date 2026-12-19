@@ -147,12 +147,20 @@ export const SettlementSourceTypeSchema = z.enum([
   "PURCHASE_RETURN",
   "SHIPMENT_FREIGHT",
   "SALES_ORDER",
+  "PURCHASE_EXTRA_COST",
+  "PURCHASE_PRICE_ADJUSTMENT",
+  "TRANSFER_FREIGHT",
+  "MANUAL_ADJUSTMENT",
 ])
 export const SettlementSourceTypeLabels: Record<string, string> = {
   PURCHASE_INBOUND: "采购入库",
   PURCHASE_RETURN: "采购退货",
   SHIPMENT_FREIGHT: "运费",
   SALES_ORDER: "销售订单",
+  PURCHASE_EXTRA_COST: "采购附加费",
+  PURCHASE_PRICE_ADJUSTMENT: "采购价差调账",
+  TRANSFER_FREIGHT: "调拨头程运费",
+  MANUAL_ADJUSTMENT: "人工调账",
 }
 
 export const PaymentChannelSchema = z.enum(["BANK_TRANSFER", "ALIPAY", "WECHAT", "OFFSET", "OTHER"])
@@ -321,6 +329,7 @@ export const InventoryTxTypeSchema = z.enum([
   "ADJUSTMENT",
   "QUALITY_HOLD",
   "QUALITY_RELEASE",
+  "PURCHASE_RETURN_OUT",
 ])
 export const InventoryTxTypeLabels: Record<string, string> = {
   PURCHASE_INBOUND: "采购入库",
@@ -334,6 +343,7 @@ export const InventoryTxTypeLabels: Record<string, string> = {
   ADJUSTMENT: "调整",
   QUALITY_HOLD: "质检冻结",
   QUALITY_RELEASE: "质检释放",
+  PURCHASE_RETURN_OUT: "采购退货出库",
 }
 
 export const InventoryQtyTypeSchema = z.enum(["AVAILABLE", "LOCKED", "IN_TRANSIT", "UNAVAILABLE"])

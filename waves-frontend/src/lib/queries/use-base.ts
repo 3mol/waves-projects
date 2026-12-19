@@ -3,7 +3,9 @@ import {
   listDictItems,
   listDictOptions,
   listDictTypes,
+  listExchangeRates,
   listShops,
+  resolveExchangeRate,
 } from "@/lib/api/base"
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
 import { useQuery } from "@tanstack/react-query"
@@ -55,5 +57,28 @@ export function useActiveShops(enabled = true) {
     queryKey: ["base-shops", "active"],
     queryFn: () => listActiveShops(),
     enabled,
+  })
+}
+
+export function useExchangeRateList(params?: {
+  fromCurrency?: string
+  toCurrency?: string
+  status?: number
+}) {
+  const key =
+    params?.fromCurrency || params?.toCurrency || params?.status !== undefined
+      ? (["base-exchange-rates", params] as const)
+      : (["base-exchange-rates"] as const)
+  return usePagedQuery({
+    queryKey: key,
+    fetcher: (page, size) => listExchangeRates(page, size, params),
+  })
+}
+
+export function useResolveExchangeRate(from: string, to = "CNY", asOf?: string, enabled = true) {
+  return useQuery({
+    queryKey: ["base-exchange-rates", "resolve", from, to, asOf ?? ""],
+    queryFn: () => resolveExchangeRate(from, to, asOf),
+    enabled: enabled && Boolean(from.trim()) && Boolean(to.trim()),
   })
 }
