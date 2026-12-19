@@ -199,35 +199,13 @@ function DashboardPage() {
             )
           })}
         </div>
-        <div className="flex flex-wrap items-center gap-3 pb-2">
-          <div className="flex items-center gap-2">
-            <span className="text-b2-muted text-xs font-medium">时间范围</span>
-            <SegmentedControl
-              options={RANGE_OPTIONS.map((r) => ({ value: r, label: StatsRangeLabels[r] }))}
-              value={range}
-              onChange={(nextRange) => updateSearch({ range: nextRange })}
-            />
-          </div>
-          <div className="bg-b2-line hidden h-5 w-px sm:block" aria-hidden="true" />
-          <div className="flex items-center gap-2">
-            <span className="text-b2-muted text-xs font-medium">销售平台</span>
-            <SegmentedControl
-              options={[
-                { value: "ALL", label: "全部" },
-                ...PLATFORM_OPTIONS.map((p) => ({
-                  value: p,
-                  label: SalesPlatformLabels[p] ?? p,
-                })),
-              ]}
-              value={platform ?? "ALL"}
-              onChange={(next) =>
-                updateSearch({
-                  platform:
-                    next === "ALL" ? undefined : (next as (typeof PLATFORM_OPTIONS)[number]),
-                })
-              }
-            />
-          </div>
+        <div className="flex flex-wrap items-center gap-2 pb-2">
+          <span className="text-b2-muted text-xs font-medium">时间范围</span>
+          <SegmentedControl
+            options={RANGE_OPTIONS.map((r) => ({ value: r, label: StatsRangeLabels[r] }))}
+            value={range}
+            onChange={(nextRange) => updateSearch({ range: nextRange })}
+          />
         </div>
       </div>
 
@@ -298,6 +276,28 @@ function DashboardPage() {
                 shopsQuery.data
                   ? `总估算 GMV ¥${formatMoney(shopsQuery.data.totalGmvEstimateBase)} · ${shopsQuery.data.totalOrderCount} 单`
                   : undefined
+              }
+              headerAction={
+                <select
+                  aria-label="按销售平台筛选"
+                  className="border-b2-line bg-b2-paper text-b2-ink focus:border-b2-accent h-7 rounded-md border px-2 text-xs font-medium outline-none"
+                  value={platform ?? "ALL"}
+                  onChange={(e) =>
+                    updateSearch({
+                      platform:
+                        e.target.value === "ALL"
+                          ? undefined
+                          : (e.target.value as (typeof PLATFORM_OPTIONS)[number]),
+                    })
+                  }
+                >
+                  <option value="ALL">全部平台</option>
+                  {PLATFORM_OPTIONS.map((p) => (
+                    <option key={p} value={p}>
+                      {SalesPlatformLabels[p] ?? p}
+                    </option>
+                  ))}
+                </select>
               }
               items={shopBreakdownItems}
               emptyText="当前区间暂无店铺销售数据"
