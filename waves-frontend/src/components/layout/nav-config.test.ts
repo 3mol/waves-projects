@@ -23,7 +23,16 @@ describe("filterNavSections & findFirstPermittedRoute", () => {
       "权限与账号",
       "系统运维",
     ])
-    expect(findFirstPermittedRoute(admin)).toBe("/goods")
+    expect(findFirstPermittedRoute(admin)).toBe("/dashboard")
+
+    const dashboardOnly = {
+      userCode: "U-DASH",
+      username: "boss",
+      displayName: "经营查看",
+      roles: ["CUSTOM"],
+      permissions: ["stats:dashboard:read"],
+    }
+    expect(findFirstPermittedRoute(dashboardOnly)).toBe("/dashboard")
 
     const goodsOnly = {
       userCode: "U-G",
