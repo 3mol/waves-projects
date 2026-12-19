@@ -28,7 +28,7 @@ class WavesBaseFoundationTest {
     @Test
     fun basePermissionsHaveUniqueCodesAndMetadata() {
         val all = BaseDomainPermission.entries
-        assertEquals(4, all.size)
+        assertEquals(6, all.size)
         assertEquals(all.size, all.map { it.code }.toSet().size)
         assertTrue(all.all { it.domain == "base" && it.displayName.isNotBlank() && it.group.isNotBlank() })
     }
@@ -41,6 +41,7 @@ class WavesBaseFoundationTest {
             .andExpect(jsonPath("$.data.service").value("waves-base"))
             .andExpect(jsonPath("$.data.capabilities[0]").value("dict"))
             .andExpect(jsonPath("$.data.capabilities[1]").value("shop"))
+            .andExpect(jsonPath("$.data.capabilities[2]").value("exchange-rate"))
     }
 
     @Test

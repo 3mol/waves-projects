@@ -21,6 +21,9 @@ import cc.miaooo.waves.inventory.client.dto.OutboundOrderItemDto
 import cc.miaooo.waves.purchase.dto.CreatePurchaseReturnRequest
 import cc.miaooo.waves.purchase.dto.PurchaseReturnResponse
 import cc.miaooo.waves.purchase.dto.ReturnItemResponse
+import cc.miaooo.waves.purchase.entity.DEFAULT_CURRENCY_CODE
+import cc.miaooo.waves.purchase.entity.IDENTITY_EXCHANGE_RATE
+import cc.miaooo.waves.purchase.entity.PurchaseOrder
 import cc.miaooo.waves.purchase.entity.PurchaseReturn
 import cc.miaooo.waves.purchase.entity.ReturnItem
 import cc.miaooo.waves.purchase.repository.PurchaseReturnRepository
@@ -163,23 +166,28 @@ class PurchaseReturnService(
 
         // 1. 确认前重跑累计可退校验（排除自身——自身尚未 RETURNED，不参与累计）。
         //    两张退货单在对方确认前各自通过 create 校验时，由此拦截后确认者
-        pr.purchaseOrderCode?.let { poCode -> validateReturnableQty(pr, poCode) }
+        val purchaseOrder = pr.purchaseOrderCode?.let { poCode -> validateReturnableQty(pr, poCode) }
 
-        // 2. 调 inventory 创建并确认 PURCHASE_RETURN 出库单，把实物扣减纳入同一业务闭环。
+        // 2. 退货成本口径：关联采购单时继承其币种 / 汇率 / 含税口径，未关联时按人民币未税处理；
+        //    退货单价剔除可抵扣税后折算为本位币未税退货单价
+        val costPlan = planReturnCost(pr, purchaseOrder)
+
+        // 3. 调 inventory 创建并确认 PURCHASE_RETURN 出库单，把实物扣减纳入同一业务闭环，并透传退货成本。
         //    失败则抛出、退货单保持 SUBMITTED，不留半提交状态
-        pr.purchaseOrderCode?.let { createAndConfirmReturnOutbound(pr) }
+        pr.purchaseOrderCode?.let { createAndConfirmReturnOutbound(pr, costPlan) }
 
-        // 3. 状态推进 + 触发结算：生成供应商应付明细（负数冲抵，fire-and-forget 保持现状）
+        // 4. 状态推进 + 触发结算：生成供应商应付明细（负数冲抵，fire-and-forget 保持现状）
+        inheritPurchaseCurrency(pr, purchaseOrder)
         pr.status = PurchaseReturnStatus.RETURNED
-        generateSettlementItem(pr)
+        generateSettlementItem(pr, costPlan)
         // 显式落盘（#81）：触发 @Version 乐观锁检查，多实例并发确认同单时后提交者 9001
         purchaseReturnRepository.save(pr)
 
         toResponse(pr)
     }
 
-    /** 校验本次退货量 ≤ 已收 − 已退（RETURNED 退货单累计；confirm 时排除自身）。 */
-    private fun validateReturnableQty(pr: PurchaseReturn, poCode: String) {
+    /** 校验本次退货量 ≤ 已收 − 已退（RETURNED 退货单累计；confirm 时排除自身），通过后返回关联采购单。 */
+    private fun validateReturnableQty(pr: PurchaseReturn, poCode: String): PurchaseOrder {
         val po = purchaseOrderService.findByCode(poCode)
             ?: throw BusinessException(BusinessException.PO_NOT_FOUND, "采购单不存在: $poCode")
         val returnedBySku = returnedQtyBySku(poCode, excludeReturnCode = pr.returnCode)
@@ -197,6 +205,27 @@ class PurchaseReturnService(
                 )
             }
         }
+        return po
+    }
+
+    /** 退货成本口径：关联采购单时按其币种快照与含税口径折算，未关联时按人民币未税处理。 */
+    private fun planReturnCost(pr: PurchaseReturn, purchaseOrder: PurchaseOrder?): ReturnCostPlan {
+        val currency = purchaseOrder?.let { PurchaseCurrency(it.currencyCode, it.exchangeRate) }
+            ?: ReturnCostPlanner.DEFAULT_CURRENCY
+        return ReturnCostPlanner.plan(
+            items = pr.items,
+            currency = currency,
+            taxIncluded = purchaseOrder?.taxIncluded ?: false,
+            taxRate = purchaseOrder?.taxRate ?: PurchaseCostCalculator.ZERO_TAX_RATE,
+        )
+    }
+
+    /** 把继承自采购单的币种 / 汇率 / 含税口径固化到退货单（出库成功后才写，失败不留半提交状态）。 */
+    private fun inheritPurchaseCurrency(pr: PurchaseReturn, purchaseOrder: PurchaseOrder?) {
+        pr.currencyCode = purchaseOrder?.currencyCode ?: DEFAULT_CURRENCY_CODE
+        pr.exchangeRate = purchaseOrder?.exchangeRate ?: IDENTITY_EXCHANGE_RATE
+        pr.taxIncluded = purchaseOrder?.taxIncluded ?: false
+        pr.taxRate = purchaseOrder?.taxRate ?: PurchaseCostCalculator.ZERO_TAX_RATE
     }
 
     /** 关联采购单下 RETURNED 退货单的累计已退量，按 SKU 聚合（仓储查询实现，不改实体）。 */
@@ -211,27 +240,30 @@ class PurchaseReturnService(
             .groupingBy { it.skuCode }
             .fold(0) { acc, item -> acc + item.quantity }
 
-    private data class ReturnAllocation(val warehouseCode: String, val items: List<OutboundOrderItemDto>)
+    /** 分摊到某仓库的一行退货：对应退货行成本与本仓出库数量。 */
+    private class ReturnOutboundLine(val cost: ReturnLineCost, val quantity: Int)
+
+    private data class ReturnAllocation(val warehouseCode: String, val items: List<ReturnOutboundLine>)
 
     /**
      * 依据关联采购单的已确认收货记录定位退货仓库，并创建+确认 PURCHASE_RETURN 出库单。
      * 多仓收货时按仓库编码序把退货量确定性分摊到各收货仓库，每仓一张出库单
      * （单仓编码 OB-PR-{退货单码}，多仓 OB-PR-{退货单码}-{仓库码}）。
      */
-    private fun createAndConfirmReturnOutbound(pr: PurchaseReturn) {
-        val allocations = allocateReturnWarehouses(pr)
+    private fun createAndConfirmReturnOutbound(pr: PurchaseReturn, costPlan: ReturnCostPlan) {
+        val allocations = allocateReturnWarehouses(pr, costPlan)
         allocations.forEach { allocation ->
             val outboundCode = if (allocations.size == 1) {
                 "OB-PR-${pr.returnCode}"
             } else {
                 "OB-PR-${pr.returnCode}-${allocation.warehouseCode}"
             }
-            createReturnOutboundOrder(pr, outboundCode, allocation)
+            createReturnOutboundOrder(pr, costPlan, outboundCode, allocation)
             confirmReturnOutboundOrder(outboundCode)
         }
     }
 
-    private fun allocateReturnWarehouses(pr: PurchaseReturn): List<ReturnAllocation> {
+    private fun allocateReturnWarehouses(pr: PurchaseReturn, costPlan: ReturnCostPlan): List<ReturnAllocation> {
         val poCode = pr.purchaseOrderCode
             ?: throw BusinessException(
                 BusinessException.RETURN_WAREHOUSE_UNRESOLVED,
@@ -248,23 +280,23 @@ class PurchaseReturnService(
                             .merge(item.skuCode, item.quantity, Int::plus)
                     }
             }
-        val allocations = LinkedHashMap<String, MutableList<OutboundOrderItemDto>>()
-        pr.items.forEach { item ->
-            var toAllocate = item.quantity
+        val allocations = LinkedHashMap<String, MutableList<ReturnOutboundLine>>()
+        for (line in costPlan.lines) {
+            val skuCode = line.item.skuCode
+            var toAllocate = line.item.quantity
             for (wh in received.keys.sorted()) {
                 if (toAllocate == 0) break
-                val remainingInWh = received[wh]?.get(item.skuCode) ?: 0
+                val remainingInWh = received[wh]?.get(skuCode) ?: 0
                 if (remainingInWh <= 0) continue
                 val take = minOf(remainingInWh, toAllocate)
-                received[wh]!![item.skuCode] = remainingInWh - take
+                received[wh]!![skuCode] = remainingInWh - take
                 toAllocate -= take
-                allocations.getOrPut(wh) { mutableListOf() }
-                    .add(OutboundOrderItemDto(item.skuCode, take))
+                allocations.getOrPut(wh) { mutableListOf() }.add(ReturnOutboundLine(line, take))
             }
             if (toAllocate > 0) {
                 throw BusinessException(
                     BusinessException.RETURN_WAREHOUSE_UNRESOLVED,
-                    "退货量超过该采购单在各仓库的已收记录，无法定位出库仓库: PO=$poCode, SKU=${item.skuCode}, 缺口=$toAllocate"
+                    "退货量超过该采购单在各仓库的已收记录，无法定位出库仓库: PO=$poCode, SKU=$skuCode, 缺口=$toAllocate"
                 )
             }
         }
@@ -273,15 +305,29 @@ class PurchaseReturnService(
 
     private fun createReturnOutboundOrder(
         pr: PurchaseReturn,
+        costPlan: ReturnCostPlan,
         outboundOrderCode: String,
         allocation: ReturnAllocation
     ) {
+        // 透传退货成本（本位币未税）：库存侧按退货出库数量冲减对应存货成本，而不是按仓内当前均价结转
+        val items = allocation.items.map { line ->
+            OutboundOrderItemDto(
+                skuCode = line.cost.item.skuCode,
+                quantity = line.quantity,
+                unitCostBase = line.cost.unitCostBase,
+                totalCostBase = PurchaseCostCalculator.roundAmount(
+                    line.cost.unitCostBase.multiply(BigDecimal(line.quantity)),
+                ),
+                currencyCode = costPlan.currency.code,
+                exchangeRate = costPlan.currency.exchangeRate,
+            )
+        }
         val request = CreateOutboundOrderRequest(
             outboundOrderCode = outboundOrderCode,
             warehouseCode = allocation.warehouseCode,
             sourceType = "PURCHASE_RETURN",
             sourceCode = pr.returnCode,
-            items = allocation.items
+            items = items
         )
         try {
             val response = inventoryFeignClient.createOutboundOrder(request)
@@ -330,12 +376,11 @@ class PurchaseReturnService(
         false
     }
 
-    private fun generateSettlementItem(pr: PurchaseReturn) {
-        val total = pr.items.fold(BigDecimal.ZERO) { acc, it ->
-            acc.add(it.unitPrice.multiply(BigDecimal(it.quantity)))
-        }
-        if (total.compareTo(BigDecimal.ZERO) == 0) return
+    /** 负数冲抵的应付明细：原币含税退货总额取负，并透传币种、锁定汇率与本位币 / 税额；零金额退货不生成。 */
+    private fun generateSettlementItem(pr: PurchaseReturn, costPlan: ReturnCostPlan) {
+        if (costPlan.settlementAmount.signum() == 0) return
 
+        val amount = costPlan.settlementAmount.negate()
         val payload = SettlementItemPayload(
             itemCode = "SI-PR-${pr.returnCode}",
             direction = SettlementDirection.PAYABLE,
@@ -343,19 +388,14 @@ class PurchaseReturnService(
             counterpartyCode = pr.supplierCode,
             sourceType = SettlementSourceType.PURCHASE_RETURN,
             sourceCode = pr.returnCode,
-            amount = total.negate(),
+            amount = amount,
             remark = "采购退货冲抵: PR=${pr.returnCode}",
+            currencyCode = costPlan.currency.code,
+            exchangeRate = costPlan.currency.exchangeRate,
+            amountBase = PurchaseCostCalculator.roundAmount(amount.multiply(costPlan.currency.exchangeRate)),
+            taxAmount = costPlan.settlementTaxAmount.negate(),
         )
-        val event = PurchaseReturnSettlementRequested(pr.returnCode, payload)
-        if (eventPublisher.isTransactional) {
-            eventPublisher.publish(event)
-        } else {
-            try {
-                eventPublisher.publish(event)
-            } catch (e: Exception) {
-                log.warn("发布采购退货结算事件失败（不影响主流程）: PR=${pr.returnCode}, ${e.message}")
-            }
-        }
+        eventPublisher.publishOrWarn(PurchaseReturnSettlementRequested(pr.returnCode, payload), log)
     }
 
     fun findByCode(code: String): PurchaseReturn? {

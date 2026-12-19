@@ -1,5 +1,7 @@
 package cc.miaooo.waves.inventory.client.dto
 
+import java.math.BigDecimal
+
 data class WarehouseClientResponse(
     val id: Long? = null,
     val code: String = "",
@@ -29,7 +31,13 @@ data class CreateInboundOrderRequest(
 
 data class InboundOrderItemDto(
     val skuCode: String,
-    val quantity: Int
+    val quantity: Int,
+    // 阶段 3 第 3 站成本透传（本位币）。新增字段一律可空且默认 null：老调用方仍按 (skuCode, quantity) 构造，
+    // 旧版 JSON 缺这些字段时也能正常反序列化
+    val unitCostBase: BigDecimal? = null,
+    val totalCostBase: BigDecimal? = null,
+    val currencyCode: String? = null,
+    val exchangeRate: BigDecimal? = null
 )
 
 data class InboundOrderClientResponse(
@@ -52,7 +60,12 @@ data class CreateOutboundOrderRequest(
 
 data class OutboundOrderItemDto(
     val skuCode: String,
-    val quantity: Int
+    val quantity: Int,
+    // 阶段 3 第 3 站成本透传（本位币），兼容约定同 InboundOrderItemDto
+    val unitCostBase: BigDecimal? = null,
+    val totalCostBase: BigDecimal? = null,
+    val currencyCode: String? = null,
+    val exchangeRate: BigDecimal? = null
 )
 
 data class OutboundOrderClientResponse(
