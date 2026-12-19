@@ -123,7 +123,7 @@ class RoleHttpClient(
         val root = objectMapper.readTree(rawBody)
         if (root.has("code")) {
             val code = root.path("code").asInt(-1)
-            if (code != 0) {
+            if (code != 200) {
                 val msg = root.path("message").asText("业务错误 ($code)")
                 throw DemoApiException(httpStatus = httpStatus, errorCode = code, message = msg, traceId = traceId)
             }
