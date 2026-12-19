@@ -28,6 +28,33 @@ class InMemoryInventoryCostLedgerRepository :
             .filter { it.warehouseCode == warehouseCode && it.skuCode == skuCode }
             .sortedBy { it.ledgerSeq }
 
+    override fun findByReversalOfLedgerId(reversalOfLedgerId: Long): InventoryCostLedger? =
+        store.values.find { it.reversalOfLedgerId == reversalOfLedgerId }
+
+    override fun findBySourceDocCodeAndWarehouseCodeAndSkuCodeOrderByLedgerSeqAsc(
+        sourceDocCode: String,
+        warehouseCode: String,
+        skuCode: String,
+    ): List<InventoryCostLedger> =
+        store.values
+            .filter { it.sourceDocCode == sourceDocCode && it.warehouseCode == warehouseCode && it.skuCode == skuCode }
+            .sortedBy { it.ledgerSeq }
+
+    override fun findByWarehouseCodeAndSkuCodeAndLedgerSeqGreaterThanOrderByLedgerSeqAsc(
+        warehouseCode: String,
+        skuCode: String,
+        afterSeq: Long,
+    ): List<InventoryCostLedger> =
+        store.values
+            .filter { it.warehouseCode == warehouseCode && it.skuCode == skuCode && it.ledgerSeq > afterSeq }
+            .sortedBy { it.ledgerSeq }
+
+    override fun findDistinctPeriodKeysBefore(periodKey: String): Set<String> =
+        store.values
+            .map { it.periodKey }
+            .filter { it < periodKey }
+            .toSet()
+
     override fun search(
         warehouseCode: String?,
         skuCode: String?,

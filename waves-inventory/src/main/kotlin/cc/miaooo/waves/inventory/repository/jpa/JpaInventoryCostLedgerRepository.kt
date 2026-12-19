@@ -14,6 +14,20 @@ interface JpaInventoryCostLedgerRepositoryInner : JpaRepository<InventoryCostLed
     fun findByIdempotencyKey(idempotencyKey: String): InventoryCostLedger?
     fun findByLedgerCode(ledgerCode: String): InventoryCostLedger?
     fun findByWarehouseCodeAndSkuCodeOrderByLedgerSeqAsc(warehouseCode: String, skuCode: String): List<InventoryCostLedger>
+    fun findByReversalOfLedgerId(reversalOfLedgerId: Long): InventoryCostLedger?
+    fun findBySourceDocCodeAndWarehouseCodeAndSkuCodeOrderByLedgerSeqAsc(
+        sourceDocCode: String,
+        warehouseCode: String,
+        skuCode: String,
+    ): List<InventoryCostLedger>
+    fun findByWarehouseCodeAndSkuCodeAndLedgerSeqGreaterThanOrderByLedgerSeqAsc(
+        warehouseCode: String,
+        skuCode: String,
+        afterSeq: Long,
+    ): List<InventoryCostLedger>
+
+    @Query("SELECT DISTINCT l.periodKey FROM InventoryCostLedger l WHERE l.periodKey < :periodKey")
+    fun findDistinctPeriodKeysBefore(@Param("periodKey") periodKey: String): List<String>
 
     @Query(
         """
@@ -61,6 +75,26 @@ class JpaInventoryCostLedgerRepositoryAdapter(
         skuCode: String,
     ): List<InventoryCostLedger> =
         inner.findByWarehouseCodeAndSkuCodeOrderByLedgerSeqAsc(warehouseCode, skuCode)
+
+    override fun findByReversalOfLedgerId(reversalOfLedgerId: Long): InventoryCostLedger? =
+        inner.findByReversalOfLedgerId(reversalOfLedgerId)
+
+    override fun findBySourceDocCodeAndWarehouseCodeAndSkuCodeOrderByLedgerSeqAsc(
+        sourceDocCode: String,
+        warehouseCode: String,
+        skuCode: String,
+    ): List<InventoryCostLedger> =
+        inner.findBySourceDocCodeAndWarehouseCodeAndSkuCodeOrderByLedgerSeqAsc(sourceDocCode, warehouseCode, skuCode)
+
+    override fun findByWarehouseCodeAndSkuCodeAndLedgerSeqGreaterThanOrderByLedgerSeqAsc(
+        warehouseCode: String,
+        skuCode: String,
+        afterSeq: Long,
+    ): List<InventoryCostLedger> =
+        inner.findByWarehouseCodeAndSkuCodeAndLedgerSeqGreaterThanOrderByLedgerSeqAsc(warehouseCode, skuCode, afterSeq)
+
+    override fun findDistinctPeriodKeysBefore(periodKey: String): Set<String> =
+        inner.findDistinctPeriodKeysBefore(periodKey).toSet()
 
     override fun search(
         warehouseCode: String?,
