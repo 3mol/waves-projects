@@ -334,6 +334,20 @@ spring:
             - 'Path=/api/reconciliation-statement/**'
           filters:
             - 'RewritePath=/api/reconciliation-statement/(?<segment>.*), /api/reconciliation-statement/${segment}'
+        # stats-service
+        - id: stats-service
+          uri: http://localhost:8089
+          predicates:
+            - 'Path=/api/stats/**'
+          filters:
+            - 'RewritePath=/api/stats/(?<segment>.*), /api/stats/${segment}'
+        # ops-stats-service
+        - id: ops-stats-service
+          uri: http://localhost:8089
+          predicates:
+            - 'Path=/api/ops/waves-stats/**'
+          filters:
+            - 'RewritePath=/api/ops/waves-stats/(?<segment>.*), /api/ops/waves-stats/${segment}'
 
 waves:
   gateway:
