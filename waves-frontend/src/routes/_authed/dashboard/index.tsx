@@ -141,7 +141,7 @@ function DashboardPage() {
         <div>
           <B2PageHeader title="经营看板" />
           <p className="text-b2-muted mt-0.5 font-mono text-xs">
-            统计区间：{from} ~ {to} · 口径：本位币 CNY（ACL 标准化事实投影）
+            统计区间：{from} ~ {to} · 币种：本位币 CNY
           </p>
         </div>
         <PermissionGate permission="stats:admin:write">
@@ -149,8 +149,8 @@ function DashboardPage() {
             label="重放重建统计"
             variant="outline"
             pending={rebuildMutation.isPending}
-            confirmTitle="确认从事实日志全量重放重建统计宽表？"
-            confirmDescription="该操作将清空 4 张预聚合宽表并按 stats_fact_journal 顺序重新计算，完成后自动刷新读缓存版本。"
+            confirmTitle="确认重新计算全部统计数据？"
+            confirmDescription="将按历史业务记录全量重新汇总经营统计数据，完成后看板数值会自动刷新。"
             confirmLabel="立即重放"
             onConfirm={handleRebuild}
           />
@@ -332,14 +332,16 @@ function DashboardPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <SectionTitle
                 note={
-                  dimension === "PLATFORM_SKU" ? "平台刊登 SKU 订单口径" : "内部主 SKU WAC 成本口径"
+                  dimension === "PLATFORM_SKU"
+                    ? "按平台商品 SKU 统计订单销量与金额"
+                    : "按内部 SKU 统计销售成本与调账"
                 }
               >
                 Top SKU 排行
               </SectionTitle>
               <div className="flex flex-wrap items-center gap-2">
                 <FilterChips
-                  items={["PLATFORM_SKU 销量", "SKU 成本"]}
+                  items={["平台 SKU 销量", "内部 SKU 成本"]}
                   active={dimension === "SKU" ? 1 : 0}
                   onChange={(idx) =>
                     updateSearch({

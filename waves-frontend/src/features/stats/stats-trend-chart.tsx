@@ -1,6 +1,6 @@
 import type { StatsTrendPoint } from "@/lib/schemas/stats"
 import { cn, formatMoney } from "@/lib/utils"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 type SeriesKey = "receivableBase" | "cogsBase" | "grossProfitBase" | "freightBase"
 
@@ -16,8 +16,8 @@ const SERIES_META: Array<{
   { key: "freightBase", label: "运费", color: "var(--chart-4)" },
 ]
 
-const SVG_WIDTH = 760
-const SVG_HEIGHT = 270
+const DEFAULT_SVG_WIDTH = 760
+const SVG_HEIGHT = 240
 const PAD = { top: 20, right: 20, bottom: 34, left: 64 }
 
 function formatCompactMoney(value: number): string {
@@ -40,6 +40,27 @@ export function StatsTrendChart({
 }) {
   const [hidden, setHidden] = useState<Partial<Record<SeriesKey, boolean>>>({})
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [svgWidth, setSvgWidth] = useState(DEFAULT_SVG_WIDTH)
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el || typeof ResizeObserver === "undefined") return
+    const updateWidth = (width: number) => {
+      if (width > 0) {
+        setSvgWidth(Math.max(480, Math.floor(width)))
+      }
+    }
+    updateWidth(el.clientWidth)
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (entry) {
+        updateWidth(entry.contentRect.width)
+      }
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   const activeSeries = useMemo(() => SERIES_META.filter((s) => !hidden[s.key]), [hidden])
 
@@ -67,7 +88,7 @@ export function StatsTrendChart({
     }
   }, [points, activeSeries])
 
-  const chartW = SVG_WIDTH - PAD.left - PAD.right
+  const chartW = svgWidth - PAD.left - PAD.right
   const chartH = SVG_HEIGHT - PAD.top - PAD.bottom
 
   const xAt = (index: number) => {
@@ -116,18 +137,18 @@ export function StatsTrendChart({
       </div>
 
       {loading && points.length === 0 ? (
-        <div className="bg-b2-paper flex h-[270px] items-center justify-center rounded-lg text-xs text-muted-foreground">
+        <div className="bg-b2-paper flex h-[240px] items-center justify-center rounded-lg text-xs text-muted-foreground">
           趋势数据加载中...
         </div>
       ) : points.length === 0 ? (
-        <div className="bg-b2-paper flex h-[270px] items-center justify-center rounded-lg text-xs text-muted-foreground">
+        <div className="bg-b2-paper flex h-[240px] items-center justify-center rounded-lg text-xs text-muted-foreground">
           当前区间暂无经营趋势数据
         </div>
       ) : (
-        <div className="relative">
+        <div ref={containerRef} className="relative">
           <svg
-            viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
-            className="h-auto w-full overflow-visible"
+            viewBox={`0 0 ${svgWidth} ${SVG_HEIGHT}`}
+            className="block h-[240px] w-full overflow-visible"
             role="img"
             onMouseLeave={() => setHoverIdx(null)}
           >
@@ -146,7 +167,7 @@ export function StatsTrendChart({
                   <line
                     x1={PAD.left}
                     y1={y}
-                    x2={SVG_WIDTH - PAD.right}
+                    x2={svgWidth - PAD.right}
                     y2={y}
                     stroke="var(--color-b2-line-2)"
                     strokeWidth="1"
@@ -258,10 +279,10 @@ export function StatsTrendChart({
                 left:
                   hoverIdx > points.length / 2
                     ? "auto"
-                    : `${Math.min(72, (xAt(hoverIdx) / SVG_WIDTH) * 100 + 2)}%`,
+                    : `${Math.min(72, (xAt(hoverIdx) / svgWidth) * 100 + 2)}%`,
                 right:
                   hoverIdx > points.length / 2
-                    ? `${Math.min(72, 100 - (xAt(hoverIdx) / SVG_WIDTH) * 100 + 2)}%`
+                    ? `${Math.min(72, 100 - (xAt(hoverIdx) / svgWidth) * 100 + 2)}%`
                     : "auto",
               }}
             >
