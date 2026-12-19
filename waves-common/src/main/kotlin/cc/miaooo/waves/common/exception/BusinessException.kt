@@ -192,5 +192,11 @@ class BusinessException(
         const val SHOP_CODE_DUPLICATE = 9107
         const val EXCHANGE_RATE_NOT_FOUND = 9108
         const val EXCHANGE_RATE_INVALID = 9109
+
+        // stats 统计域（阶段 3 第 4 站）
+        const val STATS_INVALID_DATE_RANGE = 9201
+        const val STATS_REBUILD_IN_PROGRESS = 9202
+        const val STATS_UNSUPPORTED_DIMENSION = 9203
+        const val STATS_FACT_TRANSLATION_FAILED = 9204
     }
 }
