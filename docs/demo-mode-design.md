@@ -2,7 +2,7 @@
 
 > **文档状态**：设计规划（暂未实施业务代码）  
 > **目标分支**：`docker_demo_mode`  
-> **涉及服务**：新增 `waves-demo`（端口 `8093`）、新增共享模块 `waves-demo-support`、`deploy/docker-compose.demo.yml` 叠加编排及前端 `/demo` 控制台。
+> **涉及服务**：新增 `waves-demo`（端口 `8093`，内置外部清理模块 `DevOpsResetter`，后续可独立拆为 `waves-devops`）、`deploy/docker-compose.demo.yml` 叠加编排及前端 `/demo` 控制台。**10 个核心业务/基础/认证/任务服务代码零改动**。
 
 ---
 
@@ -11,14 +11,14 @@
 - **核心用途**：自动化全链路压测与位点体检。让销售、采购、调拨、物流、结算、库存及任务导入导出在演示环境下长期持续运转，暴露各环节的**卡点、报错、积压、锁冲突（`9001`）与数据不一致**。
 - **架构形态**：
   - 新建独立服务 `waves-demo`（Kotlin + Spring Boot 3.4.2，端口 **`8093`**，不建独立 PostgreSQL 库，可选挂载 `waves-demo-data` 卷保存自定义场景 YAML）。
-  - 新建轻量共享模块 `waves-demo-support`，承接 Kafka 广播软重置与事件围栏能力（仅在演示模式开启时激活）。
+  - 软重置能力内置于 `waves-demo` 的 **`DevOpsResetter`** 模块（仅在演示叠加编排中挂载运维凭据与文件卷；后续若 E2E/运维也需要复用，可无缝独立拆分为 `waves-devops` 服务），**不新建 `waves-demo-support`、不走 Kafka 广播通知、不在任何业务服务中预埋重置逻辑或“自杀开关”**。
   - 使用独立 Compose 叠加文件 **`deploy/docker-compose.demo.yml`** 启动（不使用纯 `--profile demo`，原因见 8.1）：
     ```bash
     docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.demo.yml up -d
     ```
 - **设计原则**：
   1. 角色业务操作**一律经网关 `/api/*` 调用**（自写 HTTP 客户端，不复用 `clients/*` Feign 契约），完整覆盖网关路由、认证鉴权与请求头透传。
-  2. 业务服务代码内不混入演示推进逻辑；重置能力收口至 `waves-demo-support`，默认关闭。
+  2. **任何业务服务都不感知演示重置**：不引入重置监听器、不暴露清理端点、不预埋“自杀开关”；外部清理仅存在于非生产服务 `waves-demo`（或未来的 `waves-devops`）中，生产环境物理隔离。
   3. 严守单据驱动库存与 DDD 聚合边界，模块间只通过单据编码关联。
   4. 角色操作、卡点与控制变更全部结构化记录，可按角色、单据、运行批次与 `traceId` 回放。
 
@@ -36,6 +36,7 @@ flowchart LR
         CLI["RoleHttpClient (自动续期 + W3C baggage)"]
         TRK["Tracker 单据时间线 / 卡点检测"]
         CTL["Control API 参数热更新 / 场景 / 报告"]
+        RST["DevOpsResetter\n(外部软重置，可拆为 waves-devops)"]
         LOG["Action RingBuffer + 结构化 JSON 日志"]
         MET["Micrometer Metrics"]
     end
@@ -43,11 +44,12 @@ flowchart LR
     ENG --> CLI
     TRK --> CLI
     CLI --> GW
-    GW --> SVC["12 个后端服务"]
+    GW --> SVC["12 个后端服务\n(零重置代码 / 无自杀开关)"]
     OS["waves-order-sync :8090\nMock 下单器"] --> K["Kafka"]
-    CTL -.控制接口 /api/sync/mock.-> GW
-    CTL -."DemoResetRequested 广播".-> K
-    K -.各服务 DemoResetSupport 自清 + 回执.-> SVC
+    CTL -.控制/重置 Mock /api/sync/mock.-> GW
+    RST -.仅 demo 叠加注入凭据.-> PG["waves-postgres"]
+    RST -.清会话/登录锁.-> RD["waves-redis"]
+    RST -.清导入导出文件.-> VOL["waves-task-data 卷"]
     MET --> PROM["Prometheus :9090"]
     LOG --> ALLOY["Alloy -> Loki"]
     PROM --> GRAF["Grafana 演示看板"]
@@ -61,6 +63,7 @@ flowchart LR
 | `RoleHttpClient` | 自写 HTTP 客户端（基于 Spring `RestClient` 或 `WebClient`），统一走网关 `/api/*`，支持 `401` 自动重登续期、携带 `traceparent` 与 W3C `baggage` |
 | `Tracker` | 按单据编码记录各状态进入时间，区分 `human` 段与 `system` 段；检测超时卡点与数据守恒 |
 | `Control API` | 暴露 `/api/demo/**` 给前端控制台与自动化脚本：启停、参数热更新、场景切换/另存、软重置与进度查询、报告与时间线查询 |
+| `DevOpsResetter` | 仅在 `deploy/docker-compose.demo.yml` 下启用：排空 Kafka/Outbox 后直接清理 `waves-postgres` 业务库、`waves-redis` 会话/登录锁、`waves-task-data` 卷，并调 `order-sync` Mock 重置接口（后续可独立拆为 `waves-devops` 服务） |
 | `Action RingBuffer` | 内存保留最近 N 条（默认 10,000 条）动作日志，支撑无 Grafana 时的快速排障 |
 | `Metrics` | 暴露 Micrometer 指标至 `/actuator/prometheus`，供 Prometheus 抓取并在 Grafana 展示 |
 
@@ -72,7 +75,7 @@ flowchart LR
 |---|---|---|
 | 服务端口 | `waves-demo` 暂定 `8092` | `waves-auth` 已占用 `8092`；**`waves-demo` 改用 `8093`** |
 | 错误码分区 | 新开 `8xxx` | `8001`–`8015` 已被 `waves-auth` / IAM 占用，`9001` 为并发冲突，`9101`–`9109` 已被 `waves-base` 占用；**`waves-demo` 使用 `9200`–`9299`（`92xx`）** |
-| 重置组件归属 | 优先放进 `waves-eventing` | `waves-base`、`waves-task`、`waves-auth` **未依赖** `waves-eventing`（仅 8 个业务域依赖）；**新建共享模块 `waves-demo-support`** 并注册至 `waves-bom`、`Dockerfile.base`、`affected-modules.py` |
+| 重置架构归属 | 曾拟建 `waves-demo-support` 并在各服务接入 Kafka 广播重置 | **移除 `waves-demo-support` 与业务服务内重置逻辑**，避免在生产镜像中留下“自杀开关”；软重置收口至外部 `DevOpsResetter`（可独立拆为 `waves-devops`） |
 | Compose 编排 | `--profile demo` | Docker Compose `profiles` 无法向非 profile 的现有服务注入环境变量；**改用叠加文件 `deploy/docker-compose.demo.yml`** |
 | 服务总数 | “10 个业务服务 + auth” | 当前 compose 共 **12 个后端可运行服务**（含 `waves-base:8084`、`waves-auth:8092`、`waves-gateway:8080` 及 9 个业务/任务服务） |
 | 调拨链路环节 | 仅列到 `TransferFulfillment` | 补全漏掉的多包裹发运聚合 **`MultiPackageShipment`**（`/api/multi-package-shipment`） |
@@ -80,7 +83,7 @@ flowchart LR
 | `waves-auth` 演示账号 | 考虑改 Flyway 种子 | `AuthBootstrapInitializer` 已自动引导 `admin`；**由 `Seeder` 用 `admin` 登录后调 `/api/iam/roles` 与 `/api/iam/users` 幂等创建**，不改 `waves-auth` 迁移 |
 | `baggage` 写 MDC | 拟改 `waves-logging-starter` 代码 | `WavesGatewayAuthFilter` 仅剥离伪造 `X-Waves-*` 头，天然透传 `baggage`；**通过 Spring Boot 3.4 / Micrometer Tracing 配置即可自动写入 MDC**，无需改日志组件代码 |
 | 并发防重与会话保活 | 未说明 | 新增**本地领取锁**（`capacity > 1` 防重复抢单）与 **`401` 自动重登续期** |
-| 事件围栏时区 | 仅比对 `occurredAt` | `DomainEvent.occurredAt` 为 `LocalDateTime`；**demo 叠加文件统一 `TZ=Asia/Shanghai`，事件同时携带 `resetAtEpochMs` 并留宽限窗口** |
+| 一致性保障 | 拟在业务服务内做 `occurredAt` 事件围栏 | 业务服务零改动；改由 `DevOpsResetter` **先暂停并严格排空 Kafka lag 与各库 Outbox `PENDING` 计数**再执行外部清库（超时即中止报错，不带脏消息强清） |
 
 ---
 
@@ -277,7 +280,7 @@ flowchart LR
 | `POST /api/demo/scenarios/{name}/apply` | 应用场景快照 |
 | `POST /api/demo/scenarios` | 将当前参数另存为自定义场景 |
 | `POST /api/demo/start` / `pause` / `reset` | 启停与触发软重置 |
-| `GET /api/demo/resets/{resetId}` | 查询重置进度与 12 个后端服务的回执明细 |
+| `GET /api/demo/resets/{resetId}` | 查询外部清理各步骤进度（暂停角色与同步器 → 排空 Kafka/Outbox → 清各业务库 → 清 Redis → 清 `waves-task-data` → 重置 `order-sync` Mock 状态 → 重新灌数 → 恢复运行） |
 
 **热更新与校验规则**：
 - **热更新**：修改即刻生效。`capacity` 缩容时等待在途工人完成手上单据后优雅退出；`pollIntervalMs` 与 `order-sync` 的 `intervalMs` 从下一轮开始生效（`SyncSchedulingConfig` 需改为动态 `Trigger`）。
@@ -296,7 +299,7 @@ flowchart LR
   3. **角色卡片矩阵**：每个角色展示在岗数、积压、吞吐、成功率、平均 `thinkMs`/`apiMs` 与积压迷你图；支持在线调整启停、耗时分布、`capacity`、轮询间隔、班次、错误/取消率、`claimEnabled` 与角色特有参数。
   4. **角色详情抽屉**：实时动作流水（来自 `/actions`），点击单据打开时间线抽屉，点击 `traceId` 跳至 Grafana / Tempo。
   5. **问题面板**：卡点单据、守恒断言失败与 DLT 新增数。
-  6. **重置进度弹层**：逐服务展示回执状态（等待 / OK / 失败 / 超时），失败时列出错误详情并提供硬重置脚本命令提示。
+  6. **重置进度弹层**：逐步骤展示 `DevOpsResetter` 外部清理进度（暂停 / 排空 / 清库 / 清 Redis / 清文件卷 / 重置同步器 / 重灌 / 恢复），失败或排空超时时列出错误详情并提供硬重置脚本命令提示。
 - **规范对齐**：遵循前端既有约定——只经 `/api/demo/*` 访问网关，响应 Zod schema 使用 `.strict()`，表单提供“恢复场景默认”与“另存为场景”。
 
 ---
@@ -315,97 +318,86 @@ docker compose -f deploy/docker-compose.yml up -d
 ```
 
 `deploy/docker-compose.demo.yml` 负责：
-1. 新增 `waves-demo`（端口 `8093`，依赖 `waves-gateway`、`waves-kafka`、`waves-order-sync` 健康，挂载 `waves-demo-data` 卷）。
-2. 为 12 个后端服务统一注入：
-   - `TZ: Asia/Shanghai`（确保 `LocalDateTime` 与事件围栏时区一致）
-   - `WAVES_DEMO_RESET_ENABLED: "true"`、`WAVES_DEMO_RESET_TOKEN: ${WAVES_DEMO_RESET_TOKEN:-waves-demo-local-token}`
+1. 新增 `waves-demo`（端口 `8093`，依赖 `waves-gateway`、`waves-kafka`、`waves-order-sync` 健康），**仅为 `waves-demo`** 注入：
+   - `waves-demo-data` 数据卷（存自定义场景 YAML）
+   - `waves-postgres` 运维连接凭据（仅演示叠加文件提供）
+   - `waves-redis` 连接地址（清理会话与登录锁）
+   - `waves-task-data` 卷挂载（清理导入导出临时文件）
+2. 为 12 个后端服务仅注入无侵入观测环境配置（**不注入任何重置开关或 token**）：
+   - `TZ: Asia/Shanghai`（统一日志与时间戳口径）
    - Spring Boot / Micrometer Tracing `baggage` 关联环境变量（见 6.3）
 3. 为 `waves-order-sync` 注入 `WAVES_SYNC_MOCK_ENABLED=true`、`WAVES_SYNC_MOCK_AUTO_START=false`（启动保持暂停，等待 `Seeder` 灌数完毕后再放开）。
 
-### 8.2 基于 Kafka 广播的软重置流程
+### 8.2 外部 DevOps 软重置流程（业务服务零感知）
 
-不直连任何业务数据库，通过 Kafka 广播让各服务清理自身数据并回执：
+不向业务服务发 Kafka 通知、不在业务服务内留任何清理端点或监听器，由 `DevOpsResetter` 在外部完成全部清理动作：
 
 ```mermaid
 sequenceDiagram
-    participant D as waves-demo
-    participant OS as order-sync
-    participant K as Kafka
-    participant S as 各业务服务 (DemoResetSupport)
+    participant D as waves-demo (DevOpsResetter)
+    participant OS as waves-order-sync
+    participant P as Prometheus / Postgres
+    participant R as Redis
+    participant V as waves-task-data 卷
     D->>D: 状态置 RESETTING，生成 resetId
-    D->>D: 暂停所有角色
-    D->>OS: 调用控制接口暂停 Mock 下单
-    loop 排空窗口（持续 N 秒安静或超时）
-        D->>D: 检查 Kafka lag == 0 与各服务 Outbox PENDING == 0
+    D->>D: Step 1 暂停所有角色
+    D->>OS: Step 1 调 /api/sync/mock 暂停 Mock 下单
+    loop Step 2 排空在途事件（持续 N 秒安静或超时）
+        D->>P: 检查 Kafka lag == 0 且各库 outbox PENDING == 0
     end
-    D->>K: DemoResetRequested(resetId, resetAtEpochMs, token)
-    K->>S: 每服务独立 groupId 广播消费
-    S->>S: 校验 token & resetId 去重 -> 设事件围栏 -> 清表/Redis/本地缓存/文件
-    S->>K: DemoResetCompleted(resetId, service, status, durationMs, error)
-    K->>D: 收集所有预期服务回执
-    alt 全部服务回执 OK
-        D->>D: 清空 Tracker 与 RingBuffer，生成新 runId
-        D->>D: Seeder 重新灌数（保留当前运行参数）
-        D->>OS: 恢复 Mock 下单
-        D->>D: 恢复角色，状态置 RUNNING
-    else 任一服务失败或超时 (60s)
-        D->>D: 状态置 RESET_FAILED，记 CONTROL ERROR 日志，列出失败服务
+    alt 排空超时
+        D->>D: 状态置 RESET_FAILED，中止清理并记 ERROR 日志（避免脏数据/假 DLT）
+    else 排空完成
+        D->>P: Step 3 逐库 TRUNCATE ... RESTART IDENTITY CASCADE
+        D->>R: Step 4 清理 SessionRedisKeys 与登录锁 key
+        D->>V: Step 5 清空导入导出临时文件
+        D->>OS: Step 6 调 /api/sync/mock/reset 重置编号计数器与 SKU 池
+        D->>D: Step 7 清空 Tracker 与 RingBuffer，生成新 runId
+        D->>D: Step 8 Seeder 重新灌数（保留当前运行参数）
+        D->>OS: Step 9 恢复 Mock 下单
+        D->>D: Step 9 恢复角色，状态置 RUNNING
     end
 ```
 
-### 8.3 共享模块 `waves-demo-support` 与清理矩阵
+### 8.3 清理矩阵、安全边界与硬重置兜底
 
-因为 `waves-base`、`waves-task`、`waves-auth` 未依赖 `waves-eventing`，新建独立轻量模块 **`waves-demo-support`**（纳入 `waves-bom`、`Dockerfile.base` 与 `affected-modules.py`），仅在 `waves.demo.reset.enabled=true` 时激活自动配置，提供：
-1. `DemoResetRequested` / `DemoResetCompleted` Kafka 监听与回执（事件类定义在 `waves-common/event/`，不与业务 topic 混用）。
-2. **数据库清理**（仅 `db` profile）：查 `information_schema.tables`，排除 `flyway_schema_history` 与 `waves.demo.reset.preserve-tables`，单事务 `TRUNCATE ... RESTART IDENTITY CASCADE`（Outbox 与 DLT 表随同清空）。
-3. **缓存清理**：清空 Spring `CacheManager` 全部缓存；按服务前缀清理 Redis（如已接入）。
-4. **`DemoResettable` 扩展接口**：供有内存状态的服务实现 `reset()`。
-5. **事件围栏**：记录 `resetAtEpochMs`（预留极小宽限窗口，如 200ms），消费业务事件时若 `occurredAt`（按统一 `TZ` 转换为 epochMs）早于围栏则直接丢弃并计入 `demo_event_fenced_total`，避免残留消息制造假 DLT。
+**外部清理矩阵（由 `DevOpsResetter` 统一执行）**：
 
-**已核实的各服务 Flyway 种子保留清单**：
-
-| 服务 | `preserve-tables` | 特殊清理 / `DemoResettable` |
+| 目标 | 保留项 / 不清理项 | 清理动作 |
 |---|---|---|
-| `waves-base` | `dict_type`, `dict_item`, `shop`, `exchange_rate` | —（`V2`/`V3`/`V4` 含内置种子数据） |
-| `waves-auth` | 保留全部用户/角色/权限表（仅清会话与登录锁） | 清理 Redis `SessionRedisKeys` 相关 key 与登录锁 |
-| `waves-goods` | `flyway_schema_history` | — |
-| `waves-inventory` | `flyway_schema_history` | 重置可售重算队列 worker 的内存状态 |
-| `waves-logistics` | `flyway_schema_history` | — |
-| `waves-transfer` | `flyway_schema_history` | — |
-| `waves-order` | `flyway_schema_history` | — |
-| `waves-settlement` | `flyway_schema_history` | — |
-| `waves-purchase` | `flyway_schema_history` | — |
-| `waves-order-sync` | `flyway_schema_history` | 重置 Mock 编号计数器、SKU 池并保持暂停待恢复 |
-| `waves-task` | `flyway_schema_history` | 清空 `waves-task-data` 卷中的导入导出临时文件 |
-| `waves-gateway` | 无数据库 | 若开启限流/会话缓存，按需清理（通常无业务状态） |
+| 9 个业务库（`goods`、`inventory`、`logistics`、`transfer`、`order`、`settlement`、`purchase`、`order-sync`、`task`） | 仅保留 `flyway_schema_history` | 查 `information_schema.tables` 后单事务 `TRUNCATE ... RESTART IDENTITY CASCADE`（Outbox 与 DLT 表随同清空） |
+| `waves-base` 库 | 保留 `flyway_schema_history`、`dict_type`、`dict_item`、`shop`、`exchange_rate`（`V2`/`V3`/`V4` 种子） | 其余非保留业务表 `TRUNCATE ... RESTART IDENTITY CASCADE` |
+| `waves-auth` 库 | **全库不清理**（保留全部用户/角色/权限表） | — |
+| `waves-redis` | 仅清理认证会话与登录锁（`SessionRedisKeys` 前缀） | 避免全库 `FLUSHDB` 误伤非 demo 数据 |
+| `waves-task-data` 卷 | 保留卷挂载根目录 | 清空导入导出产生的临时文件 |
+| `waves-order-sync` Mock 状态 | 保持暂停等待 `Seeder` 完成后恢复 | 调 `/api/sync/mock/reset` 重置 Mock 编号计数器与 SKU 池（该服务本就内置 Mock 同步器） |
 
-**安全护栏（防误触）**：
-- 默认 `waves.demo.reset.enabled=false`，非 demo 环境不加载重置 Listener 与清理 Bean。
-- 事件携带 `token`，与服务环境变量 `WAVES_DEMO_RESET_TOKEN` 不一致时拒绝执行并记 `WARN` 日志。
-- 使用独立 Kafka topic，不与任何业务事件混用。
-- **硬重置兜底**：提供 `scripts/demo-reset.sh`，执行 `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.demo.yml down -v && ... up -d`。
+**为什么不再采用“各服务内自清”（安全与架构边界）**：
+- **无“自杀开关”**：清理代码只存在于非生产镜像 `waves-demo`（后续可独立拆为 `waves-devops`）中，不会随业务服务镜像发布到生产环境；Postgres/Redis 凭据与文件卷挂载只存在于 `deploy/docker-compose.demo.yml`。
+- **物理隔离**：即使生产环境配置出错，业务服务本身根本不包含任何清库或自毁代码，从根源消除误触发风险。
+- **排空兜底**：若排空超时则直接中止软重置并置 `RESET_FAILED`，避免带在途事件清库产生残留消息和假 DLT。
+- **本地缓存/内存态兜底**：若个别业务服务以后引入本地内存缓存导致外部清库后残留旧值，不给业务服务加清理接口，而是重启对应无状态容器，或直接执行硬重置脚本 `scripts/demo-reset.sh`（`docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.demo.yml down -v && ... up -d`）。
+- **演进预留**：若后续 E2E 集成测试或本地运维也需要统一的数据重置/快照能力，可将 `DevOpsResetter` 模块无缝拆出为独立的 `waves-devops` 服务。
 
 ---
 
 ## 9. 现有代码与基建改动清单
 
+> **10 个核心业务/基础/认证/任务服务（`goods`、`inventory`、`logistics`、`transfer`、`order`、`settlement`、`purchase`、`base`、`auth`、`task`）代码零改动。**
+
 | 模块 / 文件 | 改动内容 | 阶段 |
 |---|---|---|
-| `waves-common` | 新增 `92xx` 演示域错误码；新增 `DemoResetRequested` / `DemoResetCompleted` 事件类 | P1 / P4 |
-| `waves-bom` | 注册 `waves-demo-support` 版本管理 | P4 |
-| `waves-demo-support`（新建） | Kafka 广播重置、事件围栏、`DemoResettable` 接口、自动配置（默认关闭） | P4 |
-| `waves-demo`（新建，`:8093`） | Seeder、Role Engine、本地领取锁、RoleHttpClient、Tracker、Control API、RingBuffer、Metrics、PermissionReporter | P1–P4 |
-| `waves-order-sync` | `SyncSchedulingConfig` 改为动态 `Trigger`；新增 `/api/sync/mock` 运行时启停/状态/全参数控制接口；支持 `auto-start=false`；实现 `DemoResettable` | P1 / P4 |
+| `waves-common` | 仅新增 `92xx` 演示域错误码（**不新增重置事件类**） | P1 |
+| `waves-demo`（新建，`:8093`） | Seeder、Role Engine、本地领取锁、RoleHttpClient、Tracker、Control API、`DevOpsResetter`（外部软重置，可拆为 `waves-devops`）、RingBuffer、Metrics、PermissionReporter | P1–P4 |
+| `waves-order-sync` | `SyncSchedulingConfig` 改为动态 `Trigger`；新增 `/api/sync/mock` 运行时启停/状态/全参数控制及 `/api/sync/mock/reset`（重置编号与 SKU 池）；支持 `auto-start=false` | P1 / P4 |
 | `waves-gateway` | `application.yml` 与 `application-docker.yml` 新增 `/api/demo/**` 路由（及 `/api/sync/mock/**` 如需单独声明） | P1 |
 | `waves-frontend` | 新增 `features/demo` 控制台、`/demo` 路由、`nav-config.ts` 按需显隐菜单与 Zod `.strict()` schema | P1 / P3 / P4 |
-| `deploy/docker-compose.demo.yml`（新建） | 编排 `waves-demo:8093`，注入 `TZ`、`WAVES_DEMO_RESET_*`、`baggage` 配置与 `waves-order-sync` Mock 参数 | P1 / P4 |
-| `deploy/docker/Dockerfile.base` | 加入 `waves-demo-support` 预编译层 | P4 |
+| `deploy/docker-compose.demo.yml`（新建） | 编排 `waves-demo:8093`（仅向其注入 PG 凭据、Redis 地址与 `waves-task-data` 卷）；向 12 个后端服务仅注入 `TZ` 与 `baggage` 观测配置；为 `waves-order-sync` 注入 Mock 参数 | P1 / P4 |
 | `deploy/observability/prometheus/prometheus.yml` | 新增 `waves-demo:8093` scrape job | P1 |
 | `deploy/observability/alloy/config.alloy` | 在 `waves_json` 解析 `event`/`role`/`result`（labels）与 `runId`/`docCode`/`actor`（structured_metadata） | P1 / P3 |
 | `deploy/observability/grafana/` | 新增演示模式 Dashboard（含积压、阶段耗时对比、卡点、错误码、Loki 角色动作日志面板） | P3 |
-| `.github/scripts/affected-modules.py` & `scripts/docker-build.sh` | 注册 `waves-demo-support` 与 `waves-demo` | P1 / P4 |
+| `.github/scripts/affected-modules.py` & `scripts/docker-build.sh` | 注册 `waves-demo` | P1 |
 | `scripts/demo-reset.sh`（新建） | 硬重置脚本 | P4 |
-| 各业务服务（11 个需重置的服务） | 引入 `waves-demo-support` 依赖与 `application-demo` / env 配置（保留表清单）；`order-sync`/`inventory`/`task`/`auth` 实现各自 `DemoResettable` | P4 |
 
 ---
 
@@ -416,7 +408,7 @@ sequenceDiagram
 | **P1 骨架 + 销售主链路** | `waves-demo:8093` 骨架、`RoleHttpClient`（含续期与 baggage）、`Seeder`（IAM + 基础数据 + 商品上架 + 期初入库）、Role Engine（耗时/人手/领取锁）、`ACTION`/`HEARTBEAT` 日志、`waves-order-sync` 运行时控制、网关路由、`docker-compose.demo.yml`、前端 `/demo` 最小控制台、Prometheus/Alloy 接入 | 一条叠加 compose 命令拉起；订单自动从 Mock 流入跑通至 `Shipment COMPLETED`；Loki 可按角色查询日志；页面可调参并即时生效 |
 | **P2 全链路闭环** | 采购补货、供应商发货、收货/部分收货入库、调拨三聚合 + `MultiPackageShipment`、结算对账与付款、月结关账、可选任务中心导入/导出 | 库存可自动补货长期运转，所有 7 大业务域单据持续流转 |
 | **P3 测试与可观测能力** | `Tracker` 卡点检测、守恒断言与审计链校验、DLT/Outbox 指标采集、`/report` 与 `/timeline` 接口、Grafana 演示看板、控制台抽屉与问题面板 | 制造 `bottleneck-picker` 时可观测到积压传导；卡点单据可通过 `traceId` 一键跳转 Tempo 与下游服务日志 |
-| **P4 重置与场景** | `scripts/demo-reset.sh` 硬重置；`waves-demo-support` 共享模块 + Kafka 广播软重置 + 事件围栏 + 各服务保留表接入；场景切换/另存与重置进度 UI | 连续执行软重置 3 次均全服务回执 OK、无假 DLT、可恢复运行；错误 token 被拒并记 WARN |
+| **P4 重置与场景** | `scripts/demo-reset.sh` 硬重置；`DevOpsResetter` 外部软重置（暂停 → 排空 → 清库/Redis/文件卷 → 重置 Mock → 重灌 → 恢复）；场景切换/另存与重置进度 UI | 连续执行软重置 3 次均干净恢复运行、无假 DLT；排空超时时能安全中止并报错；核心业务服务零重置代码 |
 | **P5（可选）Chaos 与 CI 门禁** | `chaos` 场景（异常注入、关闭领取锁压测 `9001`、重复提交测幂等）；CI 夜间跑 `smoke` / `steady` 并将卡点与守恒断言作为门禁 | 夜间自动回归发现系统短板与退化 |
 
 ---
@@ -427,7 +419,7 @@ sequenceDiagram
 |---|---|
 | 网关调用方式 | `waves-demo` 自写 HTTP 客户端，统一经网关 `/api/*` 调用，不复用 `clients/*` |
 | 订单来源 | 复用 `waves-order-sync` Mock 下单器，补运行时控制接口与动态 `Trigger` |
-| 软重置方式 | 不直连数据库；通过 Kafka 广播 `DemoResetRequested` 让各服务自清并回执，硬重置脚本兜底 |
+| 软重置方式 | **不侵入业务服务、不走 Kafka 通知、不建 `waves-demo-support`**；收口至外部 `DevOpsResetter`（仅演示环境启用，后续可独立拆为 `waves-devops` 服务），硬重置脚本兜底 |
 | 控制台能力 | 前端新增 `/demo` 页面，支持在线热更新所有角色、全局参数及同步器全部参数 |
 | 日志与排障 | 结构化 `ACTION` / `HEARTBEAT` 日志进 Loki，支持按角色/单据/运行批次查询，并通过 W3C `baggage` 关联下游日志 |
 | 当前阶段 | **仅提交规划文档，暂不实现业务代码** |
