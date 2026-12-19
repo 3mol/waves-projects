@@ -13,6 +13,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as R403RouteImport } from './routes/403'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthedDemoRouteImport } from './routes/_authed/demo'
 import { Route as AuthedTransfersIndexRouteImport } from './routes/_authed/transfers/index'
 import { Route as AuthedTasksIndexRouteImport } from './routes/_authed/tasks/index'
 import { Route as AuthedSettlementsIndexRouteImport } from './routes/_authed/settlements/index'
@@ -95,6 +96,11 @@ const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthedDemoRoute = AuthedDemoRouteImport.update({
+  id: '/demo',
+  path: '/demo',
+  getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedTransfersIndexRoute = AuthedTransfersIndexRouteImport.update({
   id: '/transfers/',
@@ -460,6 +466,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/403': typeof R403Route
   '/login': typeof LoginRoute
+  '/demo': typeof AuthedDemoRoute
   '/goods/$id': typeof AuthedGoodsIdRoute
   '/goods/': typeof AuthedGoodsIndexRoute
   '/inventory/': typeof AuthedInventoryIndexRoute
@@ -528,6 +535,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/403': typeof R403Route
   '/login': typeof LoginRoute
+  '/demo': typeof AuthedDemoRoute
   '/goods/$id': typeof AuthedGoodsIdRoute
   '/goods': typeof AuthedGoodsIndexRoute
   '/inventory': typeof AuthedInventoryIndexRoute
@@ -598,6 +606,7 @@ export interface FileRoutesById {
   '/403': typeof R403Route
   '/_authed': typeof AuthedRouteWithChildren
   '/login': typeof LoginRoute
+  '/_authed/demo': typeof AuthedDemoRoute
   '/_authed/goods/$id': typeof AuthedGoodsIdRoute
   '/_authed/goods/': typeof AuthedGoodsIndexRoute
   '/_authed/inventory/': typeof AuthedInventoryIndexRoute
@@ -668,6 +677,7 @@ export interface FileRouteTypes {
     | '/'
     | '/403'
     | '/login'
+    | '/demo'
     | '/goods/$id'
     | '/goods/'
     | '/inventory/'
@@ -736,6 +746,7 @@ export interface FileRouteTypes {
     | '/'
     | '/403'
     | '/login'
+    | '/demo'
     | '/goods/$id'
     | '/goods'
     | '/inventory'
@@ -805,6 +816,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/_authed'
     | '/login'
+    | '/_authed/demo'
     | '/_authed/goods/$id'
     | '/_authed/goods/'
     | '/_authed/inventory/'
@@ -906,6 +918,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authed/demo': {
+      id: '/_authed/demo'
+      path: '/demo'
+      fullPath: '/demo'
+      preLoaderRoute: typeof AuthedDemoRouteImport
+      parentRoute: typeof AuthedRoute
     }
     '/_authed/transfers/': {
       id: '/_authed/transfers/'
@@ -1352,6 +1371,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthedRouteChildren {
+  AuthedDemoRoute: typeof AuthedDemoRoute
   AuthedGoodsIdRoute: typeof AuthedGoodsIdRoute
   AuthedGoodsIndexRoute: typeof AuthedGoodsIndexRoute
   AuthedInventoryIndexRoute: typeof AuthedInventoryIndexRoute
@@ -1418,6 +1438,7 @@ interface AuthedRouteChildren {
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
+  AuthedDemoRoute: AuthedDemoRoute,
   AuthedGoodsIdRoute: AuthedGoodsIdRoute,
   AuthedGoodsIndexRoute: AuthedGoodsIndexRoute,
   AuthedInventoryIndexRoute: AuthedInventoryIndexRoute,

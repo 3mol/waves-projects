@@ -17,6 +17,7 @@ import java.math.BigDecimal
 @ConfigurationProperties(prefix = "waves.sync.mock")
 data class MockOrderProperties(
     var enabled: Boolean = false,
+    var autoStart: Boolean = true,
     var intervalMs: Long = 5000L,
     var initialDelayMs: Long = 0L,
     var batchSize: Int = 1,

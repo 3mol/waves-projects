@@ -203,6 +203,23 @@ export function apiPut<T>(
   )
 }
 
+export function apiPatch<T>(
+  path: string,
+  schema: ZodType<T>,
+  body?: unknown,
+  options?: RequestOptions,
+): Promise<T> {
+  return request(
+    path,
+    schema,
+    {
+      method: "PATCH",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+    options,
+  )
+}
+
 export function apiDelete<T>(
   path: string,
   schema: ZodType<T>,

@@ -65,6 +65,7 @@ MODULES = {
     "waves-task": "waves-task",
     "waves-transfer": "waves-transfer",
     "waves-inventory": "waves-inventory",
+    "waves-demo": "waves-demo",
     "waves-test": "waves-test",
 }
 
@@ -91,6 +92,7 @@ ORDER = [
     "waves-task",
     "waves-transfer",
     "waves-inventory",
+    "waves-demo",
     "waves-test",
 ]
 
