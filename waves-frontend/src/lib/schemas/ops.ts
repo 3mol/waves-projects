@@ -49,6 +49,21 @@ export const DLT_OPS_SERVICES = [
     label: "订单同步服务",
     topics: ["SellableInventoryReportRequested"],
   },
+  {
+    code: "waves-stats",
+    label: "经营统计服务",
+    topics: [
+      "PlatformOrderReceived",
+      "SalesOrderReceivableRequested",
+      "InventoryCostChanged",
+      "PurchaseInboundSettlementRequested",
+      "PurchaseReturnSettlementRequested",
+      "SettlementAdjustmentRequested",
+      "ShipmentFreightSettlementRequested",
+      "ShipmentCompleted",
+      "TransferCompleted",
+    ],
+  },
 ] as const
 
 export const OUTBOX_OPS_SERVICES = [
