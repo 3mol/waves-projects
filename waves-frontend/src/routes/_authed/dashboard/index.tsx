@@ -1,5 +1,4 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
-import { Input } from "@/components/ui/input"
 import { B2PageHeader, B2Table, ConfirmActionButton, SectionTitle } from "@/features/common/b2"
 import { StatsBarBreakdown } from "@/features/stats/stats-bar-breakdown"
 import { StatsKpiCard } from "@/features/stats/stats-kpi-card"
@@ -16,7 +15,6 @@ import {
 } from "@/lib/queries/use-stats"
 import { SalesPlatformLabels, SalesPlatformSchema } from "@/lib/schemas/common"
 import {
-  type StatsInventoryValuationItem,
   StatsRangeLabels,
   type StatsRangePreset,
   StatsRangePresetSchema,
@@ -30,9 +28,9 @@ import {
   formatPercent,
   resolveStatsDateRange,
 } from "@/lib/schemas/stats"
-import { cn, formatDateTime, formatMoney } from "@/lib/utils"
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useMemo, useState } from "react"
+import { cn, formatMoney } from "@/lib/utils"
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
+import { useMemo } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 
@@ -99,21 +97,13 @@ function DashboardPage() {
   const dimension: StatsSkuDimension = search.dimension ?? "PLATFORM_SKU"
   const sort: StatsSkuSort = search.sort ?? "revenue"
 
-  const [warehouseInput, setWarehouseInput] = useState("")
-  const [invPage, setInvPage] = useState(0)
-  const [invSize, setInvSize] = useState(10)
-
   const { from, to } = useMemo(() => resolveStatsDateRange(range), [range])
 
   const overviewQuery = useStatsOverview(from, to)
   const trendsQuery = useStatsTrends(from, to)
   const shopsQuery = useStatsShops(from, to, platform)
   const topSkusQuery = useStatsTopSkus({ from, to, dimension, sort, limit: 20 }, tab === "detail")
-  const inventoryQuery = useStatsInventoryValuation({
-    warehouseCode: warehouseInput.trim() || undefined,
-    page: tab === "detail" ? invPage : 0,
-    size: tab === "detail" ? invSize : 10,
-  })
+  const inventoryQuery = useStatsInventoryValuation({ page: 0, size: 10 }, tab === "overview")
   const fulfillmentQuery = useStatsFulfillment(from, to, tab === "detail")
   const rebuildMutation = useTriggerStatsRebuild()
 
@@ -321,6 +311,16 @@ function DashboardPage() {
                   ? `共 ${inventoryQuery.data.skuCount} 个仓库 SKU · 总货值 ¥${formatMoney(inventoryQuery.data.totalCostBase)}`
                   : undefined
               }
+              headerAction={
+                <PermissionGate permission="inventory:cost:read">
+                  <Link
+                    to="/inventory/cost-ledger"
+                    className="text-b2-accent hover:text-b2-accent-hover text-xs font-medium hover:underline"
+                  >
+                    查看成本台账 →
+                  </Link>
+                </PermissionGate>
+              }
               items={warehouseBreakdownItems}
               emptyText="暂无存货成本估值快照"
               loading={inventoryQuery.isLoading}
@@ -473,88 +473,6 @@ function DashboardPage() {
               error={topSkusQuery.error as Error | null}
               rowKey={(row) => `${dimension}:${row.skuKey}`}
               emptyText="当前区间暂无 SKU 统计数据"
-            />
-          </div>
-
-          {/* 实时存货估值明细表 */}
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <SectionTitle note={`共 ${inventoryQuery.data?.items.total ?? 0} 条`}>
-                实时存货成本估值明细
-              </SectionTitle>
-              <Input
-                className="h-9 w-44 font-mono text-xs"
-                placeholder="按仓库编码筛选"
-                value={warehouseInput}
-                onChange={(e) => {
-                  setWarehouseInput(e.target.value)
-                  setInvPage(0)
-                }}
-              />
-            </div>
-            <B2Table<StatsInventoryValuationItem>
-              columns={[
-                {
-                  key: "warehouseCode",
-                  header: "仓库",
-                  cell: (s) => <span className="font-mono text-xs">{s.warehouseCode}</span>,
-                },
-                {
-                  key: "skuCode",
-                  header: "SKU",
-                  cell: (s) => <span className="font-mono text-xs font-medium">{s.skuCode}</span>,
-                },
-                {
-                  key: "onHandQty",
-                  header: "在手数量",
-                  className: "text-right",
-                  cell: (s) => <span className="font-mono">{s.onHandQty}</span>,
-                },
-                {
-                  key: "totalCostBase",
-                  header: "存货总货值 (CNY)",
-                  className: "text-right",
-                  cell: (s) => <span className="font-mono">¥{formatMoney(s.totalCostBase)}</span>,
-                },
-                {
-                  key: "movingAvgUnitCost",
-                  header: "移动加权单价",
-                  className: "text-right",
-                  cell: (s) => (
-                    <span className="font-mono text-xs">{s.movingAvgUnitCost.toFixed(4)}</span>
-                  ),
-                },
-                {
-                  key: "lastLedgerSeq",
-                  header: "凭证序号",
-                  className: "text-right",
-                  cell: (s) => <span className="font-mono text-xs">#{s.lastLedgerSeq}</span>,
-                },
-                {
-                  key: "lastEventAt",
-                  header: "更新时间",
-                  cell: (s) => (
-                    <span className="whitespace-nowrap font-mono text-xs">
-                      {formatDateTime(s.lastEventAt)}
-                    </span>
-                  ),
-                },
-              ]}
-              data={inventoryQuery.data?.items.content ?? []}
-              loading={inventoryQuery.isLoading}
-              error={inventoryQuery.error as Error | null}
-              pagination={{
-                page: invPage,
-                size: invSize,
-                total: inventoryQuery.data?.items.total ?? 0,
-                onPageChange: setInvPage,
-                onSizeChange: (nextSize) => {
-                  setInvSize(nextSize)
-                  setInvPage(0)
-                },
-              }}
-              rowKey={(s) => `${s.warehouseCode}:${s.skuCode}`}
-              emptyText="暂无存货成本估值记录"
             />
           </div>
         </div>

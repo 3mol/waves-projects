@@ -1,4 +1,5 @@
 import { formatPercent } from "@/lib/schemas/stats"
+import type { ReactNode } from "react"
 
 export interface BreakdownItem {
   key: string
@@ -16,6 +17,7 @@ const TONE_RAMPS = {
 export function StatsBarBreakdown({
   title,
   subtitle,
+  headerAction,
   items,
   emptyText,
   loading,
@@ -23,6 +25,7 @@ export function StatsBarBreakdown({
 }: {
   title: string
   subtitle?: string
+  headerAction?: ReactNode
   items: BreakdownItem[]
   emptyText: string
   loading?: boolean
@@ -31,9 +34,12 @@ export function StatsBarBreakdown({
   const ramp = TONE_RAMPS[tone]
   return (
     <div className="border-b2-line bg-card rounded-xl border p-5">
-      <div className="mb-4">
-        <h3 className="text-b2-ink text-sm font-semibold">{title}</h3>
-        {subtitle ? <p className="text-b2-muted text-xs">{subtitle}</p> : null}
+      <div className="mb-4 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="text-b2-ink text-sm font-semibold">{title}</h3>
+          {subtitle ? <p className="text-b2-muted text-xs">{subtitle}</p> : null}
+        </div>
+        {headerAction ? <div className="shrink-0">{headerAction}</div> : null}
       </div>
       {loading && items.length === 0 ? (
         <div className="text-b2-muted py-10 text-center text-xs">数据加载中...</div>
