@@ -2,12 +2,14 @@ package cc.miaooo.waves.logistics.service
 
 import cc.miaooo.waves.common.dto.SkuQty
 import cc.miaooo.waves.common.enum.BoxStatus
+import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.enum.ShipmentStatus
 import cc.miaooo.waves.common.event.DomainEvent
 import cc.miaooo.waves.common.event.EventPublisher
 import cc.miaooo.waves.common.event.ShipmentBoxPayload
 import cc.miaooo.waves.common.event.ShipmentCompleted
 import cc.miaooo.waves.common.event.ShipmentCompletedPayload
+import cc.miaooo.waves.common.event.ShipmentFreightSettlementRequested
 import cc.miaooo.waves.common.event.TransferItemSnapshot
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.logistics.dto.CalculateFreightRequest
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
+import org.mockito.ArgumentCaptor
 import org.mockito.Mock
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.any
@@ -354,6 +357,79 @@ class MultiPackageShipmentServiceTest {
         assertThat(completed.status).isEqualTo(ShipmentStatus.COMPLETED)
         assertThat(completed.completedAt).isNotNull
         verify(eventPublisher, times(1)).publish(anyEvent())
+    }
+
+    @Test
+    @DisplayName("deliverBox：有运费时同时发布带运费完成事件与调拨头程运费结算事件（含币种区分）")
+    fun shouldPublishFreightOnCompletedAndTransferFreightSettlement() {
+        stubChannel()
+        `when`(eventPublisher.isTransactional).thenReturn(true)
+        `when`(
+            freightCalculationService.calculate(
+                any(CalculateFreightRequest::class.java)
+                    ?: CalculateFreightRequest("CH-1", "ZONE-A", BigDecimal.ONE)
+            )
+        ).thenReturn(FreightResponse("CH-1", "ZONE-A", BigDecimal("5"), BigDecimal("120.00"), "FT-1"))
+
+        val created = service.create(
+            createRequest(
+                code = "MPS-FRT-CNY",
+                boxes = listOf(boxRequest("BOX-FRT-1")),
+                zone = "ZONE-A",
+                weight = BigDecimal("5"),
+            ).copy(currencyCode = "  ")
+        )
+        assertThat(created.currencyCode).isEqualTo("CNY")
+        service.dispatch("MPS-FRT-CNY")
+        service.deliverBox("MPS-FRT-CNY", DeliverBoxRequest("BOX-FRT-1"))
+
+        val captor = ArgumentCaptor.forClass(DomainEvent::class.java)
+        verify(eventPublisher, times(2)).publish(captor.capture() ?: dummyCompletedEvent())
+        val completed = captor.allValues.filterIsInstance<ShipmentCompleted>().single()
+        assertThat(completed.payload.freight).isEqualByComparingTo(BigDecimal("120.00"))
+        assertThat(completed.payload.freightCurrency).isEqualTo("CNY")
+        assertThat(completed.payload.freightExchangeRate).isEqualByComparingTo(BigDecimal.ONE)
+
+        val settlement = captor.allValues.filterIsInstance<ShipmentFreightSettlementRequested>().single()
+        assertThat(settlement.payload.itemCode).isEqualTo("SI-MPS-MPS-FRT-CNY")
+        assertThat(settlement.payload.sourceType).isEqualTo(SettlementSourceType.TRANSFER_FREIGHT)
+        assertThat(settlement.payload.currencyCode).isEqualTo("CNY")
+        assertThat(settlement.payload.amount).isEqualByComparingTo(BigDecimal("120.00"))
+        assertThat(settlement.payload.amountBase).isEqualByComparingTo(BigDecimal("120.00"))
+    }
+
+    @Test
+    @DisplayName("deliverBox：外币货件完成时 freightExchangeRate 与 amountBase 留空待下游解析")
+    fun shouldLeaveExchangeRateNullForForeignCurrencyMps() {
+        stubChannel()
+        `when`(eventPublisher.isTransactional).thenReturn(true)
+        `when`(
+            freightCalculationService.calculate(
+                any(CalculateFreightRequest::class.java)
+                    ?: CalculateFreightRequest("CH-1", "ZONE-A", BigDecimal.ONE)
+            )
+        ).thenReturn(FreightResponse("CH-1", "ZONE-A", BigDecimal("5"), BigDecimal("30.00"), "FT-1"))
+
+        val created = service.create(
+            createRequest(
+                code = "MPS-FRT-USD",
+                boxes = listOf(boxRequest("BOX-FRT-2")),
+                zone = "ZONE-A",
+                weight = BigDecimal("5"),
+            ).copy(currencyCode = "usd")
+        )
+        assertThat(created.currencyCode).isEqualTo("USD")
+        service.dispatch("MPS-FRT-USD")
+        service.deliverBox("MPS-FRT-USD", DeliverBoxRequest("BOX-FRT-2"))
+
+        val captor = ArgumentCaptor.forClass(DomainEvent::class.java)
+        verify(eventPublisher, times(2)).publish(captor.capture() ?: dummyCompletedEvent())
+        val completed = captor.allValues.filterIsInstance<ShipmentCompleted>().single()
+        assertThat(completed.payload.freightCurrency).isEqualTo("USD")
+        assertThat(completed.payload.freightExchangeRate).isNull()
+        val settlement = captor.allValues.filterIsInstance<ShipmentFreightSettlementRequested>().single()
+        assertThat(settlement.payload.currencyCode).isEqualTo("USD")
+        assertThat(settlement.payload.amountBase).isNull()
     }
 
     @Test

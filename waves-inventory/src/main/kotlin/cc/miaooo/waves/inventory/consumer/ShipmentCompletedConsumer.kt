@@ -13,7 +13,7 @@ class ShipmentCompletedConsumer(
     @KafkaListener(topics = ["ShipmentCompleted"], groupId = GROUP_ID)
     fun onShipmentCompleted(event: ShipmentCompleted) {
         val inboundOrderCode = "IB-MPS-${event.payload.shipmentCode}"
-        inboundOrderService.confirmIfProcessing(inboundOrderCode)
+        inboundOrderService.confirmTransferShipmentIfProcessing(inboundOrderCode, event.payload)
     }
 
     private companion object {

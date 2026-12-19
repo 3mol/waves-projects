@@ -9,10 +9,18 @@ import cc.miaooo.waves.goods.client.dto.SkuClientResponse
 import cc.miaooo.waves.inventory.dto.CreateInboundOrderRequest
 import cc.miaooo.waves.inventory.dto.CreateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.InboundOrderItemRequest
+import cc.miaooo.waves.inventory.repository.InMemoryCostVarianceEntryRepository
 import cc.miaooo.waves.inventory.repository.InMemoryInboundOrderRepository
+import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostAuditLogRepository
+import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostLedgerRepository
+import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostPriceSnapshotRepository
+import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostSnapshotRepository
 import cc.miaooo.waves.inventory.repository.InMemoryInventoryRepository
 import cc.miaooo.waves.inventory.repository.InMemoryInventoryTransactionRepository
+import cc.miaooo.waves.inventory.repository.InMemoryTransferInTransitCostRepository
 import cc.miaooo.waves.inventory.repository.InMemoryWarehouseRepository
+import com.fasterxml.jackson.databind.ObjectMapper
+import java.math.BigDecimal
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
@@ -121,5 +129,57 @@ class InboundOrderServiceTest {
         assertThat(stats.total).isEqualTo(3)
         assertThat(stats.byStatus).containsEntry("PROCESSING", 2L).containsEntry("CONFIRMED", 1L)
         assertThat(stats.extra).containsEntry("manual", 2L)
+    }
+
+    @Test
+    fun `confirm purchase receive forwards cost fields to inventory cost snapshot`() {
+        stubSkus("SKU-COST")
+        val snapshotRepo = InMemoryInventoryCostSnapshotRepository()
+        val costHandler = InventoryCostCommandHandler(
+            ledgerRepository = InMemoryInventoryCostLedgerRepository(),
+            snapshotRepository = snapshotRepo,
+            priceSnapshotRepository = InMemoryInventoryCostPriceSnapshotRepository(),
+            varianceRepository = InMemoryCostVarianceEntryRepository(),
+            transitCostRepository = InMemoryTransferInTransitCostRepository(),
+            auditService = InventoryCostAuditService(InMemoryInventoryCostAuditLogRepository(), ObjectMapper()),
+            aggregateLockRegistry = AggregateLockRegistry(),
+        )
+        val warehouseService = WarehouseService(InMemoryWarehouseRepository()).apply {
+            create(CreateWarehouseRequest(code = "WH-1", name = "主仓"))
+        }
+        val ibService = InboundOrderService(
+            warehouseService,
+            InventoryService(InMemoryInventoryRepository(), InMemoryInventoryTransactionRepository(), null, costHandler),
+            goodsFeignClient,
+            InMemoryInboundOrderRepository(),
+            costHandler,
+        )
+
+        val created = ibService.create(
+            CreateInboundOrderRequest(
+                inboundOrderCode = "IB-COST-1",
+                warehouseCode = "WH-1",
+                sourceType = InboundSourceType.PURCHASE_RECEIVE,
+                sourceCode = "RO-COST-1",
+                items = listOf(
+                    InboundOrderItemRequest(
+                        skuCode = "SKU-COST",
+                        quantity = 5,
+                        unitCostBase = BigDecimal("88.500000"),
+                        totalCostBase = BigDecimal("442.5000"),
+                        currencyCode = "USD",
+                        exchangeRate = BigDecimal("7.200000"),
+                    ),
+                ),
+            ),
+        )
+        assertThat(created.items[0].totalCostBase).isEqualByComparingTo("442.5000")
+        assertThat(created.items[0].currencyCode).isEqualTo("USD")
+
+        ibService.confirm("IB-COST-1")
+        val snap = snapshotRepo.findByWarehouseCodeAndSkuCode("WH-1", "SKU-COST")!!
+        assertThat(snap.onHandQty).isEqualTo(5)
+        assertThat(snap.totalCostBase).isEqualByComparingTo("442.5000")
+        assertThat(snap.movingAvgUnitCost).isEqualByComparingTo("88.500000")
     }
 }

@@ -13,6 +13,7 @@ import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
 import jakarta.persistence.Version
+import java.math.BigDecimal
 
 @Entity
 @Table(
@@ -61,4 +62,16 @@ class OutboundOrderItem(
 
     @Column(name = "confirmed_quantity", nullable = false)
     var confirmedQuantity: Int = 0
+
+    @Column(name = "unit_cost_base", precision = 19, scale = 6)
+    var unitCostBase: BigDecimal? = null
+
+    @Column(name = "total_cost_base", precision = 19, scale = 4)
+    var totalCostBase: BigDecimal? = null
+
+    @Column(name = "currency_code", length = 16)
+    var currencyCode: String? = null
+
+    @Column(name = "exchange_rate", precision = 19, scale = 6)
+    var exchangeRate: BigDecimal? = null
 }

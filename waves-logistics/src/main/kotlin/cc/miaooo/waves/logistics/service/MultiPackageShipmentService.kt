@@ -1,11 +1,17 @@
 package cc.miaooo.waves.logistics.service
 
 import cc.miaooo.waves.common.enum.BoxStatus
+import cc.miaooo.waves.common.enum.CounterpartyType
+import cc.miaooo.waves.common.enum.SettlementDirection
+import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.enum.ShipmentStatus
+import cc.miaooo.waves.common.event.DomainEvent
 import cc.miaooo.waves.common.event.EventPublisher
+import cc.miaooo.waves.common.event.SettlementItemPayload
 import cc.miaooo.waves.common.event.ShipmentBoxPayload
 import cc.miaooo.waves.common.event.ShipmentCompleted
 import cc.miaooo.waves.common.event.ShipmentCompletedPayload
+import cc.miaooo.waves.common.event.ShipmentFreightSettlementRequested
 import cc.miaooo.waves.common.event.TransferItemSnapshot
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.StatusStatsResponse
@@ -25,6 +31,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -92,6 +99,7 @@ class MultiPackageShipmentService(
             destinationCountry = request.destinationCountry
             destinationZone = request.destinationZone
             weight = request.weight
+            currencyCode = request.currencyCode.trim().uppercase().ifEmpty { "CNY" }
             logisticsAttributes = request.logisticsAttributes.toMutableList()
             status = ShipmentStatus.CREATED
             boxes = request.boxes.map { boxReq ->
@@ -197,11 +205,12 @@ class MultiPackageShipmentService(
         box.status = BoxStatus.DELIVERED
         box.deliveredAt = LocalDateTime.now()
 
-        // 所有箱子交付完毕 → 货件 COMPLETED + 发布事件
+        // 所有箱子交付完毕 → 货件 COMPLETED + 发布完成与头程运费结算事件
         if (s.boxes.all { it.status == BoxStatus.DELIVERED }) {
             s.status = ShipmentStatus.COMPLETED
             s.completedAt = LocalDateTime.now()
             publishShipmentCompleted(s)
+            publishTransferFreightSettlement(s)
         }
         return toResponse(s)
     }
@@ -210,6 +219,7 @@ class MultiPackageShipmentService(
         multiPackageShipmentRepository.findByCode(code)
 
     private fun publishShipmentCompleted(s: MultiPackageShipment) {
+        val normalizedCurrency = s.currencyCode.trim().uppercase().ifEmpty { "CNY" }
         val payload = ShipmentCompletedPayload(
             shipmentCode = s.shipmentCode,
             destinationWarehouseCode = s.destinationWarehouseCode,
@@ -221,16 +231,44 @@ class MultiPackageShipmentService(
                         TransferItemSnapshot(skuCode = it.skuCode, quantity = it.quantity)
                     }
                 )
-            }
+            },
+            freight = s.freight,
+            freightCurrency = normalizedCurrency,
+            freightExchangeRate = if (normalizedCurrency == "CNY") BigDecimal.ONE else null,
         )
-        val event = ShipmentCompleted(s.shipmentCode, payload)
+        publishBestEffort(ShipmentCompleted(s.shipmentCode, payload), "发布货件完成事件失败")
+    }
+
+    private fun publishTransferFreightSettlement(s: MultiPackageShipment) {
+        val freight = s.freight ?: return
+        if (freight.compareTo(BigDecimal.ZERO) <= 0) return
+        val normalizedCurrency = s.currencyCode.trim().uppercase().ifEmpty { "CNY" }
+        val payload = SettlementItemPayload(
+            itemCode = "SI-MPS-${s.shipmentCode}",
+            direction = SettlementDirection.PAYABLE,
+            counterpartyType = CounterpartyType.LOGISTICS,
+            counterpartyCode = s.channelCode,
+            sourceType = SettlementSourceType.TRANSFER_FREIGHT,
+            sourceCode = s.shipmentCode,
+            amount = freight,
+            quantity = s.weight,
+            unitPrice = null,
+            remark = "调拨头程运费自动生成: MPS=${s.shipmentCode}",
+            currencyCode = normalizedCurrency,
+            exchangeRate = BigDecimal.ONE,
+            amountBase = if (normalizedCurrency == "CNY") freight else null,
+        )
+        publishBestEffort(ShipmentFreightSettlementRequested(s.shipmentCode, payload), "发布调拨头程运费结算事件失败")
+    }
+
+    private fun publishBestEffort(event: DomainEvent<*, *>, failLabel: String) {
         if (eventPublisher.isTransactional) {
             eventPublisher.publish(event)
         } else {
             try {
                 eventPublisher.publish(event)
             } catch (e: Exception) {
-                log.warn("发布货件完成事件失败（不影响主流程）: MPS=${s.shipmentCode}, ${e.message}")
+                log.warn("$failLabel（不影响主流程）: ${event.aggregateId}, ${e.message}")
             }
         }
     }
@@ -252,6 +290,7 @@ class MultiPackageShipmentService(
         destinationZone = s.destinationZone,
         weight = s.weight?.setScale(2, RoundingMode.HALF_UP),
         freight = s.freight?.setScale(2, RoundingMode.HALF_UP),
+        currencyCode = s.currencyCode,
         logisticsAttributes = s.logisticsAttributes.toList(),
         status = s.status,
         boxes = s.boxes.map { toBoxResponse(it) },

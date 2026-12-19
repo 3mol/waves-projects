@@ -1,6 +1,8 @@
 package cc.miaooo.waves.inventory.service
 
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.dto.SkuQty
+import cc.miaooo.waves.common.enum.CostLedgerEntryType
 import cc.miaooo.waves.common.enum.InventoryTxType
 import cc.miaooo.waves.common.enum.OutboundOrderStatus
 import cc.miaooo.waves.common.enum.OutboundSourceType
@@ -10,10 +12,18 @@ import cc.miaooo.waves.goods.client.dto.SkuClientResponse
 import cc.miaooo.waves.inventory.dto.CreateOutboundOrderRequest
 import cc.miaooo.waves.inventory.dto.CreateWarehouseRequest
 import cc.miaooo.waves.inventory.dto.OutboundOrderItemRequest
+import cc.miaooo.waves.inventory.repository.InMemoryCostVarianceEntryRepository
+import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostAuditLogRepository
+import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostLedgerRepository
+import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostPriceSnapshotRepository
+import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostSnapshotRepository
 import cc.miaooo.waves.inventory.repository.InMemoryInventoryRepository
 import cc.miaooo.waves.inventory.repository.InMemoryInventoryTransactionRepository
 import cc.miaooo.waves.inventory.repository.InMemoryOutboundOrderRepository
+import cc.miaooo.waves.inventory.repository.InMemoryTransferInTransitCostRepository
 import cc.miaooo.waves.inventory.repository.InMemoryWarehouseRepository
+import com.fasterxml.jackson.databind.ObjectMapper
+import java.math.BigDecimal
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
@@ -209,5 +219,86 @@ class OutboundOrderServiceTest {
             .containsEntry("PROCESSING", 1L)
             .containsEntry("CONFIRMED", 1L)
             .containsEntry("CANCELLED", 1L)
+    }
+
+    @Test
+    fun `purchase return records PURCHASE_RETURN_OUT txType and forwards cost fields while confirmPartial tracks transit cost`() {
+        stubSkus("SKU-1")
+        val snapshotRepo = InMemoryInventoryCostSnapshotRepository()
+        val transitRepo = InMemoryTransferInTransitCostRepository()
+        val costHandler = InventoryCostCommandHandler(
+            ledgerRepository = InMemoryInventoryCostLedgerRepository(),
+            snapshotRepository = snapshotRepo,
+            priceSnapshotRepository = InMemoryInventoryCostPriceSnapshotRepository(),
+            varianceRepository = InMemoryCostVarianceEntryRepository(),
+            transitCostRepository = transitRepo,
+            auditService = InventoryCostAuditService(InMemoryInventoryCostAuditLogRepository(), ObjectMapper()),
+            aggregateLockRegistry = AggregateLockRegistry(),
+        )
+        val warehouseService = WarehouseService(InMemoryWarehouseRepository()).apply {
+            create(CreateWarehouseRequest(code = "WH-1", name = "主仓"))
+        }
+        val txRepo = InMemoryInventoryTransactionRepository()
+        val invService = InventoryService(InMemoryInventoryRepository(), txRepo, null, costHandler)
+        val obService = OutboundOrderService(
+            warehouseService, invService, goodsFeignClient, InMemoryOutboundOrderRepository(), AggregateLockRegistry(), costHandler,
+        )
+
+        invService.inbound("WH-1", "SKU-1", 10, InventoryTxType.PURCHASE_INBOUND, "IB-INIT", "INBOUND_ORDER")
+        costHandler.recordInboundCost(
+            warehouseCode = "WH-1",
+            skuCode = "SKU-1",
+            quantity = 10,
+            entryType = CostLedgerEntryType.PURCHASE_INBOUND,
+            sourceDocType = "INBOUND_ORDER",
+            sourceDocCode = "IB-INIT",
+            idempotencyKey = "IB-INIT",
+            unitCostBase = BigDecimal("100.00"),
+        )
+
+        val createdRet = obService.create(
+            CreateOutboundOrderRequest(
+                outboundOrderCode = "OB-PR-1",
+                warehouseCode = "WH-1",
+                sourceType = OutboundSourceType.PURCHASE_RETURN,
+                sourceCode = "PR-1",
+                items = listOf(
+                    OutboundOrderItemRequest(
+                        skuCode = "SKU-1",
+                        quantity = 2,
+                        unitCostBase = BigDecimal("100.00"),
+                        currencyCode = "CNY",
+                        exchangeRate = BigDecimal("1.000000"),
+                    ),
+                ),
+            ),
+        )
+        assertThat(createdRet.items[0].unitCostBase).isEqualByComparingTo("100.00")
+
+        obService.confirm("OB-PR-1")
+        val retTx = txRepo.listByWarehouseAndSku("WH-1", "SKU-1").first { it.referenceCode == "OB-PR-1" }
+        assertThat(retTx.txType).isEqualTo(InventoryTxType.PURCHASE_RETURN_OUT)
+        assertThat(snapshotRepo.findByWarehouseCodeAndSkuCode("WH-1", "SKU-1")!!.totalCostBase)
+            .isEqualByComparingTo("800.0000")
+
+        obService.create(
+            CreateOutboundOrderRequest(
+                outboundOrderCode = "OB-TR-1",
+                warehouseCode = "WH-1",
+                sourceType = OutboundSourceType.TRANSFER,
+                sourceCode = "TO-1",
+                items = listOf(OutboundOrderItemRequest("SKU-1", 4)),
+            ),
+        )
+        obService.confirmPartial(
+            code = "OB-TR-1",
+            items = listOf(SkuQty("SKU-1", 3)),
+            shipmentCode = "MPS-9",
+            destinationWarehouseCode = "WH-2",
+        )
+        val transit = transitRepo.findByShipmentCodeAndSkuCode("MPS-9", "SKU-1")!!
+        assertThat(transit.toWarehouseCode).isEqualTo("WH-2")
+        assertThat(transit.quantity).isEqualTo(3)
+        assertThat(transit.goodsCostBase).isEqualByComparingTo("300.0000")
     }
 }

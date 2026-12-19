@@ -203,12 +203,18 @@ class TransferFulfillmentServiceTest {
         assertEquals("IN_TRANSIT", order.status.name)
         assertEquals(10, order.items.single().dispatchedQuantity)
         verify(inventoryFeignClient, times(1))
-            .confirmPartialOutboundOrder("OB-TO-TO-1", ConfirmPartialRequest(listOf(SkuQty("SKU-1", 10))))
+            .confirmPartialOutboundOrder(
+                "OB-TO-TO-1",
+                ConfirmPartialRequest(listOf(SkuQty("SKU-1", 10)), shipmentCode = "MPS-1", destinationWarehouseCode = "WH-B"),
+            )
 
         // 幂等重投 TransferFulfillmentTransported：不重复扣减出库单
         transportedEvents.forEach { consumer.onFulfillmentTransported(it) }
         verify(inventoryFeignClient, times(1))
-            .confirmPartialOutboundOrder("OB-TO-TO-1", ConfirmPartialRequest(listOf(SkuQty("SKU-1", 10))))
+            .confirmPartialOutboundOrder(
+                "OB-TO-TO-1",
+                ConfirmPartialRequest(listOf(SkuQty("SKU-1", 10)), shipmentCode = "MPS-1", destinationWarehouseCode = "WH-B"),
+            )
 
         // ShipmentCompleted → 履约 applyBoxesDelivered → Delivered → 调拨单 COMPLETED
         fulfillmentService.applyShipmentCompleted(listOf("BOX-1", "BOX-2"))
@@ -283,9 +289,15 @@ class TransferFulfillmentServiceTest {
         assertEquals(2, o2.items.single().dispatchedQuantity)
         assertEquals("IN_TRANSIT", o1.status.name)
         verify(inventoryFeignClient)
-            .confirmPartialOutboundOrder("OB-TO-TO-1", ConfirmPartialRequest(listOf(SkuQty("SKU-1", 6))))
+            .confirmPartialOutboundOrder(
+                "OB-TO-TO-1",
+                ConfirmPartialRequest(listOf(SkuQty("SKU-1", 6)), shipmentCode = "MPS-1", destinationWarehouseCode = "WH-B"),
+            )
         verify(inventoryFeignClient)
-            .confirmPartialOutboundOrder("OB-TO-TO-2", ConfirmPartialRequest(listOf(SkuQty("SKU-1", 2))))
+            .confirmPartialOutboundOrder(
+                "OB-TO-TO-2",
+                ConfirmPartialRequest(listOf(SkuQty("SKU-1", 2)), shipmentCode = "MPS-1", destinationWarehouseCode = "WH-B"),
+            )
     }
 
     @Test
@@ -380,9 +392,15 @@ class TransferFulfillmentServiceTest {
         assertEquals("IN_TRANSIT", fulfillmentService.getByCode("TF-1").status)
         assertEquals(10, orderService.getByCode("TO-1").items.single().dispatchedQuantity)
         verify(inventoryFeignClient)
-            .confirmPartialOutboundOrder("OB-TO-TO-1", ConfirmPartialRequest(listOf(SkuQty("SKU-1", 4))))
+            .confirmPartialOutboundOrder(
+                "OB-TO-TO-1",
+                ConfirmPartialRequest(listOf(SkuQty("SKU-1", 4)), shipmentCode = "MPS-1", destinationWarehouseCode = "WH-B"),
+            )
         verify(inventoryFeignClient)
-            .confirmPartialOutboundOrder("OB-TO-TO-1", ConfirmPartialRequest(listOf(SkuQty("SKU-1", 6))))
+            .confirmPartialOutboundOrder(
+                "OB-TO-TO-1",
+                ConfirmPartialRequest(listOf(SkuQty("SKU-1", 6)), shipmentCode = "MPS-2", destinationWarehouseCode = "WH-B"),
+            )
     }
 
     @Test

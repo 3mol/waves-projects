@@ -27,6 +27,7 @@ class InventoryService @Autowired constructor(
     private val inventoryRepository: InventoryRepository,
     private val transactionRepository: InventoryTransactionRepository,
     private val eventPublisher: EventPublisher? = null,
+    private val inventoryCostCommandHandler: InventoryCostCommandHandler? = null,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -377,6 +378,15 @@ class InventoryService @Autowired constructor(
             recordTransaction(
                 inv, InventoryTxType.ADJUSTMENT, qtyType, delta,
                 before, after, referenceCode, referenceType
+            )
+        }
+        if (qtyType == InventoryQtyType.AVAILABLE && delta != 0 && referenceType != "OUTBOUND_ORDER_ROLLBACK") {
+            inventoryCostCommandHandler?.recordAdjustmentCost(
+                warehouseCode = warehouseCode,
+                skuCode = skuCode,
+                delta = delta,
+                referenceCode = referenceCode,
+                referenceType = referenceType,
             )
         }
     }
