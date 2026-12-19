@@ -251,6 +251,7 @@ function DashboardPage() {
               items={shopBreakdownItems}
               emptyText="当前区间暂无店铺销售数据"
               loading={shopsQuery.isLoading}
+              tone="cobalt"
             />
             <StatsBarBreakdown
               title="各仓存货货值分布"
@@ -262,6 +263,7 @@ function DashboardPage() {
               items={warehouseBreakdownItems}
               emptyText="暂无存货成本估值快照"
               loading={inventoryQuery.isLoading}
+              tone="sky"
             />
           </div>
         </div>

@@ -11,9 +11,9 @@ const SERIES_META: Array<{
   area?: boolean
 }> = [
   { key: "receivableBase", label: "营收", color: "var(--chart-1)", area: true },
-  { key: "cogsBase", label: "COGS", color: "var(--chart-2)" },
-  { key: "grossProfitBase", label: "毛利", color: "var(--chart-3)" },
-  { key: "freightBase", label: "运费", color: "var(--chart-4)" },
+  { key: "cogsBase", label: "COGS", color: "var(--chart-4)" },
+  { key: "grossProfitBase", label: "毛利", color: "var(--chart-2)" },
+  { key: "freightBase", label: "运费", color: "var(--chart-5)" },
 ]
 
 const DEFAULT_SVG_WIDTH = 760
