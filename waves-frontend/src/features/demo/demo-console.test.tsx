@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+import * as demoApi from "@/lib/api/demo"
+import { render, screen, waitFor } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
+import { DemoConsolePage } from "./demo-console-page"
+
+vi.mock("@/lib/auth/auth-store", () => ({
+  useAuth: () => ({
+    user: { username: "admin", roles: ["ADMIN"], permissions: ["demo:view", "demo:operate"] },
+  }),
+  hasPermission: () => true,
+}))
+
+vi.mock("@/lib/api/demo", () => ({
+  getDemoStatus: vi.fn(),
+  getDemoConfig: vi.fn(),
+  listDemoRoles: vi.fn(),
+  listDemoScenarios: vi.fn(),
+  getMockSyncStatus: vi.fn(),
+  patchDemoGlobal: vi.fn(),
+  patchDemoRole: vi.fn(),
+  patchMockSync: vi.fn(),
+  startDemo: vi.fn(),
+  pauseDemo: vi.fn(),
+  applyDemoScenario: vi.fn(),
+}))
+
+describe("DemoConsolePage", () => {
+  it("renders status, mock sync card and role cards", async () => {
+    vi.mocked(demoApi.getDemoStatus).mockResolvedValue({
+      state: "RUNNING",
+      runId: "20261219-210000",
+      scenario: "steady",
+      uptimeSeconds: 42,
+      resetCommand: "./scripts/demo-reset.sh",
+    })
+    vi.mocked(demoApi.getDemoConfig).mockResolvedValue({
+      version: 1,
+      scenario: "steady",
+      global: { timeScale: 1 },
+      roles: [
+        {
+          role: "picker",
+          displayName: "拣货员",
+          actor: "demo_picker",
+          enabled: true,
+          thinkTime: { distribution: "LOGNORMAL", p50Ms: 1200, p95Ms: 3000 },
+          capacity: 2,
+          pollIntervalMs: 2000,
+          batchSize: 10,
+          shift: { enabled: false, startHour: 9, endHour: 18, timezone: "Asia/Shanghai" },
+          errorRate: 0,
+          cancelRate: 0,
+          claimEnabled: true,
+          extra: {},
+        },
+      ],
+    })
+    vi.mocked(demoApi.listDemoRoles).mockResolvedValue([
+      {
+        role: "picker",
+        displayName: "拣货员",
+        actor: "demo_picker",
+        enabled: true,
+        inShift: true,
+        capacity: 2,
+        activeWorkers: 1,
+        backlog: 5,
+        completed: 12,
+        failed: 1,
+        successRate: 0.923,
+        avgThinkMs: 1100,
+        avgApiMs: 45,
+      },
+    ])
+    vi.mocked(demoApi.listDemoScenarios).mockResolvedValue([
+      { name: "steady", description: "稳态", active: true },
+    ])
+    vi.mocked(demoApi.getMockSyncStatus).mockResolvedValue({
+      available: true,
+      running: true,
+      config: {
+        enabled: true,
+        autoStart: false,
+        intervalMs: 5000,
+        initialDelayMs: 0,
+        batchSize: 1,
+        platforms: ["INDEPENDENT"],
+        defaultShopCode: "WAVESSHOP",
+        skuPool: [],
+        skuRefreshMs: 60000,
+        priceMin: 10,
+        priceMax: 1000,
+        qtyMin: 1,
+        qtyMax: 5,
+        itemsPerOrderMin: 1,
+        itemsPerOrderMax: 3,
+        codePrefix: "MOCK-",
+      },
+      stats: {
+        lastTickAt: "2026-12-19T13:00:00Z",
+        pulled: 1,
+        published: 1,
+        failed: 0,
+        elapsedMs: 12,
+      },
+    })
+
+    render(<DemoConsolePage />)
+
+    await waitFor(() => {
+      expect(screen.getByText("演示控制台")).toBeTruthy()
+    })
+    expect(screen.getByText("运行批次：20261219-210000")).toBeTruthy()
+    expect(screen.getByText("Mock 下单同步器（waves-order-sync）")).toBeTruthy()
+    expect(screen.getByText("拣货员")).toBeTruthy()
+    expect(screen.getByText(/\.\/scripts\/demo-reset\.sh/)).toBeTruthy()
+  })
+})

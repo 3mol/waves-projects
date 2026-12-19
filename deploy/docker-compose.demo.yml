@@ -1,0 +1,94 @@
+# 演示与链路测试模式 Compose 叠加文件
+#
+# 用法：
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.demo.yml up -d
+# 硬重置：
+#   ./scripts/demo-reset.sh
+
+x-demo-observability-env: &demo-observability-env
+  TZ: Asia/Shanghai
+  MANAGEMENT_TRACING_BAGGAGE_REMOTE_FIELDS: demo.role,demo.actor,demo.runId
+  MANAGEMENT_TRACING_BAGGAGE_CORRELATION_FIELDS: demo.role,demo.actor,demo.runId
+
+services:
+  waves-goods:
+    environment:
+      <<: *demo-observability-env
+
+  waves-inventory:
+    environment:
+      <<: *demo-observability-env
+
+  waves-logistics:
+    environment:
+      <<: *demo-observability-env
+
+  waves-transfer:
+    environment:
+      <<: *demo-observability-env
+
+  waves-order:
+    environment:
+      <<: *demo-observability-env
+
+  waves-settlement:
+    environment:
+      <<: *demo-observability-env
+
+  waves-purchase:
+    environment:
+      <<: *demo-observability-env
+
+  waves-order-sync:
+    environment:
+      <<: *demo-observability-env
+      WAVES_SYNC_MOCK_ENABLED: "true"
+      WAVES_SYNC_MOCK_AUTO_START: "false"
+
+  waves-task:
+    environment:
+      <<: *demo-observability-env
+
+  waves-base:
+    environment:
+      <<: *demo-observability-env
+
+  waves-auth:
+    environment:
+      <<: *demo-observability-env
+
+  waves-gateway:
+    environment:
+      <<: *demo-observability-env
+
+  waves-demo:
+    build:
+      context: ..
+      dockerfile: waves-demo/Dockerfile
+    image: waves-demo:0.0.1-SNAPSHOT
+    container_name: waves-demo
+    ports:
+      - "8093:8093"
+    environment:
+      TZ: Asia/Shanghai
+      WAVES_DEMO_GATEWAY_URL: http://waves-gateway:8080
+      WAVES_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_PERMISSION_REPORT_ENABLED: "true"
+      WAVES_DEMO_ADMIN_USERNAME: ${WAVES_DEMO_ADMIN_USERNAME:-admin}
+      WAVES_DEMO_ADMIN_PASSWORD: ${WAVES_DEMO_ADMIN_PASSWORD:-Admin@123456}
+      WAVES_DEMO_USER_PASSWORD: ${WAVES_DEMO_USER_PASSWORD:-Demo@123456}
+      WAVES_DEMO_AUTO_SEED: ${WAVES_DEMO_AUTO_SEED:-true}
+      WAVES_DEMO_AUTO_START: ${WAVES_DEMO_AUTO_START:-true}
+    depends_on:
+      waves-gateway:
+        condition: service_healthy
+      waves-order-sync:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8093/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    mem_limit: 512m
+    restart: unless-stopped

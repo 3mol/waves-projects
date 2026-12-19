@@ -1,0 +1,39 @@
+server:
+  port: 8093
+
+spring:
+  application:
+    name: waves-demo
+
+waves:
+  demo:
+    gateway-base-url: ${WAVES_DEMO_GATEWAY_URL:http://localhost:8080}
+    admin-username: ${WAVES_DEMO_ADMIN_USERNAME:admin}
+    admin-password: ${WAVES_DEMO_ADMIN_PASSWORD:Admin@123456}
+    demo-user-password: ${WAVES_DEMO_USER_PASSWORD:Demo@123456}
+    auto-seed: ${WAVES_DEMO_AUTO_SEED:true}
+    auto-start: ${WAVES_DEMO_AUTO_START:true}
+    ring-buffer-size: ${WAVES_DEMO_RING_BUFFER_SIZE:10000}
+    initial-stock: ${WAVES_DEMO_INITIAL_STOCK:500}
+    warehouse-code: DEMO-WH-MAIN
+    shop-code: WAVESSHOP
+    channel-code: DEMO-CH-EXPRESS
+    destination-country: CN
+    destination-zone: CN-110000
+    default-scenario: steady
+    heartbeat-interval-ms: 60000
+    global:
+      time-scale: 1.0
+  auth:
+    permission-report:
+      enabled: ${WAVES_AUTH_PERMISSION_REPORT_ENABLED:true}
+      auth-service-url: ${WAVES_AUTH_SERVICE_URL:http://localhost:8092}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: prometheus,metrics,health,info
+  metrics:
+    tags:
+      application: ${spring.application.name}

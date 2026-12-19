@@ -192,5 +192,12 @@ class BusinessException(
         const val SHOP_CODE_DUPLICATE = 9107
         const val EXCHANGE_RATE_NOT_FOUND = 9108
         const val EXCHANGE_RATE_INVALID = 9109
+
+        // demo 演示与链路测试域
+        const val DEMO_INVALID_CONFIG = 9201
+        const val DEMO_ROLE_NOT_FOUND = 9202
+        const val DEMO_SCENARIO_NOT_FOUND = 9203
+        const val DEMO_STATE_INVALID = 9204
+        const val DEMO_SYNC_CONTROL_FAILED = 9205
     }
 }
