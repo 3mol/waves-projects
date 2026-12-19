@@ -21,4 +21,7 @@ data class DemoProperties(
     var destinationZone: String = "CN-110000",
     var defaultScenario: String = "steady",
     var heartbeatIntervalMs: Long = 60_000L,
+    var stageSlaSeconds: Long = 120L,
+    var invariantCheckIntervalMs: Long = 30_000L,
+    var maxTrackedDocs: Int = 2_000,
 )

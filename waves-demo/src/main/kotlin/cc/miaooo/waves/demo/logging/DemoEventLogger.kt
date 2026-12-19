@@ -85,6 +85,13 @@ class DemoMetrics(
     private val meterRegistry: MeterRegistry,
 ) {
     private val backlogs = ConcurrentHashMap<String, AtomicLong>()
+    private val dltOpenGauge = AtomicLong(0L)
+    private val outboxDeadGauge = AtomicLong(0L)
+
+    init {
+        meterRegistry.gauge("demo_dlt_open_total", dltOpenGauge)
+        meterRegistry.gauge("demo_outbox_dead_total", outboxDeadGauge)
+    }
 
     fun recordAction(role: String, result: ActionResult, code: Int?, thinkMs: Long, apiMs: Long) {
         val codeTag = code?.toString() ?: "none"
@@ -113,6 +120,19 @@ class DemoMetrics(
             }
         }
         holder.set(value.coerceAtLeast(0L))
+    }
+
+    fun recordStuck(stage: String) {
+        meterRegistry.counter("demo_stuck_total", "stage", stage).increment()
+    }
+
+    fun recordInvariantViolation(rule: String) {
+        meterRegistry.counter("demo_invariant_violation_total", "rule", rule).increment()
+    }
+
+    fun setOpsCounts(dltOpen: Long, outboxDead: Long) {
+        dltOpenGauge.set(dltOpen.coerceAtLeast(0L))
+        outboxDeadGauge.set(outboxDead.coerceAtLeast(0L))
     }
 }
 
@@ -166,5 +186,29 @@ class DemoEventLogger(
             putAll(details)
         }
         log.info(runCatching { objectMapper.writeValueAsString(payload) }.getOrDefault(payload.toString()))
+    }
+
+    fun stuck(docType: String, docCode: String, stage: String, stuckSeconds: Long, traceId: String?) {
+        val payload = linkedMapOf<String, Any?>(
+            "event" to "STUCK",
+            "timestamp" to Instant.now().toString(),
+            "docType" to docType,
+            "docCode" to docCode,
+            "stage" to stage,
+            "stuckSeconds" to stuckSeconds,
+            "traceId" to traceId,
+        )
+        log.warn(runCatching { objectMapper.writeValueAsString(payload) }.getOrDefault(payload.toString()))
+    }
+
+    fun invariantViolation(rule: String, message: String, details: Map<String, Any?> = emptyMap()) {
+        val payload = linkedMapOf<String, Any?>(
+            "event" to "INVARIANT",
+            "timestamp" to Instant.now().toString(),
+            "rule" to rule,
+            "message" to message,
+            "details" to details,
+        )
+        log.error(runCatching { objectMapper.writeValueAsString(payload) }.getOrDefault(payload.toString()))
     }
 }

@@ -11,6 +11,8 @@ import cc.miaooo.waves.demo.logging.DemoEventLogger
 import cc.miaooo.waves.demo.logging.DemoMetrics
 import cc.miaooo.waves.demo.roles.PendingTask
 import cc.miaooo.waves.demo.roles.RoleHandler
+import cc.miaooo.waves.demo.tracker.DocumentTracker
+import cc.miaooo.waves.demo.tracker.InvariantChecker
 import jakarta.annotation.PreDestroy
 import org.springframework.stereotype.Component
 import java.time.Instant
@@ -75,6 +77,8 @@ class RoleEngine(
     private val thinkTimeSampler: ThinkTimeSampler,
     private val eventLogger: DemoEventLogger,
     private val metrics: DemoMetrics,
+    private val documentTracker: DocumentTracker,
+    private val invariantChecker: InvariantChecker,
 ) {
     private val handlerMap = handlers.associateBy { it.role }
     private val trackers = ConcurrentHashMap<String, RoleStateTracker>()
@@ -163,6 +167,17 @@ class RoleEngine(
             { emitHeartbeats() },
             props.heartbeatIntervalMs.coerceAtLeast(10_000L),
             props.heartbeatIntervalMs.coerceAtLeast(10_000L),
+            TimeUnit.MILLISECONDS,
+        )
+        scheduler.scheduleAtFixedRate(
+            {
+                if (running.get()) {
+                    runCatching { documentTracker.detectStuck() }
+                    runCatching { invariantChecker.runOnce(runId) }
+                }
+            },
+            props.invariantCheckIntervalMs.coerceAtLeast(10_000L),
+            props.invariantCheckIntervalMs.coerceAtLeast(10_000L),
             TimeUnit.MILLISECONDS,
         )
     }
@@ -293,29 +308,29 @@ class RoleEngine(
             tracker.totalThinkMs.addAndGet(thinkMs)
             tracker.totalApiMs.addAndGet(apiMs)
 
-            eventLogger.recordAction(
-                ActionLogEntry(
-                    runId = runId,
-                    scenario = configManager.currentScenario(),
-                    role = cfg.role,
-                    actor = cfg.actor,
-                    worker = workerName,
-                    action = task.action,
-                    docType = task.docType,
-                    docCode = task.docCode,
-                    refCodes = task.refCodes,
-                    fromStatus = task.fromStatus,
-                    toStatus = if (result == ActionResult.SUCCESS || result == ActionResult.INJECTED) actualToStatus else null,
-                    waitMs = waitMs,
-                    thinkMs = thinkMs,
-                    apiMs = apiMs,
-                    result = result,
-                    httpStatus = httpStatus,
-                    errorCode = errorCode,
-                    errorMsg = errorMsg,
-                    traceId = traceId,
-                ),
+            val actionEntry = ActionLogEntry(
+                runId = runId,
+                scenario = configManager.currentScenario(),
+                role = cfg.role,
+                actor = cfg.actor,
+                worker = workerName,
+                action = task.action,
+                docType = task.docType,
+                docCode = task.docCode,
+                refCodes = task.refCodes,
+                fromStatus = task.fromStatus,
+                toStatus = if (result == ActionResult.SUCCESS || result == ActionResult.INJECTED) actualToStatus else null,
+                waitMs = waitMs,
+                thinkMs = thinkMs,
+                apiMs = apiMs,
+                result = result,
+                httpStatus = httpStatus,
+                errorCode = errorCode,
+                errorMsg = errorMsg,
+                traceId = traceId,
             )
+            eventLogger.recordAction(actionEntry)
+            documentTracker.recordAction(actionEntry)
         }
     }
 
