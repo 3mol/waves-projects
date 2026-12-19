@@ -128,7 +128,14 @@ function ShipmentListPage() {
             key: "freight",
             header: "运费",
             className: "text-right",
-            cell: (sh) => <span className="font-mono">{formatMoney(sh.freight)}</span>,
+            cell: (sh) => (
+              <span className="font-mono">
+                {sh.freight != null && sh.currencyCode && sh.currencyCode !== "CNY"
+                  ? `${sh.currencyCode} `
+                  : ""}
+                {formatMoney(sh.freight)}
+              </span>
+            ),
           },
           {
             key: "status",
