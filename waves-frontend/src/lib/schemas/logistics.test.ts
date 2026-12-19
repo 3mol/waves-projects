@@ -17,6 +17,7 @@ describe("logistics 域响应契约", () => {
       trackingNo: "DHL-2026-001",
       status: "IN_TRANSIT",
       freight: "38.50",
+      currencyCode: "CNY",
       destinationCountry: "US",
       destinationZone: "US-WEST",
       weight: 1.5,
@@ -47,6 +48,7 @@ describe("logistics 域响应契约", () => {
       destinationZone: "US-EAST",
       weight: "12.40",
       freight: null,
+      currencyCode: "CNY",
       logisticsAttributes: [],
       status: "IN_TRANSIT",
       boxes: [
