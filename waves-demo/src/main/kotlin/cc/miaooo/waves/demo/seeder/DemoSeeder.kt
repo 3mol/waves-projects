@@ -63,6 +63,83 @@ class DemoSeeder(
             displayName = "演示承运商",
             permissions = listOf("logistics:shipment:read", "logistics:shipment:write"),
         ),
+        DemoAccountSpec(
+            roleCode = "DEMO_BUYER",
+            roleName = "演示-采购员",
+            username = "demo_buyer",
+            displayName = "演示采购员",
+            permissions = listOf("inventory:stock:read", "purchase:order:read", "purchase:order:write"),
+        ),
+        DemoAccountSpec(
+            roleCode = "DEMO_SUPPLIER",
+            roleName = "演示-供应商",
+            username = "demo_supplier",
+            displayName = "演示供应商",
+            permissions = listOf("purchase:order:read", "purchase:order:confirm", "purchase:order:write"),
+        ),
+        DemoAccountSpec(
+            roleCode = "DEMO_RECEIVER",
+            roleName = "演示-收货员",
+            username = "demo_receiver",
+            displayName = "演示收货员",
+            permissions = listOf(
+                "purchase:order:read",
+                "purchase:receive:read",
+                "purchase:receive:write",
+                "purchase:receive:confirm",
+                "inventory:inbound:read",
+                "inventory:inbound:confirm",
+            ),
+        ),
+        DemoAccountSpec(
+            roleCode = "DEMO_TRANSFER_PLANNER",
+            roleName = "演示-调拨计划员",
+            username = "demo_transfer_planner",
+            displayName = "演示调拨计划员",
+            permissions = listOf(
+                "inventory:stock:read",
+                "transfer:plan:read",
+                "transfer:plan:write",
+                "transfer:order:read",
+                "transfer:order:write",
+                "transfer:order:confirm",
+            ),
+        ),
+        DemoAccountSpec(
+            roleCode = "DEMO_TRANSFER_OPS",
+            roleName = "演示-调拨仓干线",
+            username = "demo_transfer_ops",
+            displayName = "演示调拨仓干线",
+            permissions = listOf(
+                "transfer:order:read",
+                "transfer:fulfillment:read",
+                "transfer:fulfillment:write",
+                "transfer:fulfillment:dispatch",
+                "logistics:shipment:read",
+                "logistics:shipment:write",
+            ),
+        ),
+        DemoAccountSpec(
+            roleCode = "DEMO_FINANCE",
+            roleName = "演示-财务",
+            username = "demo_finance",
+            displayName = "演示财务",
+            permissions = listOf(
+                "settlement:item:read",
+                "settlement:order:read",
+                "settlement:order:write",
+                "settlement:order:confirm",
+                "settlement:payment:read",
+                "settlement:payment:write",
+            ),
+        ),
+        DemoAccountSpec(
+            roleCode = "DEMO_TASK_USER",
+            roleName = "演示-任务中心用户",
+            username = "demo_task_user",
+            displayName = "演示任务中心用户",
+            permissions = listOf("task:job:read", "task:export:create", "goods:sku:read"),
+        ),
     )
 
     private val demoSkus = listOf(
@@ -144,9 +221,17 @@ class DemoSeeder(
                 "type" to "SELF_OWNED",
             )
         }
-        ensureIfMissing(runId, "/api/supplier/code/DEMO-SUP", "/api/supplier") {
+        ensureIfMissing(runId, "/api/warehouse/code/${props.subWarehouseCode}", "/api/warehouse") {
             mapOf(
-                "code" to "DEMO-SUP",
+                "code" to props.subWarehouseCode,
+                "name" to "演示次仓",
+                "address" to "上海市浦东新区演示园区 2 号",
+                "type" to "SELF_OWNED",
+            )
+        }
+        ensureIfMissing(runId, "/api/supplier/code/${props.supplierCode}", "/api/supplier") {
+            mapOf(
+                "code" to props.supplierCode,
                 "name" to "演示供应商",
                 "contactName" to "演示联系人",
                 "contactPhone" to "13800000000",
