@@ -13,10 +13,17 @@ import cc.miaooo.waves.demo.engine.DemoRunState
 import cc.miaooo.waves.demo.engine.RoleEngine
 import cc.miaooo.waves.demo.engine.RoleRuntimeStats
 import cc.miaooo.waves.demo.logging.ActionLogEntry
+import cc.miaooo.waves.demo.logging.ActionResult
 import cc.miaooo.waves.demo.logging.ActionRingBuffer
 import cc.miaooo.waves.demo.security.DemoPermission
 import cc.miaooo.waves.demo.security.RequirePermission
+import cc.miaooo.waves.demo.tracker.DocumentTimeline
+import cc.miaooo.waves.demo.tracker.DocumentTracker
+import cc.miaooo.waves.demo.tracker.InvariantChecker
+import cc.miaooo.waves.demo.tracker.InvariantViolation
+import cc.miaooo.waves.demo.tracker.StuckDocumentDto
 import com.fasterxml.jackson.databind.JsonNode
+import java.time.Instant
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -34,6 +41,32 @@ data class DemoStatusResponse(
     val resetCommand: String = "./scripts/demo-reset.sh",
 )
 
+data class ErrorSummaryItem(
+    val role: String,
+    val errorCode: Int?,
+    val count: Long,
+)
+
+data class DemoReportResponse(
+    val runId: String,
+    val scenario: String,
+    val generatedAt: String,
+    val stuckDocuments: List<StuckDocumentDto>,
+    val invariantViolations: List<InvariantViolation>,
+    val dltOpenCount: Long,
+    val outboxDeadCount: Long,
+    val errorSummary: List<ErrorSummaryItem>,
+)
+
+data class RunSummaryResponse(
+    val runId: String,
+    val scenario: String,
+    val uptimeSeconds: Long,
+    val totalActions: Long,
+    val totalFailed: Long,
+    val roles: List<RoleRuntimeStats>,
+)
+
 /**
  * 演示模式控制与观测接口，挂在网关 /api/demo 路由下。
  */
@@ -45,6 +78,8 @@ class DemoControlController(
     private val roleEngine: RoleEngine,
     private val ringBuffer: ActionRingBuffer,
     private val http: RoleHttpClient,
+    private val documentTracker: DocumentTracker,
+    private val invariantChecker: InvariantChecker,
 ) {
 
     @PublicEndpoint
@@ -110,6 +145,54 @@ class DemoControlController(
     @PostMapping("/scenarios/{name}/apply")
     fun applyScenario(@PathVariable name: String): ResponseDto<DemoConfigSnapshot> =
         ResponseDto.success(configManager.applyScenario(name))
+
+    @RequirePermission(DemoPermission.DEMO_VIEW)
+    @GetMapping("/docs/{code}/timeline")
+    fun docTimeline(@PathVariable code: String): ResponseDto<DocumentTimeline?> =
+        ResponseDto.success(documentTracker.getTimeline(code))
+
+    @RequirePermission(DemoPermission.DEMO_VIEW)
+    @GetMapping("/report")
+    fun report(): ResponseDto<DemoReportResponse> {
+        val stuck = documentTracker.detectStuck()
+        val violations = invariantChecker.listViolations(50)
+        val ops = invariantChecker.latestOpsHealth
+        val errors = ringBuffer.recent(500)
+            .filter { it.result != ActionResult.SUCCESS && it.result != ActionResult.SKIPPED }
+            .groupBy { it.role to it.errorCode }
+            .map { (k, items) -> ErrorSummaryItem(role = k.first, errorCode = k.second, count = items.size.toLong()) }
+            .sortedByDescending { it.count }
+        return ResponseDto.success(
+            DemoReportResponse(
+                runId = roleEngine.runId,
+                scenario = configManager.currentScenario(),
+                generatedAt = Instant.now().toString(),
+                stuckDocuments = stuck,
+                invariantViolations = violations,
+                dltOpenCount = ops.dltOpenCount,
+                outboxDeadCount = ops.outboxDeadCount,
+                errorSummary = errors,
+            ),
+        )
+    }
+
+    @RequirePermission(DemoPermission.DEMO_VIEW)
+    @GetMapping("/runs/{runId}/summary")
+    fun runSummary(@PathVariable runId: String): ResponseDto<RunSummaryResponse> {
+        val roleStats = roleEngine.roleStats()
+        val totalActions = roleStats.sumOf { it.completed + it.failed }
+        val totalFailed = roleStats.sumOf { it.failed }
+        return ResponseDto.success(
+            RunSummaryResponse(
+                runId = runId,
+                scenario = configManager.currentScenario(),
+                uptimeSeconds = roleEngine.uptimeSeconds(),
+                totalActions = totalActions,
+                totalFailed = totalFailed,
+                roles = roleStats,
+            ),
+        )
+    }
 
     private fun buildStatus(): DemoStatusResponse = DemoStatusResponse(
         state = roleEngine.state(),
