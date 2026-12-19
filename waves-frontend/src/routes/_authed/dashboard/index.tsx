@@ -1,12 +1,5 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
-import { Input } from "@/components/ui/input"
-import {
-  B2PageHeader,
-  B2Table,
-  ConfirmActionButton,
-  FilterChips,
-  SectionTitle,
-} from "@/features/common/b2"
+import { B2PageHeader, B2Table, ConfirmActionButton, SectionTitle } from "@/features/common/b2"
 import { StatsBarBreakdown } from "@/features/stats/stats-bar-breakdown"
 import { StatsKpiCard } from "@/features/stats/stats-kpi-card"
 import { StatsTrendChart } from "@/features/stats/stats-trend-chart"
@@ -22,7 +15,6 @@ import {
 } from "@/lib/queries/use-stats"
 import { SalesPlatformLabels, SalesPlatformSchema } from "@/lib/schemas/common"
 import {
-  type StatsInventoryValuationItem,
   StatsRangeLabels,
   type StatsRangePreset,
   StatsRangePresetSchema,
@@ -36,9 +28,9 @@ import {
   formatPercent,
   resolveStatsDateRange,
 } from "@/lib/schemas/stats"
-import { formatDateTime, formatMoney } from "@/lib/utils"
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useMemo, useState } from "react"
+import { cn, formatMoney } from "@/lib/utils"
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
+import { useMemo } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 
@@ -57,7 +49,43 @@ export const Route = createFileRoute("/_authed/dashboard/")({
 
 const RANGE_OPTIONS: StatsRangePreset[] = ["7d", "30d", "90d"]
 const PLATFORM_OPTIONS = SalesPlatformSchema.options
-const TAB_ITEMS = ["经营总览", "SKU 与履约"] as const
+const VIEW_TABS: Array<{ key: "overview" | "detail"; label: string }> = [
+  { key: "overview", label: "经营总览" },
+  { key: "detail", label: "SKU 与履约" },
+]
+
+function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: Array<{ value: T; label: string }>
+  value: T
+  onChange: (value: T) => void
+}) {
+  return (
+    <div className="border-b2-line bg-b2-paper inline-flex items-center rounded-lg border p-0.5">
+      {options.map((opt) => {
+        const active = opt.value === value
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => onChange(opt.value)}
+            className={cn(
+              "rounded-md px-2.5 py-1 text-xs transition-all",
+              active
+                ? "bg-card text-b2-accent font-semibold shadow-xs"
+                : "text-b2-muted hover:text-b2-ink font-medium",
+            )}
+          >
+            {opt.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 function DashboardPage() {
   const search = Route.useSearch()
@@ -69,21 +97,13 @@ function DashboardPage() {
   const dimension: StatsSkuDimension = search.dimension ?? "PLATFORM_SKU"
   const sort: StatsSkuSort = search.sort ?? "revenue"
 
-  const [warehouseInput, setWarehouseInput] = useState("")
-  const [invPage, setInvPage] = useState(0)
-  const [invSize, setInvSize] = useState(10)
-
   const { from, to } = useMemo(() => resolveStatsDateRange(range), [range])
 
   const overviewQuery = useStatsOverview(from, to)
   const trendsQuery = useStatsTrends(from, to)
   const shopsQuery = useStatsShops(from, to, platform)
   const topSkusQuery = useStatsTopSkus({ from, to, dimension, sort, limit: 20 }, tab === "detail")
-  const inventoryQuery = useStatsInventoryValuation({
-    warehouseCode: warehouseInput.trim() || undefined,
-    page: tab === "detail" ? invPage : 0,
-    size: tab === "detail" ? invSize : 10,
-  })
+  const inventoryQuery = useStatsInventoryValuation({ page: 0, size: 10 }, tab === "overview")
   const fulfillmentQuery = useStatsFulfillment(from, to, tab === "detail")
   const rebuildMutation = useTriggerStatsRebuild()
 
@@ -141,7 +161,7 @@ function DashboardPage() {
         <div>
           <B2PageHeader title="经营看板" />
           <p className="text-b2-muted mt-0.5 font-mono text-xs">
-            统计区间：{from} ~ {to} · 口径：本位币 CNY（ACL 标准化事实投影）
+            统计区间：{from} ~ {to} · 币种：本位币 CNY
           </p>
         </div>
         <PermissionGate permission="stats:admin:write">
@@ -149,35 +169,44 @@ function DashboardPage() {
             label="重放重建统计"
             variant="outline"
             pending={rebuildMutation.isPending}
-            confirmTitle="确认从事实日志全量重放重建统计宽表？"
-            confirmDescription="该操作将清空 4 张预聚合宽表并按 stats_fact_journal 顺序重新计算，完成后自动刷新读缓存版本。"
+            confirmTitle="确认重新计算全部统计数据？"
+            confirmDescription="将按历史业务记录全量重新汇总经营统计数据，完成后看板数值会自动刷新。"
             confirmLabel="立即重放"
             onConfirm={handleRebuild}
           />
         </PermissionGate>
       </div>
 
-      {/* 顶部筛选栏：时间范围 + 平台 + Tab 切换 */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <FilterChips
-            items={RANGE_OPTIONS.map((r) => StatsRangeLabels[r])}
-            active={RANGE_OPTIONS.indexOf(range)}
-            onChange={(idx) => updateSearch({ range: RANGE_OPTIONS[idx] ?? "7d" })}
-          />
-          <FilterChips
-            items={["全部平台", ...PLATFORM_OPTIONS.map((p) => SalesPlatformLabels[p] ?? p)]}
-            active={platform ? PLATFORM_OPTIONS.indexOf(platform) + 1 : 0}
-            onChange={(idx) =>
-              updateSearch({ platform: idx === 0 ? undefined : PLATFORM_OPTIONS[idx - 1] })
-            }
+      {/* 顶部筛选栏：独立视图 Tab + 分组筛选轨道 */}
+      <div className="border-b2-line flex flex-wrap items-end justify-between gap-4 border-b">
+        <div className="-mb-px flex items-center gap-6">
+          {VIEW_TABS.map((item) => {
+            const active = tab === item.key
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => updateSearch({ tab: item.key })}
+                className={cn(
+                  "border-b-2 px-0.5 pb-2.5 text-sm transition-colors",
+                  active
+                    ? "border-b2-accent text-b2-accent font-semibold"
+                    : "text-b2-muted hover:text-b2-ink border-transparent font-medium",
+                )}
+              >
+                {item.label}
+              </button>
+            )
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 pb-2">
+          <span className="text-b2-muted text-xs font-medium">时间范围</span>
+          <SegmentedControl
+            options={RANGE_OPTIONS.map((r) => ({ value: r, label: StatsRangeLabels[r] }))}
+            value={range}
+            onChange={(nextRange) => updateSearch({ range: nextRange })}
           />
         </div>
-        <FilterChips
-          items={[...TAB_ITEMS]}
-          active={tab === "detail" ? 1 : 0}
-          onChange={(idx) => updateSearch({ tab: idx === 1 ? "detail" : "overview" })}
-        />
       </div>
 
       {tab === "overview" ? (
@@ -248,9 +277,32 @@ function DashboardPage() {
                   ? `总估算 GMV ¥${formatMoney(shopsQuery.data.totalGmvEstimateBase)} · ${shopsQuery.data.totalOrderCount} 单`
                   : undefined
               }
+              headerAction={
+                <select
+                  aria-label="按销售平台筛选"
+                  className="border-b2-line bg-b2-paper text-b2-ink focus:border-b2-accent h-7 rounded-md border px-2 text-xs font-medium outline-none"
+                  value={platform ?? "ALL"}
+                  onChange={(e) =>
+                    updateSearch({
+                      platform:
+                        e.target.value === "ALL"
+                          ? undefined
+                          : (e.target.value as (typeof PLATFORM_OPTIONS)[number]),
+                    })
+                  }
+                >
+                  <option value="ALL">全部平台</option>
+                  {PLATFORM_OPTIONS.map((p) => (
+                    <option key={p} value={p}>
+                      {SalesPlatformLabels[p] ?? p}
+                    </option>
+                  ))}
+                </select>
+              }
               items={shopBreakdownItems}
               emptyText="当前区间暂无店铺销售数据"
               loading={shopsQuery.isLoading}
+              tone="cobalt"
             />
             <StatsBarBreakdown
               title="各仓存货货值分布"
@@ -259,9 +311,20 @@ function DashboardPage() {
                   ? `共 ${inventoryQuery.data.skuCount} 个仓库 SKU · 总货值 ¥${formatMoney(inventoryQuery.data.totalCostBase)}`
                   : undefined
               }
+              headerAction={
+                <PermissionGate permission="inventory:cost:read">
+                  <Link
+                    to="/inventory/cost-ledger"
+                    className="text-b2-accent hover:text-b2-accent-hover text-xs font-medium hover:underline"
+                  >
+                    查看成本台账 →
+                  </Link>
+                </PermissionGate>
+              }
               items={warehouseBreakdownItems}
               emptyText="暂无存货成本估值快照"
               loading={inventoryQuery.isLoading}
+              tone="sky"
             />
           </div>
         </div>
@@ -332,31 +395,43 @@ function DashboardPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <SectionTitle
                 note={
-                  dimension === "PLATFORM_SKU" ? "平台刊登 SKU 订单口径" : "内部主 SKU WAC 成本口径"
+                  dimension === "PLATFORM_SKU"
+                    ? "按平台商品 SKU 统计订单销量与金额"
+                    : "按内部 SKU 统计销售成本与调账"
                 }
               >
                 Top SKU 排行
               </SectionTitle>
-              <div className="flex flex-wrap items-center gap-2">
-                <FilterChips
-                  items={["PLATFORM_SKU 销量", "SKU 成本"]}
-                  active={dimension === "SKU" ? 1 : 0}
-                  onChange={(idx) =>
-                    updateSearch({
-                      dimension: idx === 1 ? "SKU" : "PLATFORM_SKU",
-                      sort: idx === 1 ? "cogs" : "revenue",
-                    })
-                  }
-                />
-                <FilterChips
-                  items={["按营收", "按销量", "按 COGS"]}
-                  active={sort === "qty" ? 1 : sort === "cogs" ? 2 : 0}
-                  onChange={(idx) =>
-                    updateSearch({
-                      sort: idx === 1 ? "qty" : idx === 2 ? "cogs" : "revenue",
-                    })
-                  }
-                />
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-b2-muted text-xs font-medium">统计维度</span>
+                  <SegmentedControl<StatsSkuDimension>
+                    options={[
+                      { value: "PLATFORM_SKU", label: "平台 SKU 销量" },
+                      { value: "SKU", label: "内部 SKU 成本" },
+                    ]}
+                    value={dimension}
+                    onChange={(nextDim) =>
+                      updateSearch({
+                        dimension: nextDim,
+                        sort: nextDim === "SKU" ? "cogs" : "revenue",
+                      })
+                    }
+                  />
+                </div>
+                <div className="bg-b2-line hidden h-5 w-px sm:block" aria-hidden="true" />
+                <div className="flex items-center gap-2">
+                  <span className="text-b2-muted text-xs font-medium">排序</span>
+                  <SegmentedControl<StatsSkuSort>
+                    options={[
+                      { value: "revenue", label: "按营收" },
+                      { value: "qty", label: "按销量" },
+                      { value: "cogs", label: "按 COGS" },
+                    ]}
+                    value={sort}
+                    onChange={(nextSort) => updateSearch({ sort: nextSort })}
+                  />
+                </div>
               </div>
             </div>
             <B2Table<StatsTopSkuItem>
@@ -398,88 +473,6 @@ function DashboardPage() {
               error={topSkusQuery.error as Error | null}
               rowKey={(row) => `${dimension}:${row.skuKey}`}
               emptyText="当前区间暂无 SKU 统计数据"
-            />
-          </div>
-
-          {/* 实时存货估值明细表 */}
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <SectionTitle note={`共 ${inventoryQuery.data?.items.total ?? 0} 条`}>
-                实时存货成本估值明细
-              </SectionTitle>
-              <Input
-                className="h-9 w-44 font-mono text-xs"
-                placeholder="按仓库编码筛选"
-                value={warehouseInput}
-                onChange={(e) => {
-                  setWarehouseInput(e.target.value)
-                  setInvPage(0)
-                }}
-              />
-            </div>
-            <B2Table<StatsInventoryValuationItem>
-              columns={[
-                {
-                  key: "warehouseCode",
-                  header: "仓库",
-                  cell: (s) => <span className="font-mono text-xs">{s.warehouseCode}</span>,
-                },
-                {
-                  key: "skuCode",
-                  header: "SKU",
-                  cell: (s) => <span className="font-mono text-xs font-medium">{s.skuCode}</span>,
-                },
-                {
-                  key: "onHandQty",
-                  header: "在手数量",
-                  className: "text-right",
-                  cell: (s) => <span className="font-mono">{s.onHandQty}</span>,
-                },
-                {
-                  key: "totalCostBase",
-                  header: "存货总货值 (CNY)",
-                  className: "text-right",
-                  cell: (s) => <span className="font-mono">¥{formatMoney(s.totalCostBase)}</span>,
-                },
-                {
-                  key: "movingAvgUnitCost",
-                  header: "移动加权单价",
-                  className: "text-right",
-                  cell: (s) => (
-                    <span className="font-mono text-xs">{s.movingAvgUnitCost.toFixed(4)}</span>
-                  ),
-                },
-                {
-                  key: "lastLedgerSeq",
-                  header: "凭证序号",
-                  className: "text-right",
-                  cell: (s) => <span className="font-mono text-xs">#{s.lastLedgerSeq}</span>,
-                },
-                {
-                  key: "lastEventAt",
-                  header: "更新时间",
-                  cell: (s) => (
-                    <span className="whitespace-nowrap font-mono text-xs">
-                      {formatDateTime(s.lastEventAt)}
-                    </span>
-                  ),
-                },
-              ]}
-              data={inventoryQuery.data?.items.content ?? []}
-              loading={inventoryQuery.isLoading}
-              error={inventoryQuery.error as Error | null}
-              pagination={{
-                page: invPage,
-                size: invSize,
-                total: inventoryQuery.data?.items.total ?? 0,
-                onPageChange: setInvPage,
-                onSizeChange: (nextSize) => {
-                  setInvSize(nextSize)
-                  setInvPage(0)
-                },
-              }}
-              rowKey={(s) => `${s.warehouseCode}:${s.skuCode}`}
-              emptyText="暂无存货成本估值记录"
             />
           </div>
         </div>

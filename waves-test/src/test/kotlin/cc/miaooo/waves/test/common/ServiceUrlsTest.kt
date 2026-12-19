@@ -34,6 +34,7 @@ class ServiceUrlsTest {
                 "auth.url" to null,
                 "base.url" to null,
                 "order-sync.url" to null,
+                "stats.url" to null,
             )
         ) {
             val urls = mapOf(
@@ -49,6 +50,7 @@ class ServiceUrlsTest {
                 "auth" to ServiceUrls.AUTH,
                 "base" to ServiceUrls.BASE,
                 "order-sync" to ServiceUrls.ORDER_SYNC,
+                "stats" to ServiceUrls.STATS,
             )
             urls.forEach { (name, url) ->
                 assertThat(url.startsWith("http://")).overridingErrorMessage("$name url scheme").isTrue()
@@ -68,6 +70,7 @@ class ServiceUrlsTest {
                 "/api/supplier", "/api/warehouse", "/api/transfer-order",
                 "/api/logistics-channel", "/api/task",
                 "/api/transfer-plan", "/api/transfer-fulfillment",
+                "/api/stats",
             )
             routes.forEach { path ->
                 assertThat(path).startsWith("/api/").doesNotContain("//")
@@ -99,6 +102,7 @@ class ServiceUrlsTest {
             assertThat(ServiceUrls.AUTH).isEqualTo("http://localhost:18080")
             assertThat(ServiceUrls.BASE).isEqualTo("http://localhost:18080")
             assertThat(ServiceUrls.ORDER_SYNC).isEqualTo("http://localhost:18080")
+            assertThat(ServiceUrls.STATS).isEqualTo("http://localhost:18080")
         }
     }
 
