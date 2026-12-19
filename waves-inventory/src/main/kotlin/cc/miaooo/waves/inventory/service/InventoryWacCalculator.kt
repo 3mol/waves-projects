@@ -1,5 +1,6 @@
 package cc.miaooo.waves.inventory.service
 
+import cc.miaooo.waves.common.enum.CostSnapshotAllocationStrategy
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -37,6 +38,124 @@ object InventoryWacCalculator {
         val quantity: Int,
         val goodsCostBase: BigDecimal,
     )
+
+    data class ProspectiveAdjustmentResult(
+        val qtyAfter: Int,
+        val totalCostAfter: BigDecimal,
+        val unitCostAfter: BigDecimal,
+        val absorbedCostBase: BigDecimal,
+        val soldPortionVarianceBase: BigDecimal = ZERO_AMOUNT,
+        val negativeFloorVarianceBase: BigDecimal = ZERO_AMOUNT,
+        val zeroStockVarianceBase: BigDecimal = ZERO_AMOUNT,
+    ) {
+        val totalVarianceBase: BigDecimal
+            get() = roundAmount(
+                soldPortionVarianceBase
+                    .add(negativeFloorVarianceBase)
+                    .add(zeroStockVarianceBase),
+            )
+    }
+
+    /**
+     * 当期即时重算模式（PROSPECTIVE_CURRENT）下的红冲/蓝减/蓝补/重估纯数学演算：
+     * - 零库存（Q0 <= 0）：严禁出现「0 件挂非零金额」，全额记入 `zeroStockVarianceBase`。
+     * - `PROPORTIONAL_ON_HAND`（关联原入库批次且 `originalBatchQty > 0`）：
+     *   按 `alpha = min(1, Q0 / Q_orig)` 吸收在库留存比例，其余记入 `soldPortionVarianceBase`；
+     *   再执行防负成本触底保护（超出额记入 `negativeFloorVarianceBase`）。
+     * - `ABSORB_ALL_WITH_FLOOR`（或未传 `originalBatchQty`）：
+     *   全额吸收，触底超出额记入 `negativeFloorVarianceBase`。
+     *
+     * 严格不变量：`absorbedCostBase + totalVarianceBase == round_4(deltaCostBase)`。
+     */
+    fun calculateProspectiveAdjustment(
+        state: CostState,
+        deltaQty: Int,
+        deltaCostBase: BigDecimal,
+        strategy: CostSnapshotAllocationStrategy,
+        originalBatchQty: Int? = null,
+    ): ProspectiveAdjustmentResult {
+        val q0 = state.qty
+        val c0 = roundAmount(state.totalCostBase)
+        val p0 = roundUnitCost(state.unitCost)
+        val dC = roundAmount(deltaCostBase)
+
+        if (q0 <= 0) {
+            val q1 = (q0 + deltaQty).coerceAtLeast(0)
+            if (q1 == 0) {
+                return ProspectiveAdjustmentResult(
+                    qtyAfter = 0,
+                    totalCostAfter = ZERO_AMOUNT,
+                    unitCostAfter = p0,
+                    absorbedCostBase = ZERO_AMOUNT,
+                    zeroStockVarianceBase = dC,
+                )
+            }
+            val safeTotal = dC.max(BigDecimal.ZERO)
+            val floorVar = roundAmount(dC.subtract(safeTotal))
+            return ProspectiveAdjustmentResult(
+                qtyAfter = q1,
+                totalCostAfter = roundAmount(safeTotal),
+                unitCostAfter = roundUnitCost(
+                    safeTotal.divide(BigDecimal.valueOf(q1.toLong()), UNIT_COST_SCALE, RoundingMode.HALF_UP),
+                ),
+                absorbedCostBase = roundAmount(safeTotal),
+                negativeFloorVarianceBase = floorVar,
+            )
+        }
+
+        val (dCRaw, soldVar) = if (
+            strategy == CostSnapshotAllocationStrategy.PROPORTIONAL_ON_HAND &&
+            originalBatchQty != null &&
+            originalBatchQty > 0
+        ) {
+            val effectiveQty = q0.coerceAtMost(originalBatchQty)
+            val raw = roundAmount(
+                dC.multiply(BigDecimal.valueOf(effectiveQty.toLong()))
+                    .divide(BigDecimal.valueOf(originalBatchQty.toLong()), AMOUNT_SCALE, RoundingMode.HALF_UP),
+            )
+            raw to roundAmount(dC.subtract(raw))
+        } else {
+            dC to ZERO_AMOUNT
+        }
+
+        val q1 = (q0 + deltaQty).coerceAtLeast(0)
+        if (q1 == 0) {
+            val absorbed = c0.negate()
+            val floorVar = roundAmount(dCRaw.subtract(absorbed))
+            return ProspectiveAdjustmentResult(
+                qtyAfter = 0,
+                totalCostAfter = ZERO_AMOUNT,
+                unitCostAfter = p0,
+                absorbedCostBase = roundAmount(absorbed),
+                soldPortionVarianceBase = soldVar,
+                negativeFloorVarianceBase = floorVar,
+            )
+        }
+
+        val tentativeTotal = roundAmount(c0.add(dCRaw))
+        return if (tentativeTotal < BigDecimal.ZERO) {
+            val absorbed = c0.negate()
+            val floorVar = roundAmount(dCRaw.subtract(absorbed))
+            ProspectiveAdjustmentResult(
+                qtyAfter = q1,
+                totalCostAfter = ZERO_AMOUNT,
+                unitCostAfter = ZERO_UNIT_COST,
+                absorbedCostBase = roundAmount(absorbed),
+                soldPortionVarianceBase = soldVar,
+                negativeFloorVarianceBase = floorVar,
+            )
+        } else {
+            ProspectiveAdjustmentResult(
+                qtyAfter = q1,
+                totalCostAfter = tentativeTotal,
+                unitCostAfter = roundUnitCost(
+                    tentativeTotal.divide(BigDecimal.valueOf(q1.toLong()), UNIT_COST_SCALE, RoundingMode.HALF_UP),
+                ),
+                absorbedCostBase = dCRaw,
+                soldPortionVarianceBase = soldVar,
+            )
+        }
+    }
 
     fun roundAmount(value: BigDecimal): BigDecimal = value.setScale(AMOUNT_SCALE, RoundingMode.HALF_UP)
 

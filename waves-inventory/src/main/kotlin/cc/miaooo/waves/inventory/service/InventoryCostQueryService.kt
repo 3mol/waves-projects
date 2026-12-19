@@ -2,39 +2,47 @@ package cc.miaooo.waves.inventory.service
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.toResponse
+import cc.miaooo.waves.common.enum.CostAdjustmentType
 import cc.miaooo.waves.common.enum.CostVarianceType
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.inventory.dto.CostVarianceEntryResponse
+import cc.miaooo.waves.inventory.dto.InventoryCostAdjustmentResponse
 import cc.miaooo.waves.inventory.dto.InventoryCostLedgerResponse
 import cc.miaooo.waves.inventory.dto.InventoryCostPriceSnapshotResponse
 import cc.miaooo.waves.inventory.dto.InventoryCostSnapshotResponse
+import cc.miaooo.waves.inventory.dto.PriceSnapshotDiffResponse
 import cc.miaooo.waves.inventory.dto.TransferInTransitCostResponse
 import cc.miaooo.waves.inventory.entity.CostVarianceEntry
+import cc.miaooo.waves.inventory.entity.InventoryCostAdjustment
 import cc.miaooo.waves.inventory.entity.InventoryCostLedger
 import cc.miaooo.waves.inventory.entity.InventoryCostPriceSnapshot
 import cc.miaooo.waves.inventory.entity.InventoryCostSnapshot
 import cc.miaooo.waves.inventory.entity.TransferInTransitCost
 import cc.miaooo.waves.inventory.entity.TransferTransitCostStatus
 import cc.miaooo.waves.inventory.repository.CostVarianceEntryRepository
+import cc.miaooo.waves.inventory.repository.InventoryCostAdjustmentRepository
 import cc.miaooo.waves.inventory.repository.InventoryCostLedgerRepository
 import cc.miaooo.waves.inventory.repository.InventoryCostPriceSnapshotRepository
 import cc.miaooo.waves.inventory.repository.InventoryCostSnapshotRepository
 import cc.miaooo.waves.inventory.repository.TransferInTransitCostRepository
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDateTime
 
 /**
  * Read Side：存货成本实时快照、不可变凭证流、价格快照时间线、差异台账与调拨在途成本只读查询服务。
  */
 @Service
 @Transactional(readOnly = true)
-class InventoryCostQueryService(
+class InventoryCostQueryService @Autowired constructor(
     private val snapshotRepository: InventoryCostSnapshotRepository,
     private val ledgerRepository: InventoryCostLedgerRepository,
     private val varianceRepository: CostVarianceEntryRepository,
     private val transitCostRepository: TransferInTransitCostRepository,
     private val priceSnapshotRepository: InventoryCostPriceSnapshotRepository,
+    private val adjustmentRepository: InventoryCostAdjustmentRepository? = null,
 ) {
 
     fun listSnapshots(
@@ -92,6 +100,71 @@ class InventoryCostQueryService(
     ): PageResponse<InventoryCostPriceSnapshotResponse> =
         priceSnapshotRepository.search(warehouseCode, skuCode, projectionEpoch, activeOnly, pageable)
             .toResponse { it.toResponse() }
+
+    fun getPriceSnapshotAsOf(
+        warehouseCode: String,
+        skuCode: String,
+        asOf: LocalDateTime,
+    ): InventoryCostPriceSnapshotResponse {
+        val snap = priceSnapshotRepository.findActiveAsOf(warehouseCode, skuCode, asOf)
+            ?: throw BusinessException(
+                BusinessException.COST_SNAPSHOT_NOT_FOUND,
+                "指定时点无有效价格快照: warehouse=$warehouseCode, sku=$skuCode, asOf=$asOf",
+            )
+        return snap.toResponse()
+    }
+
+    fun diffPriceSnapshots(
+        warehouseCode: String,
+        skuCode: String,
+        fromEpoch: Long,
+        toEpoch: Long,
+    ): PriceSnapshotDiffResponse {
+        val fromList = priceSnapshotRepository
+            .findByWarehouseCodeAndSkuCodeAndProjectionEpochOrderBySnapshotVersionAsc(warehouseCode, skuCode, fromEpoch)
+            .map { it.toResponse() }
+        val toList = priceSnapshotRepository
+            .findByWarehouseCodeAndSkuCodeAndProjectionEpochOrderBySnapshotVersionAsc(warehouseCode, skuCode, toEpoch)
+            .map { it.toResponse() }
+        val fromFinalUnit = fromList.lastOrNull()?.unitCostAfter
+        val toFinalUnit = toList.lastOrNull()?.unitCostAfter
+        val fromFinalTotal = fromList.lastOrNull()?.totalCostAfter
+        val toFinalTotal = toList.lastOrNull()?.totalCostAfter
+        return PriceSnapshotDiffResponse(
+            warehouseCode = warehouseCode,
+            skuCode = skuCode,
+            fromEpoch = fromEpoch,
+            toEpoch = toEpoch,
+            fromSnapshots = fromList,
+            toSnapshots = toList,
+            fromFinalUnitCost = fromFinalUnit,
+            toFinalUnitCost = toFinalUnit,
+            unitCostDiff = if (fromFinalUnit != null && toFinalUnit != null) {
+                InventoryWacCalculator.roundUnitCost(toFinalUnit.subtract(fromFinalUnit))
+            } else {
+                null
+            },
+            fromFinalTotalCost = fromFinalTotal,
+            toFinalTotalCost = toFinalTotal,
+            totalCostDiff = if (fromFinalTotal != null && toFinalTotal != null) {
+                InventoryWacCalculator.roundAmount(toFinalTotal.subtract(fromFinalTotal))
+            } else {
+                null
+            },
+        )
+    }
+
+    fun listAdjustments(
+        warehouseCode: String?,
+        skuCode: String?,
+        adjustmentType: CostAdjustmentType?,
+        periodKey: String?,
+        pageable: Pageable,
+    ): PageResponse<InventoryCostAdjustmentResponse> {
+        val repo = adjustmentRepository ?: return PageResponse(emptyList(), 0L, pageable.pageNumber, pageable.pageSize)
+        return repo.search(warehouseCode, skuCode, adjustmentType, periodKey, pageable)
+            .toResponse { it.toResponse() }
+    }
 
     private fun InventoryCostSnapshot.toResponse() = InventoryCostSnapshotResponse(
         id = id,
@@ -182,5 +255,30 @@ class InventoryCostQueryService(
         supersededByEpoch = supersededByEpoch,
         adjustmentCode = adjustmentCode,
         auditCode = auditCode,
+    )
+
+    private fun InventoryCostAdjustment.toResponse() = InventoryCostAdjustmentResponse(
+        id = id,
+        adjustmentCode = adjustmentCode,
+        warehouseCode = warehouseCode,
+        skuCode = skuCode,
+        adjustmentType = adjustmentType,
+        adjustmentMode = adjustmentMode,
+        allocationStrategy = allocationStrategy,
+        sourceDocType = sourceDocType,
+        sourceDocCode = sourceDocCode,
+        targetLedgerId = targetLedgerId,
+        batchAdjustCode = batchAdjustCode,
+        originalBatchQty = originalBatchQty,
+        deltaQty = deltaQty,
+        deltaCostBase = deltaCostBase,
+        absorbedCostBase = absorbedCostBase,
+        varianceCostBase = varianceCostBase,
+        periodKey = periodKey,
+        reasonCode = reasonCode,
+        reasonDetail = reasonDetail,
+        operatorId = operatorId,
+        auditCode = auditCode,
+        createdAt = createdAt,
     )
 }

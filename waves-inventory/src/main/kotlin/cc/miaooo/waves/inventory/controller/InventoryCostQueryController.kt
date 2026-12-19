@@ -2,22 +2,27 @@ package cc.miaooo.waves.inventory.controller
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.enum.CostAdjustmentType
 import cc.miaooo.waves.common.enum.CostVarianceType
 import cc.miaooo.waves.inventory.dto.CostVarianceEntryResponse
+import cc.miaooo.waves.inventory.dto.InventoryCostAdjustmentResponse
 import cc.miaooo.waves.inventory.dto.InventoryCostLedgerResponse
 import cc.miaooo.waves.inventory.dto.InventoryCostPriceSnapshotResponse
 import cc.miaooo.waves.inventory.dto.InventoryCostSnapshotResponse
+import cc.miaooo.waves.inventory.dto.PriceSnapshotDiffResponse
 import cc.miaooo.waves.inventory.dto.TransferInTransitCostResponse
 import cc.miaooo.waves.inventory.entity.TransferTransitCostStatus
 import cc.miaooo.waves.inventory.security.InventoryPermission
 import cc.miaooo.waves.inventory.security.RequirePermission
 import cc.miaooo.waves.inventory.service.InventoryCostQueryService
 import org.springframework.data.domain.PageRequest
+import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.time.LocalDateTime
 
 @RestController
 @RequestMapping("/api/inventory/cost")
@@ -97,5 +102,38 @@ class InventoryCostQueryController(
     ): ResponseDto<PageResponse<InventoryCostPriceSnapshotResponse>> =
         ResponseDto.success(
             queryService.listPriceSnapshots(warehouseCode, skuCode, projectionEpoch, activeOnly, PageRequest.of(page, size)),
+        )
+
+    @RequirePermission(InventoryPermission.COST_READ)
+    @GetMapping("/price-snapshots/as-of")
+    fun getPriceSnapshotAsOf(
+        @RequestParam warehouseCode: String,
+        @RequestParam skuCode: String,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) asOf: LocalDateTime,
+    ): ResponseDto<InventoryCostPriceSnapshotResponse> =
+        ResponseDto.success(queryService.getPriceSnapshotAsOf(warehouseCode, skuCode, asOf))
+
+    @RequirePermission(InventoryPermission.COST_READ)
+    @GetMapping("/price-snapshots/diff")
+    fun diffPriceSnapshots(
+        @RequestParam warehouseCode: String,
+        @RequestParam skuCode: String,
+        @RequestParam fromEpoch: Long,
+        @RequestParam toEpoch: Long,
+    ): ResponseDto<PriceSnapshotDiffResponse> =
+        ResponseDto.success(queryService.diffPriceSnapshots(warehouseCode, skuCode, fromEpoch, toEpoch))
+
+    @RequirePermission(InventoryPermission.COST_READ)
+    @GetMapping("/adjustments")
+    fun listAdjustments(
+        @RequestParam(required = false) warehouseCode: String?,
+        @RequestParam(required = false) skuCode: String?,
+        @RequestParam(required = false) adjustmentType: CostAdjustmentType?,
+        @RequestParam(required = false) periodKey: String?,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ResponseDto<PageResponse<InventoryCostAdjustmentResponse>> =
+        ResponseDto.success(
+            queryService.listAdjustments(warehouseCode, skuCode, adjustmentType, periodKey, PageRequest.of(page, size)),
         )
 }
