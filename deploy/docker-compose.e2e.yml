@@ -42,6 +42,7 @@ services:
   waves-stats:
     environment:
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
+      WAVES_STATS_CACHE_REALTIME_TTL_SECONDS: "2"
   waves-task:
     environment:
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"

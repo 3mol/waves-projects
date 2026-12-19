@@ -3,7 +3,6 @@ package cc.miaooo.waves.stats.consumer
 import cc.miaooo.waves.stats.translator.StatsTranslationSupport.STATS_ZONE
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -26,7 +25,6 @@ class StatsKafkaConfig {
     fun statsClock(): Clock = Clock.system(STATS_ZONE)
 
     @Bean(BATCH_CONTAINER_FACTORY)
-    @ConditionalOnBean(ConsumerFactory::class)
     fun statsBatchKafkaListenerContainerFactory(
         consumerFactory: ConsumerFactory<Any, Any>,
         commonErrorHandlerProvider: ObjectProvider<CommonErrorHandler>,
