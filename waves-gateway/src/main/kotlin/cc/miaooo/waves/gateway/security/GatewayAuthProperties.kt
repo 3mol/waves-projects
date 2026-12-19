@@ -15,6 +15,7 @@ class GatewayAuthProperties {
     var whiteListPaths: List<String> = listOf(
         "/api/auth/login",
         "/api/auth/logout",
+        "/api/demo/status",
         "/actuator/**",
     )
     var forbiddenExternalPaths: List<String> = listOf(

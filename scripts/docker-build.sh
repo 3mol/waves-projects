@@ -117,7 +117,7 @@ fi
 
 # 2. 选中的服务（compose 自己也会用缓存）
 echo "▶ [2/2] 服务镜像"
-docker compose -f deploy/docker-compose.yml build "${selected[@]}"
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.demo.yml build "${selected[@]}"
 
 echo
 echo "✓ 完成。下一步: docker compose -f deploy/docker-compose.yml up -d"

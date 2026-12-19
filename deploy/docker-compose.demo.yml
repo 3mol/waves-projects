@@ -72,7 +72,10 @@ services:
     environment:
       TZ: Asia/Shanghai
       WAVES_DEMO_GATEWAY_URL: http://waves-gateway:8080
-      WAVES_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_ENFORCE: "true"
+      WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
       WAVES_AUTH_PERMISSION_REPORT_ENABLED: "true"
       WAVES_DEMO_ADMIN_USERNAME: ${WAVES_DEMO_ADMIN_USERNAME:-admin}
       WAVES_DEMO_ADMIN_PASSWORD: ${WAVES_DEMO_ADMIN_PASSWORD:-Admin@123456}

@@ -56,6 +56,7 @@ export const RoleConfigSchema = z
     shift: ShiftConfigSchema,
     errorRate: z.number(),
     cancelRate: z.number(),
+    duplicateSubmitRate: z.number(),
     claimEnabled: z.boolean(),
     extra: z.record(z.unknown()),
   })
@@ -151,6 +152,7 @@ export interface RolePatchPayload {
   batchSize?: number
   errorRate?: number
   cancelRate?: number
+  duplicateSubmitRate?: number
   claimEnabled?: boolean
 }
 

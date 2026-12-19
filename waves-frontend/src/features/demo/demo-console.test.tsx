@@ -58,6 +58,7 @@ describe("DemoConsolePage", () => {
           shift: { enabled: false, startHour: 9, endHour: 18, timezone: "Asia/Shanghai" },
           errorRate: 0,
           cancelRate: 0,
+          duplicateSubmitRate: 0,
           claimEnabled: true,
           extra: {},
         },
