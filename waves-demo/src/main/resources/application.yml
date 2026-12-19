@@ -16,6 +16,8 @@ waves:
     ring-buffer-size: ${WAVES_DEMO_RING_BUFFER_SIZE:10000}
     initial-stock: ${WAVES_DEMO_INITIAL_STOCK:500}
     warehouse-code: DEMO-WH-MAIN
+    sub-warehouse-code: DEMO-WH-SUB
+    supplier-code: DEMO-SUP
     shop-code: WAVESSHOP
     channel-code: DEMO-CH-EXPRESS
     destination-country: CN

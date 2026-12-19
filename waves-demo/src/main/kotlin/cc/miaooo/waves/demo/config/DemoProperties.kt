@@ -13,6 +13,8 @@ data class DemoProperties(
     var ringBufferSize: Int = 10_000,
     var initialStock: Int = 500,
     var warehouseCode: String = "DEMO-WH-MAIN",
+    var subWarehouseCode: String = "DEMO-WH-SUB",
+    var supplierCode: String = "DEMO-SUP",
     var shopCode: String = "WAVESSHOP",
     var channelCode: String = "DEMO-CH-EXPRESS",
     var destinationCountry: String = "CN",

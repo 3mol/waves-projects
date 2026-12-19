@@ -63,7 +63,19 @@ class DemoCoreTests {
         val manager = DemoConfigManager(DemoProperties())
         val initial = manager.snapshot()
         assertThat(initial.version).isEqualTo(1L)
-        assertThat(initial.roles.map { it.role }).containsExactly("order_reviewer", "picker", "packer", "carrier")
+        assertThat(initial.roles.map { it.role }).containsExactly(
+            "order_reviewer",
+            "picker",
+            "packer",
+            "carrier",
+            "buyer",
+            "supplier",
+            "receiver",
+            "transfer_planner",
+            "transfer_ops",
+            "finance",
+            "task_user",
+        )
 
         val afterGlobal = manager.patchGlobal(GlobalConfigPatchRequest(version = 1L, timeScale = 0.25))
         assertThat(afterGlobal.version).isEqualTo(2L)
