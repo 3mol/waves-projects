@@ -12,6 +12,7 @@ import {
   SectionTitle,
 } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
+import { PurchaseCostPanels } from "@/features/purchase/purchase-cost-panels"
 import { PurchaseOrderDialog } from "@/features/purchase/purchase-order-dialog"
 import { PurchaseReturnDialog } from "@/features/purchase/purchase-return-dialog"
 import { ReceiveOrderDialog } from "@/features/purchase/receive-order-dialog"
@@ -152,7 +153,27 @@ function PurchaseOrderDetailPage() {
         <InfoCard label="状态">
           <B2Badge status={data.status} labels={PurchaseOrderStatusLabels} />
         </InfoCard>
-        <InfoCard label="总金额">{formatMoney(data.totalAmount)}</InfoCard>
+        <InfoCard label="原币总金额">
+          {data.currencyCode && data.currencyCode !== "CNY" ? `${data.currencyCode} ` : ""}
+          {formatMoney(data.totalAmount)}
+        </InfoCard>
+        <InfoCard label="币种 / 汇率">
+          <span className="font-mono text-xs">
+            {data.currencyCode ?? "CNY"} · {data.exchangeRate ?? 1}
+          </span>
+        </InfoCard>
+        <InfoCard label="未税货款">
+          {data.goodsAmountExclTax != null ? formatMoney(data.goodsAmountExclTax) : "—"}
+        </InfoCard>
+        <InfoCard label="税额（税率）">
+          <span className="font-mono text-xs">
+            {data.taxAmount != null ? formatMoney(data.taxAmount) : "—"}
+            {data.taxRate != null ? `（${Number(data.taxRate) * 100}%）` : ""}
+          </span>
+        </InfoCard>
+        <InfoCard label="已资本化附加费">
+          {data.extraCostTotalBase != null ? formatMoney(data.extraCostTotalBase) : "—"}
+        </InfoCard>
         <InfoCard label="明细数">{data.items.length} 项</InfoCard>
       </div>
 
@@ -203,11 +224,33 @@ function PurchaseOrderDetailPage() {
               <span className="font-mono">{formatMoney(Number(it.unitPrice) * it.quantity)}</span>
             ),
           },
+          {
+            key: "allocatedExtraCostBase",
+            header: "分摊附加费",
+            className: "text-right",
+            cell: (it) => (
+              <span className="font-mono text-xs">
+                {it.allocatedExtraCostBase != null ? formatMoney(it.allocatedExtraCostBase) : "—"}
+              </span>
+            ),
+          },
+          {
+            key: "landedUnitCostBase",
+            header: "落地单位成本",
+            className: "text-right",
+            cell: (it) => (
+              <span className="font-mono font-medium">
+                {it.landedUnitCostBase != null ? formatMoney(it.landedUnitCostBase) : "—"}
+              </span>
+            ),
+          },
         ]}
         data={data.items}
         rowKey={(it) => it.skuCode}
         emptyText="暂无采购明细"
       />
+
+      <PurchaseCostPanels order={data} />
 
       {editOpen && <PurchaseOrderDialog open onOpenChange={setEditOpen} initial={data} />}
       <ReceiveOrderDialog open={receiveOpen} onOpenChange={setReceiveOpen} defaultPo={data} />

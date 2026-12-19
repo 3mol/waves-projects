@@ -59,6 +59,7 @@ export function SettlementOrderDialog({
   const [counterpartyName, setCounterpartyName] = useState("")
   const [periodStart, setPeriodStart] = useState("")
   const [periodEnd, setPeriodEnd] = useState("")
+  const [currencyCode, setCurrencyCode] = useState("CNY")
   const [remark, setRemark] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -75,6 +76,7 @@ export function SettlementOrderDialog({
     setCounterpartyName("")
     setPeriodStart(formatDateInput(monthStart))
     setPeriodEnd(formatDateInput(now))
+    setCurrencyCode("CNY")
     setRemark("")
   }, [open])
 
@@ -142,6 +144,7 @@ export function SettlementOrderDialog({
         counterpartyName: counterpartyName.trim() || counterpartyCode.trim(),
         periodStart,
         periodEnd,
+        currencyCode: currencyCode.trim().toUpperCase() || undefined,
         remark: remark.trim() || null,
       })
       toast.success(`结算单 ${code.trim()} 已创建，并已自动吸纳对应未出账明细`)
@@ -262,13 +265,22 @@ export function SettlementOrderDialog({
             </div>
           </div>
 
-          <Field
-            id="set-remark"
-            label="备注"
-            value={remark}
-            onChange={setRemark}
-            placeholder="可选，如月结账单备注"
-          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              id="set-currency"
+              label="币种"
+              value={currencyCode}
+              onChange={(v) => setCurrencyCode(v.toUpperCase())}
+              placeholder="默认 CNY，如 USD / EUR"
+            />
+            <Field
+              id="set-remark"
+              label="备注"
+              value={remark}
+              onChange={setRemark}
+              placeholder="可选，如月结账单备注"
+            />
+          </div>
 
           {error && (
             <div className="border-destructive/30 bg-destructive/5 text-destructive rounded-lg border px-3 py-2 text-sm">

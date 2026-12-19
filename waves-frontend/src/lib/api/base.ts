@@ -1,6 +1,7 @@
 import {
   type CreateDictItemRequest,
   type CreateDictTypeRequest,
+  type CreateExchangeRateRequest,
   type CreateShopRequest,
   type DictItemResponse,
   DictItemResponseSchema,
@@ -11,11 +12,17 @@ import {
   DictTypeResponseSchema,
   type DictValidationResponse,
   DictValidationResponseSchema,
+  ExchangeRatePageSchema,
+  type ExchangeRateResponse,
+  ExchangeRateResponseSchema,
+  type ResolvedExchangeRateResponse,
+  ResolvedExchangeRateResponseSchema,
   ShopPageSchema,
   type ShopResponse,
   ShopResponseSchema,
   type UpdateDictItemRequest,
   type UpdateDictTypeRequest,
+  type UpdateExchangeRateRequest,
   type UpdateShopRequest,
 } from "@/lib/schemas/base"
 import type { Page } from "@/lib/schemas/common"
@@ -121,4 +128,37 @@ export function createShop(body: CreateShopRequest): Promise<ShopResponse> {
 
 export function updateShop(shopCode: string, body: UpdateShopRequest): Promise<ShopResponse> {
   return apiPut(`/base/shops/${encodeURIComponent(shopCode)}`, ShopResponseSchema, body)
+}
+
+export function listExchangeRates(
+  page = 0,
+  size = 20,
+  params?: { fromCurrency?: string; toCurrency?: string; status?: number },
+): Promise<Page<ExchangeRateResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (params?.fromCurrency?.trim()) qs.set("fromCurrency", params.fromCurrency.trim())
+  if (params?.toCurrency?.trim()) qs.set("toCurrency", params.toCurrency.trim())
+  if (params?.status !== undefined) qs.set("status", String(params.status))
+  return apiGet(`/base/exchange-rates?${qs}`, ExchangeRatePageSchema)
+}
+
+export function resolveExchangeRate(
+  from: string,
+  to = "CNY",
+  asOf?: string,
+): Promise<ResolvedExchangeRateResponse> {
+  const qs = new URLSearchParams({ from, to })
+  if (asOf?.trim()) qs.set("asOf", asOf.trim())
+  return apiGet(`/base/exchange-rates/resolve?${qs}`, ResolvedExchangeRateResponseSchema)
+}
+
+export function createExchangeRate(body: CreateExchangeRateRequest): Promise<ExchangeRateResponse> {
+  return apiPost("/base/exchange-rates", ExchangeRateResponseSchema, body)
+}
+
+export function updateExchangeRate(
+  id: number,
+  body: UpdateExchangeRateRequest,
+): Promise<ExchangeRateResponse> {
+  return apiPut(`/base/exchange-rates/${id}`, ExchangeRateResponseSchema, body)
 }

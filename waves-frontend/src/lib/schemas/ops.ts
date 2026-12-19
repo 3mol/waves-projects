@@ -9,7 +9,13 @@ export const DLT_OPS_SERVICES = [
   {
     code: "waves-inventory",
     label: "库存服务",
-    topics: ["ShipmentCompleted", "InventoryAvailableChanged", "GoodsListingChanged"],
+    topics: [
+      "ShipmentCompleted",
+      "InventoryAvailableChanged",
+      "GoodsListingChanged",
+      "TransferCompleted",
+      "PurchaseCostAdjusted",
+    ],
   },
   {
     code: "waves-settlement",
@@ -19,6 +25,7 @@ export const DLT_OPS_SERVICES = [
       "PurchaseReturnSettlementRequested",
       "ShipmentFreightSettlementRequested",
       "SalesOrderReceivableRequested",
+      "SettlementAdjustmentRequested",
     ],
   },
   {
@@ -53,7 +60,11 @@ export const OUTBOX_OPS_SERVICES = [
   {
     code: "waves-inventory",
     label: "库存服务",
-    topics: ["InventoryAvailableChanged", "SellableInventoryReportRequested"],
+    topics: [
+      "InventoryAvailableChanged",
+      "SellableInventoryReportRequested",
+      "InventoryCostChanged",
+    ],
   },
   {
     code: "waves-order",
@@ -63,7 +74,12 @@ export const OUTBOX_OPS_SERVICES = [
   {
     code: "waves-purchase",
     label: "采购服务",
-    topics: ["PurchaseInboundSettlementRequested", "PurchaseReturnSettlementRequested"],
+    topics: [
+      "PurchaseInboundSettlementRequested",
+      "PurchaseReturnSettlementRequested",
+      "PurchaseCostAdjusted",
+      "SettlementAdjustmentRequested",
+    ],
   },
   {
     code: "waves-logistics",

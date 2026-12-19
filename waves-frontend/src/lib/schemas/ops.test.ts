@@ -99,7 +99,10 @@ describe("ops schemas and helpers", () => {
       "ShipmentCompleted",
       "InventoryAvailableChanged",
       "GoodsListingChanged",
+      "TransferCompleted",
+      "PurchaseCostAdjusted",
     ])
+    expect(dltMap["waves-settlement"]).toContain("SettlementAdjustmentRequested")
     expect(dltMap["waves-order-sync"]).toEqual(["SellableInventoryReportRequested"])
   })
 })

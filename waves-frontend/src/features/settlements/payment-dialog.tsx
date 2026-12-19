@@ -19,7 +19,7 @@ import {
   PaymentDirectionLabels,
   SettlementDirectionLabels,
 } from "@/lib/schemas/common"
-import type { SettlementOrderResponse } from "@/lib/schemas/settlement"
+import { type SettlementOrderResponse, previewFxGainLoss } from "@/lib/schemas/settlement"
 import { formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo, useState } from "react"
@@ -59,6 +59,7 @@ export function PaymentDialog({
   const [amount, setAmount] = useState("")
   const [paidAt, setPaidAt] = useState("")
   const [channel, setChannel] = useState<PaymentChannel>("BANK_TRANSFER")
+  const [exchangeRate, setExchangeRate] = useState("")
   const [voucherNo, setVoucherNo] = useState("")
   const [remark, setRemark] = useState("")
   const [submitting, setSubmitting] = useState(false)
@@ -92,6 +93,7 @@ export function PaymentDialog({
     setPaymentCode(defaultPayCode())
     setPaidAt(defaultDateTimeLocal())
     setChannel("BANK_TRANSFER")
+    setExchangeRate("")
     setVoucherNo("")
     setRemark("")
     if (defaultOrder) {
@@ -138,13 +140,30 @@ export function PaymentDialog({
     activeOrder?.direction === "RECEIVABLE" ? ("RECEIPT" as const) : ("PAYMENT" as const)
 
   const amt = Number(amount)
+  const parsedRate = exchangeRate.trim() !== "" ? Number(exchangeRate) : null
+  const rateValid = parsedRate === null || (Number.isFinite(parsedRate) && parsedRate > 0)
+  const fxPreview = useMemo(() => {
+    if (!activeOrder || !Number.isFinite(amt) || amt <= 0) return null
+    const bookRate = Number(activeOrder.exchangeRate ?? 1)
+    const payRate =
+      parsedRate != null && Number.isFinite(parsedRate) && parsedRate > 0 ? parsedRate : bookRate
+    if (bookRate === payRate && (activeOrder.currencyCode ?? "CNY") === "CNY") return null
+    return previewFxGainLoss({
+      direction: activeOrder.direction,
+      amount: amt,
+      bookRate,
+      payRate,
+    })
+  }, [activeOrder, amt, parsedRate])
+
   const valid =
     paymentCode.trim() !== "" &&
     Boolean(activeOrder) &&
     paidAt.trim() !== "" &&
     Number.isFinite(amt) &&
     amt > 0 &&
-    amt <= remaining + 1e-6
+    amt <= remaining + 1e-6 &&
+    rateValid
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -162,6 +181,7 @@ export function PaymentDialog({
         channel,
         voucherNo: voucherNo.trim() || null,
         remark: remark.trim() || null,
+        exchangeRate: parsedRate,
       })
       toast.success(`已登记${PaymentDirectionLabels[derivedDirection]} ${paymentCode.trim()}`)
       onOpenChange(false)
@@ -261,20 +281,64 @@ export function PaymentDialog({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
+              id="pay-rate"
+              label={`实付汇率（可选，账面 ${activeOrder?.exchangeRate ?? 1}）`}
+              type="number"
+              min="0.000001"
+              step="0.000001"
+              value={exchangeRate}
+              onChange={setExchangeRate}
+              placeholder="留空默认取账面或当日汇率"
+            />
+            <Field
               id="pay-voucher"
               label="流水/凭证号"
               value={voucherNo}
               onChange={setVoucherNo}
               placeholder="可选"
             />
-            <Field
-              id="pay-remark"
-              label="备注"
-              value={remark}
-              onChange={setRemark}
-              placeholder="可选"
-            />
           </div>
+
+          <Field
+            id="pay-remark"
+            label="备注"
+            value={remark}
+            onChange={setRemark}
+            placeholder="可选"
+          />
+
+          {fxPreview && (
+            <div className="bg-b2-paper flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs">
+              <span>
+                账面折算本位币：
+                <strong className="font-mono">{fxPreview.bookAmountBase.toFixed(4)}</strong>
+              </span>
+              <span>
+                实付折算本位币：
+                <strong className="font-mono">{fxPreview.paidAmountBase.toFixed(4)}</strong>
+              </span>
+              <span
+                className={
+                  fxPreview.fxGainLossBase > 0
+                    ? "text-emerald-600"
+                    : fxPreview.fxGainLossBase < 0
+                      ? "text-destructive"
+                      : "text-muted-foreground"
+                }
+              >
+                汇兑损益：
+                <strong className="font-mono">
+                  {fxPreview.fxGainLossBase > 0 ? "+" : ""}
+                  {fxPreview.fxGainLossBase.toFixed(4)}
+                </strong>
+                {fxPreview.fxGainLossBase > 0
+                  ? "（收益）"
+                  : fxPreview.fxGainLossBase < 0
+                    ? "（损失）"
+                    : ""}
+              </span>
+            </div>
+          )}
 
           {error && (
             <div className="border-destructive/30 bg-destructive/5 text-destructive rounded-lg border px-3 py-2 text-sm">
