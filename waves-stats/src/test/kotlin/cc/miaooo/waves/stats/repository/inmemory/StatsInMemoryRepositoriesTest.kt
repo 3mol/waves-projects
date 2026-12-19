@@ -70,6 +70,8 @@ class StatsInMemoryRepositoriesTest {
         overview.deleteByDateRange(d1, d1)
         assertNull(overview.findByDate(d1))
         assertNotNull(overview.findByDate(d2))
+        overview.deleteAll()
+        assertEquals(0, overview.findByDateRange(d1, d2).size)
 
         val shop = InMemoryStatsDailyShopSalesRepository()
         shop.save(StatsDailyShopSales().apply { statDate = d1; salesPlatform = "AMAZON"; shopCode = "AMZ-1"; orderCount = 3 })
@@ -78,6 +80,8 @@ class StatsInMemoryRepositoriesTest {
         assertEquals(3, shop.findByKey(d1, "AMAZON", "AMZ-1")?.orderCount)
         shop.deleteByDateRange(d1, d1)
         assertEquals(1, shop.findByDateRange(d1, d2).size)
+        shop.deleteAll()
+        assertEquals(0, shop.findByDateRange(d1, d2).size)
 
         val sku = InMemoryStatsDailySkuSalesRepository()
         sku.save(StatsDailySkuSales().apply { statDate = d1; dimensionType = SkuDimensionType.PLATFORM_SKU; skuKey = "PSKU-1"; salesQty = 10 })
@@ -85,6 +89,9 @@ class StatsInMemoryRepositoriesTest {
         assertEquals(1, sku.findByDateRange(d1, d2, SkuDimensionType.PLATFORM_SKU).size)
         assertEquals(BigDecimal("40.00"), sku.findByKey(d1, SkuDimensionType.SKU, "SKU-1")?.cogsBase)
         sku.deleteByDateRange(d1, d2)
+        assertEquals(0, sku.findByDateRange(d1, d2, SkuDimensionType.SKU).size)
+        sku.save(StatsDailySkuSales().apply { statDate = d1; dimensionType = SkuDimensionType.SKU; skuKey = "SKU-2" })
+        sku.deleteAll()
         assertEquals(0, sku.findByDateRange(d1, d2, SkuDimensionType.SKU).size)
     }
 

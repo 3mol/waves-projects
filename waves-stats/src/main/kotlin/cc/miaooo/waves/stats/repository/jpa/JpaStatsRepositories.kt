@@ -34,9 +34,13 @@ interface SpringStatsDailyOverviewJpaRepository : JpaRepository<StatsDailyOvervi
         toDate: LocalDate,
     ): List<StatsDailyOverview>
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM StatsDailyOverview o WHERE o.statDate BETWEEN :fromDate AND :toDate")
     fun deleteByStatDateBetween(fromDate: LocalDate, toDate: LocalDate)
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM StatsDailyOverview")
+    fun deleteAllRows()
 }
 
 interface SpringStatsDailyShopSalesJpaRepository : JpaRepository<StatsDailyShopSales, Long> {
@@ -57,9 +61,13 @@ interface SpringStatsDailyShopSalesJpaRepository : JpaRepository<StatsDailyShopS
         salesPlatform: String,
     ): List<StatsDailyShopSales>
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM StatsDailyShopSales s WHERE s.statDate BETWEEN :fromDate AND :toDate")
     fun deleteByStatDateBetween(fromDate: LocalDate, toDate: LocalDate)
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM StatsDailyShopSales")
+    fun deleteAllRows()
 }
 
 interface SpringStatsDailySkuSalesJpaRepository : JpaRepository<StatsDailySkuSales, Long> {
@@ -75,9 +83,13 @@ interface SpringStatsDailySkuSalesJpaRepository : JpaRepository<StatsDailySkuSal
         dimensionType: SkuDimensionType,
     ): List<StatsDailySkuSales>
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM StatsDailySkuSales s WHERE s.statDate BETWEEN :fromDate AND :toDate")
     fun deleteByStatDateBetween(fromDate: LocalDate, toDate: LocalDate)
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM StatsDailySkuSales")
+    fun deleteAllRows()
 }
 
 interface SpringStatsInventoryValuationJpaRepository : JpaRepository<StatsInventoryValuationSnapshot, Long> {
@@ -89,6 +101,10 @@ interface SpringStatsInventoryValuationJpaRepository : JpaRepository<StatsInvent
     fun findAllByOrderByWarehouseCodeAscSkuCodeAsc(): List<StatsInventoryValuationSnapshot>
 
     fun findByWarehouseCodeOrderBySkuCodeAsc(warehouseCode: String): List<StatsInventoryValuationSnapshot>
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM StatsInventoryValuationSnapshot")
+    fun deleteAllRows()
 }
 
 @Repository
@@ -124,6 +140,10 @@ class JpaStatsDailyOverviewRepositoryAdapter(
     override fun deleteByDateRange(fromDate: LocalDate, toDate: LocalDate) {
         jpa.deleteByStatDateBetween(fromDate, toDate)
     }
+
+    override fun deleteAll() {
+        jpa.deleteAllRows()
+    }
 }
 
 @Repository
@@ -157,6 +177,10 @@ class JpaStatsDailyShopSalesRepositoryAdapter(
     override fun deleteByDateRange(fromDate: LocalDate, toDate: LocalDate) {
         jpa.deleteByStatDateBetween(fromDate, toDate)
     }
+
+    override fun deleteAll() {
+        jpa.deleteAllRows()
+    }
 }
 
 @Repository
@@ -181,6 +205,10 @@ class JpaStatsDailySkuSalesRepositoryAdapter(
 
     override fun deleteByDateRange(fromDate: LocalDate, toDate: LocalDate) {
         jpa.deleteByStatDateBetween(fromDate, toDate)
+    }
+
+    override fun deleteAll() {
+        jpa.deleteAllRows()
     }
 }
 
@@ -221,6 +249,6 @@ class JpaStatsInventoryValuationRepositoryAdapter(
     }
 
     override fun deleteAll() {
-        jpa.deleteAll()
+        jpa.deleteAllRows()
     }
 }

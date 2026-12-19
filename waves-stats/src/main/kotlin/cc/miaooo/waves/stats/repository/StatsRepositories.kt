@@ -21,6 +21,7 @@ interface StatsDailyOverviewRepository {
     fun findByDateRange(fromDate: LocalDate, toDate: LocalDate): List<StatsDailyOverview>
     fun save(entry: StatsDailyOverview): StatsDailyOverview
     fun deleteByDateRange(fromDate: LocalDate, toDate: LocalDate)
+    fun deleteAll()
 }
 
 interface StatsDailyShopSalesRepository {
@@ -32,6 +33,7 @@ interface StatsDailyShopSalesRepository {
     ): List<StatsDailyShopSales>
     fun save(entry: StatsDailyShopSales): StatsDailyShopSales
     fun deleteByDateRange(fromDate: LocalDate, toDate: LocalDate)
+    fun deleteAll()
 }
 
 interface StatsDailySkuSalesRepository {
@@ -43,6 +45,7 @@ interface StatsDailySkuSalesRepository {
     ): List<StatsDailySkuSales>
     fun save(entry: StatsDailySkuSales): StatsDailySkuSales
     fun deleteByDateRange(fromDate: LocalDate, toDate: LocalDate)
+    fun deleteAll()
 }
 
 interface StatsInventoryValuationRepository {
