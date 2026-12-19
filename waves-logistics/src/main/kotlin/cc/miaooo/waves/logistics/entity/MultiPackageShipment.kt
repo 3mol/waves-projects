@@ -50,6 +50,9 @@ class MultiPackageShipment : BaseEntity() {
     @Column(precision = 19, scale = 4)
     var freight: BigDecimal? = null
 
+    @Column(name = "currency_code", nullable = false, length = 16)
+    var currencyCode: String = "CNY"
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
         name = "multi_package_shipment_logistics_attribute",

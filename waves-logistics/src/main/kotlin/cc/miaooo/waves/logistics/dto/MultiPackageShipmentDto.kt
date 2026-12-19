@@ -30,6 +30,8 @@ data class CreateMultiPackageShipmentRequest(
 
     val weight: BigDecimal? = null,
 
+    val currencyCode: String = "CNY",
+
     val logisticsAttributes: List<String> = emptyList()
 )
 
@@ -60,6 +62,7 @@ data class MultiPackageShipmentResponse(
     val destinationZone: String,
     val weight: BigDecimal?,
     val freight: BigDecimal?,
+    val currencyCode: String = "CNY",
     val logisticsAttributes: List<String>,
     val status: ShipmentStatus,
     val boxes: List<MultiPackageShipmentBoxResponse>,

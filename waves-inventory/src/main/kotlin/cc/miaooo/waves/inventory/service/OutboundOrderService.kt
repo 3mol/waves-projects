@@ -6,6 +6,7 @@ import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.enum.InventoryQtyType
 import cc.miaooo.waves.common.enum.InventoryTxType
+import cc.miaooo.waves.common.enum.CostLedgerEntryType
 import cc.miaooo.waves.common.enum.OutboundOrderStatus
 import cc.miaooo.waves.common.enum.OutboundSourceType
 import cc.miaooo.waves.common.exception.BusinessException
@@ -17,18 +18,20 @@ import cc.miaooo.waves.inventory.entity.OutboundOrder
 import cc.miaooo.waves.inventory.entity.OutboundOrderItem
 import cc.miaooo.waves.inventory.repository.OutboundOrderRepository
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 @Service
 @Transactional
-class OutboundOrderService(
+class OutboundOrderService @Autowired constructor(
     private val warehouseService: WarehouseService,
     private val inventoryService: InventoryService,
     private val goodsFeignClient: GoodsFeignClient,
     private val outboundOrderRepository: OutboundOrderRepository,
     private val aggregateLockRegistry: AggregateLockRegistry,
+    private val inventoryCostCommandHandler: InventoryCostCommandHandler? = null,
 ) {
 
     private val log = LoggerFactory.getLogger(OutboundOrderService::class.java)
@@ -54,7 +57,14 @@ class OutboundOrderService(
             sourceType = request.sourceType
             sourceCode = request.sourceCode
             status = OutboundOrderStatus.PROCESSING
-            items = request.items.map { OutboundOrderItem(it.skuCode, it.quantity) }.toMutableList()
+            items = request.items.map {
+                OutboundOrderItem(it.skuCode, it.quantity).apply {
+                    unitCostBase = it.unitCostBase
+                    totalCostBase = it.totalCostBase
+                    currencyCode = it.currencyCode
+                    exchangeRate = it.exchangeRate
+                }
+            }.toMutableList()
         }
 
         // SALES_ORDER / TRANSFER 类型：创建即锁定库存。
@@ -176,6 +186,30 @@ class OutboundOrderService(
                         item.confirmedQuantity = item.quantity
                         confirmed.add(item)
                     }
+                    order.items.forEachIndexed { idx, item ->
+                        if (order.sourceType == OutboundSourceType.SALES_ORDER) {
+                            inventoryCostCommandHandler?.recordOutboundCost(
+                                warehouseCode = order.warehouseCode,
+                                skuCode = item.skuCode,
+                                quantity = item.quantity,
+                                entryType = CostLedgerEntryType.SALES_OUTBOUND,
+                                sourceDocType = "OUTBOUND_ORDER",
+                                sourceDocCode = order.outboundOrderCode,
+                                idempotencyKey = "OB:${order.outboundOrderCode}:$idx:${item.skuCode}:SALES_OUTBOUND",
+                            )
+                        } else {
+                            inventoryCostCommandHandler?.recordTransferOutCost(
+                                fromWarehouseCode = order.warehouseCode,
+                                toWarehouseCode = "",
+                                transferOrderCode = order.sourceCode,
+                                shipmentCode = order.sourceCode.ifBlank { order.outboundOrderCode },
+                                outboundOrderCode = order.outboundOrderCode,
+                                skuCode = item.skuCode,
+                                quantity = item.quantity,
+                                idempotencyKey = "OB:${order.outboundOrderCode}:$idx:${item.skuCode}:TRANSFER_OUT",
+                            )
+                        }
+                    }
                 } catch (e: Exception) {
                     rollbackConfirmedItems(order, confirmed, InventoryQtyType.LOCKED)
                     throw e
@@ -188,7 +222,7 @@ class OutboundOrderService(
                     InventoryQtyType.AVAILABLE, BusinessException.INSUFFICIENT_AVAILABLE, "可用库存"
                 )
                 val txType = if (order.sourceType == OutboundSourceType.PURCHASE_RETURN) {
-                    InventoryTxType.TRANSFER_OUT
+                    InventoryTxType.PURCHASE_RETURN_OUT
                 } else {
                     InventoryTxType.ADJUSTMENT
                 }
@@ -205,6 +239,32 @@ class OutboundOrderService(
                         )
                         item.confirmedQuantity = item.quantity
                         confirmed.add(item)
+                    }
+                    order.items.forEachIndexed { idx, item ->
+                        if (order.sourceType == OutboundSourceType.PURCHASE_RETURN) {
+                            inventoryCostCommandHandler?.recordPurchaseReturnCost(
+                                warehouseCode = order.warehouseCode,
+                                skuCode = item.skuCode,
+                                quantity = item.quantity,
+                                sourceDocType = "OUTBOUND_ORDER",
+                                sourceDocCode = order.outboundOrderCode,
+                                idempotencyKey = "OB:${order.outboundOrderCode}:$idx:${item.skuCode}:PURCHASE_RETURN_OUT",
+                                unitCostBase = item.unitCostBase,
+                                totalCostBase = item.totalCostBase,
+                                currencyCode = item.currencyCode,
+                                exchangeRate = item.exchangeRate,
+                            )
+                        } else {
+                            inventoryCostCommandHandler?.recordOutboundCost(
+                                warehouseCode = order.warehouseCode,
+                                skuCode = item.skuCode,
+                                quantity = item.quantity,
+                                entryType = CostLedgerEntryType.STOCK_ADJUST_OUT,
+                                sourceDocType = "OUTBOUND_ORDER",
+                                sourceDocCode = order.outboundOrderCode,
+                                idempotencyKey = "OB:${order.outboundOrderCode}:$idx:${item.skuCode}:STOCK_ADJUST_OUT",
+                            )
+                        }
                     }
                 } catch (e: Exception) {
                     rollbackConfirmedItems(order, confirmed, InventoryQtyType.AVAILABLE)
@@ -224,7 +284,12 @@ class OutboundOrderService(
      * 与 confirm 同把单据锁串行（#81）：并发分批交运对 confirmedQuantity 的
      * 读-改-写与「超待发量」校验同样存在 check-then-act 竞态。
      */
-    fun confirmPartial(code: String, items: List<cc.miaooo.waves.common.dto.SkuQty>): OutboundOrderResponse =
+    fun confirmPartial(
+        code: String,
+        items: List<cc.miaooo.waves.common.dto.SkuQty>,
+        shipmentCode: String? = null,
+        destinationWarehouseCode: String? = null,
+    ): OutboundOrderResponse =
         aggregateLockRegistry.withCodeLock(code) {
             val order = findByCode(code)
                 ?: throw BusinessException(BusinessException.OB_NOT_FOUND, "出库单不存在: $code")
@@ -265,7 +330,20 @@ class OutboundOrderService(
                 referenceCode = order.outboundOrderCode,
                 referenceType = "OUTBOUND_ORDER"
             )
+            val beforeConfirmed = oi.confirmedQuantity
             oi.confirmedQuantity += sq.quantity
+            val effectiveShipmentCode = shipmentCode?.takeIf { it.isNotBlank() }
+                ?: order.sourceCode.ifBlank { order.outboundOrderCode }
+            inventoryCostCommandHandler?.recordTransferOutCost(
+                fromWarehouseCode = order.warehouseCode,
+                toWarehouseCode = destinationWarehouseCode.orEmpty(),
+                transferOrderCode = order.sourceCode,
+                shipmentCode = effectiveShipmentCode,
+                outboundOrderCode = order.outboundOrderCode,
+                skuCode = sq.skuCode,
+                quantity = sq.quantity,
+                idempotencyKey = "OB:${order.outboundOrderCode}:PARTIAL:$effectiveShipmentCode:${sq.skuCode}:$beforeConfirmed:${oi.confirmedQuantity}",
+            )
         }
 
         // 全部明细确认完毕 → 整单 CONFIRMED
@@ -382,7 +460,7 @@ class OutboundOrderService(
                     qtyType = qtyType,
                     delta = item.quantity,
                     referenceCode = order.outboundOrderCode,
-                    referenceType = "OUTBOUND_ORDER"
+                    referenceType = "OUTBOUND_ORDER_ROLLBACK"
                 )
             }.onFailure {
                 log.warn(
@@ -421,7 +499,11 @@ class OutboundOrderService(
                 OutboundOrderItemResponse(
                     skuCode = it.skuCode,
                     quantity = it.quantity,
-                    confirmedQuantity = it.confirmedQuantity
+                    confirmedQuantity = it.confirmedQuantity,
+                    unitCostBase = it.unitCostBase,
+                    totalCostBase = it.totalCostBase,
+                    currencyCode = it.currencyCode,
+                    exchangeRate = it.exchangeRate,
                 )
             }
         )

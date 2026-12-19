@@ -21,6 +21,8 @@ data class CreateShipmentRequest(
 
     val weight: BigDecimal? = null,
 
+    val currencyCode: String = "CNY",
+
     val logisticsAttributes: List<String> = emptyList()
 )
 
@@ -45,6 +47,7 @@ data class ShipmentResponse(
     val trackingNo: String,
     val status: ShipmentStatus,
     val freight: BigDecimal?,
+    val currencyCode: String = "CNY",
     val destinationCountry: String,
     val destinationZone: String,
     val weight: BigDecimal?,

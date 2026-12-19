@@ -299,6 +299,8 @@ class ShipmentServiceTest {
         verify(eventPublisher, times(1)).publish(captor.capture() ?: dummySettlementEvent())
         assertThat(captor.value.payload.amount).isEqualByComparingTo(BigDecimal("25.50"))
         assertThat(captor.value.payload.counterpartyCode).isEqualTo("CH-1")
+        assertThat(captor.value.payload.currencyCode).isEqualTo("CNY")
+        assertThat(captor.value.payload.amountBase).isEqualByComparingTo(BigDecimal("25.50"))
     }
 
     @Test
