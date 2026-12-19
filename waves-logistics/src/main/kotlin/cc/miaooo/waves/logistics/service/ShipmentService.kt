@@ -83,6 +83,7 @@ class ShipmentService(
             destinationCountry = request.destinationCountry
             destinationZone = request.destinationZone
             weight = request.weight
+            currencyCode = request.currencyCode.trim().uppercase().ifEmpty { "CNY" }
             logisticsAttributes = request.logisticsAttributes.toMutableList()
         }
 
@@ -162,6 +163,7 @@ class ShipmentService(
     private fun generateFreightSettlement(shipment: Shipment) {
         val freight = shipment.freight ?: return
         if (freight.compareTo(BigDecimal.ZERO) <= 0) return
+        val normalizedCurrency = shipment.currencyCode.trim().uppercase().ifEmpty { "CNY" }
         val payload = SettlementItemPayload(
             itemCode = "SI-SHP-${shipment.shipmentCode}",
             direction = SettlementDirection.PAYABLE,
@@ -173,6 +175,9 @@ class ShipmentService(
             quantity = shipment.weight,
             unitPrice = null,
             remark = "运单完成自动生成: ${shipment.shipmentCode}",
+            currencyCode = normalizedCurrency,
+            exchangeRate = BigDecimal.ONE,
+            amountBase = if (normalizedCurrency == "CNY") freight else null,
         )
         val event = ShipmentFreightSettlementRequested(shipment.shipmentCode, payload)
         if (eventPublisher.isTransactional) {
@@ -263,6 +268,7 @@ class ShipmentService(
         trackingNo = s.trackingNo,
         status = s.status,
         freight = s.freight?.setScale(2, RoundingMode.HALF_UP),
+        currencyCode = s.currencyCode,
         destinationCountry = s.destinationCountry,
         destinationZone = s.destinationZone,
         weight = s.weight?.setScale(2, RoundingMode.HALF_UP),

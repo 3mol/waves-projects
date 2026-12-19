@@ -88,7 +88,11 @@ class TransferEventCommandExecutor(
                 .map { (sku, list) -> SkuQty(sku, list.sumOf { it.quantity }) }
             inventoryFeignClient.confirmPartialOutboundOrder(
                 outboundOrderCode,
-                ConfirmPartialRequest(merged),
+                ConfirmPartialRequest(
+                    items = merged,
+                    shipmentCode = shipmentCode,
+                    destinationWarehouseCode = order.toWarehouseCode,
+                ),
             ).unwrapOrThrow()
         }
 

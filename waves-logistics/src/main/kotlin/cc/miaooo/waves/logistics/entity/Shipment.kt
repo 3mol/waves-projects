@@ -47,6 +47,9 @@ class Shipment : BaseEntity() {
     @Column(precision = 19, scale = 4)
     var freight: BigDecimal? = null
 
+    @Column(name = "currency_code", nullable = false, length = 16)
+    var currencyCode: String = "CNY"
+
     @Column(name = "destination_country", nullable = false)
     var destinationCountry: String = ""
 

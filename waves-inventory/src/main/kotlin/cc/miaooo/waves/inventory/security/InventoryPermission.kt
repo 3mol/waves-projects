@@ -24,6 +24,10 @@ enum class InventoryPermission(
     SHOP_RULE_WRITE("inventory:shop_rule:write", "管理店铺库存规则", group = "店铺库存规则"),
     CHANNEL_READ("inventory:channel:read", "查看渠道中央/逻辑/可售库存", group = "渠道库存"),
     CHANNEL_RECONCILE("inventory:channel:reconcile", "触发渠道库存重算与对账", group = "渠道库存"),
+    COST_READ("inventory:cost:read", "查看存货成本台账与快照", group = "存货成本"),
+    COST_ADJUST("inventory:cost:adjust", "执行存货成本红冲蓝减与重估", group = "存货成本"),
+    COST_RECALCULATE("inventory:cost:recalculate", "重放成本投影与月结关账", group = "存货成本"),
+    COST_AUDIT("inventory:cost:audit", "查看与验签存货成本审计链", group = "存货成本"),
 }
 
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)

@@ -284,9 +284,15 @@ class TransferDomainEventConsumerTxTest {
         assertEquals(TransferStatus.IN_TRANSIT, orderRepo.findByCode("TO-1")!!.status)
         assertEquals(TransferStatus.IN_TRANSIT, orderRepo.findByCode("TO-2")!!.status)
         verify(inventoryFeignClient, times(1))
-            .confirmPartialOutboundOrder("OB-TO-TO-1", ConfirmPartialRequest(listOf(SkuQty("SKU-1", 6))))
+            .confirmPartialOutboundOrder(
+                "OB-TO-TO-1",
+                ConfirmPartialRequest(listOf(SkuQty("SKU-1", 6)), shipmentCode = "MPS-1", destinationWarehouseCode = "WH-B"),
+            )
         verify(inventoryFeignClient, times(1))
-            .confirmPartialOutboundOrder("OB-TO-TO-2", ConfirmPartialRequest(listOf(SkuQty("SKU-2", 4))))
+            .confirmPartialOutboundOrder(
+                "OB-TO-TO-2",
+                ConfirmPartialRequest(listOf(SkuQty("SKU-2", 4)), shipmentCode = "MPS-1", destinationWarehouseCode = "WH-B"),
+            )
     }
 
     @Test
