@@ -5,6 +5,7 @@ import {
   ArrowLeftRight,
   BookOpen,
   Boxes,
+  LayoutDashboard,
   ListTodo,
   type LucideIcon,
   Package,
@@ -42,6 +43,17 @@ export interface NavSection {
 }
 
 export const navSections: NavSection[] = [
+  {
+    title: "概览",
+    groups: [
+      {
+        label: "经营看板",
+        icon: LayoutDashboard,
+        prefix: "/dashboard",
+        children: [{ label: "经营总览", to: "/dashboard", permission: "stats:dashboard:read" }],
+      },
+    ],
+  },
   {
     title: "商品与订单",
     groups: [
