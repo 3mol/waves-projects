@@ -1,5 +1,6 @@
 import { z } from "zod"
 import {
+  CounterpartyTypeSchema,
   PurchaseOrderStatusSchema,
   PurchaseReturnStatusSchema,
   ReceiveOrderStatusSchema,
@@ -15,6 +16,10 @@ export const PurchaseOrderItemResponseSchema = z
     quantity: z.number(),
     unitPrice: BigDecimal,
     receivedQuantity: z.number(),
+    unitPriceExclTax: BigDecimal.optional(),
+    unitTaxAmount: BigDecimal.optional(),
+    allocatedExtraCostBase: BigDecimal.optional(),
+    landedUnitCostBase: BigDecimal.optional(),
   })
   .strict()
 export type PurchaseOrderItem = z.infer<typeof PurchaseOrderItemResponseSchema>
@@ -27,6 +32,13 @@ export const PurchaseOrderResponseSchema = z
     status: PurchaseOrderStatusSchema,
     totalAmount: BigDecimal,
     items: z.array(PurchaseOrderItemResponseSchema),
+    currencyCode: z.string().optional(),
+    exchangeRate: BigDecimal.optional(),
+    taxIncluded: z.boolean().optional(),
+    taxRate: BigDecimal.optional(),
+    goodsAmountExclTax: BigDecimal.optional(),
+    taxAmount: BigDecimal.optional(),
+    extraCostTotalBase: BigDecimal.optional(),
   })
   .strict()
 export type PurchaseOrderResponse = z.infer<typeof PurchaseOrderResponseSchema>
@@ -42,11 +54,19 @@ export type CreatePurchaseOrderRequest = {
   purchaseOrderCode: string
   supplierCode: string
   items: PurchaseOrderItemRequest[]
+  currencyCode?: string
+  exchangeRate?: number | null
+  taxIncluded?: boolean
+  taxRate?: number
 }
 
 export type UpdatePurchaseOrderRequest = {
   supplierCode: string
   items: PurchaseOrderItemRequest[]
+  currencyCode?: string
+  exchangeRate?: number | null
+  taxIncluded?: boolean
+  taxRate?: number
 }
 
 // 收货单
@@ -182,3 +202,188 @@ export const PurchaseSummaryAnalysisSchema = z
   })
   .strict()
 export type PurchaseSummaryAnalysis = z.infer<typeof PurchaseSummaryAnalysisSchema>
+
+// 阶段 3 第 3 站：采购附加费用与价差调账
+export const CostAllocationMethodSchema = z.enum(["BY_AMOUNT", "BY_QUANTITY", "BY_WEIGHT"])
+export type CostAllocationMethod = z.infer<typeof CostAllocationMethodSchema>
+export const CostAllocationMethodLabels: Record<CostAllocationMethod, string> = {
+  BY_AMOUNT: "按未税货款分摊",
+  BY_QUANTITY: "按数量分摊",
+  BY_WEIGHT: "按自定义权重分摊",
+}
+
+export const PurchaseCostChargeStatusSchema = z.enum(["DRAFT", "POSTED", "REVERSED"])
+export type PurchaseCostChargeStatus = z.infer<typeof PurchaseCostChargeStatusSchema>
+export const PurchaseCostChargeStatusLabels: Record<PurchaseCostChargeStatus, string> = {
+  DRAFT: "草稿",
+  POSTED: "已过账",
+  REVERSED: "已红冲",
+}
+
+export const PurchasePriceAdjustmentStatusSchema = z.enum(["DRAFT", "POSTED", "CANCELLED"])
+export type PurchasePriceAdjustmentStatus = z.infer<typeof PurchasePriceAdjustmentStatusSchema>
+export const PurchasePriceAdjustmentStatusLabels: Record<PurchasePriceAdjustmentStatus, string> = {
+  DRAFT: "草稿",
+  POSTED: "已过账",
+  CANCELLED: "已取消",
+}
+
+export const PurchaseCostChargeAllocationResponseSchema = z
+  .object({
+    skuCode: z.string(),
+    weightBasis: BigDecimal,
+    allocatedAmountBase: BigDecimal,
+  })
+  .strict()
+export type PurchaseCostChargeAllocation = z.infer<
+  typeof PurchaseCostChargeAllocationResponseSchema
+>
+
+export const PurchaseCostChargeResponseSchema = z
+  .object({
+    id: z.number().nullable(),
+    chargeCode: z.string(),
+    purchaseOrderCode: z.string(),
+    receiveOrderCode: z.string().nullable(),
+    costItemType: z.string(),
+    allocationMethod: CostAllocationMethodSchema,
+    capitalizable: z.boolean(),
+    currencyCode: z.string(),
+    exchangeRate: BigDecimal,
+    amount: BigDecimal,
+    amountBase: BigDecimal,
+    counterpartyType: CounterpartyTypeSchema,
+    counterpartyCode: z.string(),
+    generateSettlement: z.boolean(),
+    status: PurchaseCostChargeStatusSchema,
+    reversedChargeCode: z.string().nullable(),
+    reason: z.string().nullable(),
+    operatorId: z.string().nullable(),
+    postedAt: z.string().nullable(),
+    allocations: z.array(PurchaseCostChargeAllocationResponseSchema),
+  })
+  .strict()
+export type PurchaseCostChargeResponse = z.infer<typeof PurchaseCostChargeResponseSchema>
+export const PurchaseCostChargePageSchema = pageSchema(PurchaseCostChargeResponseSchema)
+
+export const PurchaseCostChargeAllocationPreviewResponseSchema = z
+  .object({
+    purchaseOrderCode: z.string(),
+    receiveOrderCode: z.string().nullable(),
+    allocationMethod: CostAllocationMethodSchema,
+    currencyCode: z.string(),
+    exchangeRate: BigDecimal,
+    amount: BigDecimal,
+    amountBase: BigDecimal,
+    totalWeightBasis: BigDecimal,
+    allocations: z.array(PurchaseCostChargeAllocationResponseSchema),
+  })
+  .strict()
+export type PurchaseCostChargeAllocationPreviewResponse = z.infer<
+  typeof PurchaseCostChargeAllocationPreviewResponseSchema
+>
+
+export type CostAllocationWeightRequest = {
+  skuCode: string
+  weight: number
+}
+
+export type PreviewPurchaseCostChargeRequest = {
+  purchaseOrderCode: string
+  receiveOrderCode?: string | null
+  allocationMethod: CostAllocationMethod
+  amount: number
+  currencyCode?: string
+  exchangeRate?: number | null
+  weights?: CostAllocationWeightRequest[]
+}
+
+export type CreatePurchaseCostChargeRequest = {
+  chargeCode: string
+  purchaseOrderCode: string
+  receiveOrderCode?: string | null
+  costItemType: string
+  allocationMethod: CostAllocationMethod
+  capitalizable?: boolean
+  currencyCode?: string
+  exchangeRate?: number | null
+  amount: number
+  counterpartyType: "SUPPLIER" | "LOGISTICS"
+  counterpartyCode: string
+  generateSettlement?: boolean
+  reason?: string | null
+  weights?: CostAllocationWeightRequest[]
+}
+
+export type ReversePurchaseCostChargeRequest = {
+  reason: string
+}
+
+export const PurchaseCostAdjustmentTypeSchema = z.enum([
+  "RED_REVERSAL",
+  "BLUE_DEDUCTION",
+  "BLUE_SUPPLEMENT",
+  "MANUAL_REVALUATION",
+])
+export const PurchaseCostAdjustmentModeSchema = z.enum([
+  "PROSPECTIVE_CURRENT",
+  "RETROACTIVE_REPLAY",
+])
+
+export const PurchasePriceAdjustmentItemResponseSchema = z
+  .object({
+    skuCode: z.string(),
+    originalQty: z.number(),
+    adjustQty: z.number(),
+    deltaUnitPrice: BigDecimal.nullable(),
+    deltaAmount: BigDecimal,
+    deltaCostBase: BigDecimal,
+  })
+  .strict()
+export type PurchasePriceAdjustmentItemResponse = z.infer<
+  typeof PurchasePriceAdjustmentItemResponseSchema
+>
+
+export const PurchasePriceAdjustmentResponseSchema = z
+  .object({
+    id: z.number().nullable(),
+    adjustmentCode: z.string(),
+    purchaseOrderCode: z.string(),
+    receiveOrderCode: z.string(),
+    warehouseCode: z.string(),
+    adjustmentType: PurchaseCostAdjustmentTypeSchema,
+    snapshotMode: PurchaseCostAdjustmentModeSchema,
+    adjustSettlement: z.boolean(),
+    currencyCode: z.string(),
+    exchangeRate: BigDecimal,
+    totalDeltaAmount: BigDecimal,
+    totalDeltaCostBase: BigDecimal,
+    reasonCode: z.string(),
+    reasonDetail: z.string(),
+    status: PurchasePriceAdjustmentStatusSchema,
+    operatorId: z.string().nullable(),
+    postedAt: z.string().nullable(),
+    items: z.array(PurchasePriceAdjustmentItemResponseSchema),
+  })
+  .strict()
+export type PurchasePriceAdjustmentResponse = z.infer<typeof PurchasePriceAdjustmentResponseSchema>
+export const PurchasePriceAdjustmentPageSchema = pageSchema(PurchasePriceAdjustmentResponseSchema)
+
+export type PurchasePriceAdjustmentItemRequest = {
+  skuCode: string
+  adjustQty?: number
+  deltaUnitPrice?: number | null
+  deltaAmount: number
+  deltaCostBase: number
+}
+
+export type CreatePurchasePriceAdjustmentRequest = {
+  adjustmentCode: string
+  receiveOrderCode: string
+  adjustmentType: "RED_REVERSAL" | "BLUE_DEDUCTION" | "BLUE_SUPPLEMENT"
+  snapshotMode?: "PROSPECTIVE_CURRENT" | "RETROACTIVE_REPLAY"
+  adjustSettlement?: boolean
+  reasonCode: string
+  reasonDetail: string
+  items: PurchasePriceAdjustmentItemRequest[]
+}

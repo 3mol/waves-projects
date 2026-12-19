@@ -135,12 +135,37 @@ function SettlementOrderDetailPage() {
           <B2Badge status={data.direction} labels={SettlementDirectionLabels} />
         </InfoCard>
         <InfoCard label="对手方编码">{data.counterpartyCode}</InfoCard>
+        <InfoCard label="币种 / 汇率">
+          <span className="font-mono text-xs">
+            {data.currencyCode ?? "CNY"} · {data.exchangeRate ?? 1}
+          </span>
+        </InfoCard>
         <InfoCard label="账期">
           {formatDate(data.periodStart)} ~ {formatDate(data.periodEnd)}
         </InfoCard>
-        <InfoCard label="总金额">{formatMoney(data.totalAmount)}</InfoCard>
-        <InfoCard label="已结金额">{formatMoney(data.paidAmount)}</InfoCard>
-        <InfoCard label="未结余额">{formatMoney(remaining)}</InfoCard>
+        <InfoCard label="到期日">{data.dueDate ? formatDate(data.dueDate) : "—"}</InfoCard>
+        <InfoCard label="原币总金额">{formatMoney(data.totalAmount)}</InfoCard>
+        <InfoCard label="本位币总额">
+          {formatMoney(data.totalAmountBase ?? data.totalAmount)}
+        </InfoCard>
+        <InfoCard label="已结 / 未结">
+          <span className="font-mono text-xs">
+            {formatMoney(data.paidAmount)} / {formatMoney(remaining)}
+          </span>
+        </InfoCard>
+        <InfoCard label="累计汇兑损益">
+          {(() => {
+            const fx = Number(data.fxGainLossBase ?? 0)
+            return (
+              <span
+                className={`font-mono ${fx > 0 ? "text-emerald-600" : fx < 0 ? "text-destructive" : ""}`}
+              >
+                {fx > 0 ? "+" : ""}
+                {formatMoney(fx)}
+              </span>
+            )
+          })()}
+        </InfoCard>
         <InfoCard label="确认时间">{formatDateTime(data.confirmedAt) || "—"}</InfoCard>
         <InfoCard label="对账 / 关闭时间">
           {formatDateTime(data.closedAt) || formatDateTime(data.reconciledAt) || "—"}
@@ -231,9 +256,30 @@ function SettlementOrderDetailPage() {
           },
           {
             key: "amount",
-            header: "金额",
+            header: "原币金额",
             className: "text-right",
             cell: (p) => <span className="font-mono">{formatMoney(p.amount)}</span>,
+          },
+          {
+            key: "exchangeRate",
+            header: "实付汇率",
+            className: "text-right",
+            cell: (p) => <span className="font-mono text-xs">{p.exchangeRate ?? "—"}</span>,
+          },
+          {
+            key: "fxGainLossBase",
+            header: "汇兑损益",
+            className: "text-right",
+            cell: (p) => {
+              const fx = Number(p.fxGainLossBase ?? 0)
+              return (
+                <span
+                  className={`font-mono text-xs ${fx > 0 ? "text-emerald-600" : fx < 0 ? "text-destructive" : "text-muted-foreground"}`}
+                >
+                  {fx === 0 ? "—" : `${fx > 0 ? "+" : ""}${formatMoney(fx)}`}
+                </span>
+              )
+            },
           },
           {
             key: "paidAt",

@@ -2,6 +2,8 @@ import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
 import { SettlementOrderDialog } from "@/features/settlements/settlement-order-dialog"
+import { ApiError } from "@/lib/api/client"
+import { createExportTask } from "@/lib/api/task"
 import { useSettlementOrderList, useSettlementOrderStats } from "@/lib/queries/use-settlement"
 import {
   CounterpartyTypeLabels,
@@ -12,6 +14,7 @@ import type { SettlementOrderResponse } from "@/lib/schemas/settlement"
 import { formatDate, formatMoney } from "@/lib/utils"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
+import { toast } from "sonner"
 
 export const Route = createFileRoute("/_authed/settlements/settlement-orders/")({
   component: SettlementOrderListPage,
@@ -37,6 +40,7 @@ function SettlementOrderListPage() {
   const [statusFilter, setStatusFilter] = useState(0)
   const [directionFilter, setDirectionFilter] = useState(0)
   const [createOpen, setCreateOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   const statuses = STATUS_FILTERS[statusFilter]?.statuses
   const direction = DIRECTION_FILTERS[directionFilter]?.direction
@@ -56,6 +60,22 @@ function SettlementOrderListPage() {
   function handleDirectionChange(idx: number) {
     setDirectionFilter(idx)
     setPage(0)
+  }
+
+  async function handleExport() {
+    setExporting(true)
+    try {
+      const params: Record<string, string> = {}
+      if (direction) params.direction = direction
+      if (statuses?.length === 1) params.status = statuses[0]
+      const task = await createExportTask("exporter.settlement.orders", params)
+      toast.success(`已创建导出任务 ${task.taskCode}`)
+      await navigate({ to: "/tasks" })
+    } catch (e) {
+      toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
+    } finally {
+      setExporting(false)
+    }
   }
 
   const s = stats.data
@@ -87,11 +107,24 @@ function SettlementOrderListPage() {
       <B2PageHeader
         title="结算单"
         actions={
-          <PermissionGate permission="settlement:order:write">
-            <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
-              新建结算单
-            </Button>
-          </PermissionGate>
+          <div className="flex items-center gap-2">
+            <PermissionGate permission="settlement:report:export">
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-lg"
+                disabled={exporting}
+                onClick={handleExport}
+              >
+                {exporting ? "导出中..." : "异步导出"}
+              </Button>
+            </PermissionGate>
+            <PermissionGate permission="settlement:order:write">
+              <Button size="sm" className="rounded-lg" onClick={() => setCreateOpen(true)}>
+                新建结算单
+              </Button>
+            </PermissionGate>
+          </div>
         }
       />
 
@@ -154,15 +187,54 @@ function SettlementOrderListPage() {
           },
           {
             key: "totalAmount",
-            header: "总金额",
+            header: "原币金额",
             className: "text-right",
-            cell: (so) => <span className="font-mono">{formatMoney(so.totalAmount)}</span>,
+            cell: (so) => (
+              <span className="font-mono">
+                {so.currencyCode && so.currencyCode !== "CNY" ? `${so.currencyCode} ` : ""}
+                {formatMoney(so.totalAmount)}
+              </span>
+            ),
+          },
+          {
+            key: "totalAmountBase",
+            header: "本位币金额",
+            className: "text-right",
+            cell: (so) => (
+              <span className="font-mono">
+                {so.totalAmountBase != null
+                  ? formatMoney(so.totalAmountBase)
+                  : formatMoney(so.totalAmount)}
+              </span>
+            ),
           },
           {
             key: "paidAmount",
             header: "已结金额",
             className: "text-right",
             cell: (so) => <span className="font-mono">{formatMoney(so.paidAmount)}</span>,
+          },
+          {
+            key: "fxGainLossBase",
+            header: "汇兑损益",
+            className: "text-right",
+            cell: (so) => {
+              const fx = Number(so.fxGainLossBase ?? 0)
+              return (
+                <span
+                  className={`font-mono text-xs ${fx > 0 ? "text-emerald-600" : fx < 0 ? "text-destructive" : "text-muted-foreground"}`}
+                >
+                  {fx === 0 ? "—" : `${fx > 0 ? "+" : ""}${formatMoney(fx)}`}
+                </span>
+              )
+            },
+          },
+          {
+            key: "dueDate",
+            header: "到期日",
+            cell: (so) => (
+              <span className="font-mono text-xs">{so.dueDate ? formatDate(so.dueDate) : "—"}</span>
+            ),
           },
           {
             key: "status",

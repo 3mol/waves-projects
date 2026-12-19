@@ -1,12 +1,23 @@
 import { type Page, type StatusStats, StatusStatsSchema } from "@/lib/schemas/common"
 import {
+  type CreatePurchaseCostChargeRequest,
   type CreatePurchaseOrderRequest,
+  type CreatePurchasePriceAdjustmentRequest,
   type CreatePurchaseReturnRequest,
   type CreateReceiveOrderRequest,
   type CreateSupplierRequest,
+  type PreviewPurchaseCostChargeRequest,
+  type PurchaseCostChargeAllocationPreviewResponse,
+  PurchaseCostChargeAllocationPreviewResponseSchema,
+  PurchaseCostChargePageSchema,
+  type PurchaseCostChargeResponse,
+  PurchaseCostChargeResponseSchema,
   PurchaseOrderPageSchema,
   type PurchaseOrderResponse,
   PurchaseOrderResponseSchema,
+  PurchasePriceAdjustmentPageSchema,
+  type PurchasePriceAdjustmentResponse,
+  PurchasePriceAdjustmentResponseSchema,
   PurchaseReturnPageSchema,
   type PurchaseReturnResponse,
   PurchaseReturnResponseSchema,
@@ -15,6 +26,7 @@ import {
   ReceiveOrderPageSchema,
   type ReceiveOrderResponse,
   ReceiveOrderResponseSchema,
+  type ReversePurchaseCostChargeRequest,
   type SkuPurchaseAnalysis,
   SkuPurchaseAnalysisListSchema,
   SupplierPageSchema,
@@ -203,4 +215,89 @@ export function getPurchaseAnalysisBySupplier(): Promise<SupplierPurchaseAnalysi
 
 export function getPurchaseAnalysisBySku(): Promise<SkuPurchaseAnalysis[]> {
   return apiGet("/purchase-analysis/by-sku", SkuPurchaseAnalysisListSchema)
+}
+
+// ---- 采购附加费用与价差调账 ----
+
+export function listPurchaseCostCharges(
+  page = 0,
+  size = 20,
+  params?: { purchaseOrderCode?: string; status?: string },
+): Promise<Page<PurchaseCostChargeResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (params?.purchaseOrderCode?.trim())
+    qs.set("purchaseOrderCode", params.purchaseOrderCode.trim())
+  if (params?.status?.trim()) qs.set("status", params.status.trim())
+  return apiGet(`/purchase-cost/charges?${qs}`, PurchaseCostChargePageSchema)
+}
+
+export function previewPurchaseCostCharge(
+  body: PreviewPurchaseCostChargeRequest,
+): Promise<PurchaseCostChargeAllocationPreviewResponse> {
+  return apiPost(
+    "/purchase-cost/charges/preview",
+    PurchaseCostChargeAllocationPreviewResponseSchema,
+    body,
+  )
+}
+
+export function createPurchaseCostCharge(
+  body: CreatePurchaseCostChargeRequest,
+): Promise<PurchaseCostChargeResponse> {
+  return apiPost("/purchase-cost/charges", PurchaseCostChargeResponseSchema, body)
+}
+
+export function postPurchaseCostCharge(chargeCode: string): Promise<PurchaseCostChargeResponse> {
+  return apiPost(
+    `/purchase-cost/charges/code/${encodeURIComponent(chargeCode)}/post`,
+    PurchaseCostChargeResponseSchema,
+  )
+}
+
+export function reversePurchaseCostCharge(
+  chargeCode: string,
+  body: ReversePurchaseCostChargeRequest,
+): Promise<PurchaseCostChargeResponse> {
+  return apiPost(
+    `/purchase-cost/charges/code/${encodeURIComponent(chargeCode)}/reverse`,
+    PurchaseCostChargeResponseSchema,
+    body,
+  )
+}
+
+export function listPurchasePriceAdjustments(
+  page = 0,
+  size = 20,
+  params?: { purchaseOrderCode?: string; receiveOrderCode?: string; status?: string },
+): Promise<Page<PurchasePriceAdjustmentResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (params?.purchaseOrderCode?.trim())
+    qs.set("purchaseOrderCode", params.purchaseOrderCode.trim())
+  if (params?.receiveOrderCode?.trim()) qs.set("receiveOrderCode", params.receiveOrderCode.trim())
+  if (params?.status?.trim()) qs.set("status", params.status.trim())
+  return apiGet(`/purchase-cost/adjustments?${qs}`, PurchasePriceAdjustmentPageSchema)
+}
+
+export function createPurchasePriceAdjustment(
+  body: CreatePurchasePriceAdjustmentRequest,
+): Promise<PurchasePriceAdjustmentResponse> {
+  return apiPost("/purchase-cost/adjustments", PurchasePriceAdjustmentResponseSchema, body)
+}
+
+export function postPurchasePriceAdjustment(
+  adjustmentCode: string,
+): Promise<PurchasePriceAdjustmentResponse> {
+  return apiPost(
+    `/purchase-cost/adjustments/code/${encodeURIComponent(adjustmentCode)}/post`,
+    PurchasePriceAdjustmentResponseSchema,
+  )
+}
+
+export function cancelPurchasePriceAdjustment(
+  adjustmentCode: string,
+): Promise<PurchasePriceAdjustmentResponse> {
+  return apiPost(
+    `/purchase-cost/adjustments/code/${encodeURIComponent(adjustmentCode)}/cancel`,
+    PurchasePriceAdjustmentResponseSchema,
+  )
 }

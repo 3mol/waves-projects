@@ -88,4 +88,34 @@ class GatewayRoutingE2ETest {
         val tasks = gateway.getList<Map<String, Any>>("/api/task")
         assertThat(tasks).isNotNull
     }
+
+    @Test
+    fun `exchange rate list answers through gateway`() {
+        val page = gateway.getPage<Map<String, Any>>("/api/base/exchange-rates?page=0&size=5")
+        assertThat(page.content).isNotNull
+    }
+
+    @Test
+    fun `purchase cost charge list answers through gateway`() {
+        val page = gateway.getPage<Map<String, Any>>("/api/purchase-cost/charges?page=0&size=5")
+        assertThat(page.content).isNotNull
+    }
+
+    @Test
+    fun `inventory cost snapshot list answers through gateway`() {
+        val page = gateway.getPage<Map<String, Any>>("/api/inventory/cost/snapshots?page=0&size=5")
+        assertThat(page.content).isNotNull
+    }
+
+    @Test
+    fun `credit term list answers through gateway`() {
+        val page = gateway.getPage<Map<String, Any>>("/api/credit-term?page=0&size=5")
+        assertThat(page.content).isNotNull
+    }
+
+    @Test
+    fun `reconciliation statement list answers through gateway`() {
+        val page = gateway.getPage<Map<String, Any>>("/api/reconciliation-statement?page=0&size=5")
+        assertThat(page.content).isNotNull
+    }
 }

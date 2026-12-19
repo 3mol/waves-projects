@@ -64,6 +64,28 @@ describe("filterNavSections & findFirstPermittedRoute", () => {
       "/inventory/channel-stock",
     ])
     expect(findFirstPermittedRoute(channelOnly)).toBe("/inventory/channel-stock")
+
+    const financeViewer = {
+      userCode: "U-FIN",
+      username: "finance_viewer",
+      displayName: "财务查看",
+      roles: ["FINANCE"],
+      permissions: [
+        "inventory:cost:read",
+        "settlement:reconciliation:read",
+        "settlement:credit_term:read",
+        "base:exchange_rate:read",
+      ],
+    }
+    const finRoutes = filterNavSections(navSections, financeViewer).flatMap((s) =>
+      s.groups.flatMap((g) => g.children.map((c) => c.to)),
+    )
+    expect(finRoutes).toEqual([
+      "/inventory/cost-ledger",
+      "/settlements/reconciliations",
+      "/settlements/credit-terms",
+      "/base/exchange-rates",
+    ])
   })
 
   it("returns empty list and /403 fallback for unauthenticated or zero-permission users", () => {
