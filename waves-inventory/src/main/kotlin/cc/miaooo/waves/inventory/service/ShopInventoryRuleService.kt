@@ -24,6 +24,7 @@ class ShopInventoryRuleService @Autowired constructor(
     private val baseReferenceValidator: BaseReferenceValidator = NoOpBaseReferenceValidator,
     private val objectMapper: ObjectMapper = ObjectMapper(),
     private val recalcTrigger: ChannelRecalcTrigger? = null,
+    private val activeShopProvider: ActiveShopProvider? = null,
 ) {
 
     @Transactional(readOnly = true)
@@ -96,6 +97,7 @@ class ShopInventoryRuleService @Autowired constructor(
             reportEnabled = request.reportEnabled
         }
         val saved = ruleRepository.save(entity)
+        activeShopProvider?.invalidate()
         recalcTrigger?.enqueueAllKnownSkus(ChannelRecalcTriggerReason.SHOP_RULE_CHANGED, normalizedShop)
         return toResponse(saved)
     }
