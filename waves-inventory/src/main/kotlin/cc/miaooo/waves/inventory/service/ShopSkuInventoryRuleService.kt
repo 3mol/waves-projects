@@ -34,6 +34,7 @@ class ShopSkuInventoryRuleService @Autowired constructor(
     private val shopRuleRepository: ShopInventoryRuleRepository,
     private val baseReferenceValidator: BaseReferenceValidator = NoOpBaseReferenceValidator,
     private val recalcTrigger: ChannelRecalcTrigger? = null,
+    private val activeShopProvider: ActiveShopProvider? = null,
 ) {
 
     @Transactional(readOnly = true)
@@ -86,6 +87,7 @@ class ShopSkuInventoryRuleService @Autowired constructor(
             reportEnabledOverride = request.reportEnabledOverride
         }
         val saved = skuRuleRepository.save(entity)
+        activeShopProvider?.invalidate()
         recalcTrigger?.enqueueSku(
             skuCode = normSku,
             reason = ChannelRecalcTriggerReason.SKU_RULE_CHANGED,
