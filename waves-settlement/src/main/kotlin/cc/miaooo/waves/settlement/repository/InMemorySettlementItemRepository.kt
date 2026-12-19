@@ -33,4 +33,17 @@ class InMemorySettlementItemRepository : InMemoryRepository<SettlementItem>(), S
             it.counterpartyType == counterpartyType &&
             it.counterpartyCode == counterpartyCode
     }.toList()
+
+    override fun findUnbilledByCurrency(
+        direction: SettlementDirection,
+        counterpartyType: CounterpartyType,
+        counterpartyCode: String,
+        currencyCode: String,
+    ): List<SettlementItem> = store.values.filter {
+        it.settlementOrderCode == null &&
+            it.direction == direction &&
+            it.counterpartyType == counterpartyType &&
+            it.counterpartyCode == counterpartyCode &&
+            it.currencyCode.equals(currencyCode, ignoreCase = true)
+    }.toList()
 }

@@ -21,4 +21,11 @@ interface SettlementItemRepository : Repository<SettlementItem, Long> {
         counterpartyType: CounterpartyType,
         counterpartyCode: String
     ): List<SettlementItem>
+
+    fun findUnbilledByCurrency(
+        direction: SettlementDirection,
+        counterpartyType: CounterpartyType,
+        counterpartyCode: String,
+        currencyCode: String,
+    ): List<SettlementItem>
 }

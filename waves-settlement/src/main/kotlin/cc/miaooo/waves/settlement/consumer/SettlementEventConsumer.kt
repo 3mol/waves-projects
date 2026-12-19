@@ -3,6 +3,7 @@ package cc.miaooo.waves.settlement.consumer
 import cc.miaooo.waves.common.event.PurchaseInboundSettlementRequested
 import cc.miaooo.waves.common.event.PurchaseReturnSettlementRequested
 import cc.miaooo.waves.common.event.SalesOrderReceivableRequested
+import cc.miaooo.waves.common.event.SettlementAdjustmentRequested
 import cc.miaooo.waves.common.event.SettlementItemPayload
 import cc.miaooo.waves.common.event.ShipmentFreightSettlementRequested
 import cc.miaooo.waves.settlement.dto.CreateSettlementItemRequest
@@ -35,6 +36,11 @@ class SettlementEventConsumer(
         handle(event.payload)
     }
 
+    @KafkaListener(topics = ["SettlementAdjustmentRequested"], groupId = GROUP_ID)
+    fun onSettlementAdjustment(event: SettlementAdjustmentRequested) {
+        handle(event.payload)
+    }
+
     private fun handle(payload: SettlementItemPayload) {
         settlementItemService.create(payload.toRequest())
     }
@@ -50,6 +56,10 @@ class SettlementEventConsumer(
         quantity = quantity,
         unitPrice = unitPrice,
         remark = remark,
+        currencyCode = currencyCode,
+        exchangeRate = exchangeRate,
+        amountBase = amountBase,
+        taxAmount = taxAmount,
     )
 
     private companion object {

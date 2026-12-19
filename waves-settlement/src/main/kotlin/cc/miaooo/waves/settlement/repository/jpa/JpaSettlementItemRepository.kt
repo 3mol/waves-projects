@@ -25,6 +25,13 @@ interface JpaSettlementItemRepositoryInner : JpaRepository<SettlementItem, Long>
         counterpartyType: CounterpartyType,
         counterpartyCode: String,
     ): List<SettlementItem>
+
+    fun findByDirectionAndCounterpartyTypeAndCounterpartyCodeAndCurrencyCodeAndSettlementOrderCodeIsNull(
+        direction: SettlementDirection,
+        counterpartyType: CounterpartyType,
+        counterpartyCode: String,
+        currencyCode: String,
+    ): List<SettlementItem>
 }
 
 @Repository
@@ -80,5 +87,15 @@ class JpaSettlementItemRepositoryAdapter(
     ): List<SettlementItem> =
         inner.findByDirectionAndCounterpartyTypeAndCounterpartyCodeAndSettlementOrderCodeIsNull(
             direction, counterpartyType, counterpartyCode,
+        )
+
+    override fun findUnbilledByCurrency(
+        direction: SettlementDirection,
+        counterpartyType: CounterpartyType,
+        counterpartyCode: String,
+        currencyCode: String,
+    ): List<SettlementItem> =
+        inner.findByDirectionAndCounterpartyTypeAndCounterpartyCodeAndCurrencyCodeAndSettlementOrderCodeIsNull(
+            direction, counterpartyType, counterpartyCode, currencyCode.trim().uppercase(),
         )
 }

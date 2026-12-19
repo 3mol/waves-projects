@@ -408,6 +408,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_settlement
       SPRING_DATASOURCE_USERNAME: waves_settlement_app
       SPRING_DATASOURCE_PASSWORD: waves_settlement_pwd
+      BASE_SERVICE_URL: http://waves-base:8084
+      WAVES_BASE_VALIDATION_ENABLED: "true"
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
       WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
@@ -417,6 +419,8 @@ services:
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     depends_on:
       kafka:
+        condition: service_healthy
+      waves-base:
         condition: service_healthy
       waves-postgres:
         condition: service_healthy
@@ -445,6 +449,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: waves_purchase_pwd
       GOODS_SERVICE_URL: http://waves-goods:8081
       INVENTORY_SERVICE_URL: http://waves-inventory:8086
+      BASE_SERVICE_URL: http://waves-base:8084
+      WAVES_BASE_VALIDATION_ENABLED: "true"
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
@@ -455,6 +461,8 @@ services:
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     depends_on:
       kafka:
+        condition: service_healthy
+      waves-base:
         condition: service_healthy
       waves-goods:
         condition: service_healthy

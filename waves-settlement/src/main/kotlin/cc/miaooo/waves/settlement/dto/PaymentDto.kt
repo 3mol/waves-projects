@@ -16,7 +16,8 @@ data class CreatePaymentRequest(
     @field:NotNull val paidAt: LocalDateTime,
     @field:NotNull val channel: PaymentChannel,
     val voucherNo: String? = null,
-    val remark: String? = null
+    val remark: String? = null,
+    val exchangeRate: BigDecimal? = null,
 )
 
 data class PaymentResponse(
@@ -29,5 +30,9 @@ data class PaymentResponse(
     val channel: PaymentChannel = PaymentChannel.BANK_TRANSFER,
     val voucherNo: String? = null,
     val remark: String? = null,
-    val createdAt: LocalDateTime = LocalDateTime.now()
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val currencyCode: String = "CNY",
+    val exchangeRate: BigDecimal = BigDecimal.ONE,
+    val amountBase: BigDecimal = BigDecimal.ZERO,
+    val fxGainLossBase: BigDecimal = BigDecimal.ZERO,
 )

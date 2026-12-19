@@ -44,4 +44,16 @@ class Payment : BaseEntity() {
 
     @Column
     var remark: String? = null
+
+    @Column(name = "currency_code", nullable = false, length = 16)
+    var currencyCode: String = "CNY"
+
+    @Column(name = "exchange_rate", nullable = false, precision = 19, scale = 6)
+    var exchangeRate: BigDecimal = BigDecimal.ONE
+
+    @Column(name = "amount_base", nullable = false, precision = 19, scale = 4)
+    var amountBase: BigDecimal = BigDecimal.ZERO
+
+    @Column(name = "fx_gain_loss_base", nullable = false, precision = 19, scale = 4)
+    var fxGainLossBase: BigDecimal = BigDecimal.ZERO
 }
