@@ -65,6 +65,10 @@ class InMemoryStatsDailyOverviewRepository : StatsDailyOverviewRepository {
     override fun deleteByDateRange(fromDate: LocalDate, toDate: LocalDate) {
         store.keys.removeIf { !it.isBefore(fromDate) && !it.isAfter(toDate) }
     }
+
+    override fun deleteAll() {
+        store.clear()
+    }
 }
 
 @Repository
@@ -103,6 +107,10 @@ class InMemoryStatsDailyShopSalesRepository : StatsDailyShopSalesRepository {
     override fun deleteByDateRange(fromDate: LocalDate, toDate: LocalDate) {
         store.entries.removeIf { !it.value.statDate.isBefore(fromDate) && !it.value.statDate.isAfter(toDate) }
     }
+
+    override fun deleteAll() {
+        store.clear()
+    }
 }
 
 @Repository
@@ -140,6 +148,10 @@ class InMemoryStatsDailySkuSalesRepository : StatsDailySkuSalesRepository {
 
     override fun deleteByDateRange(fromDate: LocalDate, toDate: LocalDate) {
         store.entries.removeIf { !it.value.statDate.isBefore(fromDate) && !it.value.statDate.isAfter(toDate) }
+    }
+
+    override fun deleteAll() {
+        store.clear()
     }
 }
 
