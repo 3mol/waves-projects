@@ -634,6 +634,46 @@ services:
       retries: 5
       start_period: 60s
 
+  waves-stats:
+    build:
+      context: ..
+      dockerfile: waves-stats/Dockerfile
+    image: waves-stats:0.0.1-SNAPSHOT
+    container_name: waves-stats
+    ports:
+      - "8089:8089"
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: db
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_stats
+      SPRING_DATASOURCE_USERNAME: waves_stats_app
+      SPRING_DATASOURCE_PASSWORD: waves_stats_pwd
+      SPRING_DATA_REDIS_HOST: waves-redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      WAVES_AUTH_ENFORCE: "true"
+      WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
+    depends_on:
+      kafka:
+        condition: service_healthy
+      waves-postgres:
+        condition: service_healthy
+      waves-redis:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8089/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
   # ---------- 网关 ----------
   waves-gateway:
     build:
@@ -676,6 +716,8 @@ services:
       waves-logistics:
         condition: service_healthy
       waves-order-sync:
+        condition: service_healthy
+      waves-stats:
         condition: service_healthy
       waves-task:
         condition: service_healthy

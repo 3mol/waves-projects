@@ -70,3 +70,9 @@ GRANT ALL PRIVILEGES ON DATABASE waves_order_sync TO waves_order_sync_app;
 \c waves_order_sync
 GRANT ALL ON SCHEMA public TO waves_order_sync_app;
 \c waves
+
+CREATE USER waves_stats_app WITH PASSWORD 'waves_stats_pwd';
+GRANT ALL PRIVILEGES ON DATABASE waves_stats TO waves_stats_app;
+\c waves_stats
+GRANT ALL ON SCHEMA public TO waves_stats_app;
+\c waves

@@ -39,6 +39,9 @@ services:
       WAVES_SYNC_MOCK_ENABLED: "false"
       WAVES_SYNC_INVENTORY_REPORT_MOCK_ENABLED: "true"
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
+  waves-stats:
+    environment:
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
   waves-task:
     environment:
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"

@@ -1283,6 +1283,8 @@ class InventoryCostAdjustmentService @Autowired constructor(
                 movingAvgUnitCostAfter = snapshot.movingAvgUnitCost,
                 projectionEpoch = snapshot.projectionEpoch,
                 snapshotVersion = snapshot.snapshotVersion,
+                qtyDelta = ledger.qtyDelta,
+                costDeltaBase = ledger.costDeltaBase,
             ),
         )
         if (publisher.isTransactional) {
