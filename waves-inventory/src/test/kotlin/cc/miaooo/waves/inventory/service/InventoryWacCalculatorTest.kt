@@ -1,5 +1,6 @@
 package cc.miaooo.waves.inventory.service
 
+import cc.miaooo.waves.common.enum.CostSnapshotAllocationStrategy
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
@@ -121,5 +122,78 @@ class InventoryWacCalculatorTest {
         assertThat(zeroQtyAndValue["SKU-A"]).isEqualByComparingTo("0.0000")
 
         assertThat(InventoryWacCalculator.allocateFreight(BigDecimal("10.00"), emptyList())).isEmpty()
+    }
+
+    @Test
+    fun `prospective adjustment handles full absorb, proportional partial sold, zero stock, floor protection, and identity`() {
+        // 1. 全额消化
+        val s100 = InventoryWacCalculator.CostState(100, BigDecimal("10000.0000"), BigDecimal("100.000000"))
+        val full = InventoryWacCalculator.calculateProspectiveAdjustment(
+            state = s100,
+            deltaQty = 0,
+            deltaCostBase = BigDecimal("-1000.0000"),
+            strategy = CostSnapshotAllocationStrategy.PROPORTIONAL_ON_HAND,
+            originalBatchQty = 100,
+        )
+        assertThat(full.totalCostAfter).isEqualByComparingTo("9000.0000")
+        assertThat(full.unitCostAfter).isEqualByComparingTo("90.000000")
+        assertThat(full.absorbedCostBase).isEqualByComparingTo("-1000.0000")
+        assertThat(full.totalVarianceBase).isEqualByComparingTo("0.0000")
+
+        // 2. 部分已售按留存比例（场景 3）：入库 100@100，已售 90 剩 10@100，蓝减 -1500
+        val s10 = InventoryWacCalculator.CostState(10, BigDecimal("1000.0000"), BigDecimal("100.000000"))
+        val partial = InventoryWacCalculator.calculateProspectiveAdjustment(
+            state = s10,
+            deltaQty = 0,
+            deltaCostBase = BigDecimal("-1500.0000"),
+            strategy = CostSnapshotAllocationStrategy.PROPORTIONAL_ON_HAND,
+            originalBatchQty = 100,
+        )
+        assertThat(partial.qtyAfter).isEqualTo(10)
+        assertThat(partial.absorbedCostBase).isEqualByComparingTo("-150.0000")
+        assertThat(partial.soldPortionVarianceBase).isEqualByComparingTo("-1350.0000")
+        assertThat(partial.totalCostAfter).isEqualByComparingTo("850.0000")
+        assertThat(partial.unitCostAfter).isEqualByComparingTo("85.000000")
+        assertThat(partial.absorbedCostBase.add(partial.totalVarianceBase)).isEqualByComparingTo("-1500.0000")
+
+        // 3. 零库存蓝补（场景 4）：0 件挂 0 元，+300 全部进 ZERO_STOCK_VARIANCE
+        val s0 = InventoryWacCalculator.CostState(0, BigDecimal.ZERO, BigDecimal("100.000000"))
+        val zero = InventoryWacCalculator.calculateProspectiveAdjustment(
+            state = s0,
+            deltaQty = 0,
+            deltaCostBase = BigDecimal("300.0000"),
+            strategy = CostSnapshotAllocationStrategy.ABSORB_ALL_WITH_FLOOR,
+        )
+        assertThat(zero.qtyAfter).isEqualTo(0)
+        assertThat(zero.totalCostAfter).isEqualByComparingTo("0.0000")
+        assertThat(zero.unitCostAfter).isEqualByComparingTo("100.000000")
+        assertThat(zero.absorbedCostBase).isEqualByComparingTo("0.0000")
+        assertThat(zero.zeroStockVarianceBase).isEqualByComparingTo("300.0000")
+
+        // 4. 防负触底保护：剩 10@100=1000，整仓蓝减 -1500 -> 总成本/均价归 0，缺口 -500 入 NEGATIVE_FLOOR_VARIANCE
+        val floored = InventoryWacCalculator.calculateProspectiveAdjustment(
+            state = s10,
+            deltaQty = 0,
+            deltaCostBase = BigDecimal("-1500.0000"),
+            strategy = CostSnapshotAllocationStrategy.ABSORB_ALL_WITH_FLOOR,
+        )
+        assertThat(floored.totalCostAfter).isEqualByComparingTo("0.0000")
+        assertThat(floored.unitCostAfter).isEqualByComparingTo("0.000000")
+        assertThat(floored.absorbedCostBase).isEqualByComparingTo("-1000.0000")
+        assertThat(floored.negativeFloorVarianceBase).isEqualByComparingTo("-500.0000")
+        assertThat(floored.absorbedCostBase.add(floored.totalVarianceBase)).isEqualByComparingTo("-1500.0000")
+
+        // 5. 红冲清仓 Q1 == 0
+        val cleared = InventoryWacCalculator.calculateProspectiveAdjustment(
+            state = s10,
+            deltaQty = -10,
+            deltaCostBase = BigDecimal("-1200.0000"),
+            strategy = CostSnapshotAllocationStrategy.ABSORB_ALL_WITH_FLOOR,
+        )
+        assertThat(cleared.qtyAfter).isEqualTo(0)
+        assertThat(cleared.totalCostAfter).isEqualByComparingTo("0.0000")
+        assertThat(cleared.unitCostAfter).isEqualByComparingTo("100.000000")
+        assertThat(cleared.absorbedCostBase).isEqualByComparingTo("-1000.0000")
+        assertThat(cleared.negativeFloorVarianceBase).isEqualByComparingTo("-200.0000")
     }
 }

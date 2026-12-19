@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Repository
+import java.time.LocalDateTime
 
 @Repository
 @Profile("in-memory")
@@ -44,4 +45,47 @@ class InMemoryInventoryCostPriceSnapshotRepository :
         store.values
             .filter { it.warehouseCode == warehouseCode && it.skuCode == skuCode && it.isActive }
             .sortedBy { it.snapshotVersion }
+
+    override fun findByWarehouseCodeAndSkuCodeAndProjectionEpochOrderBySnapshotVersionAsc(
+        warehouseCode: String,
+        skuCode: String,
+        projectionEpoch: Long,
+    ): List<InventoryCostPriceSnapshot> =
+        store.values
+            .filter {
+                it.warehouseCode == warehouseCode &&
+                    it.skuCode == skuCode &&
+                    it.projectionEpoch == projectionEpoch
+            }
+            .sortedBy { it.snapshotVersion }
+
+    override fun findActiveAsOf(
+        warehouseCode: String,
+        skuCode: String,
+        asOf: LocalDateTime,
+    ): InventoryCostPriceSnapshot? =
+        store.values
+            .filter {
+                it.warehouseCode == warehouseCode &&
+                    it.skuCode == skuCode &&
+                    it.isActive &&
+                    !it.effectiveAt.isAfter(asOf)
+            }
+            .maxWithOrNull(compareBy<InventoryCostPriceSnapshot> { it.effectiveAt }.thenBy { it.snapshotVersion })
+
+    override fun markActiveSuperseded(
+        warehouseCode: String,
+        skuCode: String,
+        supersededByEpoch: Long,
+    ): Int {
+        var count = 0
+        store.values
+            .filter { it.warehouseCode == warehouseCode && it.skuCode == skuCode && it.isActive }
+            .forEach {
+                it.isActive = false
+                it.supersededByEpoch = supersededByEpoch
+                count++
+            }
+        return count
+    }
 }

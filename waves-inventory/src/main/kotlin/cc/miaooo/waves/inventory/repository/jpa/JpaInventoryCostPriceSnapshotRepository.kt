@@ -6,9 +6,11 @@ import org.springframework.context.annotation.Profile
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import org.springframework.stereotype.Repository
+import java.time.LocalDateTime
 
 interface JpaInventoryCostPriceSnapshotRepositoryInner : JpaRepository<InventoryCostPriceSnapshot, Long> {
     @Query(
@@ -33,6 +35,32 @@ interface JpaInventoryCostPriceSnapshotRepositoryInner : JpaRepository<Inventory
         warehouseCode: String,
         skuCode: String,
     ): List<InventoryCostPriceSnapshot>
+
+    fun findByWarehouseCodeAndSkuCodeAndProjectionEpochOrderBySnapshotVersionAsc(
+        warehouseCode: String,
+        skuCode: String,
+        projectionEpoch: Long,
+    ): List<InventoryCostPriceSnapshot>
+
+    fun findFirstByWarehouseCodeAndSkuCodeAndIsActiveTrueAndEffectiveAtLessThanEqualOrderByEffectiveAtDescSnapshotVersionDesc(
+        warehouseCode: String,
+        skuCode: String,
+        asOf: LocalDateTime,
+    ): InventoryCostPriceSnapshot?
+
+    @Modifying
+    @Query(
+        """
+        UPDATE InventoryCostPriceSnapshot p
+        SET p.isActive = FALSE, p.supersededByEpoch = :supersededByEpoch
+        WHERE p.warehouseCode = :warehouseCode AND p.skuCode = :skuCode AND p.isActive = TRUE
+        """,
+    )
+    fun markActiveSuperseded(
+        @Param("warehouseCode") warehouseCode: String,
+        @Param("skuCode") skuCode: String,
+        @Param("supersededByEpoch") supersededByEpoch: Long,
+    ): Int
 }
 
 @Repository
@@ -70,4 +98,32 @@ class JpaInventoryCostPriceSnapshotRepositoryAdapter(
         skuCode: String,
     ): List<InventoryCostPriceSnapshot> =
         inner.findByWarehouseCodeAndSkuCodeAndIsActiveTrueOrderBySnapshotVersionAsc(warehouseCode, skuCode)
+
+    override fun findByWarehouseCodeAndSkuCodeAndProjectionEpochOrderBySnapshotVersionAsc(
+        warehouseCode: String,
+        skuCode: String,
+        projectionEpoch: Long,
+    ): List<InventoryCostPriceSnapshot> =
+        inner.findByWarehouseCodeAndSkuCodeAndProjectionEpochOrderBySnapshotVersionAsc(
+            warehouseCode,
+            skuCode,
+            projectionEpoch,
+        )
+
+    override fun findActiveAsOf(
+        warehouseCode: String,
+        skuCode: String,
+        asOf: LocalDateTime,
+    ): InventoryCostPriceSnapshot? =
+        inner.findFirstByWarehouseCodeAndSkuCodeAndIsActiveTrueAndEffectiveAtLessThanEqualOrderByEffectiveAtDescSnapshotVersionDesc(
+            warehouseCode,
+            skuCode,
+            asOf,
+        )
+
+    override fun markActiveSuperseded(
+        warehouseCode: String,
+        skuCode: String,
+        supersededByEpoch: Long,
+    ): Int = inner.markActiveSuperseded(warehouseCode, skuCode, supersededByEpoch)
 }
