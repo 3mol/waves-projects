@@ -15,4 +15,7 @@ interface ReceiveOrderRepository : Repository<ReceiveOrder, Long> {
     fun findByStatusIn(statuses: List<ReceiveOrderStatus>, pageable: Pageable): Page<ReceiveOrder>
 
     fun countByStatus(status: ReceiveOrderStatus): Long
+
+    /** 关联了任一给定采购单的已确认收货单（含明细，按创建先后升序），用于到仓成本尾差吸收与附加费补录切分。 */
+    fun findConfirmedByPurchaseOrderCodes(purchaseOrderCodes: Collection<String>): List<ReceiveOrder>
 }

@@ -14,6 +14,8 @@ enum class BaseDomainPermission(
     DICT_WRITE("base:dict:write", "管理数据字典", group = "数据字典"),
     SHOP_READ("base:shop:read", "查看店铺主数据", group = "店铺管理"),
     SHOP_WRITE("base:shop:write", "管理店铺主数据", group = "店铺管理"),
+    EXCHANGE_RATE_READ("base:exchange_rate:read", "查看汇率主数据", group = "汇率管理"),
+    EXCHANGE_RATE_WRITE("base:exchange_rate:write", "管理汇率主数据", group = "汇率管理"),
 }
 
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)

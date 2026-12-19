@@ -52,6 +52,14 @@ class BusinessException(
         const val SETTLEMENT_PERIOD_DUPLICATE = 3008
         const val PAYMENT_DIRECTION_MISMATCH = 3009
         const val SETTLEMENT_DIRECTION_MISMATCH = 3010
+        // 结算增强（阶段 3 第 3 站）：多币种同池结算、账期与对账单差异核销
+        const val SETTLEMENT_CURRENCY_MISMATCH = 3011
+        const val CREDIT_TERM_NOT_FOUND = 3012
+        const val CREDIT_TERM_DUPLICATE = 3013
+        const val RECONCILIATION_NOT_FOUND = 3014
+        const val RECONCILIATION_CODE_DUPLICATE = 3015
+        const val RECONCILIATION_STATUS_INVALID = 3016
+        const val RECONCILIATION_UNRESOLVED_DISCREPANCY = 3017
 
         const val SUPPLIER_NOT_FOUND = 4001
         const val SUPPLIER_CODE_DUPLICATE = 4002
@@ -67,6 +75,13 @@ class BusinessException(
         const val RO_INBOUND_FAILED = 4012
         const val RETURN_OUTBOUND_FAILED = 4013
         const val RETURN_WAREHOUSE_UNRESOLVED = 4014
+        // 采购成本构成（阶段 3 第 3 站）：附加费用归集与事后价差调账
+        const val PURCHASE_COST_CHARGE_NOT_FOUND = 4015
+        const val PURCHASE_COST_CHARGE_DUPLICATE = 4016
+        const val PURCHASE_COST_CHARGE_STATUS_INVALID = 4017
+        const val PURCHASE_PRICE_ADJUSTMENT_NOT_FOUND = 4018
+        const val PURCHASE_PRICE_ADJUSTMENT_DUPLICATE = 4019
+        const val PURCHASE_PRICE_ADJUSTMENT_INVALID = 4020
 
         const val WAREHOUSE_NOT_FOUND = 5001
         const val WAREHOUSE_CODE_DUPLICATE = 5002
@@ -113,6 +128,17 @@ class BusinessException(
         const val SHOP_SKU_RULE_INVALID = 5041
         const val SHOP_SKU_RULE_NOT_FOUND = 5042
         const val CHANNEL_RECONCILE_IN_PROGRESS = 5043
+
+        // 存货成本引擎（阶段 3 第 3 站）：成本凭证、价格快照调整、会计期间与审计链
+        const val COST_SNAPSHOT_NOT_FOUND = 5044
+        const val COST_LEDGER_NOT_FOUND = 5045
+        const val COST_ALREADY_REVERSED = 5046
+        const val COST_ADJUSTMENT_INVALID = 5047
+        const val COST_ADJUSTMENT_DUPLICATE = 5048
+        const val COST_PERIOD_CLOSED = 5049
+        const val COST_PERIOD_PREVIOUS_OPEN = 5050
+        const val COST_TRANSIT_RECORD_MISSING = 5051
+        const val COST_AUDIT_CHAIN_BROKEN = 5052
 
         const val CHANNEL_NOT_FOUND = 6001
         const val CHANNEL_CODE_DUPLICATE = 6002
@@ -164,5 +190,7 @@ class BusinessException(
         const val DICT_ITEM_CODE_DUPLICATE = 9105
         const val SHOP_NOT_FOUND = 9106
         const val SHOP_CODE_DUPLICATE = 9107
+        const val EXCHANGE_RATE_NOT_FOUND = 9108
+        const val EXCHANGE_RATE_INVALID = 9109
     }
 }

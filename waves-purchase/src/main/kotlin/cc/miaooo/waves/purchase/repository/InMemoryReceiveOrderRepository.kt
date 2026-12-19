@@ -34,4 +34,12 @@ class InMemoryReceiveOrderRepository : InMemoryRepository<ReceiveOrder>(), Recei
 
     override fun countByStatus(status: ReceiveOrderStatus): Long =
         store.values.count { it.status == status }.toLong()
+
+    override fun findConfirmedByPurchaseOrderCodes(purchaseOrderCodes: Collection<String>): List<ReceiveOrder> {
+        if (purchaseOrderCodes.isEmpty()) return emptyList()
+        return store.values
+            .filter { it.status == ReceiveOrderStatus.CONFIRMED }
+            .filter { ro -> ro.items.any { it.purchaseOrderCode in purchaseOrderCodes } }
+            .sortedBy { it.id }
+    }
 }
