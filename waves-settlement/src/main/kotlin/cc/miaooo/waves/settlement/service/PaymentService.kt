@@ -10,6 +10,8 @@ import cc.miaooo.waves.settlement.dto.CreatePaymentRequest
 import cc.miaooo.waves.settlement.dto.PaymentResponse
 import cc.miaooo.waves.settlement.entity.Payment
 import cc.miaooo.waves.settlement.repository.PaymentRepository
+import io.micrometer.core.instrument.MeterRegistry
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Lazy
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
@@ -19,9 +21,11 @@ import java.math.BigDecimal
 
 @Service
 @Transactional
-class PaymentService(
+class PaymentService @Autowired constructor(
     private val paymentRepository: PaymentRepository,
-    @Lazy private val settlementOrderService: SettlementOrderService
+    @Lazy private val settlementOrderService: SettlementOrderService,
+    private val baseFinanceClient: SettlementBaseFinanceClient = NoOpSettlementBaseFinanceClient,
+    private val meterRegistry: MeterRegistry? = null,
 ) {
 
     fun create(request: CreatePaymentRequest): PaymentResponse {
@@ -59,6 +63,39 @@ class PaymentService(
             )
         }
 
+        // 多币种实付汇率与汇兑损益计算
+        val payRate = when {
+            request.exchangeRate != null -> {
+                val r = SettlementBaseFinanceClient.roundRate(request.exchangeRate)
+                if (r.signum() <= 0) {
+                    throw BusinessException(
+                        BusinessException.EXCHANGE_RATE_INVALID,
+                        "实付汇率必须大于 0: exchangeRate=${request.exchangeRate}",
+                    )
+                }
+                r
+            }
+            order.currencyCode.equals(baseFinanceClient.baseCurrency, ignoreCase = true) ->
+                SettlementBaseFinanceClient.IDENTITY_RATE
+            baseFinanceClient.validationEnabled ->
+                runCatching {
+                    baseFinanceClient.resolveRate(
+                        order.currencyCode,
+                        baseFinanceClient.baseCurrency,
+                        request.paidAt.toLocalDate(),
+                    )
+                }.getOrDefault(order.exchangeRate)
+            else -> order.exchangeRate
+        }
+        val bookRate = SettlementBaseFinanceClient.roundRate(order.exchangeRate)
+        val bookAmountBase = SettlementBaseFinanceClient.roundAmount(request.amount.multiply(bookRate))
+        val paidAmountBase = SettlementBaseFinanceClient.roundAmount(request.amount.multiply(payRate))
+        // 应付：少付本位币 = 汇兑收益(+)；应收：多收本位币 = 汇兑收益(+)
+        val fxGainLossBase = when (order.direction) {
+            SettlementDirection.PAYABLE -> SettlementBaseFinanceClient.roundAmount(bookAmountBase.subtract(paidAmountBase))
+            SettlementDirection.RECEIVABLE -> SettlementBaseFinanceClient.roundAmount(paidAmountBase.subtract(bookAmountBase))
+        }
+
         val payment = Payment().apply {
             paymentCode = request.paymentCode
             settlementOrderCode = request.settlementOrderCode
@@ -68,9 +105,21 @@ class PaymentService(
             channel = request.channel
             voucherNo = request.voucherNo
             remark = request.remark
+            currencyCode = order.currencyCode
+            exchangeRate = payRate
+            amountBase = paidAmountBase
+            this.fxGainLossBase = fxGainLossBase
         }
         paymentRepository.save(payment)
         order.payments.add(payment)
+
+        if (fxGainLossBase.signum() != 0) {
+            meterRegistry?.counter(
+                "waves_settlement_fx_gain_loss_base_total",
+                "direction", order.direction.name,
+                "sign", if (fxGainLossBase.signum() > 0) "GAIN" else "LOSS",
+            )?.increment(fxGainLossBase.abs().toDouble())
+        }
 
         settlementOrderService.refreshPaymentState(order)
         return toResponse(payment)
@@ -104,7 +153,11 @@ class PaymentService(
         channel = p.channel,
         voucherNo = p.voucherNo,
         remark = p.remark,
-        createdAt = p.createdAt
+        createdAt = p.createdAt,
+        currencyCode = p.currencyCode,
+        exchangeRate = p.exchangeRate,
+        amountBase = p.amountBase,
+        fxGainLossBase = p.fxGainLossBase,
     )
 
     @Suppress("unused")

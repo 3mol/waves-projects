@@ -62,4 +62,19 @@ class SettlementItem : BaseEntity() {
 
     @Column(name = "billed_at", nullable = false)
     var billedAt: LocalDateTime = LocalDateTime.now()
+
+    @Column(name = "currency_code", nullable = false, length = 16)
+    var currencyCode: String = "CNY"
+
+    @Column(name = "exchange_rate", nullable = false, precision = 19, scale = 6)
+    var exchangeRate: BigDecimal = BigDecimal.ONE
+
+    @Column(name = "amount_base", nullable = false, precision = 19, scale = 4)
+    var amountBase: BigDecimal = BigDecimal.ZERO
+
+    @Column(name = "tax_amount", nullable = false, precision = 19, scale = 4)
+    var taxAmount: BigDecimal = BigDecimal.ZERO
+
+    @Column(name = "sku_code", length = 64)
+    var skuCode: String? = null
 }
