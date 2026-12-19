@@ -1,19 +1,28 @@
 package cc.miaooo.waves.inventory.repository.jpa
 
+import cc.miaooo.waves.common.enum.AccountingPeriodStatus
+import cc.miaooo.waves.common.enum.CostAdjustmentType
 import cc.miaooo.waves.common.enum.CostVarianceType
+import cc.miaooo.waves.inventory.entity.CostAccountingPeriod
 import cc.miaooo.waves.inventory.entity.CostVarianceEntry
+import cc.miaooo.waves.inventory.entity.InventoryCostAdjustment
 import cc.miaooo.waves.inventory.entity.InventoryCostAuditLog
 import cc.miaooo.waves.inventory.entity.InventoryCostLedger
+import cc.miaooo.waves.inventory.entity.InventoryCostPeriodSnapshot
 import cc.miaooo.waves.inventory.entity.InventoryCostPriceSnapshot
 import cc.miaooo.waves.inventory.entity.InventoryCostSnapshot
 import cc.miaooo.waves.inventory.entity.TransferInTransitCost
 import cc.miaooo.waves.inventory.entity.TransferTransitCostStatus
+import cc.miaooo.waves.inventory.repository.InMemoryCostAccountingPeriodRepository
 import cc.miaooo.waves.inventory.repository.InMemoryCostVarianceEntryRepository
+import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostAdjustmentRepository
 import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostAuditLogRepository
 import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostLedgerRepository
+import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostPeriodSnapshotRepository
 import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostPriceSnapshotRepository
 import cc.miaooo.waves.inventory.repository.InMemoryInventoryCostSnapshotRepository
 import cc.miaooo.waves.inventory.repository.InMemoryTransferInTransitCostRepository
+import java.time.LocalDateTime
 import jakarta.persistence.LockModeType
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -35,6 +44,9 @@ class JpaInventoryCostRepositoryAdapterTest {
     @Mock private lateinit var varianceInner: JpaCostVarianceEntryRepositoryInner
     @Mock private lateinit var transitInner: JpaTransferInTransitCostRepositoryInner
     @Mock private lateinit var auditInner: JpaInventoryCostAuditLogRepositoryInner
+    @Mock private lateinit var adjustmentInner: JpaInventoryCostAdjustmentRepositoryInner
+    @Mock private lateinit var periodInner: JpaCostAccountingPeriodRepositoryInner
+    @Mock private lateinit var periodSnapshotInner: JpaInventoryCostPeriodSnapshotRepositoryInner
 
     private val pageable = PageRequest.of(0, 10)
 
@@ -191,5 +203,101 @@ class JpaInventoryCostRepositoryAdapterTest {
         auditRepo.save(InventoryCostAuditLog().apply { auditCode = "AUD-1"; warehouseCode = "WH-1"; skuCode = "SKU-1"; actionType = "COST_POSTED" })
         assertThat(auditRepo.findByAuditCode("AUD-1")).isNotNull
         assertThat(auditRepo.search("WH-1", "SKU-1", "COST_POSTED", PageRequest.of(0, 10)).totalElements).isEqualTo(1)
+
+        val adjRepo = InMemoryInventoryCostAdjustmentRepository()
+        adjRepo.save(InventoryCostAdjustment().apply { adjustmentCode = "ADJ-1"; warehouseCode = "WH-1"; skuCode = "SKU-1"; adjustmentType = CostAdjustmentType.BLUE_DEDUCTION; periodKey = "2026-12" })
+        assertThat(adjRepo.findByAdjustmentCode("ADJ-1")).isNotNull
+        assertThat(adjRepo.search("WH-1", "SKU-1", CostAdjustmentType.BLUE_DEDUCTION, "2026-12", PageRequest.of(0, 10)).totalElements).isEqualTo(1)
+
+        val periodRepo = InMemoryCostAccountingPeriodRepository()
+        periodRepo.save(CostAccountingPeriod().apply { periodKey = "2026-11"; status = AccountingPeriodStatus.CLOSED })
+        periodRepo.save(CostAccountingPeriod().apply { periodKey = "2026-12"; status = AccountingPeriodStatus.OPEN })
+        assertThat(periodRepo.findLatestClosed()?.periodKey).isEqualTo("2026-11")
+        assertThat(periodRepo.existsEarlierOpenPeriod("2026-12")).isFalse()
+
+        val pSnapRepo = InMemoryInventoryCostPeriodSnapshotRepository()
+        pSnapRepo.save(InventoryCostPeriodSnapshot().apply { periodKey = "2026-11"; warehouseCode = "WH-1"; skuCode = "SKU-1" })
+        assertThat(pSnapRepo.findLatestForWarehouseAndSku("WH-1", "SKU-1")?.periodKey).isEqualTo("2026-11")
+        assertThat(pSnapRepo.findByPeriodKey("2026-11")).hasSize(1)
+    }
+
+    @Test
+    fun `step 4 JPA adapters delegate adjustment, period, period-snapshot, and extended ledger and price-snapshot methods`() {
+        val adj = InventoryCostAdjustment().apply { id = 10L; adjustmentCode = "ADJ-1" }
+        val adjAdapter = JpaInventoryCostAdjustmentRepositoryAdapter(adjustmentInner)
+        `when`(adjustmentInner.save(adj)).thenReturn(adj)
+        `when`(adjustmentInner.findById(10L)).thenReturn(Optional.of(adj))
+        `when`(adjustmentInner.findAll()).thenReturn(listOf(adj))
+        `when`(adjustmentInner.findAll(pageable)).thenReturn(PageImpl(listOf(adj), pageable, 1))
+        `when`(adjustmentInner.existsById(10L)).thenReturn(true)
+        `when`(adjustmentInner.findByAdjustmentCode("ADJ-1")).thenReturn(adj)
+        `when`(adjustmentInner.search("WH-1", null, CostAdjustmentType.BLUE_DEDUCTION, "2026-12", pageable))
+            .thenReturn(PageImpl(listOf(adj), pageable, 1))
+        assertThat(adjAdapter.save(adj)).isSameAs(adj)
+        assertThat(adjAdapter.findById(10L)).isSameAs(adj)
+        assertThat(adjAdapter.findAll()).containsExactly(adj)
+        assertThat(adjAdapter.findAll(pageable).totalElements).isEqualTo(1)
+        assertThat(adjAdapter.deleteById(10L)).isTrue()
+        assertThat(adjAdapter.findByAdjustmentCode("ADJ-1")).isSameAs(adj)
+        assertThat(adjAdapter.search("WH-1", " ", CostAdjustmentType.BLUE_DEDUCTION, "2026-12", pageable).totalElements).isEqualTo(1)
+
+        val period = CostAccountingPeriod().apply { id = 11L; periodKey = "2026-11"; status = AccountingPeriodStatus.CLOSED }
+        val periodAdapter = JpaCostAccountingPeriodRepositoryAdapter(periodInner)
+        `when`(periodInner.save(period)).thenReturn(period)
+        `when`(periodInner.findById(11L)).thenReturn(Optional.of(period))
+        `when`(periodInner.findAll()).thenReturn(listOf(period))
+        `when`(periodInner.findAll(pageable)).thenReturn(PageImpl(listOf(period), pageable, 1))
+        `when`(periodInner.existsById(11L)).thenReturn(false)
+        `when`(periodInner.findByPeriodKey("2026-11")).thenReturn(period)
+        `when`(periodInner.findAllByOrderByPeriodKeyDesc()).thenReturn(listOf(period))
+        `when`(periodInner.findFirstByStatusOrderByPeriodKeyDesc(AccountingPeriodStatus.CLOSED)).thenReturn(period)
+        `when`(periodInner.existsEarlierNotClosed("2026-12", AccountingPeriodStatus.CLOSED)).thenReturn(false)
+        assertThat(periodAdapter.save(period)).isSameAs(period)
+        assertThat(periodAdapter.findById(11L)).isSameAs(period)
+        assertThat(periodAdapter.findAll()).containsExactly(period)
+        assertThat(periodAdapter.findAll(pageable).totalElements).isEqualTo(1)
+        assertThat(periodAdapter.deleteById(11L)).isFalse()
+        assertThat(periodAdapter.findByPeriodKey("2026-11")).isSameAs(period)
+        assertThat(periodAdapter.findAllOrderByPeriodKeyDesc()).containsExactly(period)
+        assertThat(periodAdapter.findLatestClosed()).isSameAs(period)
+        assertThat(periodAdapter.existsEarlierOpenPeriod("2026-12")).isFalse()
+
+        val pSnap = InventoryCostPeriodSnapshot().apply { id = 12L; periodKey = "2026-11"; warehouseCode = "WH-1"; skuCode = "SKU-1" }
+        val pSnapAdapter = JpaInventoryCostPeriodSnapshotRepositoryAdapter(periodSnapshotInner)
+        `when`(periodSnapshotInner.save(pSnap)).thenReturn(pSnap)
+        `when`(periodSnapshotInner.findById(12L)).thenReturn(Optional.of(pSnap))
+        `when`(periodSnapshotInner.findAll()).thenReturn(listOf(pSnap))
+        `when`(periodSnapshotInner.findAll(pageable)).thenReturn(PageImpl(listOf(pSnap), pageable, 1))
+        `when`(periodSnapshotInner.existsById(12L)).thenReturn(true)
+        `when`(periodSnapshotInner.findByPeriodKeyAndWarehouseCodeAndSkuCode("2026-11", "WH-1", "SKU-1")).thenReturn(pSnap)
+        `when`(periodSnapshotInner.findFirstByWarehouseCodeAndSkuCodeOrderByPeriodKeyDesc("WH-1", "SKU-1")).thenReturn(pSnap)
+        `when`(periodSnapshotInner.findByPeriodKeyOrderByWarehouseCodeAscSkuCodeAsc("2026-11")).thenReturn(listOf(pSnap))
+        assertThat(pSnapAdapter.save(pSnap)).isSameAs(pSnap)
+        assertThat(pSnapAdapter.findById(12L)).isSameAs(pSnap)
+        assertThat(pSnapAdapter.findAll()).containsExactly(pSnap)
+        assertThat(pSnapAdapter.findAll(pageable).totalElements).isEqualTo(1)
+        assertThat(pSnapAdapter.deleteById(12L)).isTrue()
+        assertThat(pSnapAdapter.findByPeriodKeyAndWarehouseCodeAndSkuCode("2026-11", "WH-1", "SKU-1")).isSameAs(pSnap)
+        assertThat(pSnapAdapter.findLatestForWarehouseAndSku("WH-1", "SKU-1")).isSameAs(pSnap)
+        assertThat(pSnapAdapter.findByPeriodKey("2026-11")).containsExactly(pSnap)
+
+        val now = LocalDateTime.of(2026, 12, 10, 10, 0)
+        val ledgerAdapter = JpaInventoryCostLedgerRepositoryAdapter(ledgerInner)
+        `when`(ledgerInner.findByReversalOfLedgerId(1L)).thenReturn(null)
+        `when`(ledgerInner.findBySourceDocCodeAndWarehouseCodeAndSkuCodeOrderByLedgerSeqAsc("IB-1", "WH-1", "SKU-1")).thenReturn(emptyList())
+        `when`(ledgerInner.findByWarehouseCodeAndSkuCodeAndLedgerSeqGreaterThanOrderByLedgerSeqAsc("WH-1", "SKU-1", 0L)).thenReturn(emptyList())
+        `when`(ledgerInner.findDistinctPeriodKeysBefore("2026-12")).thenReturn(listOf("2026-11"))
+        assertThat(ledgerAdapter.findByReversalOfLedgerId(1L)).isNull()
+        assertThat(ledgerAdapter.findBySourceDocCodeAndWarehouseCodeAndSkuCodeOrderByLedgerSeqAsc("IB-1", "WH-1", "SKU-1")).isEmpty()
+        assertThat(ledgerAdapter.findByWarehouseCodeAndSkuCodeAndLedgerSeqGreaterThanOrderByLedgerSeqAsc("WH-1", "SKU-1", 0L)).isEmpty()
+        assertThat(ledgerAdapter.findDistinctPeriodKeysBefore("2026-12")).containsExactly("2026-11")
+
+        val priceAdapter = JpaInventoryCostPriceSnapshotRepositoryAdapter(priceSnapshotInner)
+        `when`(priceSnapshotInner.findByWarehouseCodeAndSkuCodeAndProjectionEpochOrderBySnapshotVersionAsc("WH-1", "SKU-1", 1L)).thenReturn(emptyList())
+        `when`(priceSnapshotInner.findFirstByWarehouseCodeAndSkuCodeAndIsActiveTrueAndEffectiveAtLessThanEqualOrderByEffectiveAtDescSnapshotVersionDesc("WH-1", "SKU-1", now)).thenReturn(null)
+        `when`(priceSnapshotInner.markActiveSuperseded("WH-1", "SKU-1", 2L)).thenReturn(2)
+        assertThat(priceAdapter.findByWarehouseCodeAndSkuCodeAndProjectionEpochOrderBySnapshotVersionAsc("WH-1", "SKU-1", 1L)).isEmpty()
+        assertThat(priceAdapter.findActiveAsOf("WH-1", "SKU-1", now)).isNull()
+        assertThat(priceAdapter.markActiveSuperseded("WH-1", "SKU-1", 2L)).isEqualTo(2)
     }
 }
