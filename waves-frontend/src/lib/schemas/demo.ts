@@ -96,9 +96,19 @@ export const ScenarioSummarySchema = z
     name: z.string(),
     description: z.string(),
     active: z.boolean(),
+    builtIn: z.boolean(),
   })
   .strict()
 export type ScenarioSummary = z.infer<typeof ScenarioSummarySchema>
+
+export const ExportScenarioYamlSchema = z
+  .object({
+    scenario: z.string(),
+    fileName: z.string(),
+    yaml: z.string(),
+  })
+  .strict()
+export type ExportScenarioYaml = z.infer<typeof ExportScenarioYamlSchema>
 
 export const MockSyncConfigSchema = z
   .object({

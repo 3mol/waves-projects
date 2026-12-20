@@ -11,11 +11,14 @@ import { Input } from "@/components/ui/input"
 import { B2PageHeader } from "@/features/common/b2"
 import {
   applyDemoScenario,
+  deleteDemoScenario,
+  exportDemoScenarioYaml,
   getDemoConfig,
   getDemoReport,
   getDemoStatus,
   getDocumentTimeline,
   getMockSyncStatus,
+  importDemoScenarioYaml,
   listDemoRoles,
   listDemoScenarios,
   listRoleActions,
@@ -23,6 +26,7 @@ import {
   patchDemoRole,
   patchMockSync,
   pauseDemo,
+  saveDemoScenario,
   startDemo,
 } from "@/lib/api/demo"
 import { hasPermission, useAuth } from "@/lib/auth/auth-store"
@@ -37,7 +41,16 @@ import type {
   RoleRuntimeStats,
   ScenarioSummary,
 } from "@/lib/schemas/demo"
-import { PauseIcon, PlayIcon, RefreshCwIcon, TerminalIcon } from "lucide-react"
+import {
+  DownloadIcon,
+  PauseIcon,
+  PlayIcon,
+  RefreshCwIcon,
+  SaveIcon,
+  TerminalIcon,
+  Trash2Icon,
+  UploadIcon,
+} from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 
@@ -78,6 +91,11 @@ export function DemoConsolePage() {
   const [roleActions, setRoleActions] = useState<ActionLogEntry[]>([])
   const [selectedTimeline, setSelectedTimeline] = useState<DocumentTimeline | null>(null)
   const [timelineOpen, setTimelineOpen] = useState(false)
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false)
+  const [saveScenarioName, setSaveScenarioName] = useState("")
+  const [saveScenarioDesc, setSaveScenarioDesc] = useState("")
+  const [importDialogOpen, setImportDialogOpen] = useState(false)
+  const [importYamlText, setImportYamlText] = useState("")
   const [loading, setLoading] = useState(true)
   const [timeScaleInput, setTimeScaleInput] = useState("1")
   const [syncIntervalInput, setSyncIntervalInput] = useState("5000")
@@ -227,6 +245,59 @@ export function DemoConsolePage() {
     }
   }
 
+  async function handleSaveScenario() {
+    try {
+      await saveDemoScenario(saveScenarioName, saveScenarioDesc)
+      toast.success(`已另存场景：${saveScenarioName}`)
+      setSaveDialogOpen(false)
+      setSaveScenarioName("")
+      setSaveScenarioDesc("")
+      void loadAll(false)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "另存场景失败")
+    }
+  }
+
+  async function handleDeleteScenario(name: string) {
+    try {
+      await deleteDemoScenario(name)
+      toast.success(`已删除场景：${name}`)
+      void loadAll(false)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "删除场景失败")
+    }
+  }
+
+  async function handleExportYaml() {
+    try {
+      const exported = await exportDemoScenarioYaml()
+      const blob = new Blob([exported.yaml], { type: "application/x-yaml;charset=utf-8" })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = exported.fileName
+      a.click()
+      URL.revokeObjectURL(url)
+      toast.success(`已导出 ${exported.fileName}`)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "导出 YAML 失败")
+    }
+  }
+
+  async function handleImportYaml() {
+    try {
+      const next = await importDemoScenarioYaml(importYamlText, true)
+      setConfig(next)
+      setTimeScaleInput(String(next.global.timeScale))
+      setImportDialogOpen(false)
+      setImportYamlText("")
+      toast.success(`已导入并应用场景：${next.scenario}`)
+      void loadAll(false)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "导入 YAML 失败")
+    }
+  }
+
   if (loading) {
     return <div className="p-6 text-sm text-muted-foreground">正在加载演示控制台...</div>
   }
@@ -291,23 +362,59 @@ export function DemoConsolePage() {
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-muted-foreground text-xs">预置场景：</span>
+              <span className="text-muted-foreground text-xs">场景：</span>
               {scenarios.map((s) => (
-                <Button
-                  key={s.name}
-                  variant={s.active ? "default" : "outline"}
-                  size="sm"
-                  disabled={!canOperate}
-                  title={s.description}
-                  onClick={() => void handleApplyScenario(s.name)}
-                >
-                  {s.name}
-                </Button>
+                <div key={s.name} className="inline-flex items-center gap-1">
+                  <Button
+                    variant={s.active ? "default" : "outline"}
+                    size="sm"
+                    disabled={!canOperate}
+                    title={s.description}
+                    onClick={() => void handleApplyScenario(s.name)}
+                  >
+                    {s.name}
+                  </Button>
+                  {!s.builtIn && canOperate && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`删除场景 ${s.name}`}
+                      onClick={() => void handleDeleteScenario(s.name)}
+                    >
+                      <Trash2Icon className="size-3.5" />
+                    </Button>
+                  )}
+                </div>
               ))}
             </div>
-            <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-xs">
-              <TerminalIcon className="size-3.5" />
-              硬重置：{status.resetCommand}
+            <div className="flex flex-wrap items-center gap-2">
+              {canOperate && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void handleApplyScenario(config.scenario)}
+                  >
+                    恢复场景默认
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => setSaveDialogOpen(true)}>
+                    <SaveIcon className="mr-1.5 size-3.5" />
+                    另存为场景
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
+                    <UploadIcon className="mr-1.5 size-3.5" />
+                    导入 YAML
+                  </Button>
+                </>
+              )}
+              <Button variant="outline" size="sm" onClick={() => void handleExportYaml()}>
+                <DownloadIcon className="mr-1.5 size-3.5" />
+                导出 YAML
+              </Button>
+              <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-xs">
+                <TerminalIcon className="size-3.5" />
+                硬重置：{status.resetCommand}
+              </div>
             </div>
           </div>
         </div>
@@ -538,6 +645,64 @@ export function DemoConsolePage() {
               ))}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>另存为自定义场景</DialogTitle>
+            <DialogDescription>名称仅支持小写字母、数字、中划线和下划线。</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Field
+              id="save-scenario-name"
+              label="场景名称"
+              value={saveScenarioName}
+              onChange={setSaveScenarioName}
+              disabled={false}
+            />
+            <Field
+              id="save-scenario-desc"
+              label="场景描述"
+              value={saveScenarioDesc}
+              onChange={setSaveScenarioDesc}
+              disabled={false}
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setSaveDialogOpen(false)}>
+                取消
+              </Button>
+              <Button size="sm" onClick={() => void handleSaveScenario()}>
+                保存
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>导入场景 YAML</DialogTitle>
+            <DialogDescription>粘贴导出的 YAML 文本，保存并立即应用。</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <textarea
+              className="border-input bg-background h-56 w-full rounded-md border p-2 font-mono text-xs"
+              value={importYamlText}
+              onChange={(e) => setImportYamlText(e.target.value)}
+              placeholder="name: custom-scenario&#10;global:&#10;  timeScale: 0.5"
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(false)}>
+                取消
+              </Button>
+              <Button size="sm" onClick={() => void handleImportYaml()}>
+                导入并应用
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

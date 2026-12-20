@@ -132,7 +132,7 @@ class P3ObservabilityTests {
         ringBuffer.append(failedEntry)
         tracker.recordAction(failedEntry)
 
-        val controller = DemoControlController(props, configManager, engine, ringBuffer, http, tracker, checker)
+        val controller = DemoControlController(props, configManager, engine, ringBuffer, http, tracker, checker, mapper)
 
         val report = controller.report().data!!
         assertThat(report.runId).isEqualTo("run-1")

@@ -1,8 +1,12 @@
 package cc.miaooo.waves.demo.config
 
 import cc.miaooo.waves.common.exception.BusinessException
+import com.fasterxml.jackson.core.type.TypeReference
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import org.yaml.snakeyaml.DumperOptions
+import org.yaml.snakeyaml.Yaml
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicLong
 
@@ -135,6 +139,16 @@ class DemoConfigManager(
         baseRoles.forEach { put(it.role, it) }
     }
 
+    private data class CustomScenarioSnapshot(
+        val name: String,
+        val description: String,
+        val global: GlobalConfig,
+        val roles: List<RoleConfig>,
+    )
+
+    private val customScenarios = LinkedHashMap<String, CustomScenarioSnapshot>()
+    private val scenarioNameRegex = Regex("^[a-z0-9][a-z0-9_-]{1,47}$")
+
     val scenarios: List<ScenarioPreset> = listOf(
         ScenarioPreset(
             name = "smoke",
@@ -154,6 +168,20 @@ class DemoConfigManager(
             roleOverrides = emptyMap(),
         ),
         ScenarioPreset(
+            name = "stress",
+            description = "高并发压测吞吐与延迟（timeScale=0.3）",
+            global = GlobalConfig(timeScale = 0.3),
+            roleOverrides = mapOf(
+                "order_reviewer" to RoleOverride(capacity = 3, pollIntervalMs = 800L),
+                "picker" to RoleOverride(capacity = 4, pollIntervalMs = 800L),
+                "packer" to RoleOverride(capacity = 4, pollIntervalMs = 800L),
+                "carrier" to RoleOverride(capacity = 4, pollIntervalMs = 1000L),
+                "buyer" to RoleOverride(capacity = 2, pollIntervalMs = 2000L),
+                "supplier" to RoleOverride(capacity = 2, pollIntervalMs = 1500L),
+                "receiver" to RoleOverride(capacity = 2, pollIntervalMs = 1500L),
+            ),
+        ),
+        ScenarioPreset(
             name = "bottleneck-picker",
             description = "压低拣货员人手并拉高耗时，观测积压向下游传导",
             global = GlobalConfig(timeScale = 1.0),
@@ -163,6 +191,18 @@ class DemoConfigManager(
                     pollIntervalMs = 4000L,
                     thinkTime = ThinkTimeConfig(ThinkTimeDistribution.LOGNORMAL, p50Ms = 6000L, p95Ms = 15000L),
                 ),
+            ),
+        ),
+        ScenarioPreset(
+            name = "chaos",
+            description = "注入取消/异常/部分收货，并关闭领取锁压测 9001 乐观锁",
+            global = GlobalConfig(timeScale = 0.6),
+            roleOverrides = mapOf(
+                "order_reviewer" to RoleOverride(capacity = 2, cancelRate = 0.15, claimEnabled = false),
+                "picker" to RoleOverride(capacity = 3, claimEnabled = false),
+                "packer" to RoleOverride(capacity = 3, claimEnabled = false),
+                "carrier" to RoleOverride(capacity = 2, errorRate = 0.15, claimEnabled = false),
+                "receiver" to RoleOverride(capacity = 2, extra = mapOf("partialReceiveRate" to 0.5)),
             ),
         ),
     )
@@ -190,12 +230,134 @@ class DemoConfigManager(
 
     fun currentScenario(): String = currentScenario
 
-    fun listScenarios(): List<ScenarioSummary> = scenarios.map {
-        ScenarioSummary(
-            name = it.name,
-            description = it.description,
-            active = it.name == currentScenario,
+    @Synchronized
+    fun listScenarios(): List<ScenarioSummary> {
+        val builtIn = scenarios.map {
+            ScenarioSummary(
+                name = it.name,
+                description = it.description,
+                active = it.name == currentScenario,
+                builtIn = true,
+            )
+        }
+        val custom = customScenarios.values.map {
+            ScenarioSummary(
+                name = it.name,
+                description = it.description,
+                active = it.name == currentScenario,
+                builtIn = false,
+            )
+        }
+        return builtIn + custom
+    }
+
+    @Synchronized
+    fun saveCurrentAsScenario(request: SaveScenarioRequest): ScenarioSummary {
+        val name = request.name.trim()
+        validateCustomScenarioName(name)
+        val snap = CustomScenarioSnapshot(
+            name = name,
+            description = request.description.trim().ifBlank { "自定义场景" },
+            global = globalConfig,
+            roles = roles.values.toList(),
         )
+        customScenarios[name] = snap
+        currentScenario = name
+        val nextVer = version.incrementAndGet()
+        log.info("CONTROL scenario saved version={} scenario={}", nextVer, name)
+        return ScenarioSummary(name = snap.name, description = snap.description, active = true, builtIn = false)
+    }
+
+    @Synchronized
+    fun deleteCustomScenario(name: String) {
+        if (scenarios.any { it.name == name }) {
+            throw BusinessException(BusinessException.DEMO_INVALID_CONFIG, "内置场景不可删除: $name")
+        }
+        if (customScenarios.remove(name) == null) {
+            throw BusinessException(BusinessException.DEMO_SCENARIO_NOT_FOUND, "未找到自定义场景: $name")
+        }
+        if (currentScenario == name) {
+            applyScenarioInternal("steady")
+        }
+        version.incrementAndGet()
+        log.info("CONTROL scenario deleted scenario={}", name)
+    }
+
+    @Synchronized
+    fun exportCurrentAsYaml(objectMapper: ObjectMapper): ExportScenarioYamlResponse {
+        val data = linkedMapOf<String, Any>(
+            "name" to currentScenario,
+            "description" to (
+                scenarios.firstOrNull { it.name == currentScenario }?.description
+                    ?: customScenarios[currentScenario]?.description
+                    ?: "导出场景"
+                ),
+            "global" to objectMapper.convertValue(globalConfig, object : TypeReference<Map<String, Any>>() {}),
+            "roles" to roles.values.map { roleCfg ->
+                objectMapper.convertValue(roleCfg, object : TypeReference<Map<String, Any>>() {})
+            },
+        )
+        val options = DumperOptions().apply {
+            defaultFlowStyle = DumperOptions.FlowStyle.BLOCK
+            isPrettyFlow = true
+            indent = 2
+        }
+        val yaml = Yaml(options).dump(data)
+        return ExportScenarioYamlResponse(
+            scenario = currentScenario,
+            fileName = "waves-demo-$currentScenario.yaml",
+            yaml = yaml,
+        )
+    }
+
+    @Synchronized
+    fun importFromYaml(request: ImportScenarioYamlRequest, objectMapper: ObjectMapper): DemoConfigSnapshot {
+        val parsed = runCatching { Yaml().load<Any>(request.yaml) }.getOrElse {
+            invalid("YAML 解析失败: ${it.message}")
+        }
+        val root = parsed as? Map<*, *> ?: invalid("YAML 顶层必须是映射对象")
+        val name = root["name"]?.toString()?.trim() ?: invalid("YAML 缺少 name 字段")
+        validateCustomScenarioName(name)
+        val description = root["description"]?.toString()?.trim().orEmpty().ifBlank { "导入场景" }
+
+        val rawGlobal = root["global"] ?: invalid("YAML 缺少 global 字段")
+        val importedGlobal = runCatching {
+            objectMapper.convertValue(rawGlobal, GlobalConfig::class.java)
+        }.getOrElse { invalid("global 配置非法: ${it.message}") }
+        if (!importedGlobal.timeScale.isFinite() || importedGlobal.timeScale <= 0.0) {
+            invalid("global.timeScale 必须为大于 0 的有限数值")
+        }
+
+        val rawRoles = root["roles"] as? List<*> ?: invalid("YAML 缺少 roles 列表")
+        val mergedRoles = LinkedHashMap<String, RoleConfig>().apply {
+            baseRoles.forEach { put(it.role, it) }
+        }
+        rawRoles.forEach { item ->
+            val roleCfg = runCatching {
+                objectMapper.convertValue(item, RoleConfig::class.java)
+            }.getOrElse { invalid("role 配置非法: ${it.message}") }
+            if (roleCfg.role !in mergedRoles) {
+                invalid("未知演示角色: ${roleCfg.role}")
+            }
+            validateRole(roleCfg)
+            mergedRoles[roleCfg.role] = roleCfg
+        }
+
+        customScenarios[name] = CustomScenarioSnapshot(
+            name = name,
+            description = description,
+            global = importedGlobal,
+            roles = mergedRoles.values.toList(),
+        )
+        if (request.applyImmediately) {
+            globalConfig = importedGlobal
+            roles.clear()
+            mergedRoles.forEach { (k, v) -> roles[k] = v }
+            currentScenario = name
+        }
+        val nextVer = version.incrementAndGet()
+        log.info("CONTROL scenario imported version={} scenario={} apply={}", nextVer, name, request.applyImmediately)
+        return snapshot()
     }
 
     @Synchronized
@@ -246,6 +408,14 @@ class DemoConfigManager(
     }
 
     private fun applyScenarioInternal(name: String) {
+        val custom = customScenarios[name]
+        if (custom != null) {
+            globalConfig = custom.global
+            roles.clear()
+            custom.roles.forEach { roles[it.role] = it }
+            currentScenario = custom.name
+            return
+        }
         val preset = scenarios.firstOrNull { it.name == name }
             ?: throw BusinessException(BusinessException.DEMO_SCENARIO_NOT_FOUND, "未找到演示场景: $name")
         globalConfig = preset.global
@@ -262,10 +432,20 @@ class DemoConfigManager(
                     errorRate = ov.errorRate ?: base.errorRate,
                     cancelRate = ov.cancelRate ?: base.cancelRate,
                     claimEnabled = ov.claimEnabled ?: base.claimEnabled,
+                    extra = ov.extra ?: base.extra,
                 )
             }
         }
         currentScenario = preset.name
+    }
+
+    private fun validateCustomScenarioName(name: String) {
+        if (!scenarioNameRegex.matches(name)) {
+            invalid("场景名只允许小写字母/数字/-/_，长度 2~48 位，且须以字母或数字开头")
+        }
+        if (scenarios.any { it.name == name }) {
+            invalid("不能覆盖内置场景: $name")
+        }
     }
 
     private fun checkVersion(expected: Long) {

@@ -69,6 +69,23 @@ data class ScenarioSummary(
     val name: String,
     val description: String,
     val active: Boolean,
+    val builtIn: Boolean = true,
+)
+
+data class SaveScenarioRequest(
+    val name: String,
+    val description: String = "",
+)
+
+data class ImportScenarioYamlRequest(
+    val yaml: String,
+    val applyImmediately: Boolean = true,
+)
+
+data class ExportScenarioYamlResponse(
+    val scenario: String,
+    val fileName: String,
+    val yaml: String,
 )
 
 data class ScenarioPreset(
@@ -86,4 +103,5 @@ data class RoleOverride(
     val errorRate: Double? = null,
     val cancelRate: Double? = null,
     val claimEnabled: Boolean? = null,
+    val extra: Map<String, Any>? = null,
 )

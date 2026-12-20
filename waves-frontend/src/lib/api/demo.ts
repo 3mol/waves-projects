@@ -9,6 +9,8 @@ import {
   DemoStatusSchema,
   type DocumentTimeline,
   DocumentTimelineSchema,
+  type ExportScenarioYaml,
+  ExportScenarioYamlSchema,
   type MockSyncPatchPayload,
   type MockSyncStatus,
   MockSyncStatusSchema,
@@ -19,7 +21,7 @@ import {
   ScenarioSummarySchema,
 } from "@/lib/schemas/demo"
 import { z } from "zod"
-import { apiGet, apiPatch, apiPost } from "./client"
+import { apiDelete, apiGet, apiPatch, apiPost } from "./client"
 
 export function getDemoStatus(silent = false): Promise<DemoStatus> {
   return apiGet("/demo/status", DemoStatusSchema, silent ? { skipAuthRedirect: true } : undefined)
@@ -63,6 +65,22 @@ export function listDemoScenarios(): Promise<ScenarioSummary[]> {
 
 export function applyDemoScenario(name: string): Promise<DemoConfig> {
   return apiPost(`/demo/scenarios/${encodeURIComponent(name)}/apply`, DemoConfigSchema)
+}
+
+export function saveDemoScenario(name: string, description: string): Promise<ScenarioSummary> {
+  return apiPost("/demo/scenarios", ScenarioSummarySchema, { name, description })
+}
+
+export async function deleteDemoScenario(name: string): Promise<void> {
+  await apiDelete(`/demo/scenarios/${encodeURIComponent(name)}`, z.unknown())
+}
+
+export function exportDemoScenarioYaml(): Promise<ExportScenarioYaml> {
+  return apiGet("/demo/scenarios/export", ExportScenarioYamlSchema)
+}
+
+export function importDemoScenarioYaml(yaml: string, applyImmediately = true): Promise<DemoConfig> {
+  return apiPost("/demo/scenarios/import", DemoConfigSchema, { yaml, applyImmediately })
 }
 
 export function listRoleActions(role: string, limit = 50): Promise<ActionLogEntry[]> {
