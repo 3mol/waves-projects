@@ -60,14 +60,20 @@ class InFlightClaimRegistry {
         now: Instant = Instant.now(),
         baseDelayMs: Long = 2_000L,
         maxDelayMs: Long = 60_000L,
+        maxAttempts: Int = 5,
     ) {
         val k = key(docType, docCode)
         claims.remove(k)
         backoffs.compute(k) { _, prev ->
             val attempts = (prev?.attempts ?: 0) + 1
-            val shift = (attempts - 1).coerceAtMost(6)
-            val delay = min(baseDelayMs * (1L shl shift), maxDelayMs)
-            BackoffEntry(attempts = attempts, retryAfter = now.plusMillis(delay))
+            val retryAfter = if (attempts >= maxAttempts) {
+                Instant.MAX
+            } else {
+                val shift = (attempts - 1).coerceAtMost(6)
+                val delay = min(baseDelayMs * (1L shl shift), maxDelayMs)
+                now.plusMillis(delay)
+            }
+            BackoffEntry(attempts = attempts, retryAfter = retryAfter)
         }
     }
 
