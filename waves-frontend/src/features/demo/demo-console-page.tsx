@@ -9,7 +9,9 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { B2PageHeader } from "@/features/common/b2"
+import { DEMO_NODE_MAP, DemoFactoryCanvas } from "@/features/demo/demo-factory-canvas"
 import { DemoGanttDialog } from "@/features/demo/demo-gantt-dialog"
+import { DemoNodeInspector } from "@/features/demo/demo-node-inspector"
 import {
   applyDemoScenario,
   deleteDemoScenario,
@@ -42,7 +44,10 @@ import type {
   RoleRuntimeStats,
   ScenarioSummary,
 } from "@/lib/schemas/demo"
+import { cn } from "@/lib/utils"
 import {
+  ChevronDownIcon,
+  ChevronRightIcon,
   DownloadIcon,
   PauseIcon,
   PlayIcon,
@@ -52,8 +57,15 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
+
+const SPEED_OPTIONS = [
+  { label: "0.5x", timeScale: 2 },
+  { label: "1x", timeScale: 1 },
+  { label: "2x", timeScale: 0.5 },
+  { label: "5x", timeScale: 0.2 },
+]
 
 function Field({
   id,
@@ -88,12 +100,17 @@ export function DemoConsolePage() {
   const [scenarios, setScenarios] = useState<ScenarioSummary[]>([])
   const [mockSync, setMockSync] = useState<MockSyncStatus | null>(null)
   const [report, setReport] = useState<DemoReport | null>(null)
-  const [selectedRole, setSelectedRole] = useState<string | null>(null)
-  const [roleActions, setRoleActions] = useState<ActionLogEntry[]>([])
+  const [selectedNodeId, setSelectedNodeId] = useState<string>("picker")
+  const [inspectorActions, setInspectorActions] = useState<ActionLogEntry[]>([])
+  const [healthExpanded, setHealthExpanded] = useState(false)
+
+  const [ganttRole, setGanttRole] = useState<string | null>(null)
+  const [ganttActions, setGanttActions] = useState<ActionLogEntry[]>([])
   const [selectedTimeline, setSelectedTimeline] = useState<DocumentTimeline | null>(null)
   const [ganttOpen, setGanttOpen] = useState(false)
   const [ganttMode, setGanttMode] = useState<"role" | "doc">("role")
   const [ganttOnlyFailed, setGanttOnlyFailed] = useState(false)
+
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
   const [saveScenarioName, setSaveScenarioName] = useState("")
   const [saveScenarioDesc, setSaveScenarioDesc] = useState("")
@@ -101,12 +118,50 @@ export function DemoConsolePage() {
   const [importYamlText, setImportYamlText] = useState("")
   const [loading, setLoading] = useState(true)
   const [timeScaleInput, setTimeScaleInput] = useState("1")
-  const [syncIntervalInput, setSyncIntervalInput] = useState("5000")
-  const [syncBatchInput, setSyncBatchInput] = useState("1")
-  const [syncPriceMinInput, setSyncPriceMinInput] = useState("10")
-  const [syncPriceMaxInput, setSyncPriceMaxInput] = useState("1000")
-  const [syncQtyMinInput, setSyncQtyMinInput] = useState("1")
-  const [syncQtyMaxInput, setSyncQtyMaxInput] = useState("5")
+  const pollInflightRef = useRef(false)
+  const selectedNodeIdRef = useRef(selectedNodeId)
+  selectedNodeIdRef.current = selectedNodeId
+
+  const loadInspectorActions = useCallback(async (nodeId: string) => {
+    if (nodeId === "mock_sync") {
+      setInspectorActions([])
+      return
+    }
+    try {
+      const actions = await listRoleActions(nodeId, 12)
+      setInspectorActions(Array.isArray(actions) ? actions : [])
+    } catch {
+      setInspectorActions([])
+    }
+  }, [])
+
+  const loadLiveTelemetry = useCallback(async () => {
+    if (pollInflightRef.current || document.hidden) return
+    pollInflightRef.current = true
+    try {
+      const nodeId = selectedNodeIdRef.current
+      const [s, r, ms, rp, actions] = await Promise.all([
+        getDemoStatus(),
+        listDemoRoles(),
+        getMockSyncStatus().catch(() => null),
+        getDemoReport().catch(() => null),
+        nodeId === "mock_sync"
+          ? Promise.resolve([] as ActionLogEntry[])
+          : listRoleActions(nodeId, 12).catch(() => [] as ActionLogEntry[]),
+      ])
+      setStatus(s)
+      setRoles(r)
+      setMockSync(ms)
+      setReport(rp)
+      if (selectedNodeIdRef.current === nodeId) {
+        setInspectorActions(Array.isArray(actions) ? actions : [])
+      }
+    } catch {
+      // Keep UI responsive during transient polling hiccups
+    } finally {
+      pollInflightRef.current = false
+    }
+  }, [])
 
   const loadAll = useCallback(async (syncForms = false) => {
     try {
@@ -126,14 +181,6 @@ export function DemoConsolePage() {
       setReport(rp)
       if (syncForms) {
         setTimeScaleInput(String(c.global.timeScale))
-        if (ms) {
-          setSyncIntervalInput(String(ms.config.intervalMs))
-          setSyncBatchInput(String(ms.config.batchSize))
-          setSyncPriceMinInput(String(ms.config.priceMin))
-          setSyncPriceMaxInput(String(ms.config.priceMax))
-          setSyncQtyMinInput(String(ms.config.qtyMin))
-          setSyncQtyMaxInput(String(ms.config.qtyMax))
-        }
       }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "加载演示控制台数据失败")
@@ -145,10 +192,71 @@ export function DemoConsolePage() {
   useEffect(() => {
     void loadAll(true)
     const timer = window.setInterval(() => {
-      void loadAll(false)
-    }, 3000)
-    return () => window.clearInterval(timer)
-  }, [loadAll])
+      void loadLiveTelemetry()
+    }, 5000)
+    const onVis = () => {
+      if (!document.hidden) {
+        void loadLiveTelemetry()
+      }
+    }
+    document.addEventListener("visibilitychange", onVis)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", onVis)
+    }
+  }, [loadAll, loadLiveTelemetry])
+
+  useEffect(() => {
+    void loadInspectorActions(selectedNodeId)
+  }, [selectedNodeId, loadInspectorActions])
+
+  const hasIssues = useMemo(() => {
+    if (!report) return false
+    return (
+      report.dltOpenCount > 0 ||
+      report.outboxDeadCount > 0 ||
+      report.stuckDocuments.length > 0 ||
+      report.invariantViolations.length > 0 ||
+      report.errorSummary.length > 0
+    )
+  }, [report])
+
+  useEffect(() => {
+    if (hasIssues) {
+      setHealthExpanded(true)
+    }
+  }, [hasIssues])
+
+  const telemetry = useMemo(() => {
+    let completed = 0
+    let failed = 0
+    let backlog = 0
+    let activeWorkers = 0
+    let capacity = 0
+    for (const r of roles) {
+      completed += r.completed
+      failed += r.failed
+      backlog += r.backlog
+      activeWorkers += r.activeWorkers
+      capacity += r.capacity
+    }
+    return { completed, failed, backlog, activeWorkers, capacity }
+  }, [roles])
+
+  const liveTicker = useMemo(() => {
+    const latest = inspectorActions[0]
+    if (latest) {
+      const prefix = latest.result === "SUCCESS" ? "✓" : "⚠"
+      const extra = latest.errorMsg
+        ? ` · [${latest.errorCode ?? "HTTP"}] ${latest.errorMsg}`
+        : ` · ${latest.thinkMs + latest.apiMs}ms`
+      return `${prefix} ${DEMO_NODE_MAP[latest.role]?.name ?? latest.role} ${latest.action} ${latest.docCode}${extra}`
+    }
+    if (status) {
+      return `批次 ${status.runId} · 场景 ${status.scenario} · 运行 ${status.uptimeSeconds}s · 点击任意工位查看实时流水与调参`
+    }
+    return "等待模拟工厂数据..."
+  }, [inspectorActions, status])
 
   async function handleToggleRun() {
     if (!status) return
@@ -161,9 +269,9 @@ export function DemoConsolePage() {
     }
   }
 
-  async function handleSaveTimeScale() {
+  async function handleSaveTimeScale(overrideVal?: number) {
     if (!config) return
-    const val = Number(timeScaleInput)
+    const val = overrideVal ?? Number(timeScaleInput)
     if (!Number.isFinite(val) || val <= 0) {
       toast.error("timeScale 必须大于 0")
       return
@@ -171,6 +279,7 @@ export function DemoConsolePage() {
     try {
       const next = await patchDemoGlobal(config.version, val)
       setConfig(next)
+      setTimeScaleInput(String(val))
       toast.success("全局倍速已更新")
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "更新全局倍速失败")
@@ -189,16 +298,16 @@ export function DemoConsolePage() {
     }
   }
 
-  async function handleSaveMockSync() {
+  async function handleSaveMockSync(payload: {
+    intervalMs: number
+    batchSize: number
+    priceMin: number
+    priceMax: number
+    qtyMin: number
+    qtyMax: number
+  }) {
     try {
-      const next = await patchMockSync({
-        intervalMs: Number(syncIntervalInput),
-        batchSize: Number(syncBatchInput),
-        priceMin: Number(syncPriceMinInput),
-        priceMax: Number(syncPriceMaxInput),
-        qtyMin: Number(syncQtyMinInput),
-        qtyMax: Number(syncQtyMaxInput),
-      })
+      const next = await patchMockSync(payload)
       setMockSync(next)
       toast.success("同步器参数已更新（下一轮生效）")
     } catch (e) {
@@ -217,6 +326,7 @@ export function DemoConsolePage() {
         thinkTime: patch.thinkTime ?? roleCfg.thinkTime,
         errorRate: patch.errorRate ?? roleCfg.errorRate,
         cancelRate: patch.cancelRate ?? roleCfg.cancelRate,
+        duplicateSubmitRate: patch.duplicateSubmitRate ?? roleCfg.duplicateSubmitRate,
         claimEnabled: patch.claimEnabled ?? roleCfg.claimEnabled,
       })
       setConfig(next)
@@ -228,22 +338,22 @@ export function DemoConsolePage() {
   }
 
   async function handleOpenActions(role: string, onlyFailed = false) {
-    setSelectedRole(role)
+    setGanttRole(role)
     setGanttMode("role")
     setGanttOnlyFailed(onlyFailed)
     setGanttOpen(true)
     try {
       const actions = await listRoleActions(role, 50)
-      setRoleActions(actions)
+      setGanttActions(actions)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "加载角色流水失败")
-      setRoleActions([])
+      setGanttActions([])
     }
   }
 
   async function handleOpenTimeline(docCode: string, fromRole = false) {
     if (!fromRole) {
-      setSelectedRole(null)
+      setGanttRole(null)
     }
     try {
       const tl = await getDocumentTimeline(docCode)
@@ -309,11 +419,14 @@ export function DemoConsolePage() {
   }
 
   if (loading) {
-    return <div className="p-6 text-sm text-muted-foreground">正在加载演示控制台...</div>
+    return <div className="text-muted-foreground p-6 text-sm">正在加载演示控制台...</div>
   }
 
+  const selectedRoleCfg = config?.roles.find((r) => r.role === selectedNodeId)
+  const selectedRoleStats = roles.find((r) => r.role === selectedNodeId)
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <B2PageHeader
         title="演示控制台"
         actions={
@@ -327,12 +440,12 @@ export function DemoConsolePage() {
                 {status.state === "RUNNING" ? (
                   <>
                     <PauseIcon className="mr-1.5 size-4" />
-                    暂停
+                    暂停工厂
                   </>
                 ) : (
                   <>
                     <PlayIcon className="mr-1.5 size-4" />
-                    启动
+                    启动工厂
                   </>
                 )}
               </Button>
@@ -341,43 +454,79 @@ export function DemoConsolePage() {
         }
       />
 
+      {/* Top Game HUD */}
       {status && config && (
-        <div className="border-b2-line bg-card rounded-xl border p-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3 text-sm">
+        <div className="border-b2-line bg-card space-y-3 rounded-xl border p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+              <span
+                className={cn(
+                  "inline-block size-2.5 rounded-full",
+                  status.state === "RUNNING" ? "bg-emerald-500" : "bg-amber-500",
+                )}
+              />
               <Badge variant={status.state === "RUNNING" ? "default" : "secondary"}>
                 {status.state}
               </Badge>
-              <span>运行批次：{status.runId}</span>
-              <span>当前场景：{status.scenario}</span>
-              <span>已运行：{status.uptimeSeconds}s</span>
-              <span>配置版本：v{config.version}</span>
+              <span className="font-mono">运行批次：{status.runId}</span>
+              <span className="text-muted-foreground">场景：{status.scenario}</span>
+              <span className="text-muted-foreground">已运行：{status.uptimeSeconds}s</span>
+              <span className="text-muted-foreground">v{config.version}</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-muted-foreground text-xs">timeScale</span>
-              <Input
-                className="h-8 w-20"
-                value={timeScaleInput}
-                onChange={(e) => setTimeScaleInput(e.target.value)}
-                disabled={!canOperate}
-              />
-              {canOperate && (
-                <Button variant="outline" size="sm" onClick={() => void handleSaveTimeScale()}>
-                  应用
-                </Button>
-              )}
+              <div className="border-b2-line bg-b2-paper inline-flex items-center rounded-lg border p-0.5">
+                {SPEED_OPTIONS.map((opt) => {
+                  const active = Math.abs(config.global.timeScale - opt.timeScale) < 0.01
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      disabled={!canOperate}
+                      onClick={() => void handleSaveTimeScale(opt.timeScale)}
+                      className={cn(
+                        "rounded px-2 py-1 font-mono text-xs transition",
+                        active
+                          ? "bg-card text-b2-accent font-semibold shadow-xs"
+                          : "text-b2-muted hover:text-b2-ink",
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-muted-foreground text-xs">timeScale</span>
+                <Input
+                  className="h-7 w-16 font-mono text-xs"
+                  value={timeScaleInput}
+                  onChange={(e) => setTimeScaleInput(e.target.value)}
+                  disabled={!canOperate}
+                />
+                {canOperate && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7"
+                    onClick={() => void handleSaveTimeScale()}
+                  >
+                    应用
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-muted-foreground text-xs">场景：</span>
+          <div className="border-b2-line-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-muted-foreground text-xs">剧本：</span>
               {scenarios.map((s) => (
-                <div key={s.name} className="inline-flex items-center gap-1">
+                <div key={s.name} className="inline-flex items-center gap-0.5">
                   <Button
                     variant={s.active ? "default" : "outline"}
                     size="sm"
+                    className="h-7 text-xs"
                     disabled={!canOperate}
                     title={s.description}
                     onClick={() => void handleApplyScenario(s.name)}
@@ -388,6 +537,7 @@ export function DemoConsolePage() {
                     <Button
                       variant="ghost"
                       size="sm"
+                      className="h-7 px-1.5"
                       aria-label={`删除场景 ${s.name}`}
                       onClick={() => void handleDeleteScenario(s.name)}
                     >
@@ -397,113 +547,161 @@ export function DemoConsolePage() {
                 </div>
               ))}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               {canOperate && (
                 <>
                   <Button
                     variant="outline"
                     size="sm"
+                    className="h-7 text-xs"
                     onClick={() => void handleApplyScenario(config.scenario)}
                   >
-                    恢复场景默认
+                    恢复默认
                   </Button>
-                  <Button variant="outline" size="sm" onClick={() => setSaveDialogOpen(true)}>
-                    <SaveIcon className="mr-1.5 size-3.5" />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => setSaveDialogOpen(true)}
+                  >
+                    <SaveIcon className="mr-1 size-3.5" />
                     另存为场景
                   </Button>
-                  <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
-                    <UploadIcon className="mr-1.5 size-3.5" />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => setImportDialogOpen(true)}
+                  >
+                    <UploadIcon className="mr-1 size-3.5" />
                     导入 YAML
                   </Button>
                 </>
               )}
-              <Button variant="outline" size="sm" onClick={() => void handleExportYaml()}>
-                <DownloadIcon className="mr-1.5 size-3.5" />
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => void handleExportYaml()}
+              >
+                <DownloadIcon className="mr-1 size-3.5" />
                 导出 YAML
               </Button>
-              <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-xs">
-                <TerminalIcon className="size-3.5" />
-                硬重置：{status.resetCommand}
-              </div>
+              <span className="text-muted-foreground hidden items-center gap-1 font-mono text-[11px] 2xl:inline-flex">
+                <TerminalIcon className="size-3" />
+                {status.resetCommand}
+              </span>
             </div>
           </div>
         </div>
       )}
 
-      {mockSync && (
-        <div className="border-b2-line bg-card rounded-xl border p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h2 className="font-semibold">Mock 下单同步器（waves-order-sync）</h2>
-              <Badge variant={mockSync.running ? "default" : "secondary"}>
-                {mockSync.running ? "运行中" : "已暂停"}
-              </Badge>
+      {/* Telemetry HUD KPI Row */}
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="border-b2-line bg-card flex items-center justify-between rounded-xl border px-4 py-2.5">
+          <div>
+            <div className="text-b2-muted text-xs">累计完成单据</div>
+            <div className="mt-0.5 font-mono text-xl font-semibold tabular-nums">
+              {telemetry.completed}
             </div>
-            {mockSync.stats && (
-              <div className="text-muted-foreground text-xs">
-                最近一轮：拉取 {mockSync.stats.pulled} / 发布 {mockSync.stats.published} / 失败{" "}
-                {mockSync.stats.failed}
-              </div>
-            )}
           </div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
-            <Field
-              id="sync-interval"
-              label="间隔 (ms)"
-              value={syncIntervalInput}
-              onChange={setSyncIntervalInput}
-              disabled={!canOperate}
-            />
-            <Field
-              id="sync-batch"
-              label="每批单数"
-              value={syncBatchInput}
-              onChange={setSyncBatchInput}
-              disabled={!canOperate}
-            />
-            <Field
-              id="sync-price-min"
-              label="最低价"
-              value={syncPriceMinInput}
-              onChange={setSyncPriceMinInput}
-              disabled={!canOperate}
-            />
-            <Field
-              id="sync-price-max"
-              label="最高价"
-              value={syncPriceMaxInput}
-              onChange={setSyncPriceMaxInput}
-              disabled={!canOperate}
-            />
-            <Field
-              id="sync-qty-min"
-              label="最小数量"
-              value={syncQtyMinInput}
-              onChange={setSyncQtyMinInput}
-              disabled={!canOperate}
-            />
-            <Field
-              id="sync-qty-max"
-              label="最大数量"
-              value={syncQtyMaxInput}
-              onChange={setSyncQtyMaxInput}
-              disabled={!canOperate}
-            />
-          </div>
-          {canOperate && (
-            <div className="mt-3 flex justify-end">
-              <Button size="sm" variant="outline" onClick={() => void handleSaveMockSync()}>
-                保存同步器参数
-              </Button>
-            </div>
-          )}
+          <span className="bg-b2-paper border-b2-line-2 rounded-lg border px-2 py-1 font-mono text-[11px] text-emerald-600">
+            THROUGHPUT
+          </span>
         </div>
-      )}
+        <div className="border-b2-line bg-card flex items-center justify-between rounded-xl border px-4 py-2.5">
+          <div>
+            <div className="text-b2-muted text-xs">在岗 / 编制工人</div>
+            <div className="mt-0.5 font-mono text-xl font-semibold tabular-nums">
+              {telemetry.activeWorkers} / {telemetry.capacity}
+            </div>
+          </div>
+          <span className="bg-b2-paper border-b2-line-2 text-b2-accent rounded-lg border px-2 py-1 font-mono text-[11px]">
+            STAFF
+          </span>
+        </div>
+        <div className="border-b2-line bg-card flex items-center justify-between rounded-xl border px-4 py-2.5">
+          <div>
+            <div className="text-b2-muted text-xs">全厂积压货箱</div>
+            <div
+              className={cn(
+                "mt-0.5 font-mono text-xl font-semibold tabular-nums",
+                telemetry.backlog >= 15 && "text-amber-600",
+              )}
+            >
+              {telemetry.backlog}
+            </div>
+          </div>
+          <span className="bg-b2-paper border-b2-line-2 text-b2-muted rounded-lg border px-2 py-1 font-mono text-[11px]">
+            {telemetry.backlog >= 15 ? "BOTTLENECK" : "QUEUE"}
+          </span>
+        </div>
+        <div className="border-b2-line bg-card flex items-center justify-between rounded-xl border px-4 py-2.5">
+          <div>
+            <div className="text-b2-muted text-xs">异常 / 拒绝</div>
+            <div
+              className={cn(
+                "mt-0.5 font-mono text-xl font-semibold tabular-nums",
+                telemetry.failed > 0 && "text-rose-600",
+              )}
+            >
+              {telemetry.failed}
+            </div>
+          </div>
+          <span className="bg-b2-paper border-b2-line-2 rounded-lg border px-2 py-1 font-mono text-[11px] text-rose-600">
+            ALERTS
+          </span>
+        </div>
+      </section>
 
+      {/* Main Split: Interactive Factory Canvas + Character Inspector */}
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr_400px]">
+        <DemoFactoryCanvas
+          running={status?.state === "RUNNING"}
+          timeScale={config?.global.timeScale ?? 1}
+          roles={roles}
+          roleConfigs={config?.roles ?? []}
+          mockSync={mockSync}
+          selectedNodeId={selectedNodeId}
+          onSelectNode={setSelectedNodeId}
+          liveTicker={liveTicker}
+        />
+
+        <DemoNodeInspector
+          selectedNodeId={selectedNodeId}
+          configVersion={config?.version ?? 0}
+          roleCfg={selectedRoleCfg}
+          roleStats={selectedRoleStats}
+          roleActions={inspectorActions}
+          mockSync={mockSync}
+          canOperate={canOperate}
+          onSaveRole={(patch) => {
+            if (selectedRoleCfg) {
+              void handleSaveRole(selectedRoleCfg, patch)
+            }
+          }}
+          onSaveMockSync={(payload) => void handleSaveMockSync(payload)}
+          onOpenFullGantt={(role, onlyFailed) => void handleOpenActions(role, onlyFailed)}
+          onSelectDoc={(docCode) => void handleOpenTimeline(docCode, false)}
+        />
+      </div>
+
+      {/* Collapsible Health & Errors Panel */}
       {report && (
-        <div className="border-b2-line bg-card rounded-xl border p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">问题与健康面板</h2>
+        <div className="border-b2-line bg-card rounded-xl border">
+          <button
+            type="button"
+            className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left"
+            onClick={() => setHealthExpanded((prev) => !prev)}
+          >
+            <div className="flex items-center gap-2">
+              {healthExpanded ? (
+                <ChevronDownIcon className="text-muted-foreground size-4" />
+              ) : (
+                <ChevronRightIcon className="text-muted-foreground size-4" />
+              )}
+              <h2 className="text-sm font-semibold">问题与健康面板</h2>
+            </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Badge variant={report.dltOpenCount > 0 ? "destructive" : "secondary"}>
                 DLT OPEN: {report.dltOpenCount}
@@ -517,60 +715,71 @@ export function DemoConsolePage() {
               <Badge variant={report.invariantViolations.length > 0 ? "destructive" : "secondary"}>
                 守恒违例: {report.invariantViolations.length}
               </Badge>
-            </div>
-          </div>
-
-          {report.stuckDocuments.length === 0 &&
-          report.invariantViolations.length === 0 &&
-          report.errorSummary.length === 0 ? (
-            <div className="text-muted-foreground text-xs">当前无卡点、违例或报错记录。</div>
-          ) : (
-            <div className="grid gap-3 md:grid-cols-2">
-              {report.stuckDocuments.length > 0 && (
-                <div className="space-y-1 text-xs">
-                  <div className="font-medium">卡点单据</div>
-                  {report.stuckDocuments.slice(0, 5).map((doc) => (
-                    <div
-                      key={doc.docCode}
-                      className="flex items-center justify-between rounded border px-2 py-1"
-                    >
-                      <button
-                        type="button"
-                        className="font-mono text-blue-600 hover:underline"
-                        onClick={() => void handleOpenTimeline(doc.docCode)}
-                      >
-                        {doc.docCode}
-                      </button>
-                      <span className="text-muted-foreground">
-                        {doc.currentStatus} · {doc.stuckSeconds}s
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
               {report.errorSummary.length > 0 && (
-                <div className="space-y-1 text-xs">
-                  <div className="font-medium">失败分布（角色 / 错误码，点击查看失败甘特图）</div>
-                  {report.errorSummary.slice(0, 6).map((item) => (
-                    <button
-                      key={`${item.role}-${item.errorCode ?? "none"}`}
-                      type="button"
-                      className="hover:bg-muted/50 flex w-full flex-col gap-0.5 rounded border px-2 py-1.5 text-left transition-colors"
-                      onClick={() => void handleOpenActions(item.role, true)}
-                    >
-                      <div className="flex w-full items-center justify-between gap-2">
-                        <span className="font-mono font-medium">
-                          {item.role} / {item.errorCode ?? "HTTP"}
-                        </span>
-                        <span className="shrink-0 font-semibold text-rose-600">{item.count}</span>
-                      </div>
-                      {item.errorMsg && (
-                        <div className="line-clamp-2 font-mono text-[11px] break-all text-rose-700">
-                          {item.errorMsg}
+                <Badge variant="destructive">失败类型: {report.errorSummary.length}</Badge>
+              )}
+            </div>
+          </button>
+
+          {healthExpanded && (
+            <div className="border-b2-line-2 border-t px-4 py-3">
+              {report.stuckDocuments.length === 0 &&
+              report.invariantViolations.length === 0 &&
+              report.errorSummary.length === 0 ? (
+                <div className="text-muted-foreground text-xs">当前无卡点、违例或报错记录。</div>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {report.stuckDocuments.length > 0 && (
+                    <div className="space-y-1 text-xs">
+                      <div className="font-medium">卡点单据</div>
+                      {report.stuckDocuments.slice(0, 5).map((doc) => (
+                        <div
+                          key={doc.docCode}
+                          className="flex items-center justify-between rounded border px-2 py-1"
+                        >
+                          <button
+                            type="button"
+                            className="font-mono text-blue-600 hover:underline"
+                            onClick={() => void handleOpenTimeline(doc.docCode)}
+                          >
+                            {doc.docCode}
+                          </button>
+                          <span className="text-muted-foreground">
+                            {doc.currentStatus} · {doc.stuckSeconds}s
+                          </span>
                         </div>
-                      )}
-                    </button>
-                  ))}
+                      ))}
+                    </div>
+                  )}
+                  {report.errorSummary.length > 0 && (
+                    <div className="space-y-1 text-xs">
+                      <div className="font-medium">
+                        失败分布（角色 / 错误码，点击查看失败甘特图）
+                      </div>
+                      {report.errorSummary.slice(0, 6).map((item) => (
+                        <button
+                          key={`${item.role}-${item.errorCode ?? "none"}`}
+                          type="button"
+                          className="hover:bg-muted/50 flex w-full flex-col gap-0.5 rounded border px-2 py-1.5 text-left transition-colors"
+                          onClick={() => void handleOpenActions(item.role, true)}
+                        >
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="font-mono font-medium">
+                              {item.role} / {item.errorCode ?? "HTTP"}
+                            </span>
+                            <span className="shrink-0 font-semibold text-rose-600">
+                              {item.count}
+                            </span>
+                          </div>
+                          {item.errorMsg && (
+                            <div className="line-clamp-2 font-mono text-[11px] break-all text-rose-700">
+                              {item.errorMsg}
+                            </div>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -578,41 +787,25 @@ export function DemoConsolePage() {
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {config?.roles.map((roleCfg) => {
-          const stats = roles.find((r) => r.role === roleCfg.role)
-          return (
-            <RoleCard
-              key={roleCfg.role}
-              roleCfg={roleCfg}
-              stats={stats}
-              canOperate={canOperate}
-              onSave={(patch) => void handleSaveRole(roleCfg, patch)}
-              onViewActions={() => void handleOpenActions(roleCfg.role)}
-            />
-          )
-        })}
-      </div>
-
       <DemoGanttDialog
         open={ganttOpen}
         onOpenChange={(open) => {
           setGanttOpen(open)
           if (!open) {
-            setSelectedRole(null)
+            setGanttRole(null)
             setSelectedTimeline(null)
           }
         }}
         mode={ganttMode}
-        role={selectedRole}
-        roleActions={roleActions}
+        role={ganttRole}
+        roleActions={ganttActions}
         timeline={selectedTimeline}
         initialOnlyFailed={ganttOnlyFailed}
-        canReturnToRole={selectedRole !== null}
+        canReturnToRole={ganttRole !== null}
         onReturnToRole={() => setGanttMode("role")}
         onSelectDoc={(docCode) => void handleOpenTimeline(docCode, true)}
         onRefreshRole={
-          selectedRole ? () => void handleOpenActions(selectedRole, ganttOnlyFailed) : undefined
+          ganttRole ? () => void handleOpenActions(ganttRole, ganttOnlyFailed) : undefined
         }
       />
 
@@ -673,140 +866,6 @@ export function DemoConsolePage() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
-  )
-}
-
-function RoleCard({
-  roleCfg,
-  stats,
-  canOperate,
-  onSave,
-  onViewActions,
-}: {
-  roleCfg: RoleConfig
-  stats?: RoleRuntimeStats
-  canOperate: boolean
-  onSave: (patch: Partial<RoleConfig>) => void
-  onViewActions: () => void
-}) {
-  const [capacity, setCapacity] = useState(String(roleCfg.capacity))
-  const [pollIntervalMs, setPollIntervalMs] = useState(String(roleCfg.pollIntervalMs))
-  const [p50Ms, setP50Ms] = useState(String(roleCfg.thinkTime.p50Ms))
-  const [p95Ms, setP95Ms] = useState(String(roleCfg.thinkTime.p95Ms))
-  const [errorRate, setErrorRate] = useState(String(roleCfg.errorRate))
-  const [cancelRate, setCancelRate] = useState(String(roleCfg.cancelRate))
-
-  useEffect(() => {
-    setCapacity(String(roleCfg.capacity))
-    setPollIntervalMs(String(roleCfg.pollIntervalMs))
-    setP50Ms(String(roleCfg.thinkTime.p50Ms))
-    setP95Ms(String(roleCfg.thinkTime.p95Ms))
-    setErrorRate(String(roleCfg.errorRate))
-    setCancelRate(String(roleCfg.cancelRate))
-  }, [roleCfg])
-
-  return (
-    <div className="border-b2-line bg-card rounded-xl border p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <h3 className="font-semibold">{roleCfg.displayName}</h3>
-            <span className="text-muted-foreground font-mono text-xs">{roleCfg.role}</span>
-            <Badge variant={roleCfg.enabled ? "default" : "secondary"}>
-              {roleCfg.enabled ? "启用" : "停用"}
-            </Badge>
-          </div>
-          <div className="text-muted-foreground mt-1 text-xs">
-            在岗 {stats?.activeWorkers ?? 0}/{roleCfg.capacity} · 积压 {stats?.backlog ?? 0} · 完成{" "}
-            {stats?.completed ?? 0} · 失败 {stats?.failed ?? 0} · 成功率{" "}
-            {((stats?.successRate ?? 1) * 100).toFixed(1)}%
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={onViewActions}>
-            甘特图流水
-          </Button>
-          {canOperate && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => onSave({ enabled: !roleCfg.enabled })}
-            >
-              {roleCfg.enabled ? "停用" : "启用"}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-3 gap-2">
-        <Field
-          id={`${roleCfg.role}-capacity`}
-          label="并发人手"
-          value={capacity}
-          onChange={setCapacity}
-          disabled={!canOperate}
-        />
-        <Field
-          id={`${roleCfg.role}-poll`}
-          label="轮询 (ms)"
-          value={pollIntervalMs}
-          onChange={setPollIntervalMs}
-          disabled={!canOperate}
-        />
-        <Field
-          id={`${roleCfg.role}-error-rate`}
-          label="异常率 (0~1)"
-          value={errorRate}
-          onChange={setErrorRate}
-          disabled={!canOperate}
-        />
-        <Field
-          id={`${roleCfg.role}-p50`}
-          label="p50 耗时 (ms)"
-          value={p50Ms}
-          onChange={setP50Ms}
-          disabled={!canOperate}
-        />
-        <Field
-          id={`${roleCfg.role}-p95`}
-          label="p95 耗时 (ms)"
-          value={p95Ms}
-          onChange={setP95Ms}
-          disabled={!canOperate}
-        />
-        <Field
-          id={`${roleCfg.role}-cancel-rate`}
-          label="取消率 (0~1)"
-          value={cancelRate}
-          onChange={setCancelRate}
-          disabled={!canOperate}
-        />
-      </div>
-
-      {canOperate && (
-        <div className="mt-3 flex justify-end">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              onSave({
-                capacity: Number(capacity),
-                pollIntervalMs: Number(pollIntervalMs),
-                thinkTime: {
-                  ...roleCfg.thinkTime,
-                  p50Ms: Number(p50Ms),
-                  p95Ms: Number(p95Ms),
-                },
-                errorRate: Number(errorRate),
-                cancelRate: Number(cancelRate),
-              })
-            }
-          >
-            保存角色参数
-          </Button>
-        </div>
-      )}
     </div>
   )
 }
