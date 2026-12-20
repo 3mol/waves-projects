@@ -34,6 +34,7 @@
         <module>../waves-order-sync</module>
         <module>../waves-purchase</module>
         <module>../waves-settlement</module>
+        <module>../waves-stats</module>
         <module>../waves-task</module>
         <module>../waves-transfer</module>
         <module>../waves-inventory</module>

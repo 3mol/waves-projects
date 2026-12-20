@@ -42,7 +42,15 @@ class DemoSeeder(
             roleName = "演示-拣货员",
             username = "demo_picker",
             displayName = "演示拣货员",
-            permissions = listOf("order:sales:read", "order:fulfillment:read", "order:fulfillment:write"),
+            permissions = listOf(
+                "order:sales:read",
+                "order:fulfillment:read",
+                "order:fulfillment:write",
+                "inventory:warehouse:read",
+                "inventory:outbound:write",
+                "inventory:outbound:confirm",
+                "goods:sku:read",
+            ),
         ),
         DemoAccountSpec(
             roleCode = "DEMO_PACKER",
@@ -54,6 +62,11 @@ class DemoSeeder(
                 "order:package:read",
                 "order:package:write",
                 "order:package:handover",
+                "inventory:outbound:write",
+                "inventory:outbound:confirm",
+                "logistics:shipment:read",
+                "logistics:shipment:write",
+                "base:dict:read",
             ),
         ),
         DemoAccountSpec(
@@ -61,21 +74,21 @@ class DemoSeeder(
             roleName = "演示-承运商",
             username = "demo_carrier",
             displayName = "演示承运商",
-            permissions = listOf("logistics:shipment:read", "logistics:shipment:write"),
+            permissions = listOf("logistics:shipment:read", "logistics:shipment:write", "base:dict:read"),
         ),
         DemoAccountSpec(
             roleCode = "DEMO_BUYER",
             roleName = "演示-采购员",
             username = "demo_buyer",
             displayName = "演示采购员",
-            permissions = listOf("inventory:stock:read", "purchase:order:read", "purchase:order:write"),
+            permissions = listOf("inventory:stock:read", "goods:sku:read", "base:dict:read", "purchase:order:read", "purchase:order:write"),
         ),
         DemoAccountSpec(
             roleCode = "DEMO_SUPPLIER",
             roleName = "演示-供应商",
             username = "demo_supplier",
             displayName = "演示供应商",
-            permissions = listOf("purchase:order:read", "purchase:order:confirm", "purchase:order:write"),
+            permissions = listOf("purchase:order:read", "purchase:order:confirm", "purchase:order:write", "base:dict:read"),
         ),
         DemoAccountSpec(
             roleCode = "DEMO_RECEIVER",
@@ -87,8 +100,12 @@ class DemoSeeder(
                 "purchase:receive:read",
                 "purchase:receive:write",
                 "purchase:receive:confirm",
+                "inventory:warehouse:read",
                 "inventory:inbound:read",
+                "inventory:inbound:write",
                 "inventory:inbound:confirm",
+                "goods:sku:read",
+                "base:dict:read",
             ),
         ),
         DemoAccountSpec(
@@ -98,11 +115,15 @@ class DemoSeeder(
             displayName = "演示调拨计划员",
             permissions = listOf(
                 "inventory:stock:read",
+                "inventory:warehouse:read",
+                "inventory:outbound:write",
+                "goods:sku:read",
                 "transfer:plan:read",
                 "transfer:plan:write",
                 "transfer:order:read",
                 "transfer:order:write",
                 "transfer:order:confirm",
+                "base:dict:read",
             ),
         ),
         DemoAccountSpec(
@@ -115,8 +136,11 @@ class DemoSeeder(
                 "transfer:fulfillment:read",
                 "transfer:fulfillment:write",
                 "transfer:fulfillment:dispatch",
+                "inventory:outbound:write",
+                "inventory:outbound:confirm",
                 "logistics:shipment:read",
                 "logistics:shipment:write",
+                "base:dict:read",
             ),
         ),
         DemoAccountSpec(
@@ -131,6 +155,7 @@ class DemoSeeder(
                 "settlement:order:confirm",
                 "settlement:payment:read",
                 "settlement:payment:write",
+                "base:dict:read",
             ),
         ),
         DemoAccountSpec(
@@ -181,6 +206,21 @@ class DemoSeeder(
                 }.onFailure {
                     eventLogger.control(
                         "create demo role failed (will continue if already exists): ${spec.roleCode}",
+                        mapOf("error" to it.message),
+                    )
+                }
+            } else {
+                runCatching {
+                    http.putJson(
+                        role,
+                        admin,
+                        runId,
+                        "/api/iam/roles/${spec.roleCode}/permissions",
+                        mapOf("permissionCodes" to spec.permissions),
+                    )
+                }.onFailure {
+                    eventLogger.control(
+                        "sync demo role permissions failed: ${spec.roleCode}",
                         mapOf("error" to it.message),
                     )
                 }

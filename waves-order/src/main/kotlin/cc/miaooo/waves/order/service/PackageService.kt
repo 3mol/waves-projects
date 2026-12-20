@@ -223,6 +223,25 @@ class PackageService(
         )
         try {
             return logisticsFeignClient.createShipment(createRequest).unwrapOrThrow().shipmentCode
+        } catch (e: BusinessException) {
+            if (e.code == BusinessException.SHIPMENT_CODE_DUPLICATE ||
+                e.code == BusinessException.PACKAGE_ALREADY_SHIPPED
+            ) {
+                val existing = try {
+                    logisticsFeignClient.listByPackage(packageCode).unwrapOrThrow()
+                        .firstOrNull { it.packageCode == packageCode }
+                        ?.shipmentCode
+                } catch (fe: FeignException) {
+                    throw BusinessException(
+                        BusinessException.FULFILLMENT_STATUS_INVALID,
+                        "调用 logistics 服务查询包裹运单失败: ${fe.message}"
+                    )
+                }
+                if (existing != null) {
+                    return existing
+                }
+            }
+            throw e
         } catch (e: FeignException) {
             throw BusinessException(
                 BusinessException.FULFILLMENT_STATUS_INVALID,

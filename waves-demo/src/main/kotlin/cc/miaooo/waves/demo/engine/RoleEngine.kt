@@ -331,7 +331,64 @@ class RoleEngine(
             )
             eventLogger.recordAction(actionEntry)
             documentTracker.recordAction(actionEntry)
+
+            if (result == ActionResult.SUCCESS &&
+                cfg.duplicateSubmitRate > 0.0 &&
+                java.util.concurrent.ThreadLocalRandom.current().nextDouble() < cfg.duplicateSubmitRate
+            ) {
+                injectDuplicateSubmit(handler, cfg, workerName, task)
+            }
         }
+    }
+
+    private fun injectDuplicateSubmit(
+        handler: RoleHandler,
+        cfg: RoleConfig,
+        workerName: String,
+        task: PendingTask,
+    ) {
+        val start = System.currentTimeMillis()
+        var dupResult = ActionResult.BIZ_ERROR
+        var httpStatus = 200
+        var errorCode: Int? = null
+        var errorMsg: String? = "重复提交未被拦截"
+        var traceId: String? = null
+        try {
+            handler.execute(task, cfg, runId, http)
+        } catch (ex: DemoApiException) {
+            httpStatus = ex.httpStatus
+            errorCode = ex.errorCode
+            errorMsg = ex.message
+            traceId = ex.traceId
+            dupResult = if (ex.httpStatus >= 500) ActionResult.HTTP_ERROR else ActionResult.INJECTED
+        } catch (ex: Exception) {
+            httpStatus = 500
+            errorMsg = ex.message
+            dupResult = ActionResult.HTTP_ERROR
+        }
+        val apiMs = (System.currentTimeMillis() - start).coerceAtLeast(0L)
+        eventLogger.recordAction(
+            ActionLogEntry(
+                runId = runId,
+                scenario = configManager.currentScenario(),
+                role = cfg.role,
+                actor = cfg.actor,
+                worker = workerName,
+                action = "${task.action}.duplicate",
+                docType = task.docType,
+                docCode = task.docCode,
+                refCodes = task.refCodes,
+                fromStatus = task.fromStatus,
+                waitMs = 0L,
+                thinkMs = 0L,
+                apiMs = apiMs,
+                result = dupResult,
+                httpStatus = httpStatus,
+                errorCode = errorCode,
+                errorMsg = errorMsg,
+                traceId = traceId,
+            ),
+        )
     }
 
     private fun emitHeartbeats() {

@@ -193,11 +193,17 @@ class BusinessException(
         const val EXCHANGE_RATE_NOT_FOUND = 9108
         const val EXCHANGE_RATE_INVALID = 9109
 
+        // stats 统计域（阶段 3 第 4 站）
+        const val STATS_INVALID_DATE_RANGE = 9201
+        const val STATS_REBUILD_IN_PROGRESS = 9202
+        const val STATS_UNSUPPORTED_DIMENSION = 9203
+        const val STATS_FACT_TRANSLATION_FAILED = 9204
+
         // demo 演示与链路测试域
-        const val DEMO_INVALID_CONFIG = 9201
-        const val DEMO_ROLE_NOT_FOUND = 9202
-        const val DEMO_SCENARIO_NOT_FOUND = 9203
-        const val DEMO_STATE_INVALID = 9204
-        const val DEMO_SYNC_CONTROL_FAILED = 9205
+        const val DEMO_INVALID_CONFIG = 9301
+        const val DEMO_ROLE_NOT_FOUND = 9302
+        const val DEMO_SCENARIO_NOT_FOUND = 9303
+        const val DEMO_STATE_INVALID = 9304
+        const val DEMO_SYNC_CONTROL_FAILED = 9305
     }
 }

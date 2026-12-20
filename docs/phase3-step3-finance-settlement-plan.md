@@ -711,11 +711,11 @@ stateDiagram-v2
 
 ### 8.2 出口验收标准
 
-> **实施进度（2026-12-19）**：6 步全部代码交付完成——第 1–2 步已通过 PR #105 合入 `main`（`c7be11f`）；第 3 步（PR #106，`waves-logistics` / `waves-transfer` / `waves-inventory` WAC 核心）、第 4 步（PR #107，红冲蓝减 / 重放 / 关账 / SHA-256 审计链，基于 #106）、第 5 步（PR #108，`waves-settlement` / `waves-task` / `waves-gateway` / Compose & 告警）及第 6 步（本 PR，`waves-frontend` 财务工作台与 32 文件 / 191 条 Vitest 单测 + `waves-test` `FinanceCostAndSettlementE2ETest` & `GatewayRoutingE2ETest` 扩展）待统一合并。待合并并重建 Compose `db` 容器后，再实跑 `FinanceCostAndSettlementE2ETest` 与 11 库 `db-smoke` 勾选全部项。
+> **实施进度（2026-12-19，已闭环）**：6 步及验收热修已全部合入 `main`（PR #105：`1–2/6`；PR #106：`3/6`；PR #107：`4/6`；PR #108：`5/6`；PR #109：`6/6`；PR #110：E2E 热修 `V8` 幂等键扩列与容器内存调优；PR #111：运单/多包裹货件前端 Schema `currencyCode` 契约对齐）。Compose `db` 全栈 16 容器实跑验收通过：`smoke` **23/23**、`db-smoke` **4/4**、全量 `integration` **84/84**（含 `FinanceCostAndSettlementE2ETest` **3/3**）、事后 `KafkaDltSmokeTest` **1/1**，`RestartCount=0`；前端 `pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全绿（32 文件 / 191 用例）。
 
-- [ ] **数学守恒与防负保护不变量**：采购附加费分摊严格满足 `sum(alloc) == amountBase`；清仓出库后 `onHandQty == 0` 必有 `totalCostBase == 0.0000`；部分已出库场景下红冲/蓝减严格按在库留存比例分摊吸收，差额入 `cost_variance_entry`，绝对不产生负单价或零数量非零金额快照。
-- [ ] **CQRS 价格快照修改与历史可追溯**：支持当期 `PROSPECTIVE_CURRENT`（追加 `snapshot_version`）与未关账期 `RETROACTIVE_REPLAY`（生成 `projection_epoch + 1` 并保留旧 epoch 作 Diff 对比、自动生成历史 COGS 差额）；已 `CLOSED` 期间历史单据严禁追溯重放（返回 `5049`）。
-- [ ] **全链路不可篡改审计闭环**：每一笔红冲、蓝减、蓝补、人工重估、投影重放与月结关账均同事务写入 `inventory_cost_audit_log`（含 `before/after` 快照 JSON、操作人、`traceId` 与原因码），且 SHA-256 链式验签接口 `verify-chain` 100% 通过。
-- [ ] **跨仓调拨在途与头程运费资本化闭环**：调拨交运成本准确移入 `transfer_in_transit_cost`，目的仓签收后连同多包裹头程运费一并按比例资本化入目的仓 WAC 均价，`TransferCompleted` 核销无无故滞留在途记录。
-- [ ] **结算增强与异步导出闭环**：严格阻止跨币种合并建单，收付款准确沉淀汇兑损益 `fxGainLossBase`，账期到期日与五区间账龄统计准确，对账单差异核销调账闭环可运行，4 组异步导出与单张对账单下载均可通过网关验证。
-- [ ] **全仓质量门禁全绿**：受影响后端模块单测与 JaCoCo 覆盖率门禁全部达标；前端 `pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全绿；`waves-test` 11 库 `db-smoke` 与新增 `FinanceCostAndSettlementE2ETest` 在 Compose `db` 栈验证通过。
+- [x] **数学守恒与防负保护不变量**：采购附加费分摊严格满足 `sum(alloc) == amountBase`；清仓出库后 `onHandQty == 0` 必有 `totalCostBase == 0.0000`；部分已出库场景下红冲/蓝减严格按在库留存比例分摊吸收，差额入 `cost_variance_entry`，绝对不产生负单价或零数量非零金额快照。
+- [x] **CQRS 价格快照修改与历史可追溯**：支持当期 `PROSPECTIVE_CURRENT`（追加 `snapshot_version`）与未关账期 `RETROACTIVE_REPLAY`（生成 `projection_epoch + 1` 并保留旧 epoch 作 Diff 对比、自动生成历史 COGS 差额）；已 `CLOSED` 期间历史单据严禁追溯重放（返回 `5049`）。
+- [x] **全链路不可篡改审计闭环**：每一笔红冲、蓝减、蓝补、人工重估、投影重放与月结关账均同事务写入 `inventory_cost_audit_log`（含 `before/after` 快照 JSON、操作人、`traceId` 与原因码），且 SHA-256 链式验签接口 `verify-chain` 100% 通过。
+- [x] **跨仓调拨在途与头程运费资本化闭环**：调拨交运成本准确移入 `transfer_in_transit_cost`，目的仓签收后连同多包裹头程运费一并按比例资本化入目的仓 WAC 均价，`TransferCompleted` 核销无无故滞留在途记录。
+- [x] **结算增强与异步导出闭环**：严格阻止跨币种合并建单，收付款准确沉淀汇兑损益 `fxGainLossBase`，账期到期日与五区间账龄统计准确，对账单差异核销调账闭环可运行，4 组异步导出与单张对账单下载均可通过网关验证。
+- [x] **全仓质量门禁全绿**：受影响后端模块单测与 JaCoCo 覆盖率门禁全部达标；前端 `pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全绿；`waves-test` 11 库 `db-smoke` 与新增 `FinanceCostAndSettlementE2ETest` 在 Compose `db` 栈验证通过。

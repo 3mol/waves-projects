@@ -141,6 +141,7 @@ class FinanceCostEventTest {
         assertThat(fieldNames(tree["payload"])).containsExactly(
             "warehouseCode", "skuCode", "ledgerCode", "ledgerSeq", "entryType", "onHandQtyAfter",
             "totalCostBaseAfter", "movingAvgUnitCostAfter", "projectionEpoch", "snapshotVersion",
+            "qtyDelta", "costDeltaBase",
         )
         assertThat(tree["payload"]["entryType"].asText()).isEqualTo("RED_REVERSAL")
         assertThat(tree["payload"]["ledgerSeq"].asLong()).isEqualTo(3L)
