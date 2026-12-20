@@ -9,7 +9,7 @@ import java.util.Properties
 
 /**
  * PostgreSQL & Flyway 冒烟校验（#62）：
- * 1. 验证 11 个持久化服务库均已创建。
+ * 1. 验证 12 个持久化服务库均已创建。
  * 2. 验证每个库的 `flyway_schema_history` 均存在有效迁移记录且全部 `success = true`。
  */
 @Tag("db-smoke")
@@ -23,7 +23,7 @@ class DatabaseFlywaySmokeTest {
     }
 
     @Test
-    fun `all 11 service databases exist in PostgreSQL`() {
+    fun `all 12 service databases exist in PostgreSQL`() {
         val actualDatabases = mutableSetOf<String>()
         DriverManager.getConnection(SmokeConfig.pgJdbcUrl(SmokeConfig.PG_ADMIN_DB), jdbcProps()).use { conn ->
             conn.createStatement().use { stmt ->
@@ -40,7 +40,7 @@ class DatabaseFlywaySmokeTest {
     }
 
     @Test
-    fun `all 11 service databases have successful Flyway migration history`() {
+    fun `all 12 service databases have successful Flyway migration history`() {
         val failures = mutableListOf<String>()
 
         for (db in SmokeConfig.EXPECTED_DATABASES) {
@@ -102,6 +102,7 @@ class DatabaseFlywaySmokeTest {
             "waves_order",
             "waves_order_sync",
             "waves_settlement",
+            "waves_stats",
             "waves_transfer",
         )
         val failures = mutableListOf<String>()

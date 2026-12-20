@@ -118,4 +118,11 @@ class GatewayRoutingE2ETest {
         val page = gateway.getPage<Map<String, Any>>("/api/reconciliation-statement?page=0&size=5")
         assertThat(page.content).isNotNull
     }
+
+    @Test
+    fun `stats overview answers through gateway`() {
+        val overview = gateway.get<Map<String, Any>>("/api/stats/overview")
+        assertThat(overview).isNotNull
+        assertThat(overview["grossProfitBase"]).isNotNull
+    }
 }

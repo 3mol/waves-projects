@@ -13,3 +13,4 @@ CREATE DATABASE waves_task;
 CREATE DATABASE waves_auth;
 CREATE DATABASE waves_base;
 CREATE DATABASE waves_order_sync;
+CREATE DATABASE waves_stats;
