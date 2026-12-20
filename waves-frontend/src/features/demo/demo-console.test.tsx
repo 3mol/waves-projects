@@ -14,8 +14,11 @@ vi.mock("@/lib/auth/auth-store", () => ({
 vi.mock("@/lib/api/demo", () => ({
   getDemoStatus: vi.fn(),
   getDemoConfig: vi.fn(),
+  getDemoReport: vi.fn(),
+  getDocumentTimeline: vi.fn(),
   listDemoRoles: vi.fn(),
   listDemoScenarios: vi.fn(),
+  listRoleActions: vi.fn(),
   getMockSyncStatus: vi.fn(),
   patchDemoGlobal: vi.fn(),
   patchDemoRole: vi.fn(),
@@ -76,6 +79,16 @@ describe("DemoConsolePage", () => {
     vi.mocked(demoApi.listDemoScenarios).mockResolvedValue([
       { name: "steady", description: "稳态", active: true },
     ])
+    vi.mocked(demoApi.getDemoReport).mockResolvedValue({
+      runId: "20261219-210000",
+      scenario: "steady",
+      generatedAt: "2026-12-19T13:00:00Z",
+      stuckDocuments: [],
+      invariantViolations: [],
+      dltOpenCount: 0,
+      outboxDeadCount: 0,
+      errorSummary: [],
+    })
     vi.mocked(demoApi.getMockSyncStatus).mockResolvedValue({
       available: true,
       running: true,
@@ -114,6 +127,8 @@ describe("DemoConsolePage", () => {
     expect(screen.getByText("运行批次：20261219-210000")).toBeTruthy()
     expect(screen.getByText("Mock 下单同步器（waves-order-sync）")).toBeTruthy()
     expect(screen.getByText("拣货员")).toBeTruthy()
+    expect(screen.getByText("问题与健康面板")).toBeTruthy()
+    expect(screen.getByText("查看流水")).toBeTruthy()
     expect(screen.getByText(/\.\/scripts\/demo-reset\.sh/)).toBeTruthy()
   })
 })

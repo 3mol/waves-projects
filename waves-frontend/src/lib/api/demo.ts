@@ -1,8 +1,14 @@
 import {
+  type ActionLogEntry,
+  ActionLogEntrySchema,
   type DemoConfig,
   DemoConfigSchema,
+  type DemoReport,
+  DemoReportSchema,
   type DemoStatus,
   DemoStatusSchema,
+  type DocumentTimeline,
+  DocumentTimelineSchema,
   type MockSyncPatchPayload,
   type MockSyncStatus,
   MockSyncStatusSchema,
@@ -57,4 +63,22 @@ export function listDemoScenarios(): Promise<ScenarioSummary[]> {
 
 export function applyDemoScenario(name: string): Promise<DemoConfig> {
   return apiPost(`/demo/scenarios/${encodeURIComponent(name)}/apply`, DemoConfigSchema)
+}
+
+export function listRoleActions(role: string, limit = 50): Promise<ActionLogEntry[]> {
+  return apiGet(
+    `/demo/roles/${encodeURIComponent(role)}/actions?limit=${limit}`,
+    z.array(ActionLogEntrySchema),
+  )
+}
+
+export function getDocumentTimeline(code: string): Promise<DocumentTimeline | null> {
+  return apiGet(
+    `/demo/docs/${encodeURIComponent(code)}/timeline`,
+    DocumentTimelineSchema.nullable(),
+  )
+}
+
+export function getDemoReport(): Promise<DemoReport> {
+  return apiGet("/demo/report", DemoReportSchema)
 }

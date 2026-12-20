@@ -160,3 +160,100 @@ export interface MockSyncPatchPayload {
   itemsPerOrderMax?: number
   codePrefix?: string
 }
+
+export const ActionLogEntrySchema = z
+  .object({
+    event: z.string(),
+    timestamp: z.string(),
+    runId: z.string(),
+    scenario: z.string(),
+    role: z.string(),
+    actor: z.string(),
+    worker: z.string(),
+    action: z.string(),
+    docType: z.string(),
+    docCode: z.string(),
+    refCodes: z.record(z.string()),
+    fromStatus: z.string().nullable(),
+    toStatus: z.string().nullable(),
+    waitMs: z.number(),
+    thinkMs: z.number(),
+    apiMs: z.number(),
+    result: z.string(),
+    httpStatus: z.number().nullable(),
+    errorCode: z.number().nullable(),
+    errorMsg: z.string().nullable(),
+    traceId: z.string().nullable(),
+  })
+  .strict()
+export type ActionLogEntry = z.infer<typeof ActionLogEntrySchema>
+
+export const TimelineStageSchema = z
+  .object({
+    timestamp: z.string(),
+    stage: z.string(),
+    kind: z.string(),
+    role: z.string(),
+    actor: z.string(),
+    action: z.string(),
+    durationMs: z.number(),
+    result: z.string(),
+    errorCode: z.number().nullable(),
+    traceId: z.string().nullable(),
+  })
+  .strict()
+
+export const DocumentTimelineSchema = z
+  .object({
+    docCode: z.string(),
+    docType: z.string(),
+    refCodes: z.record(z.string()),
+    stages: z.array(TimelineStageSchema),
+    currentStatus: z.string(),
+    stuck: z.boolean(),
+    lastUpdatedAt: z.string(),
+  })
+  .strict()
+export type DocumentTimeline = z.infer<typeof DocumentTimelineSchema>
+
+export const StuckDocumentSchema = z
+  .object({
+    docCode: z.string(),
+    docType: z.string(),
+    currentStatus: z.string(),
+    expectedNextStage: z.string(),
+    stuckSeconds: z.number(),
+    lastTraceId: z.string().nullable(),
+  })
+  .strict()
+
+export const InvariantViolationSchema = z
+  .object({
+    timestamp: z.string(),
+    rule: z.string(),
+    message: z.string(),
+    details: z.record(z.unknown()),
+  })
+  .strict()
+
+export const ErrorSummaryItemSchema = z
+  .object({
+    role: z.string(),
+    errorCode: z.number().nullable(),
+    count: z.number(),
+  })
+  .strict()
+
+export const DemoReportSchema = z
+  .object({
+    runId: z.string(),
+    scenario: z.string(),
+    generatedAt: z.string(),
+    stuckDocuments: z.array(StuckDocumentSchema),
+    invariantViolations: z.array(InvariantViolationSchema),
+    dltOpenCount: z.number(),
+    outboxDeadCount: z.number(),
+    errorSummary: z.array(ErrorSummaryItemSchema),
+  })
+  .strict()
+export type DemoReport = z.infer<typeof DemoReportSchema>
