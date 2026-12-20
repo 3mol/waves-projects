@@ -27,9 +27,14 @@ waves:
     global:
       time-scale: 1.0
   auth:
+    enforce: ${WAVES_AUTH_ENFORCE:false}
+    require-annotation-by-default: ${WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT:true}
+    auth-service-url: ${WAVES_AUTH_AUTH_SERVICE_URL:http://localhost:8092}
+    public-paths:
+      - /api/demo/status
+      - /actuator/**
     permission-report:
       enabled: ${WAVES_AUTH_PERMISSION_REPORT_ENABLED:true}
-      auth-service-url: ${WAVES_AUTH_SERVICE_URL:http://localhost:8092}
 
 management:
   endpoints:

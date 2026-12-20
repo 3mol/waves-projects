@@ -85,7 +85,8 @@ class InventoryCostCommandHandler @Autowired constructor(
         reasonDetail: String = "入库自动成本过账: $sourceDocCode",
         occurredAt: LocalDateTime = LocalDateTime.now(),
     ): CostPostingResult = withCostLock(warehouseCode, skuCode) {
-        existingPosting(idempotencyKey, warehouseCode, skuCode)?.let { return@withCostLock it }
+        val normalizedKey = normalizeIdempotencyKey(idempotencyKey)
+        existingPosting(normalizedKey, warehouseCode, skuCode)?.let { return@withCostLock it }
 
         val snapshot = getOrCreateSnapshot(warehouseCode, skuCode)
         val before = snapshot.toAuditState()
@@ -111,7 +112,7 @@ class InventoryCostCommandHandler @Autowired constructor(
             entryType = entryType,
             sourceDocType = sourceDocType,
             sourceDocCode = sourceDocCode,
-            idempotencyKey = idempotencyKey,
+            idempotencyKey = normalizedKey,
             qtyDelta = quantity,
             wac = wac,
             currencyCode = InventoryBaseFinanceClient.normalizeCurrency(currencyCode),
@@ -152,7 +153,8 @@ class InventoryCostCommandHandler @Autowired constructor(
         reasonDetail: String = "出库自动成本结转: $sourceDocCode",
         occurredAt: LocalDateTime = LocalDateTime.now(),
     ): CostPostingResult = withCostLock(warehouseCode, skuCode) {
-        existingPosting(idempotencyKey, warehouseCode, skuCode)?.let { return@withCostLock it }
+        val normalizedKey = normalizeIdempotencyKey(idempotencyKey)
+        existingPosting(normalizedKey, warehouseCode, skuCode)?.let { return@withCostLock it }
 
         val snapshot = getOrCreateSnapshot(warehouseCode, skuCode)
         val before = snapshot.toAuditState()
@@ -164,7 +166,7 @@ class InventoryCostCommandHandler @Autowired constructor(
             entryType = entryType,
             sourceDocType = sourceDocType,
             sourceDocCode = sourceDocCode,
-            idempotencyKey = idempotencyKey,
+            idempotencyKey = normalizedKey,
             qtyDelta = -quantity,
             wac = wac,
             currencyCode = baseFinanceClient.baseCurrency,
@@ -192,7 +194,8 @@ class InventoryCostCommandHandler @Autowired constructor(
         exchangeRate: BigDecimal? = null,
         occurredAt: LocalDateTime = LocalDateTime.now(),
     ): CostPostingResult = withCostLock(warehouseCode, skuCode) {
-        existingPosting(idempotencyKey, warehouseCode, skuCode)?.let { return@withCostLock it }
+        val normalizedKey = normalizeIdempotencyKey(idempotencyKey)
+        existingPosting(normalizedKey, warehouseCode, skuCode)?.let { return@withCostLock it }
 
         val snapshot = getOrCreateSnapshot(warehouseCode, skuCode)
         val before = snapshot.toAuditState()
@@ -213,7 +216,7 @@ class InventoryCostCommandHandler @Autowired constructor(
             entryType = CostLedgerEntryType.PURCHASE_RETURN_OUT,
             sourceDocType = sourceDocType,
             sourceDocCode = sourceDocCode,
-            idempotencyKey = idempotencyKey,
+            idempotencyKey = normalizedKey,
             qtyDelta = -quantity,
             wac = wac,
             currencyCode = InventoryBaseFinanceClient.normalizeCurrency(currencyCode),
@@ -695,6 +698,8 @@ class InventoryCostCommandHandler @Autowired constructor(
                 movingAvgUnitCostAfter = snapshot.movingAvgUnitCost,
                 projectionEpoch = snapshot.projectionEpoch,
                 snapshotVersion = snapshot.snapshotVersion,
+                qtyDelta = ledger.qtyDelta,
+                costDeltaBase = ledger.costDeltaBase,
             ),
         )
         if (publisher.isTransactional) {
@@ -737,7 +742,16 @@ class InventoryCostCommandHandler @Autowired constructor(
             projectionEpoch = projectionEpoch,
         )
 
+    private fun normalizeIdempotencyKey(raw: String): String {
+        if (raw.length <= MAX_IDEMPOTENCY_KEY_LENGTH) return raw
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(raw.toByteArray(Charsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it) }
+        return "SHA256:$hex"
+    }
+
     companion object {
         private val PERIOD_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM")
+        private const val MAX_IDEMPOTENCY_KEY_LENGTH = 256
     }
 }

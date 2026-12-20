@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as demoApi from "@/lib/api/demo"
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { DemoConsolePage } from "./demo-console-page"
 
@@ -58,6 +58,7 @@ describe("DemoConsolePage", () => {
           shift: { enabled: false, startHour: 9, endHour: 18, timezone: "Asia/Shanghai" },
           errorRate: 0,
           cancelRate: 0,
+          duplicateSubmitRate: 0,
           claimEnabled: true,
           extra: {},
         },
@@ -91,7 +92,14 @@ describe("DemoConsolePage", () => {
       invariantViolations: [],
       dltOpenCount: 0,
       outboxDeadCount: 0,
-      errorSummary: [],
+      errorSummary: [
+        {
+          role: "picker",
+          errorCode: 5004,
+          errorMsg: "可用库存不足: WH=DEMO-WH-MAIN, SKU=DEMO-SKU-02",
+          count: 3,
+        },
+      ],
     })
     vi.mocked(demoApi.getMockSyncStatus).mockResolvedValue({
       available: true,
@@ -123,19 +131,88 @@ describe("DemoConsolePage", () => {
       },
     })
 
+    vi.mocked(demoApi.listRoleActions).mockResolvedValue([])
     render(<DemoConsolePage />)
 
     await waitFor(() => {
       expect(screen.getByText("演示控制台")).toBeTruthy()
     })
     expect(screen.getByText("运行批次：20261219-210000")).toBeTruthy()
-    expect(screen.getByText("Mock 下单同步器（waves-order-sync）")).toBeTruthy()
+    expect(screen.getByText("累计完成单据")).toBeTruthy()
+    expect(screen.getByText("供应链模拟工厂（点击工位查看角色与调参）")).toBeTruthy()
     expect(screen.getByText("拣货员")).toBeTruthy()
     expect(screen.getByText("问题与健康面板")).toBeTruthy()
-    expect(screen.getByText("查看流水")).toBeTruthy()
+    expect(screen.getByText("甘特图流水 →")).toBeTruthy()
+    expect(screen.getByText("可用库存不足: WH=DEMO-WH-MAIN, SKU=DEMO-SKU-02")).toBeTruthy()
     expect(screen.getByText("导出 YAML")).toBeTruthy()
     expect(screen.getByText("导入 YAML")).toBeTruthy()
     expect(screen.getByText("另存为场景")).toBeTruthy()
     expect(screen.getByText(/\.\/scripts\/demo-reset\.sh/)).toBeTruthy()
+
+    vi.mocked(demoApi.listRoleActions).mockResolvedValue([
+      {
+        event: "ACTION",
+        timestamp: "2026-12-20T04:08:36.041Z",
+        runId: "20261219-210000",
+        scenario: "steady",
+        role: "picker",
+        actor: "demo_picker",
+        worker: "picker-1",
+        action: "fulfillment.create",
+        docType: "SALES_ORDER_TO_FULFILL",
+        docCode: "MOCK-123",
+        refCodes: {},
+        fromStatus: "CONFIRMED",
+        toStatus: null,
+        waitMs: 120,
+        thinkMs: 1474,
+        apiMs: 12,
+        result: "BIZ_ERROR",
+        httpStatus: 200,
+        errorCode: 5004,
+        errorMsg: "可用库存不足: WH=DEMO-WH-MAIN, SKU=DEMO-SKU-02",
+        traceId: "trace-abc",
+      },
+    ])
+    fireEvent.click(screen.getByText("甘特图流水 →"))
+    await waitFor(() => {
+      expect(screen.getByText("角色甘特图流水：picker")).toBeTruthy()
+      expect(screen.getByText(/错误原因 \[5004\]：可用库存不足/)).toBeTruthy()
+    })
+    fireEvent.keyDown(window, { key: "Escape" })
+
+    vi.mocked(demoApi.patchDemoRole).mockResolvedValue({
+      version: 2,
+      scenario: "steady",
+      global: { timeScale: 1 },
+      roles: [
+        {
+          role: "picker",
+          displayName: "拣货员",
+          actor: "demo_picker",
+          enabled: true,
+          thinkTime: { distribution: "LOGNORMAL", p50Ms: 1200, p95Ms: 3000 },
+          capacity: 5,
+          pollIntervalMs: 2000,
+          batchSize: 10,
+          shift: { enabled: false, startHour: 9, endHour: 18, timezone: "Asia/Shanghai" },
+          errorRate: 0,
+          cancelRate: 0,
+          duplicateSubmitRate: 0,
+          claimEnabled: true,
+          extra: {},
+        },
+      ],
+    })
+    const capInput = screen.getByLabelText("并发人手")
+    fireEvent.change(capInput, { target: { value: "5" } })
+    expect(screen.getByText("未保存")).toBeTruthy()
+    fireEvent.click(screen.getByText("保存配置"))
+    await waitFor(() => {
+      expect(demoApi.patchDemoRole).toHaveBeenCalledWith(
+        "picker",
+        expect.objectContaining({ version: 1, capacity: 5 }),
+      )
+    })
   })
 })

@@ -1,9 +1,12 @@
 package cc.miaooo.waves.order.service
 
+import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.enum.FulfillmentStatus
 import cc.miaooo.waves.common.enum.PackageStatus
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.logistics.client.LogisticsFeignClient
+import cc.miaooo.waves.logistics.client.dto.CreateShipmentRequest
+import cc.miaooo.waves.logistics.client.dto.ShipmentClientResponse
 import cc.miaooo.waves.order.dto.HandoverRequest
 import cc.miaooo.waves.order.entity.FulfillmentOrder
 import cc.miaooo.waves.order.entity.Package
@@ -142,5 +145,42 @@ class PackageServiceTest {
 
         val empty = service.list(org.springframework.data.domain.PageRequest.of(0, 10), emptyList())
         assertThat(empty.total).isEqualTo(4)
+    }
+
+    @Test
+    fun `handover reuses existing shipment when createShipment reports SHIPMENT_CODE_DUPLICATE`() {
+        savePackage("PKG-DUP-1", "F-1", PackageStatus.PACKED)
+        stubFulfillment(FulfillmentStatus.PACKED)
+        val createReq = CreateShipmentRequest(
+            shipmentCode = "SHP-PKG-DUP-1",
+            packageCode = "PKG-DUP-1",
+            channelCode = "DEMO-CH-EXPRESS",
+            destinationCountry = "CN",
+            destinationZone = "CN-110000",
+        )
+        `when`(logisticsFeignClient.createShipment(createReq))
+            .thenReturn(ResponseDto.error(BusinessException.SHIPMENT_CODE_DUPLICATE, "运单编码已存在: SHP-PKG-DUP-1"))
+        `when`(logisticsFeignClient.listByPackage("PKG-DUP-1"))
+            .thenReturn(
+                ResponseDto.success(
+                    listOf(
+                        ShipmentClientResponse(
+                            shipmentCode = "SHP-PKG-DUP-1",
+                            packageCode = "PKG-DUP-1",
+                            channelCode = "DEMO-CH-EXPRESS",
+                            status = "COMPLETED",
+                        )
+                    )
+                )
+            )
+
+        val resp = service.handover(
+            "PKG-DUP-1",
+            HandoverRequest("DEMO-CH-EXPRESS", "CN", "CN-110000"),
+        )
+
+        assertThat(resp.status).isEqualTo(PackageStatus.HANDED_OVER)
+        assertThat(resp.shipmentCode).isEqualTo("SHP-PKG-DUP-1")
+        verify(fulfillmentOrderService).markShippedIfAllHandedOver("F-1")
     }
 }

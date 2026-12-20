@@ -35,6 +35,7 @@ data class RoleConfig(
     val shift: ShiftConfig = ShiftConfig(),
     val errorRate: Double = 0.0,
     val cancelRate: Double = 0.0,
+    val duplicateSubmitRate: Double = 0.0,
     val claimEnabled: Boolean = true,
     val extra: Map<String, Any> = emptyMap(),
 )
@@ -61,6 +62,7 @@ data class RoleConfigPatchRequest(
     val shift: ShiftConfig? = null,
     val errorRate: Double? = null,
     val cancelRate: Double? = null,
+    val duplicateSubmitRate: Double? = null,
     val claimEnabled: Boolean? = null,
     val extra: Map<String, Any>? = null,
 )
@@ -102,6 +104,7 @@ data class RoleOverride(
     val pollIntervalMs: Long? = null,
     val errorRate: Double? = null,
     val cancelRate: Double? = null,
+    val duplicateSubmitRate: Double? = null,
     val claimEnabled: Boolean? = null,
     val extra: Map<String, Any>? = null,
 )

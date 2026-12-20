@@ -56,6 +56,7 @@ export const RoleConfigSchema = z
     shift: ShiftConfigSchema,
     errorRate: z.number(),
     cancelRate: z.number(),
+    duplicateSubmitRate: z.number(),
     claimEnabled: z.boolean(),
     extra: z.record(z.unknown()),
   })
@@ -151,6 +152,7 @@ export interface RolePatchPayload {
   batchSize?: number
   errorRate?: number
   cancelRate?: number
+  duplicateSubmitRate?: number
   claimEnabled?: boolean
 }
 
@@ -205,10 +207,14 @@ export const TimelineStageSchema = z
     kind: z.string(),
     role: z.string(),
     actor: z.string(),
+    worker: z.string(),
     action: z.string(),
+    thinkMs: z.number(),
+    apiMs: z.number(),
     durationMs: z.number(),
     result: z.string(),
     errorCode: z.number().nullable(),
+    errorMsg: z.string().nullable(),
     traceId: z.string().nullable(),
   })
   .strict()
@@ -250,6 +256,7 @@ export const ErrorSummaryItemSchema = z
   .object({
     role: z.string(),
     errorCode: z.number().nullable(),
+    errorMsg: z.string().nullable(),
     count: z.number(),
   })
   .strict()

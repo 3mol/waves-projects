@@ -198,9 +198,9 @@ class DemoConfigManager(
             description = "注入取消/异常/部分收货，并关闭领取锁压测 9001 乐观锁",
             global = GlobalConfig(timeScale = 0.6),
             roleOverrides = mapOf(
-                "order_reviewer" to RoleOverride(capacity = 2, cancelRate = 0.15, claimEnabled = false),
+                "order_reviewer" to RoleOverride(capacity = 2, cancelRate = 0.15, duplicateSubmitRate = 0.15, claimEnabled = false),
                 "picker" to RoleOverride(capacity = 3, claimEnabled = false),
-                "packer" to RoleOverride(capacity = 3, claimEnabled = false),
+                "packer" to RoleOverride(capacity = 3, duplicateSubmitRate = 0.15, claimEnabled = false),
                 "carrier" to RoleOverride(capacity = 2, errorRate = 0.15, claimEnabled = false),
                 "receiver" to RoleOverride(capacity = 2, extra = mapOf("partialReceiveRate" to 0.5)),
             ),
@@ -389,6 +389,7 @@ class DemoConfigManager(
             shift = request.shift ?: existing.shift,
             errorRate = request.errorRate ?: existing.errorRate,
             cancelRate = request.cancelRate ?: existing.cancelRate,
+            duplicateSubmitRate = request.duplicateSubmitRate ?: existing.duplicateSubmitRate,
             claimEnabled = request.claimEnabled ?: existing.claimEnabled,
             extra = request.extra ?: existing.extra,
         )
@@ -431,6 +432,7 @@ class DemoConfigManager(
                     pollIntervalMs = ov.pollIntervalMs ?: base.pollIntervalMs,
                     errorRate = ov.errorRate ?: base.errorRate,
                     cancelRate = ov.cancelRate ?: base.cancelRate,
+                    duplicateSubmitRate = ov.duplicateSubmitRate ?: base.duplicateSubmitRate,
                     claimEnabled = ov.claimEnabled ?: base.claimEnabled,
                     extra = ov.extra ?: base.extra,
                 )
@@ -466,6 +468,7 @@ class DemoConfigManager(
         if (cfg.batchSize < 1) invalid("batchSize 必须大于等于 1")
         if (cfg.errorRate !in 0.0..1.0) invalid("errorRate 必须在 0~1 之间")
         if (cfg.cancelRate !in 0.0..1.0) invalid("cancelRate 必须在 0~1 之间")
+        if (cfg.duplicateSubmitRate !in 0.0..1.0) invalid("duplicateSubmitRate 必须在 0~1 之间")
         if (cfg.shift.startHour !in 0..23 || cfg.shift.endHour !in 0..23) {
             invalid("shift.startHour/endHour 必须在 0~23 之间")
         }

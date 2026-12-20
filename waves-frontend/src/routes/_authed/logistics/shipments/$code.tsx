@@ -210,7 +210,12 @@ function ShipmentDetailPage() {
         <InfoCard label="重量">
           {data.weight != null ? `${Number(data.weight).toFixed(2)} kg` : "—"}
         </InfoCard>
-        <InfoCard label="运费">{formatMoney(data.freight)}</InfoCard>
+        <InfoCard label="运费">
+          {data.freight != null && data.currencyCode && data.currencyCode !== "CNY"
+            ? `${data.currencyCode} `
+            : ""}
+          {formatMoney(data.freight)}
+        </InfoCard>
         <InfoCard label="物流属性">
           {data.logisticsAttributes.length === 0 ? (
             "—"

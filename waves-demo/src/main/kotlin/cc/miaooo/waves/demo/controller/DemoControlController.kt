@@ -49,6 +49,7 @@ data class DemoStatusResponse(
 data class ErrorSummaryItem(
     val role: String,
     val errorCode: Int?,
+    val errorMsg: String? = null,
     val count: Long,
 )
 
@@ -188,7 +189,14 @@ class DemoControlController(
         val errors = ringBuffer.recent(500)
             .filter { it.result != ActionResult.SUCCESS && it.result != ActionResult.SKIPPED }
             .groupBy { it.role to it.errorCode }
-            .map { (k, items) -> ErrorSummaryItem(role = k.first, errorCode = k.second, count = items.size.toLong()) }
+            .map { (k, items) ->
+                ErrorSummaryItem(
+                    role = k.first,
+                    errorCode = k.second,
+                    errorMsg = items.firstOrNull { !it.errorMsg.isNullOrBlank() }?.errorMsg,
+                    count = items.size.toLong(),
+                )
+            }
             .sortedByDescending { it.count }
         return ResponseDto.success(
             DemoReportResponse(
