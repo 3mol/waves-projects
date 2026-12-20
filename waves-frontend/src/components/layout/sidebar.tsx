@@ -1,6 +1,12 @@
-import { type NavGroup, filterNavSections, navSections } from "@/components/layout/nav-config"
+import {
+  type NavGroup,
+  filterNavSections,
+  navSections,
+  withDemoNav,
+} from "@/components/layout/nav-config"
 import { ChangePasswordDialog } from "@/features/auth/change-password-dialog"
 import { logout } from "@/lib/api/auth"
+import { getDemoStatus } from "@/lib/api/demo"
 import { clearAuthUser, useAuth } from "@/lib/auth/auth-store"
 import { cn } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
@@ -77,7 +83,22 @@ export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false)
   const [query, setQuery] = useState("")
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
+  const [demoEnabled, setDemoEnabled] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    let active = true
+    getDemoStatus(true)
+      .then(() => {
+        if (active) setDemoEnabled(true)
+      })
+      .catch(() => {
+        if (active) setDemoEnabled(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   async function handleLogout() {
     try {
@@ -119,12 +140,19 @@ export function Sidebar() {
 
   const trimmedQuery = query.trim().toLowerCase()
 
-  const permittedSections = useMemo(() => filterNavSections(navSections, user, ""), [user])
+  const effectiveSections = useMemo(() => withDemoNav(navSections, demoEnabled), [demoEnabled])
+  const permittedSections = useMemo(
+    () => filterNavSections(effectiveSections, user, ""),
+    [effectiveSections, user],
+  )
   const visibleNavGroups = useMemo(
     () => permittedSections.flatMap((s) => s.groups),
     [permittedSections],
   )
-  const filteredSections = useMemo(() => filterNavSections(navSections, user, query), [user, query])
+  const filteredSections = useMemo(
+    () => filterNavSections(effectiveSections, user, query),
+    [effectiveSections, user, query],
+  )
 
   if (collapsed) {
     return (

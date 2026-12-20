@@ -1,0 +1,79 @@
+name: Demo Mode Nightly Gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "Demo scenario to run"
+        required: false
+        default: smoke
+        type: choice
+        options:
+          - smoke
+          - steady
+          - chaos
+      duration_seconds:
+        description: "How long to run the demo scenario (seconds)"
+        required: false
+        default: "120"
+        type: string
+  schedule:
+    # 每天 UTC 20:00（北京时间次日 04:00）错开 E2E 1 小时运行演示门禁
+    - cron: "0 20 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  demo-gate:
+    name: Compose Demo Nightly Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      COMPOSE_FILES: "-f deploy/docker-compose.yml -f deploy/docker-compose.demo.yml"
+      DEMO_SERVICES: "kafka waves-postgres waves-redis waves-auth waves-base waves-goods waves-inventory waves-logistics waves-transfer waves-order waves-settlement waves-purchase waves-order-sync waves-task waves-gateway waves-demo"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Ensure fallback deploy/docker/maven-settings.xml
+        run: |
+          set -euo pipefail
+          mkdir -p deploy/docker
+          if [ ! -f deploy/docker/maven-settings.xml ]; then
+            echo '<settings/>' > deploy/docker/maven-settings.xml
+          fi
+
+      - name: Build waves-base and backend service images
+        run: ./scripts/docker-build.sh --backend
+
+      - name: Start demo compose stack and wait for healthy
+        run: |
+          set -euo pipefail
+          docker compose $COMPOSE_FILES up -d --wait --wait-timeout 360 $DEMO_SERVICES
+          docker compose $COMPOSE_FILES ps
+
+      - name: Run demo gate
+        env:
+          DEMO_SCENARIO: ${{ inputs.scenario || 'smoke' }}
+          DEMO_DURATION_SECONDS: ${{ inputs.duration_seconds || '120' }}
+        run: ./scripts/demo-gate.sh
+
+      - name: Dump waves-demo logs on failure
+        if: failure()
+        run: docker compose $COMPOSE_FILES logs --tail=200 waves-demo || true
+
+      - name: Tear down demo compose stack
+        if: always()
+        run: docker compose $COMPOSE_FILES down -v || true

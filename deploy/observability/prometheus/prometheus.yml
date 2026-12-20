@@ -84,6 +84,12 @@ scrape_configs:
       - targets: ['waves-gateway:8080']
         labels: { application: 'waves-gateway' }
 
+  - job_name: 'waves-demo'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['waves-demo:8093']
+        labels: { application: 'waves-demo' }
+
   - job_name: 'kafka-exporter'
     metrics_path: '/metrics'
     static_configs:

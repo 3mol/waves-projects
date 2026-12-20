@@ -38,8 +38,13 @@ class LogisticsClientContractTest {
     fun `endpoint method set is exactly the documented contract`() {
         val methods = LogisticsFeignClient::class.java.declaredMethods.associateBy { it.name }
 
-        assertThat(methods.keys).containsExactlyInAnyOrder("createShipment", "createMultiPackageShipment")
+        assertThat(methods.keys).containsExactlyInAnyOrder(
+            "createShipment",
+            "listByPackage",
+            "createMultiPackageShipment",
+        )
         assertThatEndpoint(methods, "createShipment", RequestMethod.POST, "/api/shipment")
+        assertThatEndpoint(methods, "listByPackage", RequestMethod.GET, "/api/shipment/by-package/{packageCode}")
         assertThatEndpoint(methods, "createMultiPackageShipment", RequestMethod.POST, "/api/multi-package-shipment")
     }
 

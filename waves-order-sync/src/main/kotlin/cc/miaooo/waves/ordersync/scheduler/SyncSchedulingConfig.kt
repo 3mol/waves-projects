@@ -4,17 +4,18 @@ import cc.miaooo.waves.ordersync.OrderSynchronizer
 import cc.miaooo.waves.ordersync.publishing.PlatformOrderPublisher
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Configuration
+import org.springframework.scheduling.Trigger
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.scheduling.annotation.SchedulingConfigurer
 import org.springframework.scheduling.config.ScheduledTaskRegistrar
-import java.time.Duration
 import java.time.Instant
 
 /**
  * 同步器调度装配。
  *
  * 采用 [SchedulingConfigurer] 编程化注册：启动时把容器里所有 [OrderSynchronizer] bean
- * 各注册一个 fixed-delay 任务，间隔从同步器自报的 [OrderSynchronizer.intervalMs] 读取。
+ * 各注册一个动态 [Trigger] 任务，每轮执行完成后实时读取 [OrderSynchronizer.intervalMs]，
+ * 支持运行时调速即时生效。
  * 新增平台同步器无需改本类——丢一个 bean 进来就会被收集。
  *
  * 单轮失败隔离：`pull()` / `publishAll()` 抛出的异常被 catch 在 [runOneTick] 内，
@@ -38,15 +39,26 @@ class SyncSchedulingConfig(
             return
         }
         synchronizers.forEach { sync ->
-            val interval = sync.intervalMs.coerceAtLeast(1L)
+            val interval = sync.intervalMs.coerceAtLeast(100L)
             val initialDelay = sync.initialDelayMs.coerceAtLeast(0L)
             log.info(
                 "register sync task: platform={}, intervalMs={}, initialDelayMs={}",
                 sync.platform, interval, initialDelay,
             )
-            registrar.addFixedDelayTask(
+            val trigger = Trigger { context ->
+                val clockInstant = context.clock.instant()
+                val lastCompletion = context.lastCompletion()
+                if (lastCompletion == null) {
+                    val delay = sync.initialDelayMs.coerceAtLeast(0L)
+                    clockInstant.plusMillis(delay)
+                } else {
+                    val nextDelay = sync.intervalMs.coerceAtLeast(100L)
+                    lastCompletion.plusMillis(nextDelay)
+                }
+            }
+            registrar.addTriggerTask(
                 { runOneTick(sync) },
-                Duration.ofMillis(interval),
+                trigger,
             )
         }
     }
