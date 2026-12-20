@@ -44,6 +44,8 @@ services:
       <<: *demo-observability-env
       WAVES_SYNC_MOCK_ENABLED: "true"
       WAVES_SYNC_MOCK_AUTO_START: "false"
+      WAVES_SYNC_MOCK_SKU_POOL: "DEMO-PSKU-01,DEMO-PSKU-02,DEMO-PSKU-03"
+      WAVES_SYNC_MOCK_DEFAULT_SHOP_CODE: "WAVESSHOP"
 
   waves-task:
     environment:

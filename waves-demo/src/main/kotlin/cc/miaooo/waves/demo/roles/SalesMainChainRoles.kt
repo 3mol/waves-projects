@@ -6,7 +6,10 @@ import cc.miaooo.waves.demo.config.RoleConfig
 import com.fasterxml.jackson.databind.JsonNode
 import org.springframework.stereotype.Component
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ThreadLocalRandom
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 data class PendingTask(
     val docType: String,
@@ -33,11 +36,18 @@ interface RoleHandler {
  * 审单员：SalesOrder PENDING -> CONFIRMED (或按 cancelRate 取消)。
  */
 @Component
-class OrderReviewerRole : RoleHandler {
+class OrderReviewerRole(
+    private val props: DemoProperties,
+) : RoleHandler {
     override val role: String = "order_reviewer"
 
     override fun poll(config: RoleConfig, runId: String, http: RoleHttpClient): PollResult {
-        val page = http.getJson(role, config.actor, runId, "/api/sales-order?page=0&size=${config.batchSize}&status=PENDING")
+        val page = http.getJson(
+            role,
+            config.actor,
+            runId,
+            "/api/sales-order?page=0&size=${config.batchSize}&status=PENDING&shopCode=${props.shopCode}",
+        )
         val content = page.path("content")
         val total = page.path("total").asLong(content.size().toLong())
         val tasks = content.mapNotNull { node ->
@@ -71,14 +81,19 @@ class PickerRole(
     private val props: DemoProperties,
 ) : RoleHandler {
     override val role: String = "picker"
+    private val soPageCursor = AtomicInteger(0)
+    private val lastSoTotal = AtomicLong(0L)
 
     override fun poll(config: RoleConfig, runId: String, http: RoleHttpClient): PollResult {
+        val totalPages = ((lastSoTotal.get() + config.batchSize - 1) / config.batchSize).coerceAtLeast(1L).toInt()
+        val page = Math.floorMod(soPageCursor.getAndIncrement(), totalPages)
         val confirmedOrders = http.getJson(
             role,
             config.actor,
             runId,
-            "/api/sales-order?page=0&size=${config.batchSize}&status=CONFIRMED",
+            "/api/sales-order?page=$page&size=${config.batchSize}&status=CONFIRMED&shopCode=${props.shopCode}",
         )
+        lastSoTotal.set(confirmedOrders.path("total").asLong(0L))
         val pendingFulfillments = http.getJson(
             role,
             config.actor,
@@ -159,6 +174,7 @@ class PackerRole(
     private val props: DemoProperties,
 ) : RoleHandler {
     override val role: String = "packer"
+    private val packagedFulfillments = ConcurrentHashMap.newKeySet<String>()
 
     override fun poll(config: RoleConfig, runId: String, http: RoleHttpClient): PollResult {
         val pickingFos = http.getJson(
@@ -208,10 +224,15 @@ class PackerRole(
                 payload = node,
             )
         }
+        val existingPackageFoCodes = (createdPkgs.path("content").toList() + packedPkgs.path("content").toList())
+            .mapNotNull { it.path("fulfillmentOrderCode").asText("").takeIf(String::isNotBlank) }
+            .toSet()
         val createPkgTasks = pickingFos.path("content").mapNotNull { node ->
             val code = node.path("fulfillmentOrderCode").asText("")
             val items = node.path("items")
-            if (code.isBlank() || !items.isArray || items.isEmpty) return@mapNotNull null
+            if (code.isBlank() || !items.isArray || items.isEmpty ||
+                code in existingPackageFoCodes || code in packagedFulfillments
+            ) return@mapNotNull null
             PendingTask(
                 docType = "FULFILLMENT_TO_PACKAGE",
                 docCode = code,
@@ -250,6 +271,10 @@ class PackerRole(
                         "items" to items,
                     ),
                 )
+                if (packagedFulfillments.size > 5_000) {
+                    packagedFulfillments.clear()
+                }
+                packagedFulfillments.add(task.docCode)
                 resp.path("status").takeIf { !it.isMissingNode }?.asText()
             }
             "package.pack" -> {

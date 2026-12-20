@@ -56,6 +56,13 @@ class DemoCoreTests {
 
         registry.recordSuccess("FULFILLMENT", "FO-1")
         assertThat(registry.isBackedOff("FULFILLMENT", "FO-1", now = t0.plusMillis(3000))).isFalse()
+
+        repeat(5) {
+            registry.recordFailure("FULFILLMENT", "FO-POISON", now = t0)
+        }
+        assertThat(registry.tryClaim("FULFILLMENT", "FO-POISON", now = t0.plusSeconds(3600))).isFalse()
+        registry.clear()
+        assertThat(registry.tryClaim("FULFILLMENT", "FO-POISON", now = t0.plusSeconds(3600))).isTrue()
     }
 
     @Test

@@ -64,6 +64,7 @@ class DemoSeeder(
                 "order:package:handover",
                 "inventory:outbound:write",
                 "inventory:outbound:confirm",
+                "logistics:shipment:read",
                 "logistics:shipment:write",
             ),
         ),
@@ -79,7 +80,7 @@ class DemoSeeder(
             roleName = "演示-采购员",
             username = "demo_buyer",
             displayName = "演示采购员",
-            permissions = listOf("inventory:stock:read", "purchase:order:read", "purchase:order:write"),
+            permissions = listOf("inventory:stock:read", "goods:sku:read", "purchase:order:read", "purchase:order:write"),
         ),
         DemoAccountSpec(
             roleCode = "DEMO_SUPPLIER",
@@ -102,6 +103,7 @@ class DemoSeeder(
                 "inventory:inbound:read",
                 "inventory:inbound:write",
                 "inventory:inbound:confirm",
+                "goods:sku:read",
             ),
         ),
         DemoAccountSpec(
