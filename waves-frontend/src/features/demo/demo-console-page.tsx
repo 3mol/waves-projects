@@ -1,14 +1,24 @@
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { B2PageHeader } from "@/features/common/b2"
 import {
   applyDemoScenario,
   getDemoConfig,
+  getDemoReport,
   getDemoStatus,
+  getDocumentTimeline,
   getMockSyncStatus,
   listDemoRoles,
   listDemoScenarios,
+  listRoleActions,
   patchDemoGlobal,
   patchDemoRole,
   patchMockSync,
@@ -17,8 +27,11 @@ import {
 } from "@/lib/api/demo"
 import { hasPermission, useAuth } from "@/lib/auth/auth-store"
 import type {
+  ActionLogEntry,
   DemoConfig,
+  DemoReport,
   DemoStatus,
+  DocumentTimeline,
   MockSyncStatus,
   RoleConfig,
   RoleRuntimeStats,
@@ -60,6 +73,11 @@ export function DemoConsolePage() {
   const [roles, setRoles] = useState<RoleRuntimeStats[]>([])
   const [scenarios, setScenarios] = useState<ScenarioSummary[]>([])
   const [mockSync, setMockSync] = useState<MockSyncStatus | null>(null)
+  const [report, setReport] = useState<DemoReport | null>(null)
+  const [selectedRole, setSelectedRole] = useState<string | null>(null)
+  const [roleActions, setRoleActions] = useState<ActionLogEntry[]>([])
+  const [selectedTimeline, setSelectedTimeline] = useState<DocumentTimeline | null>(null)
+  const [timelineOpen, setTimelineOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [timeScaleInput, setTimeScaleInput] = useState("1")
   const [syncIntervalInput, setSyncIntervalInput] = useState("5000")
@@ -71,18 +89,20 @@ export function DemoConsolePage() {
 
   const loadAll = useCallback(async (syncForms = false) => {
     try {
-      const [s, c, r, sc, ms] = await Promise.all([
+      const [s, c, r, sc, ms, rp] = await Promise.all([
         getDemoStatus(),
         getDemoConfig(),
         listDemoRoles(),
         listDemoScenarios(),
         getMockSyncStatus().catch(() => null),
+        getDemoReport().catch(() => null),
       ])
       setStatus(s)
       setConfig(c)
       setRoles(r)
       setScenarios(sc)
       setMockSync(ms)
+      setReport(rp)
       if (syncForms) {
         setTimeScaleInput(String(c.global.timeScale))
         if (ms) {
@@ -183,6 +203,27 @@ export function DemoConsolePage() {
       void loadAll(false)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : `更新角色 ${roleCfg.displayName} 失败`)
+    }
+  }
+
+  async function handleOpenActions(role: string) {
+    setSelectedRole(role)
+    try {
+      const actions = await listRoleActions(role, 50)
+      setRoleActions(actions)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "加载角色流水失败")
+      setRoleActions([])
+    }
+  }
+
+  async function handleOpenTimeline(docCode: string) {
+    try {
+      const tl = await getDocumentTimeline(docCode)
+      setSelectedTimeline(tl)
+      setTimelineOpen(true)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "加载单据时间线失败")
     }
   }
 
@@ -342,6 +383,75 @@ export function DemoConsolePage() {
         </div>
       )}
 
+      {report && (
+        <div className="border-b2-line bg-card rounded-xl border p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">问题与健康面板</h2>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Badge variant={report.dltOpenCount > 0 ? "destructive" : "secondary"}>
+                DLT OPEN: {report.dltOpenCount}
+              </Badge>
+              <Badge variant={report.outboxDeadCount > 0 ? "destructive" : "secondary"}>
+                Outbox DEAD: {report.outboxDeadCount}
+              </Badge>
+              <Badge variant={report.stuckDocuments.length > 0 ? "destructive" : "secondary"}>
+                卡点单据: {report.stuckDocuments.length}
+              </Badge>
+              <Badge variant={report.invariantViolations.length > 0 ? "destructive" : "secondary"}>
+                守恒违例: {report.invariantViolations.length}
+              </Badge>
+            </div>
+          </div>
+
+          {report.stuckDocuments.length === 0 &&
+          report.invariantViolations.length === 0 &&
+          report.errorSummary.length === 0 ? (
+            <div className="text-muted-foreground text-xs">当前无卡点、违例或报错记录。</div>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {report.stuckDocuments.length > 0 && (
+                <div className="space-y-1 text-xs">
+                  <div className="font-medium">卡点单据</div>
+                  {report.stuckDocuments.slice(0, 5).map((doc) => (
+                    <div
+                      key={doc.docCode}
+                      className="flex items-center justify-between rounded border px-2 py-1"
+                    >
+                      <button
+                        type="button"
+                        className="font-mono text-blue-600 hover:underline"
+                        onClick={() => void handleOpenTimeline(doc.docCode)}
+                      >
+                        {doc.docCode}
+                      </button>
+                      <span className="text-muted-foreground">
+                        {doc.currentStatus} · {doc.stuckSeconds}s
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {report.errorSummary.length > 0 && (
+                <div className="space-y-1 text-xs">
+                  <div className="font-medium">失败分布（角色 / 错误码）</div>
+                  {report.errorSummary.slice(0, 6).map((item) => (
+                    <div
+                      key={`${item.role}-${item.errorCode ?? "none"}`}
+                      className="flex items-center justify-between rounded border px-2 py-1"
+                    >
+                      <span className="font-mono">
+                        {item.role} / {item.errorCode ?? "HTTP"}
+                      </span>
+                      <span className="font-semibold">{item.count}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="grid gap-4 md:grid-cols-2">
         {config?.roles.map((roleCfg) => {
           const stats = roles.find((r) => r.role === roleCfg.role)
@@ -352,10 +462,84 @@ export function DemoConsolePage() {
               stats={stats}
               canOperate={canOperate}
               onSave={(patch) => void handleSaveRole(roleCfg, patch)}
+              onViewActions={() => void handleOpenActions(roleCfg.role)}
             />
           )
         })}
       </div>
+
+      <Dialog open={selectedRole !== null} onOpenChange={(open) => !open && setSelectedRole(null)}>
+        <DialogContent className="max-h-[80vh] max-w-3xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>角色动作流水：{selectedRole}</DialogTitle>
+            <DialogDescription>最近 50 条动作记录，点击单据编码查看时间线。</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 text-xs">
+            {roleActions.length === 0 ? (
+              <div className="text-muted-foreground">暂无动作记录。</div>
+            ) : (
+              roleActions.map((act, idx) => (
+                <div
+                  key={`${act.docCode}-${act.timestamp}-${idx}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border p-2"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={act.result === "SUCCESS" ? "default" : "destructive"}>
+                      {act.result}
+                    </Badge>
+                    <span className="font-mono">{act.action}</span>
+                    <button
+                      type="button"
+                      className="font-mono text-blue-600 hover:underline"
+                      onClick={() => void handleOpenTimeline(act.docCode)}
+                    >
+                      {act.docCode}
+                    </button>
+                  </div>
+                  <div className="text-muted-foreground">
+                    think {act.thinkMs}ms · api {act.apiMs}ms
+                    {act.errorCode ? ` · err ${act.errorCode}` : ""}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={timelineOpen} onOpenChange={setTimelineOpen}>
+        <DialogContent className="max-h-[80vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>单据时间线：{selectedTimeline?.docCode ?? "-"}</DialogTitle>
+            <DialogDescription>
+              {selectedTimeline
+                ? `${selectedTimeline.docType} · 当前状态 ${selectedTimeline.currentStatus}`
+                : "未找到该单据的追踪记录"}
+            </DialogDescription>
+          </DialogHeader>
+          {selectedTimeline && (
+            <div className="space-y-2 text-xs">
+              {selectedTimeline.stages.map((st, idx) => (
+                <div
+                  key={`${st.timestamp}-${idx}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border p-2"
+                >
+                  <div className="flex items-center gap-2">
+                    <Badge variant={st.result === "SUCCESS" ? "default" : "destructive"}>
+                      {st.stage}
+                    </Badge>
+                    <span>{st.role}</span>
+                    <span className="font-mono">{st.action}</span>
+                  </div>
+                  <div className="text-muted-foreground">
+                    {st.durationMs}ms{st.traceId ? ` · trace ${st.traceId.slice(0, 8)}` : ""}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -365,11 +549,13 @@ function RoleCard({
   stats,
   canOperate,
   onSave,
+  onViewActions,
 }: {
   roleCfg: RoleConfig
   stats?: RoleRuntimeStats
   canOperate: boolean
   onSave: (patch: Partial<RoleConfig>) => void
+  onViewActions: () => void
 }) {
   const [capacity, setCapacity] = useState(String(roleCfg.capacity))
   const [pollIntervalMs, setPollIntervalMs] = useState(String(roleCfg.pollIntervalMs))
@@ -404,11 +590,20 @@ function RoleCard({
             {((stats?.successRate ?? 1) * 100).toFixed(1)}%
           </div>
         </div>
-        {canOperate && (
-          <Button size="sm" variant="outline" onClick={() => onSave({ enabled: !roleCfg.enabled })}>
-            {roleCfg.enabled ? "停用" : "启用"}
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={onViewActions}>
+            查看流水
           </Button>
-        )}
+          {canOperate && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onSave({ enabled: !roleCfg.enabled })}
+            >
+              {roleCfg.enabled ? "停用" : "启用"}
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
