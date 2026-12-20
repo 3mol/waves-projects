@@ -19,10 +19,10 @@ import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.mockito.junit.jupiter.MockitoExtension
 import org.springframework.scheduling.TaskScheduler
+import org.springframework.scheduling.Trigger
 import org.springframework.scheduling.config.ScheduledTaskRegistrar
 import java.math.BigDecimal
 import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 
@@ -73,29 +73,21 @@ class SyncSchedulingConfigTest {
     }
 
     private fun registeredTicks(vararg synchronizers: OrderSynchronizer): List<Runnable> {
+        return registeredTasks(*synchronizers).map { it.first }
+    }
+
+    private fun registeredTasks(vararg synchronizers: OrderSynchronizer): List<Pair<Runnable, Trigger>> {
         val config = SyncSchedulingConfig(synchronizers.toList(), publisher, stats)
-        // mock 会把 default 方法 getClock() 也拦截成 null，注册路径需要真实时钟
-        `when`(taskScheduler.clock).thenReturn(Clock.systemUTC())
         val registrar = ScheduledTaskRegistrar().apply { setTaskScheduler(taskScheduler) }
         config.configureTasks(registrar)
         registrar.afterPropertiesSet()
 
-        val captor = ArgumentCaptor.forClass(Runnable::class.java)
+        val runnableCaptor = ArgumentCaptor.forClass(Runnable::class.java)
+        val triggerCaptor = ArgumentCaptor.forClass(Trigger::class.java)
         verify(taskScheduler, org.mockito.Mockito.times(synchronizers.size))
-            .scheduleWithFixedDelay(captor.capture() ?: Runnable {}, anyInstant(), anyDuration())
-        // 捕获顺序与传入顺序一致（verify 按调用序记录）
-        return captor.allValues
+            .schedule(runnableCaptor.capture() ?: Runnable {}, triggerCaptor.capture() ?: Trigger { Instant.EPOCH })
+        return runnableCaptor.allValues.zip(triggerCaptor.allValues)
     }
-
-    private fun anyDuration(): Duration =
-        org.mockito.ArgumentMatchers.any(Duration::class.java) ?: Duration.ofMillis(1)
-
-    private fun anyInstant(): java.time.Instant =
-        org.mockito.ArgumentMatchers.any(Instant::class.java) ?: Instant.EPOCH
-
-    /** 混用 matcher 时原始值必须包 eq()，否则 matcher 数量不匹配 */
-    private fun eqDuration(millis: Long): Duration =
-        org.mockito.ArgumentMatchers.eq(Duration.ofMillis(millis)) ?: Duration.ofMillis(millis)
 
     @Test
     @DisplayName("configureTasks：无同步器 bean 时不注册任何调度任务（调度器空转）")
@@ -110,16 +102,29 @@ class SyncSchedulingConfigTest {
     }
 
     @Test
-    @DisplayName("configureTasks：每个同步器各注册一个 fixed-delay 任务，间隔取同步器自报值")
-    fun shouldRegisterOneFixedDelayTaskPerSynchronizer() {
-        val ticks = registeredTicks(
-            StubSynchronizer(SalesPlatform.AMAZON, intervalMs = 5000L),
-            StubSynchronizer(SalesPlatform.SHOPIFY, intervalMs = 3000L),
-        )
+    @DisplayName("configureTasks：每个同步器各注册一个动态 Trigger 任务，运行时改 intervalMs 下一轮生效")
+    fun shouldRegisterOneDynamicTriggerTaskPerSynchronizer() {
+        val dynamicSync = object : OrderSynchronizer {
+            override val platform: SalesPlatform = SalesPlatform.AMAZON
+            var currentInterval: Long = 5000L
+            override val intervalMs: Long get() = currentInterval
+            override val initialDelayMs: Long = 200L
+            override fun pull(): List<PlatformOrder> = emptyList()
+        }
+        val secondSync = StubSynchronizer(SalesPlatform.SHOPIFY, intervalMs = 3000L)
+        val tasks = registeredTasks(dynamicSync, secondSync)
 
-        assertThat(ticks).hasSize(2)
-        verify(taskScheduler).scheduleWithFixedDelay(anyRunnable(), anyInstant(), eqDuration(5000L))
-        verify(taskScheduler).scheduleWithFixedDelay(anyRunnable(), anyInstant(), eqDuration(3000L))
+        assertThat(tasks).hasSize(2)
+        val trigger = tasks[0].second
+        val base = Instant.parse("2026-01-01T00:00:00Z")
+        val firstCtx = org.springframework.scheduling.support.SimpleTriggerContext(Clock.fixed(base, java.time.ZoneOffset.UTC))
+        assertThat(trigger.nextExecution(firstCtx)).isEqualTo(base.plusMillis(200L))
+
+        val afterFirst = org.springframework.scheduling.support.SimpleTriggerContext(base, base.plusMillis(200L), base.plusMillis(250L))
+        assertThat(trigger.nextExecution(afterFirst)).isEqualTo(base.plusMillis(5250L))
+
+        dynamicSync.currentInterval = 1200L
+        assertThat(trigger.nextExecution(afterFirst)).isEqualTo(base.plusMillis(1450L))
     }
 
     @Test
@@ -186,7 +191,4 @@ class SyncSchedulingConfigTest {
         assertThat(snap.published).isEqualTo(0)
         assertThat(snap.failed).isEqualTo(2)
     }
-
-    private fun anyRunnable(): Runnable =
-        org.mockito.ArgumentMatchers.any(Runnable::class.java) ?: Runnable {}
 }

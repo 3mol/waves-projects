@@ -68,6 +68,12 @@ loki.process "waves_json" {
       logger  = "logger_name",
       traceId = "traceId",
       spanId  = "spanId",
+      event   = "event",
+      role    = "role",
+      result  = "result",
+      runId   = "runId",
+      docCode = "docCode",
+      actor   = "actor",
     }
   }
 
@@ -76,6 +82,9 @@ loki.process "waves_json" {
       service      = "",
       service_name = "service",
       level        = "",
+      event        = "",
+      role         = "",
+      result       = "",
     }
   }
 
@@ -85,6 +94,9 @@ loki.process "waves_json" {
       traceId = "",
       spanId  = "",
       logger  = "",
+      runId   = "",
+      docCode = "",
+      actor   = "",
     }
   }
 

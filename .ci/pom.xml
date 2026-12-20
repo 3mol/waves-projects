@@ -38,5 +38,6 @@
         <module>../waves-task</module>
         <module>../waves-transfer</module>
         <module>../waves-inventory</module>
+        <module>../waves-demo</module>
     </modules>
 </project>

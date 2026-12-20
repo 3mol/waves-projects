@@ -18,6 +18,7 @@ class MockOrderSynchronizer(
     private val props: MockOrderProperties,
     private val factory: MockOrderFactory,
     private val platformSkuPoolLoader: PlatformSkuPoolLoader,
+    private val mockSyncState: MockSyncState = MockSyncState(props),
 ) : OrderSynchronizer {
 
     // Mock 同时跨多平台时仍用 INDEPENDENT 作为统计/admin 路由用的「逻辑平台」标识。
@@ -27,6 +28,7 @@ class MockOrderSynchronizer(
     override val initialDelayMs: Long get() = props.initialDelayMs
 
     override fun pull(): List<PlatformOrder> {
+        if (!mockSyncState.isRunning()) return emptyList()
         val listings = platformSkuPoolLoader.listings()
         if (listings.isEmpty()) return emptyList()
         val count = props.batchSize.coerceAtLeast(1)

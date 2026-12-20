@@ -222,6 +222,13 @@ spring:
             - 'Path=/api/sync/**'
           filters:
             - 'RewritePath=/api/sync/(?<segment>.*), /api/sync/${segment}'
+        # demo-service
+        - id: demo-service
+          uri: http://localhost:8093
+          predicates:
+            - 'Path=/api/demo/**'
+          filters:
+            - 'RewritePath=/api/demo/(?<segment>.*), /api/demo/${segment}'
         # task-service
         - id: task-service
           uri: http://localhost:8091

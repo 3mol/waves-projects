@@ -246,6 +246,22 @@ export const navSections: NavSection[] = [
   },
 ]
 
+export const demoNavChild: NavChild = {
+  label: "演示控制台",
+  to: "/demo",
+  permission: "demo:view",
+}
+
+export function withDemoNav(sections: NavSection[], enabled: boolean): NavSection[] {
+  if (!enabled) return sections
+  return sections.map((section) => ({
+    ...section,
+    groups: section.groups.map((group) =>
+      group.prefix === "/ops" ? { ...group, children: [...group.children, demoNavChild] } : group,
+    ),
+  }))
+}
+
 export function findFirstPermittedRoute(
   user: AuthUser | null,
   sections: NavSection[] = navSections,
