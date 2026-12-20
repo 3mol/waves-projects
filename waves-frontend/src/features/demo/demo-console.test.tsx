@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as demoApi from "@/lib/api/demo"
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { DemoConsolePage } from "./demo-console-page"
 
@@ -92,7 +92,14 @@ describe("DemoConsolePage", () => {
       invariantViolations: [],
       dltOpenCount: 0,
       outboxDeadCount: 0,
-      errorSummary: [],
+      errorSummary: [
+        {
+          role: "picker",
+          errorCode: 5004,
+          errorMsg: "可用库存不足: WH=DEMO-WH-MAIN, SKU=DEMO-SKU-02",
+          count: 3,
+        },
+      ],
     })
     vi.mocked(demoApi.getMockSyncStatus).mockResolvedValue({
       available: true,
@@ -133,10 +140,42 @@ describe("DemoConsolePage", () => {
     expect(screen.getByText("Mock 下单同步器（waves-order-sync）")).toBeTruthy()
     expect(screen.getByText("拣货员")).toBeTruthy()
     expect(screen.getByText("问题与健康面板")).toBeTruthy()
-    expect(screen.getByText("查看流水")).toBeTruthy()
+    expect(screen.getByText("甘特图流水")).toBeTruthy()
+    expect(screen.getByText("可用库存不足: WH=DEMO-WH-MAIN, SKU=DEMO-SKU-02")).toBeTruthy()
     expect(screen.getByText("导出 YAML")).toBeTruthy()
     expect(screen.getByText("导入 YAML")).toBeTruthy()
     expect(screen.getByText("另存为场景")).toBeTruthy()
     expect(screen.getByText(/\.\/scripts\/demo-reset\.sh/)).toBeTruthy()
+
+    vi.mocked(demoApi.listRoleActions).mockResolvedValue([
+      {
+        event: "ACTION",
+        timestamp: "2026-12-20T04:08:36.041Z",
+        runId: "20261219-210000",
+        scenario: "steady",
+        role: "picker",
+        actor: "demo_picker",
+        worker: "picker-1",
+        action: "fulfillment.create",
+        docType: "SALES_ORDER_TO_FULFILL",
+        docCode: "MOCK-123",
+        refCodes: {},
+        fromStatus: "CONFIRMED",
+        toStatus: null,
+        waitMs: 120,
+        thinkMs: 1474,
+        apiMs: 12,
+        result: "BIZ_ERROR",
+        httpStatus: 200,
+        errorCode: 5004,
+        errorMsg: "可用库存不足: WH=DEMO-WH-MAIN, SKU=DEMO-SKU-02",
+        traceId: "trace-abc",
+      },
+    ])
+    fireEvent.click(screen.getByText("甘特图流水"))
+    await waitFor(() => {
+      expect(screen.getByText("角色甘特图流水：picker")).toBeTruthy()
+      expect(screen.getByText(/错误原因 \[5004\]：可用库存不足/)).toBeTruthy()
+    })
   })
 })
