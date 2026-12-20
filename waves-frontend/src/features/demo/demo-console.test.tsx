@@ -26,6 +26,10 @@ vi.mock("@/lib/api/demo", () => ({
   startDemo: vi.fn(),
   pauseDemo: vi.fn(),
   applyDemoScenario: vi.fn(),
+  saveDemoScenario: vi.fn(),
+  deleteDemoScenario: vi.fn(),
+  exportDemoScenarioYaml: vi.fn(),
+  importDemoScenarioYaml: vi.fn(),
 }))
 
 describe("DemoConsolePage", () => {
@@ -77,7 +81,7 @@ describe("DemoConsolePage", () => {
       },
     ])
     vi.mocked(demoApi.listDemoScenarios).mockResolvedValue([
-      { name: "steady", description: "稳态", active: true },
+      { name: "steady", description: "稳态", active: true, builtIn: true },
     ])
     vi.mocked(demoApi.getDemoReport).mockResolvedValue({
       runId: "20261219-210000",
@@ -129,6 +133,9 @@ describe("DemoConsolePage", () => {
     expect(screen.getByText("拣货员")).toBeTruthy()
     expect(screen.getByText("问题与健康面板")).toBeTruthy()
     expect(screen.getByText("查看流水")).toBeTruthy()
+    expect(screen.getByText("导出 YAML")).toBeTruthy()
+    expect(screen.getByText("导入 YAML")).toBeTruthy()
+    expect(screen.getByText("另存为场景")).toBeTruthy()
     expect(screen.getByText(/\.\/scripts\/demo-reset\.sh/)).toBeTruthy()
   })
 })
