@@ -122,7 +122,14 @@ function MultiPackageShipmentListPage() {
             key: "freight",
             header: "运费",
             className: "text-right",
-            cell: (m) => <span className="font-mono">{formatMoney(m.freight)}</span>,
+            cell: (m) => (
+              <span className="font-mono">
+                {m.freight != null && m.currencyCode && m.currencyCode !== "CNY"
+                  ? `${m.currencyCode} `
+                  : ""}
+                {formatMoney(m.freight)}
+              </span>
+            ),
           },
           {
             key: "status",

@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-19
 >
-> 当前原则：**先稳定，再生产化，夯实质量门禁后推进业务增量，运维基线随业务演进逐步完善**。全仓 21 项审计缺陷（#10–#30）、阶段 0 收尾、阶段 1 核心底座（1.1 鉴权与 RBAC + 1.2 可观测性与事件可靠性）、阶段 2 质量与覆盖率（`#71–#75` + `#81` + 全仓 15 模块 JaCoCo 门禁）、全站前端 B2 统一改造、**阶段 3 · 第 1 站【基础数据与多店铺规则配置】**（PR #86–#89，详见 [`docs/phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md)）、**阶段 3 · 第 2 站【渠道库存与平台可售数量上报】**（PR #98–#102，详见 [`docs/phase3-step2-channel-inventory-plan.md`](phase3-step2-channel-inventory-plan.md)），以及统一日志入口自动配置（`waves-logging-starter`，PR #97）与数据库连接池扩容（PR #103）均已落地；**阶段 3 · 第 3 站【财务与结算】**（详细技术方案见 [`docs/phase3-step3-finance-settlement-plan.md`](phase3-step3-finance-settlement-plan.md)）6 步已全部实现（1–2/6 已合入 PR #105；3–6/6 以 PR #106–#108 及第 6 步 PR 待统一合并）。原阶段 1.3 **运维基线**已后置至阶段 4，随业务演进逐步完善。
+> 当前原则：**先稳定，再生产化，夯实质量门禁后推进业务增量，运维基线随业务演进逐步完善**。全仓 21 项审计缺陷（#10–#30）、阶段 0 收尾、阶段 1 核心底座（1.1 鉴权与 RBAC + 1.2 可观测性与事件可靠性）、阶段 2 质量与覆盖率（`#71–#75` + `#81` + 全仓 15 模块 JaCoCo 门禁）、全站前端 B2 统一改造、**阶段 3 · 第 1 站【基础数据与多店铺规则配置】**（PR #86–#89，详见 [`docs/phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md)）、**阶段 3 · 第 2 站【渠道库存与平台可售数量上报】**（PR #98–#102/#104，详见 [`docs/phase3-step2-channel-inventory-plan.md`](phase3-step2-channel-inventory-plan.md)）、**阶段 3 · 第 3 站【财务与结算】**（PR #105–#111，详见 [`docs/phase3-step3-finance-settlement-plan.md`](phase3-step3-finance-settlement-plan.md)），以及统一日志入口自动配置（`waves-logging-starter`，PR #97）与数据库连接池扩容（PR #103）均已全量落地并通过全栈 E2E 验收。下一步推进**阶段 3 · 第 4 站【平台延展与新业务域】**（优先推进 `waves-stats` 经营看板或导入/导出框架 Phase B）；原阶段 1.3 **运维基线**已后置至阶段 4，随业务演进逐步完善。
 
 ## 一、当前状态
 
@@ -13,22 +13,22 @@
 | `waves-gateway` | 8080 | API 网关 | 已实现（YAML 维护，46 条路由，含 `/api/base/**`、`/api/purchase-cost/**`、`/api/credit-term/**`、`/api/reconciliation-statement/**` 及 `/api/ops/waves-goods/**`、`/api/ops/waves-order-sync/**` + 全局 Redis 会话校验与签名透传 + `X-Trace-Id` 透传） |
 | `waves-goods` | 8081 | 商品中心 | 已实现（支持多店铺刊登、强制非空 `shopCode` 默认 `WAVESSHOP`、`(shop_code, platform_sku)` 联合唯一及 `GoodsListingChanged` Outbox） |
 | `waves-order` | 8082 | 销售订单 / 履约 / 包裹 | 已实现（强制透传非空 `shopCode` 并按 `(shopCode, platformSku)` 精确解析） |
-| `waves-settlement` | 8083 | 结算 | 已实现 |
-| `waves-base` | 8084 | 基础数据服务 | 已实现（独立微服务，双 Profile `in-memory`/`db` + 独立库 `waves_base`；承载数据字典与 4 组内置种子字典、平台 1:N 多店铺主数据与默认店铺 `WAVESSHOP` 及 `clients/base-client` 契约） |
-| `waves-purchase` | 8085 | 采购 | 已实现 |
-| `waves-inventory` | 8086 | 库存 | 已实现（四量库存 + 仓库国家/区域属性 + 店铺与 SKU 级渠道库存规则 + 中央/逻辑/可售三层计算引擎与防抖重算、Outbox/DLT） |
+| `waves-settlement` | 8083 | 结算 | 已实现（多币种单池吸收与汇兑损益、账期与 AR/AP 五区间账龄、对账单差异核销与 3-Sheet `.xlsx` 导出、DLT 归档） |
+| `waves-base` | 8084 | 基础数据服务 | 已实现（独立微服务，双 Profile `in-memory`/`db` + 独立库 `waves_base`；承载数据字典与 4 组内置种子字典、平台 1:N 多店铺主数据与默认店铺 `WAVESSHOP`、汇率主数据 `exchange_rate` 及 `clients/base-client` 契约） |
+| `waves-purchase` | 8085 | 采购 | 已实现（多币种与含税未税拆分、附加费用分摊与红冲、事后价差调账与 Outbox） |
+| `waves-inventory` | 8086 | 库存 | 已实现（四量库存 + 仓库国家/区域属性 + 店铺与 SKU 级渠道库存规则 + 中央/逻辑/可售三层计算引擎与防抖重算 + 基于 CQRS 的移动加权平均成本引擎、调拨在途与头程运费资本化、红冲蓝减与未关账重放、顺序月结关账及 SHA-256 不可篡改审计链、Outbox/DLT） |
 | `waves-transfer` | 8087 | 调拨 | 已实现（DDD 三聚合改造完成：计划/调拨单/履约单） |
-| `waves-logistics` | 8088 | 物流 | 已实现 |
+| `waves-logistics` | 8088 | 物流 | 已实现（含单/多包裹运单币种与头程运费事件补发） |
 | `waves-order-sync` | 8090 | 平台订单同步 | 已实现（双 Profile `in-memory`/`db` + 独立库 `waves_order_sync` + DLT 归档；支持双向拉单与平台可售数量上报闭环，Mock + Amazon 占位） |
-| `waves-task` | 8091 | 异步任务 / 导入导出 | 已实现（声明式导入/导出框架 Phase A + 预检查一体化） |
+| `waves-task` | 8091 | 异步任务 / 导入导出 | 已实现（声明式导入/导出框架 Phase A + 预检查一体化，含 SKU 导入/导出及 4 组财务异步导出绑定） |
 | `waves-auth` | 8092 | 认证与 RBAC 权限中心 | 已实现（单 Token + Redis 会话/踢下线、`BasePermission` 自动上报、用户/角色管理；已修复启动引导与权限上报竞态 PR #90/#91） |
 
 ### 已打通的能力
 
-- **六条主链路 + 多店铺渠道库存闭环**：采购入库/退货、销售履约、调拨三聚合（计划额度 → 调拨单 → 履约装箱交运签收）、结算、平台订单同步与可售库存双向回传、声明式导入/导出与异步任务；已落地跨服务数据字典（`COUNTRY_CODE`、`WAREHOUSE_REGION`、`CURRENCY`、`COST_ITEM_TYPE`）、平台多店铺（`Shop` 与默认店铺 `WAVESSHOP`）、商品/订单全链路非空 `shopCode`、仓库国家/区域属性、店铺/SKU 级渠道规则及中央/逻辑/可售三层动态计算与防超卖上报闭环。
-- **领域事件（8 投产 + 1 预留 + 11 域内，共 20 类）**：
-  - 跨服务已投产（8 类）：`PlatformOrderReceived`（order-sync → order）、`ShipmentCompleted`（logistics → inventory / transfer）、`SalesOrderReceivableRequested`（order → settlement）、`PurchaseInboundSettlementRequested`（purchase → settlement）、`PurchaseReturnSettlementRequested`（purchase → settlement）、`ShipmentFreightSettlementRequested`（logistics → settlement）、`GoodsListingChanged`（goods → inventory）、`SellableInventoryReportRequested`（inventory → order-sync）。
-  - 跨服务预留（1 类）：`TransferCompleted`（transfer 生产，预留给第 3 站财务成本核销与统计模块消费）。
+- **六条主链路 + 多店铺渠道库存 + 财务成本与结算闭环**：采购入库/退货、销售履约、调拨三聚合（计划额度 → 调拨单 → 履约装箱交运签收）、结算、平台订单同步与可售库存双向回传、声明式导入/导出与异步任务；已落地跨服务数据字典（`COUNTRY_CODE`、`WAREHOUSE_REGION`、`CURRENCY`、`COST_ITEM_TYPE`）、平台多店铺（`Shop` 与默认店铺 `WAVESSHOP`）、商品/订单全链路非空 `shopCode`、仓库国家/区域属性、店铺/SKU 级渠道规则及中央/逻辑/可售三层动态计算与防超卖上报闭环；并打通汇率主数据、采购成本构成/附加费分摊/价差调账、CQRS 移动加权平均存货成本核算、调拨在途与头程运费资本化、红冲蓝减与未关账期事件重放、顺序月结关账与 SHA-256 审计链、多币种单池结算/汇兑损益、账期与五区间账龄、对账单差异核销与 4 组财务报表异步导出。
+- **领域事件（11 投产 + 1 预留 + 11 域内，共 23 类）**：
+  - 跨服务已投产（11 类）：`PlatformOrderReceived`（order-sync → order）、`ShipmentCompleted`（logistics → inventory / transfer）、`SalesOrderReceivableRequested`（order → settlement）、`PurchaseInboundSettlementRequested`（purchase → settlement）、`PurchaseReturnSettlementRequested`（purchase → settlement）、`ShipmentFreightSettlementRequested`（logistics → settlement）、`GoodsListingChanged`（goods → inventory）、`SellableInventoryReportRequested`（inventory → order-sync）、`TransferCompleted`（transfer → inventory 在途成本核销）、`PurchaseCostAdjusted`（purchase → inventory 成本调账）、`SettlementAdjustmentRequested`（purchase → settlement 差额明细）。
+  - 跨服务预留（1 类）：`InventoryCostChanged`（inventory 生产，预留给后续 `waves-stats` 经营看板与审计扩展消费）。
   - 域内聚合/模块协作（11 类）：`InventoryAvailableChanged`（inventory 自域防抖重算触发）、`TransferOrderConfirmed`、`TransferOrderCancelled`、`TransferPlanCancelled` 以及 7 类 `TransferFulfillment*` 事件，通过 Kafka 异步推进，避免跨聚合事务双写。
   - 事件可靠性与可观测性：`X-Trace-Id` 网关/Servlet 响应头 + `waves-logging-starter` 统一 HTTP 与 Kafka Listener 入口结构化日志自动配置（PR #97）+ OpenTelemetry/Tempo 链路追踪 + Loki/Grafana Alloy 日志聚合（Tempo ↔ Loki 双向串联）+ Prometheus 告警规则/Grafana 双看板 + `waves-kafka-exporter` Lag 监控；**6 个持久化 Producer 服务**启用 Transactional Outbox（`goods` / `inventory` / `order` / `purchase` / `logistics` / `transfer`）；**5 个持久化 Consumer 服务**启用统一 `dead_letter_event` 归档（`inventory` / `order` / `order-sync` / `settlement` / `transfer`）、`/api/ops/waves-<svc>/**` 管理员重试/重放接口及前端 `/ops/events` 运维面板。
 - **认证与 RBAC 鉴权**：独立 `waves-auth`（`:8092`）+ Redis（`waves-redis`）实现单 Opaque Token 会话（滑动续期、防爆破锁定、在线会话查询与毫秒级踢下线）；网关统一鉴权并 HMAC 签名注入 `X-Waves-Auth-Context`，全服务默认闭环校验 Controller 声明的 `BasePermission` 权限并启动异步上报聚合动态权限树；前端已落地 `/login`、`/403`、菜单/按钮级 `<PermissionGate>` 守卫以及 `/system/users` & `/system/roles` IAM 管理台。
@@ -43,15 +43,15 @@
 - 开发默认内置 `WAVES_AUTH_INTERNAL_SECRET` 示例密钥，生产部署时需通过环境变量覆盖（不入库）。
 - 已有全链路 OpenTelemetry/Tempo、Loki/Grafana Alloy 日志检索与 Prometheus Alert Rules，暂未配置 Alertmanager 外部告警通知渠道（邮件/Webhook/企微/Slack 等按需补齐）。
 - E2E（`waves-test` **13 组集成测试 + 3 组 `db-smoke`**，校验全部 11 库、6 Outbox 与 5 DLT，含 `FinanceCostAndSettlementE2ETest`）已通过 `.github/workflows/e2e.yml` 接入 nightly 与手动 `workflow_dispatch`，但暂未作为每个 PR 的阻断门禁（仅在夜间/手动全栈运行）。
-- 声明式导入/导出框架当前仅试点 `goods.sku`，配置外部化（#48）尚未落地；`waves-task` 文件存储默认落本地磁盘，未支持多实例共享对象存储。
+- 声明式导入框架当前仅试点 `goods.sku`（导出已扩展至 SKU 及 4 组财务报表：结算单、结算明细、往来账龄、存货成本凭证），配置外部化（#48）尚未落地；`waves-task` 文件存储默认落本地磁盘，未支持多实例共享对象存储。
 - 无服务发现/配置中心；跨服务一致性依赖事件最终一致，没有分布式事务。
 - `/ops/events`「事件与死信运维」当前在前端静态维护服务与 Topic 清单（`waves-frontend/src/lib/schemas/ops.ts` 中的 `DLT_OPS_SERVICES` / `OUTBOX_OPS_SERVICES`），后续需优化为后端接口动态查询。
 
 ## 二、当前判断
 
 1. **生产底座与质量门禁已就绪**：阶段 0 稳态收口、阶段 1（RBAC + 可观测/Outbox/DLT）、阶段 2 质量与覆盖率门禁（全仓 15 模块 JaCoCo 阈值锁底 + 前端全量 Schema 单测）以及全站前端 B2 统一改造均已闭环。
-2. **阶段 3 第 1–2 站已全量落地**：第 1 站【基础数据】（PR #86–#89）与第 2 站【渠道库存与平台可售数量上报】（PR #98–#102）均已合入 `main`，多店铺刊登、中央/逻辑/可售三层拆分防超卖及平台双向可售上报闭环已打通。
-3. **当前核心推进阶段 3 第 3 站【财务与结算】**：围绕已定稿技术方案（[`docs/phase3-step3-finance-settlement-plan.md`](phase3-step3-finance-settlement-plan.md)），分 **6 步** 打通汇率底座与采购成本构成/分摊、基于 CQRS 的仓库存货移动加权平均核算、红冲蓝减对存货价格快照的修改与不可篡改审计链，以及结算多币种、账期账龄、对账单核销与报表导出闭环，随后推进【平台延展与新业务域】。
+2. **阶段 3 第 1–3 站已全量落地**：第 1 站【基础数据】（PR #86–#89）、第 2 站【渠道库存与平台可售数量上报】（PR #98–#102/#104）与第 3 站【财务与结算】（PR #105–#111）均已合入 `main`，且全栈 Compose `db` 栈 E2E 全绿（`smoke` 23/23、`db-smoke` 4/4、全量 `integration` 84/84、事后 `KafkaDltSmokeTest` 1/1，16 容器 0 重启）。
+3. **下一步进入阶段 3 第 4 站【平台延展与新业务域】**：优先推荐启动 **`waves-stats`（`:8089` 预留）+ 首页经营看板**（基于已有全链路事件沉淀 SKU 销量、毛利与成本趋势、店铺业绩与履约时效看板），随后按需推进导入/导出框架 Phase B（#48）与真实平台对接（Amazon SP-API / Shopify）。
 4. **运维基线后置随业务演进（阶段 4）**：原阶段 1.3 运维基线（K8s 探针、网关限流、S3/MinIO 对象存储、`/ops/events` 动态元数据、按需 Nacos）不阻塞近期业务迭代，放在阶段 3 之后，在实现业务的过程中按实际部署需求逐步完善。
 
 ## 三、阶段 0：稳定基线（已完成）
@@ -105,9 +105,9 @@
 
 **出口标准（已达成）**：全部可运行业务模块与核心共享库均有单测、JaCoCo 覆盖率报告与 CI 门禁（`#71–#75` + `#81` 已全量合入）；高风险并发与事件幂等链路具备稳定单测保护；前端 `src/lib/schemas/` 全量覆盖且核心纯逻辑具备快速单测。
 
-## 六、阶段 3：业务增量与平台延展（进行中 · 第 1–2 站已完成，当前推进第 3 站）
+## 六、阶段 3：业务增量与平台延展（进行中 · 第 1–3 站已完成，当前推进第 4 站）
 
-> 前置：阶段 2 质量与覆盖率门禁已落地。推进顺序：**【基础数据（已完成）】→【渠道库存与平台可售数量上报（已完成）】→【财务与结算（当前第 3 站）】→【平台延展与新业务域】**。
+> 前置：阶段 2 质量与覆盖率门禁已落地。推进顺序：**【基础数据（已完成）】→【渠道库存与平台可售数量上报（已完成）】→【财务与结算（已完成）】→【平台延展与新业务域（当前第 4 站）】**。
 
 ### 1. 基础数据（✅ 第 1 站已完成，PR #86–#89，详细规划见 [`docs/phase3-step1-base-data-plan.md`](phase3-step1-base-data-plan.md)）
 
@@ -125,15 +125,15 @@
 - [x] **事件驱动防抖重算与可售派发闭环**（`waves-inventory`）：`InventoryService` 8 条 `availableQty` 变动路径开启 Outbox 发布 `InventoryAvailableChanged`；域内消费写入 `sellable_recalc_queue` 防抖合并；`ChannelInventoryRecalcWorker` 单 SKU 全量重算、增量 Diff 剪枝并递增单调 `reportVersion` 发布 `SellableInventoryReportRequested`，补齐人工/定时对账接口（PR #100）。
 - [x] **平台侧双向同步上报闭环、前端监控与 E2E 验收**（`waves-order-sync`、`waves-gateway`、`waves-frontend`、`waves-test`）：`waves-order-sync` 升级双 Profile（`waves_order_sync` 库）与 DLT 归档，落地 `InventoryReporter`（`Mock` + `Amazon` 占位）及单调版本号防乱序；网关补齐 `ops-goods` / `ops-order-sync`（41 → 43 路由）；前端上线 `/inventory/channel-stock` 三视图监控与 `/orders/sync` 上报台账；`waves-test` 补齐 11 库 `db-smoke` 与 `ChannelInventoryE2ETest`（PR #101–#102）。
 
-### 3. 财务与结算（🚧 第 3 站 · 6/6 已实现，PR #105 已合并，PR #106–#108 及第 6 步 PR 待合并，详细技术方案见 [`docs/phase3-step3-finance-settlement-plan.md`](phase3-step3-finance-settlement-plan.md)）
+### 3. 财务与结算（✅ 第 3 站已完成，PR #105–#111，详细技术方案见 [`docs/phase3-step3-finance-settlement-plan.md`](phase3-step3-finance-settlement-plan.md)）
 
-> 目标：围绕「汇率与采购成本构成 → 基于 CQRS 的仓库存货移动加权平均核算 → 红冲蓝减修改存货价格快照与不可篡改审计 → 多币种、账期账龄、对账单核销与异步报表导出」分 **6 步** 构建财务成本与往来结算完整闭环。
+> 已完成：围绕「汇率与采购成本构成 → 基于 CQRS 的仓库存货移动加权平均核算 → 红冲蓝减修改存货价格快照与不可篡改审计 → 多币种、账期账龄、对账单核销与异步报表导出」分 **6 步** 全量交付并经 Compose `db` 全栈验收（`smoke` 23/23、`db-smoke` 4/4、全量 `integration` 84/84 含 `FinanceCostAndSettlementE2ETest` 3/3、事后 `KafkaDltSmokeTest` 1/1，16 容器 0 重启）。
 
-- [x] **【基础数据与采购成本】多币种汇率底座与采购成本构成核算**（1–2/6，已合入 PR #105）：`waves-base` 新增 `exchange_rate` 汇率主数据与 `BaseExchangeRateFeignClient`；`PurchaseOrder` 扩展多币种、汇率快照与含税/未税计算；新增 `purchase_cost_charge` 与 `purchase_price_adjustment`；`ReceiveOrder` / `PurchaseReturn` 透传本位币未税到仓成本至库存，调账与附加费经 Outbox 扇出 `PurchaseCostAdjusted` 与 `SettlementAdjustmentRequested`。
-- [x] **【存货成本】基于 CQRS 的移动加权平均成本引擎**（3/6，PR #106 待合并）：按 `(warehouseCode, skuCode)` 建设写侧 append-only `inventory_cost_ledger` 与读侧 `inventory_cost_snapshot` / `inventory_cost_price_snapshot` / `cost_variance_entry`，完整覆盖采购入库、销售出库、采购退货（`PURCHASE_RETURN_OUT`）、调拨在途成本转移与 `MultiPackageShipment` 头程运费资本化，消费 `TransferCompleted` 核销在途。
-- [x] **【红冲蓝减与不可篡改审计】存货价格快照调整、未关账重放与 SHA-256 审计链**（4/6，PR #107 基于 #106 待合并）：支持量价红冲（及原子红冲+蓝补）、蓝减、蓝补与人工重估；提供当期即时重算与未关账期 CQRS 事件重放（`projectionEpoch` + 旧快照 Diff + 历史 COGS 差额）；落地 `cost_accounting_period` 顺序关账冻结；同事务写入 `inventory_cost_audit_log` + SHA-256 哈希链 `verify-chain` 验签。
-- [x] **【结算增强与报表导出】多币种汇兑损益、账期账龄、对账单核销与异步导出**（5/6，PR #108 待合并）：同结算单单币种吸收与汇兑损益（`fxGainLossBase`）；`counterparty_credit_term` 与五区间 AR/AP 账龄分析；`reconciliation_statement` / `reconciliation_discrepancy` 对账与差异核销工作流及 3-Sheet `.xlsx` 下载；`waves-task` 4 组报表导出绑定与网关 3 条新路由（43 → 46 条）、Compose 接线与 3 条 Prometheus 告警。
-- [x] **【前端 B2 工作台与 E2E】财务成本工作台、Vitest 单测及全链路验收脚本**（6/6，本 PR 待合并）：上线 `/base/exchange-rates`、采购单成本面板、`/inventory/cost-ledger` 四 Tab 审计工作台、`/settlements/reconciliations`、`/settlements/credit-terms`；新增/更新 Node-only Vitest 单测（32 文件 / 191 用例）；`waves-test` 新增 `FinanceCostAndSettlementE2ETest` 与 5 条网关路由冒烟用例（待统一合并并重建 Compose `db` 容器后实跑验证）。
+- [x] **【基础数据与采购成本】多币种汇率底座与采购成本构成核算**（1–2/6，PR #105）：`waves-base` 新增 `exchange_rate` 汇率主数据与 `BaseExchangeRateFeignClient`；`PurchaseOrder` 扩展多币种、汇率快照与含税/未税计算；新增 `purchase_cost_charge` 与 `purchase_price_adjustment`；`ReceiveOrder` / `PurchaseReturn` 透传本位币未税到仓成本至库存，调账与附加费经 Outbox 扇出 `PurchaseCostAdjusted` 与 `SettlementAdjustmentRequested`。
+- [x] **【存货成本】基于 CQRS 的移动加权平均成本引擎**（3/6，PR #106）：按 `(warehouseCode, skuCode)` 建设写侧 append-only `inventory_cost_ledger` 与读侧 `inventory_cost_snapshot` / `inventory_cost_price_snapshot` / `cost_variance_entry`，完整覆盖采购入库、销售出库、采购退货（`PURCHASE_RETURN_OUT`）、调拨在途成本转移与 `MultiPackageShipment` 头程运费资本化，消费 `TransferCompleted` 核销在途。
+- [x] **【红冲蓝减与不可篡改审计】存货价格快照调整、未关账重放与 SHA-256 审计链**（4/6，PR #107）：支持量价红冲（及原子红冲+蓝补）、蓝减、蓝补与人工重估；提供当期即时重算与未关账期 CQRS 事件重放（`projectionEpoch` + 旧快照 Diff + 历史 COGS 差额）；落地 `cost_accounting_period` 顺序关账冻结；同事务写入 `inventory_cost_audit_log` + SHA-256 哈希链 `verify-chain` 验签。
+- [x] **【结算增强与报表导出】多币种汇兑损益、账期账龄、对账单核销与异步导出**（5/6，PR #108）：同结算单单币种吸收与汇兑损益（`fxGainLossBase`）；`counterparty_credit_term` 与五区间 AR/AP 账龄分析；`reconciliation_statement` / `reconciliation_discrepancy` 对账与差异核销工作流及 3-Sheet `.xlsx` 下载；`waves-task` 4 组报表导出绑定与网关 3 条新路由（43 → 46 条）、Compose 接线与 3 条 Prometheus 告警。
+- [x] **【前端 B2 工作台、E2E 验收与热修收口】**（6/6，PR #109–#111）：上线 `/base/exchange-rates`、采购单成本面板、`/inventory/cost-ledger` 四 Tab 审计工作台、`/settlements/reconciliations`、`/settlements/credit-terms`；补齐 Node-only Vitest 单测（32 文件 / 191 用例）；`waves-test` 新增 `FinanceCostAndSettlementE2ETest` 与 5 条网关路由冒烟用例（PR #109）；实跑验收修复 `inventory_cost_ledger.idempotency_key` 扩列 `V8` + `SHA256` 归一化、重型容器 `mem_limit` 提升至 `768m`、对账单 E2E 断言（PR #110）以及运单/多包裹货件前端 Schema `currencyCode` 契约对齐（PR #111）。
 
 ### 4. 平台延展与新业务域
 

@@ -23,7 +23,7 @@ cd "$REPO_ROOT"
 BACKEND_SERVICES=(
   waves-base waves-goods waves-order waves-settlement waves-purchase
   waves-inventory waves-transfer waves-logistics
-  waves-order-sync waves-task waves-auth waves-gateway waves-demo
+  waves-stats waves-order-sync waves-task waves-auth waves-gateway waves-demo
 )
 ALL_SERVICES=("${BACKEND_SERVICES[@]}" waves-frontend)
 

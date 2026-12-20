@@ -88,7 +88,12 @@ function MultiPackageShipmentDetailPage() {
         <InfoCard label="重量">
           {data.weight != null ? `${Number(data.weight).toFixed(2)} kg` : "—"}
         </InfoCard>
-        <InfoCard label="运费">{formatMoney(data.freight)}</InfoCard>
+        <InfoCard label="运费">
+          {data.freight != null && data.currencyCode && data.currencyCode !== "CNY"
+            ? `${data.currencyCode} `
+            : ""}
+          {formatMoney(data.freight)}
+        </InfoCard>
         <InfoCard label="发运时间">{formatDateTime(data.dispatchedAt) || "—"}</InfoCard>
         <InfoCard label="完成时间">{formatDateTime(data.completedAt) || "—"}</InfoCard>
       </div>

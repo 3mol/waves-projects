@@ -48,6 +48,9 @@ object ServiceUrls {
     val ORDER_SYNC: String
         get() = resolve("order-sync.url", "http://localhost:8090")
 
+    val STATS: String
+        get() = resolve("stats.url", "http://localhost:8089")
+
     private fun resolve(prop: String, default: String): String =
         if (USE_GATEWAY) GATEWAY else System.getProperty(prop, default).trimEnd('/')
 }

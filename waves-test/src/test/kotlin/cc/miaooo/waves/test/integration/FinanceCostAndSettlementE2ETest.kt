@@ -298,12 +298,10 @@ class FinanceCostAndSettlementE2ETest {
         )
         assertThat(rec.status).isEqualTo("DRAFT")
         gateway.put<ReconciliationStatementDto>("/api/reconciliation-statement/code/${rec.statementCode}/send")
-        gateway.put<ReconciliationStatementDto>(
+        // 金额一致（diff=0）时 feedback 接口自动推进对账单为 CONFIRMED 并同步结算单为 RECONCILED
+        val confirmedRec = gateway.put<ReconciliationStatementDto>(
             "/api/reconciliation-statement/code/${rec.statementCode}/feedback",
             mapOf("counterpartyAmount" to BigDecimal("100.00")),
-        )
-        val confirmedRec = gateway.put<ReconciliationStatementDto>(
-            "/api/reconciliation-statement/code/${rec.statementCode}/confirm",
         )
         assertThat(confirmedRec.status).isEqualTo("CONFIRMED")
 

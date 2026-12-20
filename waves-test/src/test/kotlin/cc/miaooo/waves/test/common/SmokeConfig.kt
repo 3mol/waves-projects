@@ -77,6 +77,7 @@ object SmokeConfig {
         "waves_order_sync",
         "waves_purchase",
         "waves_settlement",
+        "waves_stats",
         "waves_task",
         "waves_transfer",
     )
