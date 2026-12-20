@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { B2PageHeader } from "@/features/common/b2"
+import { DemoGanttDialog } from "@/features/demo/demo-gantt-dialog"
 import {
   applyDemoScenario,
   deleteDemoScenario,
@@ -90,7 +91,9 @@ export function DemoConsolePage() {
   const [selectedRole, setSelectedRole] = useState<string | null>(null)
   const [roleActions, setRoleActions] = useState<ActionLogEntry[]>([])
   const [selectedTimeline, setSelectedTimeline] = useState<DocumentTimeline | null>(null)
-  const [timelineOpen, setTimelineOpen] = useState(false)
+  const [ganttOpen, setGanttOpen] = useState(false)
+  const [ganttMode, setGanttMode] = useState<"role" | "doc">("role")
+  const [ganttOnlyFailed, setGanttOnlyFailed] = useState(false)
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
   const [saveScenarioName, setSaveScenarioName] = useState("")
   const [saveScenarioDesc, setSaveScenarioDesc] = useState("")
@@ -224,8 +227,11 @@ export function DemoConsolePage() {
     }
   }
 
-  async function handleOpenActions(role: string) {
+  async function handleOpenActions(role: string, onlyFailed = false) {
     setSelectedRole(role)
+    setGanttMode("role")
+    setGanttOnlyFailed(onlyFailed)
+    setGanttOpen(true)
     try {
       const actions = await listRoleActions(role, 50)
       setRoleActions(actions)
@@ -235,11 +241,15 @@ export function DemoConsolePage() {
     }
   }
 
-  async function handleOpenTimeline(docCode: string) {
+  async function handleOpenTimeline(docCode: string, fromRole = false) {
+    if (!fromRole) {
+      setSelectedRole(null)
+    }
     try {
       const tl = await getDocumentTimeline(docCode)
       setSelectedTimeline(tl)
-      setTimelineOpen(true)
+      setGanttMode("doc")
+      setGanttOpen(true)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "加载单据时间线失败")
     }
@@ -540,17 +550,26 @@ export function DemoConsolePage() {
               )}
               {report.errorSummary.length > 0 && (
                 <div className="space-y-1 text-xs">
-                  <div className="font-medium">失败分布（角色 / 错误码）</div>
+                  <div className="font-medium">失败分布（角色 / 错误码，点击查看失败甘特图）</div>
                   {report.errorSummary.slice(0, 6).map((item) => (
-                    <div
+                    <button
                       key={`${item.role}-${item.errorCode ?? "none"}`}
-                      className="flex items-center justify-between rounded border px-2 py-1"
+                      type="button"
+                      className="hover:bg-muted/50 flex w-full flex-col gap-0.5 rounded border px-2 py-1.5 text-left transition-colors"
+                      onClick={() => void handleOpenActions(item.role, true)}
                     >
-                      <span className="font-mono">
-                        {item.role} / {item.errorCode ?? "HTTP"}
-                      </span>
-                      <span className="font-semibold">{item.count}</span>
-                    </div>
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="font-mono font-medium">
+                          {item.role} / {item.errorCode ?? "HTTP"}
+                        </span>
+                        <span className="shrink-0 font-semibold text-rose-600">{item.count}</span>
+                      </div>
+                      {item.errorMsg && (
+                        <div className="line-clamp-2 font-mono text-[11px] break-all text-rose-700">
+                          {item.errorMsg}
+                        </div>
+                      )}
+                    </button>
                   ))}
                 </div>
               )}
@@ -575,78 +594,27 @@ export function DemoConsolePage() {
         })}
       </div>
 
-      <Dialog open={selectedRole !== null} onOpenChange={(open) => !open && setSelectedRole(null)}>
-        <DialogContent className="max-h-[80vh] max-w-3xl overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>角色动作流水：{selectedRole}</DialogTitle>
-            <DialogDescription>最近 50 条动作记录，点击单据编码查看时间线。</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2 text-xs">
-            {roleActions.length === 0 ? (
-              <div className="text-muted-foreground">暂无动作记录。</div>
-            ) : (
-              roleActions.map((act, idx) => (
-                <div
-                  key={`${act.docCode}-${act.timestamp}-${idx}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded border p-2"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={act.result === "SUCCESS" ? "default" : "destructive"}>
-                      {act.result}
-                    </Badge>
-                    <span className="font-mono">{act.action}</span>
-                    <button
-                      type="button"
-                      className="font-mono text-blue-600 hover:underline"
-                      onClick={() => void handleOpenTimeline(act.docCode)}
-                    >
-                      {act.docCode}
-                    </button>
-                  </div>
-                  <div className="text-muted-foreground">
-                    think {act.thinkMs}ms · api {act.apiMs}ms
-                    {act.errorCode ? ` · err ${act.errorCode}` : ""}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={timelineOpen} onOpenChange={setTimelineOpen}>
-        <DialogContent className="max-h-[80vh] max-w-2xl overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>单据时间线：{selectedTimeline?.docCode ?? "-"}</DialogTitle>
-            <DialogDescription>
-              {selectedTimeline
-                ? `${selectedTimeline.docType} · 当前状态 ${selectedTimeline.currentStatus}`
-                : "未找到该单据的追踪记录"}
-            </DialogDescription>
-          </DialogHeader>
-          {selectedTimeline && (
-            <div className="space-y-2 text-xs">
-              {selectedTimeline.stages.map((st, idx) => (
-                <div
-                  key={`${st.timestamp}-${idx}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded border p-2"
-                >
-                  <div className="flex items-center gap-2">
-                    <Badge variant={st.result === "SUCCESS" ? "default" : "destructive"}>
-                      {st.stage}
-                    </Badge>
-                    <span>{st.role}</span>
-                    <span className="font-mono">{st.action}</span>
-                  </div>
-                  <div className="text-muted-foreground">
-                    {st.durationMs}ms{st.traceId ? ` · trace ${st.traceId.slice(0, 8)}` : ""}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <DemoGanttDialog
+        open={ganttOpen}
+        onOpenChange={(open) => {
+          setGanttOpen(open)
+          if (!open) {
+            setSelectedRole(null)
+            setSelectedTimeline(null)
+          }
+        }}
+        mode={ganttMode}
+        role={selectedRole}
+        roleActions={roleActions}
+        timeline={selectedTimeline}
+        initialOnlyFailed={ganttOnlyFailed}
+        canReturnToRole={selectedRole !== null}
+        onReturnToRole={() => setGanttMode("role")}
+        onSelectDoc={(docCode) => void handleOpenTimeline(docCode, true)}
+        onRefreshRole={
+          selectedRole ? () => void handleOpenActions(selectedRole, ganttOnlyFailed) : undefined
+        }
+      />
 
       <Dialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
         <DialogContent className="max-w-md">
@@ -757,7 +725,7 @@ function RoleCard({
         </div>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" onClick={onViewActions}>
-            查看流水
+            甘特图流水
           </Button>
           {canOperate && (
             <Button
