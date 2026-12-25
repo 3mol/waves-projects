@@ -32,11 +32,11 @@ import {
   confirmReconciliationStatement,
   createCreditTerm,
   createReconciliationStatement,
+  exportReconciliationStatement,
   getSettlementAging,
   listCreditTerms,
   listReconciliationStatements,
   listSettlementAgingRows,
-  reconciliationStatementExportUrl,
   recordReconciliationFeedback,
   resolveReconciliationDiscrepancy,
   sendReconciliationStatement,
@@ -742,8 +742,21 @@ describe("阶段 3 第 3 站 API 路由与方法封装", () => {
     await resolveReconciliationDiscrepancy("REC-1", "D1", { resolution: "REJECTED" })
     await confirmReconciliationStatement("REC-1")
     await cancelReconciliationStatement("REC-1")
-    expect(reconciliationStatementExportUrl("REC-1")).toBe(
-      "/api/reconciliation-statement/code/REC-1/export?format=xlsx",
-    )
+    const exportMock = stubFetchOk({
+      taskCode: "TASK-20261225-0001",
+      type: "exporter.settlement.reconciliation",
+      category: "EXPORT",
+      status: "PENDING",
+      paramsJson: JSON.stringify({ code: "REC-1" }),
+      totalRows: 0,
+      processedRows: 0,
+      failedRows: 0,
+    })
+    await exportReconciliationStatement("REC-1")
+    expect(String(exportMock.mock.calls[0]?.[0])).toBe("/api/task/export")
+    expect(JSON.parse(String(exportMock.mock.calls[0]?.[1]?.body))).toEqual({
+      type: "exporter.settlement.reconciliation",
+      paramsJson: JSON.stringify({ code: "REC-1" }),
+    })
   })
 })

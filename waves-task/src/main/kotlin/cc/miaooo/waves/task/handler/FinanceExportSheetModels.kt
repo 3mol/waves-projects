@@ -2,6 +2,7 @@ package cc.miaooo.waves.task.handler
 
 import cc.miaooo.waves.task.sheet.Direction
 import cc.miaooo.waves.task.sheet.ExportBinding
+import cc.miaooo.waves.task.sheet.ExportSheetBinding
 import cc.miaooo.waves.task.sheet.SheetDataType
 import cc.miaooo.waves.task.sheet.SheetField
 import cc.miaooo.waves.task.sheet.SheetModel
@@ -116,6 +117,62 @@ data class InventoryCostLedgerExportRow(
     val createdBy: String,
 )
 
+@SheetModel(type = "exporter.settlement.reconciliation.summary", name = "对账摘要")
+data class ReconciliationSummaryExportRow(
+    @SheetField(order = 1, header = "字段", direction = Direction.EXPORT)
+    val field: String,
+    @SheetField(order = 2, header = "值", direction = Direction.EXPORT)
+    val value: String,
+)
+
+@SheetModel(type = "exporter.settlement.reconciliation.items", name = "结算明细")
+data class ReconciliationItemExportRow(
+    @SheetField(order = 1, header = "明细编码", direction = Direction.EXPORT)
+    val itemCode: String,
+    @SheetField(order = 2, header = "来源类型", direction = Direction.EXPORT)
+    val sourceType: String,
+    @SheetField(order = 3, header = "来源单号", direction = Direction.EXPORT)
+    val sourceCode: String,
+    @SheetField(order = 4, header = "SKU", required = false, direction = Direction.EXPORT)
+    val skuCode: String? = null,
+    @SheetField(order = 5, header = "原币币种", direction = Direction.EXPORT)
+    val currencyCode: String,
+    @SheetField(order = 6, header = "原币金额", direction = Direction.EXPORT)
+    val amount: String,
+    @SheetField(order = 7, header = "汇率", direction = Direction.EXPORT)
+    val exchangeRate: String,
+    @SheetField(order = 8, header = "本位币金额", direction = Direction.EXPORT)
+    val amountBase: String,
+    @SheetField(order = 9, header = "税额", direction = Direction.EXPORT)
+    val taxAmount: String,
+    @SheetField(order = 10, header = "备注", required = false, direction = Direction.EXPORT)
+    val remark: String? = null,
+)
+
+@SheetModel(type = "exporter.settlement.reconciliation.discrepancies", name = "差异核销")
+data class ReconciliationDiscrepancyExportRow(
+    @SheetField(order = 1, header = "差异编码", direction = Direction.EXPORT)
+    val discrepancyCode: String,
+    @SheetField(order = 2, header = "关联单号", required = false, direction = Direction.EXPORT)
+    val sourceCode: String? = null,
+    @SheetField(order = 3, header = "差异类型", direction = Direction.EXPORT)
+    val discrepancyType: String,
+    @SheetField(order = 4, header = "系统金额", direction = Direction.EXPORT)
+    val systemAmount: String,
+    @SheetField(order = 5, header = "对方金额", direction = Direction.EXPORT)
+    val counterpartyAmount: String,
+    @SheetField(order = 6, header = "差额", direction = Direction.EXPORT)
+    val diffAmount: String,
+    @SheetField(order = 7, header = "处理方式", required = false, direction = Direction.EXPORT)
+    val resolution: String? = null,
+    @SheetField(order = 8, header = "生成调账明细", required = false, direction = Direction.EXPORT)
+    val generatedItemCode: String? = null,
+    @SheetField(order = 9, header = "处理说明", required = false, direction = Direction.EXPORT)
+    val resolutionNote: String? = null,
+    @SheetField(order = 10, header = "处理人", required = false, direction = Direction.EXPORT)
+    val resolvedBy: String? = null,
+)
+
 @Configuration
 class FinanceExportSheetConfig {
 
@@ -145,5 +202,29 @@ class FinanceExportSheetConfig {
         type = "exporter.inventory.cost-ledger",
         listEndpoint = "/api/inventory/cost/ledgers",
         requiredPermission = "inventory:cost:read",
+    )
+
+    @Bean
+    fun settlementReconciliationExportBinding(): ExportBinding = ExportBinding(
+        type = "exporter.settlement.reconciliation",
+        listEndpoint = "/api/reconciliation-statement/code/{code}/export-view",
+        requiredPermissions = listOf("settlement:reconciliation:read", "settlement:report:export"),
+        sheets = listOf(
+            ExportSheetBinding(
+                modelType = "exporter.settlement.reconciliation.summary",
+                dataField = "summary",
+                sheetName = "对账摘要",
+            ),
+            ExportSheetBinding(
+                modelType = "exporter.settlement.reconciliation.items",
+                dataField = "items",
+                sheetName = "结算明细",
+            ),
+            ExportSheetBinding(
+                modelType = "exporter.settlement.reconciliation.discrepancies",
+                dataField = "discrepancies",
+                sheetName = "差异核销",
+            ),
+        ),
     )
 }

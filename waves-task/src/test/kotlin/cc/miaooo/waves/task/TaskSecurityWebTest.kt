@@ -166,6 +166,71 @@ class TaskSecurityWebTest {
     }
 
     @Test
+    fun `reconciliation export enforces task export permission and any settlement read or export permission`() {
+        val body = """{"type":"exporter.settlement.reconciliation","paramsJson":"{\"code\":\"RCS-1\"}"}"""
+
+        mockMvc.perform(post("/api/task/export").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isUnauthorized)
+
+        val onlyTaskExportHeader = WavesAuthTokenCodec.sign(
+            AuthPrincipal(
+                type = PrincipalType.USER,
+                userCode = "U-EXP-ONLY",
+                username = "exponly",
+                roles = setOf("CUSTOM"),
+                permissions = setOf("task:export:create"),
+            ),
+            authProperties.internalSecret,
+        )
+        mockMvc.perform(
+            post("/api/task/export")
+                .header(AuthHeaders.HEADER_AUTH_CONTEXT, onlyTaskExportHeader)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body),
+        )
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.code").value(403))
+
+        val reconReadHeader = WavesAuthTokenCodec.sign(
+            AuthPrincipal(
+                type = PrincipalType.USER,
+                userCode = "U-RECON-READ",
+                username = "reconread",
+                roles = setOf("CUSTOM"),
+                permissions = setOf("task:export:create", "settlement:reconciliation:read"),
+            ),
+            authProperties.internalSecret,
+        )
+        mockMvc.perform(
+            post("/api/task/export")
+                .header(AuthHeaders.HEADER_AUTH_CONTEXT, reconReadHeader)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(200))
+
+        val reportExportHeader = WavesAuthTokenCodec.sign(
+            AuthPrincipal(
+                type = PrincipalType.USER,
+                userCode = "U-REPORT-EXP",
+                username = "reportexp",
+                roles = setOf("CUSTOM"),
+                permissions = setOf("task:export:create", "settlement:report:export"),
+            ),
+            authProperties.internalSecret,
+        )
+        mockMvc.perform(
+            post("/api/task/export")
+                .header(AuthHeaders.HEADER_AUTH_CONTEXT, reportExportHeader)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(200))
+    }
+
+    @Test
     fun `RestSaveInvoker signs X-Waves-Internal-Token on outbound requests`() {
         val capturedToken = AtomicReference<String?>()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
