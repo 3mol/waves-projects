@@ -18,6 +18,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.ImportRuntimeHints
 import org.springframework.core.Ordered
 import org.springframework.web.servlet.HandlerExceptionResolver
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry
@@ -32,6 +33,7 @@ import java.time.Clock
  */
 @AutoConfiguration
 @EnableConfigurationProperties(WavesLoggingProperties::class)
+@ImportRuntimeHints(WavesLoggingRuntimeHints::class)
 @ConditionalOnProperty(prefix = "waves.logging", name = ["enabled"], havingValue = "true", matchIfMissing = true)
 class WavesLoggingAutoConfiguration {
 

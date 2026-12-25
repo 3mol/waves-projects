@@ -11,6 +11,11 @@
     <name>waves-logistics</name>
     <description>Logistics service: channels, shipments, freight</description>
 
+    <properties>
+        <!-- Native Image 构建期固化的 Spring profile：试用/生产默认 db；本地无库冒烟可用 -Dnative.aot.profiles=in-memory -->
+        <native.aot.profiles>db</native.aot.profiles>
+    </properties>
+
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -165,5 +170,64 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- GraalVM Native Image 构建（保留默认 JAR 构建不变，开发环境继续使用 JAR） -->
+        <profile>
+            <id>native</id>
+            <properties>
+                <!-- 保留瘦 JAR 供 native-image 读取类路径（避免 fat JAR BOOT-INF/classes 导致找不到入口类） -->
+                <spring-boot.repackage.skip>true</spring-boot.repackage.skip>
+                <!-- 避免 JaCoCo agent 干扰 JDK 25 下的 process-aot 执行 -->
+                <jacoco.skip>true</jacoco.skip>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-maven-plugin</artifactId>
+                        <version>3.4.2</version>
+                        <executions>
+                            <execution>
+                                <id>process-aot</id>
+                                <phase>prepare-package</phase>
+                                <goals>
+                                    <goal>process-aot</goal>
+                                </goals>
+                                <configuration>
+                                    <jvmArguments>-Dspring.profiles.active=${native.aot.profiles}</jvmArguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.graalvm.buildtools</groupId>
+                        <artifactId>native-maven-plugin</artifactId>
+                        <version>0.10.6</version>
+                        <configuration>
+                            <imageName>${project.artifactId}</imageName>
+                            <buildArgs>
+                                <buildArg>--no-fallback</buildArg>
+                                <buildArg>-Os</buildArg>
+                                <buildArg>-H:+ReportExceptionStackTraces</buildArg>
+                                <!-- Spring Boot 3.4.2 搭配 GraalVM 25 过渡开关：缺失的第三方反射元数据仅告警不中断，便于持续收敛 -->
+                                <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
+                                <buildArg>-H:MissingRegistrationReportingMode=Warn</buildArg>
+                            </buildArgs>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>build-native</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>compile-no-fork</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 
 </project>
