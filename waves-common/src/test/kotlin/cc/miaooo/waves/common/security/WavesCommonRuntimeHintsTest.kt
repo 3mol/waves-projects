@@ -1,0 +1,81 @@
+package cc.miaooo.waves.common.security
+
+import cc.miaooo.waves.common.dto.PageResponse
+import cc.miaooo.waves.common.dto.ResponseDto
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.springframework.aot.hint.MemberCategory
+import org.springframework.aot.hint.RuntimeHints
+import org.springframework.aot.hint.TypeReference
+import org.springframework.aot.hint.predicate.RuntimeHintsPredicates
+import java.lang.reflect.Executable
+import java.lang.reflect.Parameter
+
+class WavesCommonRuntimeHintsTest {
+
+    @Test
+    fun `registers common reflection hints for native image`() {
+        val hints = RuntimeHints()
+        WavesCommonRuntimeHints().registerHints(hints, javaClass.classLoader)
+
+        listOf(
+            AuthPrincipal::class.java,
+            PrincipalType::class.java,
+            PermissionMetadata::class.java,
+            ResponseDto::class.java,
+            PageResponse::class.java,
+        ).forEach { cls ->
+            assertThat(RuntimeHintsPredicates.reflection().onType(cls)).accepts(hints)
+        }
+
+        listOf(WavesAuthProperties::class.java, PermissionReportProperties::class.java).forEach { cls ->
+            assertThat(
+                RuntimeHintsPredicates.reflection().onType(cls)
+                    .withMemberCategories(
+                        MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+                        MemberCategory.INVOKE_DECLARED_METHODS,
+                        MemberCategory.DECLARED_FIELDS,
+                    ),
+            ).accepts(hints)
+        }
+
+        listOf(
+            "kotlin.collections.EmptyList",
+            "kotlin.collections.EmptySet",
+            "kotlin.collections.EmptyMap",
+        ).forEach { typeName ->
+            assertThat(
+                RuntimeHintsPredicates.reflection().onType(TypeReference.of(typeName))
+                    .withMemberCategories(
+                        MemberCategory.DECLARED_FIELDS,
+                        MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+                        MemberCategory.INVOKE_DECLARED_METHODS,
+                    ),
+            ).accepts(hints)
+        }
+
+        listOf(
+            "org.apache.coyote.AbstractProtocol",
+            "org.apache.coyote.http11.AbstractHttp11Protocol",
+            "org.apache.coyote.http11.AbstractHttp11JsseProtocol",
+            "org.apache.coyote.http11.Http11NioProtocol",
+        ).forEach { typeName ->
+            assertThat(
+                RuntimeHintsPredicates.reflection().onType(TypeReference.of(typeName))
+                    .withMemberCategory(MemberCategory.INVOKE_PUBLIC_METHODS),
+            ).accepts(hints)
+        }
+
+        listOf(Executable::class.java, Parameter::class.java).forEach { cls ->
+            assertThat(
+                RuntimeHintsPredicates.reflection().onType(cls)
+                    .withMemberCategory(MemberCategory.INVOKE_PUBLIC_METHODS),
+            ).accepts(hints)
+        }
+
+        assertThat(
+            RuntimeHintsPredicates.reflection().onType(TypeReference.of("com.zaxxer.hikari.HikariDataSource"))
+                .withMemberCategory(MemberCategory.DECLARED_FIELDS),
+        ).accepts(hints)
+    }
+}
