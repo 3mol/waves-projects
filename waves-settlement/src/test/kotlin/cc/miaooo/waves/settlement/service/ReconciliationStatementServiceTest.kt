@@ -20,12 +20,10 @@ import cc.miaooo.waves.settlement.repository.InMemoryReconciliationStatementRepo
 import cc.miaooo.waves.settlement.repository.InMemorySettlementItemRepository
 import cc.miaooo.waves.settlement.repository.InMemorySettlementOrderRepository
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
-import org.apache.poi.xssf.usermodel.XSSFWorkbook
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import java.io.ByteArrayInputStream
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -55,7 +53,7 @@ class ReconciliationStatementServiceTest {
     }
 
     @Test
-    fun `full workflow resolves ADJUST, DEFER, REJECT discrepancies, confirms statement, reconciles order, and exports 3-sheet xlsx`() {
+    fun `full workflow resolves ADJUST, DEFER, REJECT discrepancies, confirms statement, reconciles order, and returns export view`() {
         itemService.create(
             CreateSettlementItemRequest(
                 itemCode = "SI-1",
@@ -132,15 +130,14 @@ class ReconciliationStatementServiceTest {
         assertThat(orderService.getByCode("SO-1").status).isEqualTo(SettlementOrderStatus.RECONCILED)
         assertThat(itemRepo.findByCode("SI-2")?.settlementOrderCode).isNull()
 
-        // 导出 .xlsx 校验 3 个页签
-        val xlsxBytes = reconService.exportXlsx("RCS-1")
-        XSSFWorkbook(ByteArrayInputStream(xlsxBytes)).use { wb ->
-            assertThat(wb.numberOfSheets).isEqualTo(3)
-            assertThat(wb.getSheetName(0)).isEqualTo("对账摘要")
-            assertThat(wb.getSheetName(1)).isEqualTo("结算明细")
-            assertThat(wb.getSheetName(2)).isEqualTo("差异核销")
-            assertThat(wb.getSheetAt(1).lastRowNum).isEqualTo(2) // header + RO-1 + adj item
-            assertThat(wb.getSheetAt(2).lastRowNum).isEqualTo(3) // header + 3 discrepancies
-        }
+        // 导出视图校验 3 个页签数据
+        val view = reconService.getExportView("RCS-1")
+        assertThat(view.statementCode).isEqualTo("RCS-1")
+        assertThat(view.summary).hasSize(13)
+        assertThat(view.summary.associate { it.field to it.value })
+            .containsEntry("状态", "CONFIRMED")
+            .containsEntry("系统金额", "1050.0000")
+        assertThat(view.items).hasSize(2) // RO-1 + adj item
+        assertThat(view.discrepancies).hasSize(3)
     }
 }

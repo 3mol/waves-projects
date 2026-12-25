@@ -24,7 +24,7 @@ class SheetFramework @Autowired constructor(
 ) {
 
     private val importers = HashMap<String, GenericRestImporter>()
-    private val exporters = HashMap<String, GenericRestExporter>()
+    private val exporters = HashMap<String, cc.miaooo.waves.task.handler.Exporter>()
 
     @Synchronized
     fun importer(type: String): GenericRestImporter =
@@ -35,18 +35,35 @@ class SheetFramework @Autowired constructor(
         }
 
     @Synchronized
-    fun exporter(type: String): GenericRestExporter =
+    fun exporter(type: String): cc.miaooo.waves.task.handler.Exporter =
         exporters.getOrPut(type) {
-            val descriptor = modelRegistry.get(type)
-                ?: error("SheetModel 未注册: $type")
-            GenericRestExporter(
-                descriptor = descriptor,
-                binding = exportBindingRegistry.require(type),
-                objectMapper = objectMapper,
-                baseUrl = baseUrl,
-                authProperties = authProperties,
-                restClientBuilder = restClientBuilder,
-            )
+            val binding = exportBindingRegistry.require(type)
+            if (binding.sheets.isNotEmpty()) {
+                val sheetDescriptors = binding.sheets.map { sheet ->
+                    val descriptor = modelRegistry.get(sheet.modelType)
+                        ?: error("SheetModel 未注册: ${sheet.modelType}")
+                    descriptor to sheet
+                }
+                MultiSheetRestExporter(
+                    sheetDescriptors = sheetDescriptors,
+                    binding = binding,
+                    objectMapper = objectMapper,
+                    baseUrl = baseUrl,
+                    authProperties = authProperties,
+                    restClientBuilder = restClientBuilder,
+                )
+            } else {
+                val descriptor = modelRegistry.get(type)
+                    ?: error("SheetModel 未注册: $type")
+                GenericRestExporter(
+                    descriptor = descriptor,
+                    binding = binding,
+                    objectMapper = objectMapper,
+                    baseUrl = baseUrl,
+                    authProperties = authProperties,
+                    restClientBuilder = restClientBuilder,
+                )
+            }
         }
 
     fun importableTypes(): List<String> =
@@ -55,9 +72,14 @@ class SheetFramework @Autowired constructor(
             .map { it.type }
             .filter { bindingRegistry.get(it) != null }
 
-    fun exportableTypes(): List<String> =
-        modelRegistry.all()
+    fun exportableTypes(): List<String> {
+        val singleSheetTypes = modelRegistry.all()
             .filter { d -> d.columns.any { it.direction != Direction.IMPORT } }
             .map { it.type }
-            .filter { exportBindingRegistry.get(it) != null }
+            .filter { exportBindingRegistry.get(it)?.sheets?.isEmpty() == true }
+        val multiSheetTypes = exportBindingRegistry.all()
+            .filter { it.sheets.isNotEmpty() }
+            .map { it.type }
+        return (singleSheetTypes + multiSheetTypes).distinct()
+    }
 }

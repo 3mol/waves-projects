@@ -3,12 +3,17 @@ package cc.miaooo.waves.task.sheet
 import cc.miaooo.waves.task.excel.XlsxReader
 import cc.miaooo.waves.task.handler.FinanceExportSheetConfig
 import cc.miaooo.waves.task.handler.InventoryCostLedgerExportRow
+import cc.miaooo.waves.task.handler.ReconciliationDiscrepancyExportRow
+import cc.miaooo.waves.task.handler.ReconciliationItemExportRow
+import cc.miaooo.waves.task.handler.ReconciliationSummaryExportRow
 import cc.miaooo.waves.task.handler.SettlementAgingExportRow
 import cc.miaooo.waves.task.handler.SettlementItemExportRow
 import cc.miaooo.waves.task.handler.SettlementOrderExportRow
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.sun.net.httpserver.HttpServer
+import org.apache.poi.xssf.usermodel.XSSFWorkbook
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -127,6 +132,125 @@ class FinanceExportBindingsTest {
             assertThat(parsed.headers).contains("结算单号", "币种", "本位币总额")
             assertThat(parsed.rows).hasSize(1)
             assertThat(parsed.rows[0].string("结算单号")).isEqualTo("SO-100")
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `registers multi-sheet reconciliation export binding and renders 3-sheet workbook`() {
+        val config = FinanceExportSheetConfig()
+        val binding = config.settlementReconciliationExportBinding()
+
+        assertThat(binding.type).isEqualTo("exporter.settlement.reconciliation")
+        assertThat(binding.listEndpoint).isEqualTo("/api/reconciliation-statement/code/{code}/export-view")
+        assertThat(binding.effectiveRequiredPermissions())
+            .containsExactly("settlement:reconciliation:read", "settlement:report:export")
+        assertThat(binding.sheets.map { it.sheetName })
+            .containsExactly("对账摘要", "结算明细", "差异核销")
+
+        val registry = LocalRegistry()
+        val summaryDesc = registry.registerDescriptor(ReconciliationSummaryExportRow::class)
+        val itemDesc = registry.registerDescriptor(ReconciliationItemExportRow::class)
+        val discDesc = registry.registerDescriptor(ReconciliationDiscrepancyExportRow::class)
+
+        // 覆盖 3 个数据模型构造与读取
+        val summaryRow = ReconciliationSummaryExportRow("对账单号", "RCS-1")
+        assertThat(summaryRow.field).isEqualTo("对账单号")
+        assertThat(summaryRow.value).isEqualTo("RCS-1")
+        val itemRow = ReconciliationItemExportRow(
+            "SI-1", "PURCHASE_INBOUND", "RO-1", "SKU-1", "USD",
+            "100.0000", "7.200000", "720.0000", "0.0000", "备注",
+        )
+        assertThat(itemRow.itemCode).isEqualTo("SI-1")
+        val discRow = ReconciliationDiscrepancyExportRow(
+            "RCD-1", "RO-1", "PRICE_DIFF", "100.0000", "110.0000", "10.0000",
+            "ADJUST_SETTLEMENT", "SI-ADJ-1", "同意调增", "U-1",
+        )
+        assertThat(discRow.discrepancyCode).isEqualTo("RCD-1")
+
+        val server = HttpServer.create(InetSocketAddress(0), 0)
+        server.createContext("/api/reconciliation-statement/code/RCS-1/export-view") { ex ->
+            val body = """
+                {
+                  "code": 200,
+                  "message": "ok",
+                  "data": {
+                    "statementCode": "RCS-1",
+                    "summary": [
+                      {"field": "对账单号", "value": "RCS-1"},
+                      {"field": "状态", "value": "CONFIRMED"}
+                    ],
+                    "items": [
+                      {
+                        "itemCode": "SI-1",
+                        "sourceType": "PURCHASE_INBOUND",
+                        "sourceCode": "RO-1",
+                        "skuCode": "SKU-1",
+                        "currencyCode": "USD",
+                        "amount": "100.0000",
+                        "exchangeRate": "7.200000",
+                        "amountBase": "720.0000",
+                        "taxAmount": "0.0000",
+                        "remark": "测试备注"
+                      }
+                    ],
+                    "discrepancies": []
+                  }
+                }
+            """.trimIndent().toByteArray(Charsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val exporter = MultiSheetRestExporter(
+                sheetDescriptors = listOf(
+                    summaryDesc to binding.sheets[0],
+                    itemDesc to binding.sheets[1],
+                    discDesc to binding.sheets[2],
+                ),
+                binding = binding,
+                objectMapper = ObjectMapper(),
+                baseUrl = "http://localhost:${server.address.port}",
+            )
+
+            val missingParamEx = assertThrows(IllegalArgumentException::class.java) {
+                exporter.query(emptyMap())
+            }
+            assertThat(missingParamEx.message).contains("code")
+
+            val rows = exporter.query(mapOf("code" to "RCS-1"))
+            assertThat(rows).hasSize(3) // 2 summary + 1 item + 0 discrepancies
+
+            val out = ByteArrayOutputStream()
+            exporter.render(rows, out)
+            XSSFWorkbook(ByteArrayInputStream(out.toByteArray())).use { wb ->
+                assertThat(wb.numberOfSheets).isEqualTo(3)
+                assertThat(wb.getSheetName(0)).isEqualTo("对账摘要")
+                assertThat(wb.getSheetName(1)).isEqualTo("结算明细")
+                assertThat(wb.getSheetName(2)).isEqualTo("差异核销")
+
+                val summarySheet = wb.getSheetAt(0)
+                assertThat(summarySheet.getRow(0).getCell(0).stringCellValue).isEqualTo("字段")
+                assertThat(summarySheet.getRow(0).getCell(1).stringCellValue).isEqualTo("值")
+                assertThat(summarySheet.lastRowNum).isEqualTo(2)
+                assertThat(summarySheet.getRow(1).getCell(1).stringCellValue).isEqualTo("RCS-1")
+
+                val itemSheet = wb.getSheetAt(1)
+                assertThat(itemSheet.getRow(0).getCell(0).stringCellValue).isEqualTo("明细编码")
+                assertThat(itemSheet.getRow(0).getCell(5).stringCellValue).isEqualTo("原币金额")
+                assertThat(itemSheet.lastRowNum).isEqualTo(1)
+                assertThat(itemSheet.getRow(1).getCell(0).stringCellValue).isEqualTo("SI-1")
+                assertThat(itemSheet.getRow(1).getCell(9).stringCellValue).isEqualTo("测试备注")
+
+                // 空页签仍应输出表头
+                val discSheet = wb.getSheetAt(2)
+                assertThat(discSheet.getRow(0).getCell(0).stringCellValue).isEqualTo("差异编码")
+                assertThat(discSheet.getRow(0).getCell(9).stringCellValue).isEqualTo("处理人")
+                assertThat(discSheet.lastRowNum).isEqualTo(0)
+            }
         } finally {
             server.stop(0)
         }

@@ -24,7 +24,7 @@ import {
   cancelReconciliationStatement,
   confirmReconciliationStatement,
   createReconciliationStatement,
-  reconciliationStatementExportUrl,
+  exportReconciliationStatement,
   recordReconciliationFeedback,
   resolveReconciliationDiscrepancy,
   sendReconciliationStatement,
@@ -41,7 +41,7 @@ import {
 } from "@/lib/schemas/settlement"
 import { formatDate, formatDateTime, formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -60,6 +60,7 @@ const STATUS_FILTERS: { label: string; status?: string }[] = [
 
 function ReconciliationsPage() {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [statusIdx, setStatusIdx] = useState(0)
   const [selectedCode, setSelectedCode] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
@@ -193,15 +194,38 @@ function ReconciliationsPage() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <a
-                href={reconciliationStatementExportUrl(selected.statementCode)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <Button size="sm" variant="outline" className="rounded-lg">
-                  下载 3-Sheet Excel
+              <PermissionGate permission="task:export:create">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-lg"
+                  disabled={pendingKey !== null}
+                  onClick={async () => {
+                    setPendingKey("export")
+                    try {
+                      const task = await exportReconciliationStatement(selected.statementCode)
+                      toast.success(
+                        `对账单导出任务已创建：${task.taskCode}，完成后可在任务中心下载`,
+                        {
+                          action: {
+                            label: "前往任务中心",
+                            onClick: () => void navigate({ to: "/tasks" }),
+                          },
+                        },
+                      )
+                      await queryClient.invalidateQueries({ queryKey: ["task"] })
+                    } catch (e) {
+                      toast.error(
+                        e instanceof ApiError || e instanceof Error ? e.message : String(e),
+                      )
+                    } finally {
+                      setPendingKey(null)
+                    }
+                  }}
+                >
+                  导出 3-Sheet Excel
                 </Button>
-              </a>
+              </PermissionGate>
               <PermissionGate permission="settlement:reconciliation:write">
                 {selected.status === "DRAFT" && (
                   <ActionButton

@@ -12,6 +12,7 @@ import cc.miaooo.waves.task.enum.TaskCategory
 import cc.miaooo.waves.task.enum.TaskStatus
 import cc.miaooo.waves.task.security.RequirePermission
 import cc.miaooo.waves.task.security.TaskPermission
+import cc.miaooo.waves.task.security.enforceAnyTemplatePermission
 import cc.miaooo.waves.task.security.enforceTemplatePermission
 import cc.miaooo.waves.task.service.TaskService
 import cc.miaooo.waves.task.sheet.ExportBindingRegistry
@@ -61,7 +62,10 @@ class TaskController(
     @RequirePermission(TaskPermission.EXPORT_CREATE)
     @PostMapping("/export")
     fun createExport(@Valid @RequestBody request: CreateExportTaskRequest): ResponseDto<TaskResponse> {
-        enforceTemplatePermission(authProperties, exportBindingRegistry.get(request.type)?.requiredPermission)
+        enforceAnyTemplatePermission(
+            authProperties,
+            exportBindingRegistry.get(request.type)?.effectiveRequiredPermissions().orEmpty(),
+        )
         return ResponseDto.success(taskService.createExport(request))
     }
 

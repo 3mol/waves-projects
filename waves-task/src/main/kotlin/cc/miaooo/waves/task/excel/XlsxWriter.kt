@@ -24,6 +24,12 @@ import java.util.Date
  */
 object XlsxWriter {
 
+    data class SheetSpec(
+        val sheetName: String,
+        val headers: List<String>,
+        val block: (RowAppender) -> Unit,
+    )
+
     /** 写单个 sheet。headers 决定列；row 顺序与 headers 一致。 */
     fun write(
         output: OutputStream,
@@ -32,11 +38,22 @@ object XlsxWriter {
         windowSize: Int = 100,
         block: (RowAppender) -> Unit,
     ) {
+        writeSheets(output, listOf(SheetSpec(sheetName, headers, block)), windowSize)
+    }
+
+    /** 在同一个工作簿中按序写入多个 sheet。 */
+    fun writeSheets(
+        output: OutputStream,
+        sheets: List<SheetSpec>,
+        windowSize: Int = 100,
+    ) {
         SXSSFWorkbook(windowSize).use { wb ->
-            val sheet = wb.createSheet(sheetName)
-            writeHeader(wb, sheet, headers)
-            val appender = RowAppender(wb, sheet, headers.size)
-            block(appender)
+            sheets.forEach { spec ->
+                val sheet = wb.createSheet(spec.sheetName)
+                writeHeader(wb, sheet, spec.headers)
+                val appender = RowAppender(wb, sheet, spec.headers.size)
+                spec.block(appender)
+            }
             output.use { wb.write(it) }
         }
     }
