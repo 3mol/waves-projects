@@ -375,7 +375,12 @@ export JAVA_HOME=/home/huyujing/.sdkman/candidates/java/25.6.5.1-graal
 
 ---
 
-## 7. 相关参考文件与 PR
+## 7. CI 自动发布（Tag 触发 GHCR）与参考文件
+
+- **自动发布工作流**：[`.github/workflows/release-images.yml`](../.github/workflows/release-images.yml)
+  - **触发条件**：推送 `v*` 标签（如 `git tag v1.0.0 && git push origin v1.0.0`），或手动 `workflow_dispatch`。日常 PR 与 `main` push 不触发 Native 构建。
+  - **产物**：先构建并缓存 `waves-native-base:local`，再通过 matrix 并行构建并推送 **11 个 Native 服务镜像** 与 `waves-gateway` / `waves-task` / `waves-frontend` 至 `ghcr.io/<owner>/waves-<svc>:<tag>`（`vX.Y.Z` 正式版同步更新 `:latest`）。
+  - **认证**：使用工作流内置 `GITHUB_TOKEN`（`packages: write`），无需额外注册账号或配置 Secret；首次推送后如需免登录拉取，在 GitHub 仓库右侧 **Packages** 中将包设为 Public。
 
 - 试点 PR：**PR #126**（`graalvm_native_image_support` 分支）
 - 边界解耦参考：**Issue #123 / PR #125**（将 `waves-settlement` POI 导出迁移至 `waves-task`）
