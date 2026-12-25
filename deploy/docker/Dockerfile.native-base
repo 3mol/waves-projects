@@ -1,0 +1,43 @@
+# 共享 Native Image 构建 base image（仅试用/生产 Native 构建使用，不影响旧版 JAR 的 Dockerfile.base）。
+# 基于 Oracle GraalVM 25 LTS（Oracle Linux 9，支持 -Os 体积优先优化），按依赖分层 install 9 个共享模块到 /root/.m2。
+#
+# 构建：
+#   docker build -f deploy/docker/Dockerfile.native-base -t waves-native-base:local .
+# 之后各服务的 Dockerfile.native 直接 FROM waves-native-base:local AS build 即可。
+
+FROM ghcr.io/graalvm/native-image-community:25
+WORKDIR /src
+
+# 注入 Maven 镜像配置（内部 nexus 加速依赖下载；无内部镜像时留空 <settings/>）
+COPY deploy/docker/maven-settings.xml /root/.m2/settings.xml
+
+COPY mvnw mvnw
+COPY .mvn .mvn
+RUN chmod +x mvnw
+
+COPY waves-bom waves-bom
+RUN ./mvnw -B -q -f waves-bom/pom.xml -DskipTests install
+
+COPY waves-common waves-common
+RUN ./mvnw -B -q -f waves-common/pom.xml -DskipTests install
+
+COPY waves-logging-starter waves-logging-starter
+RUN ./mvnw -B -q -f waves-logging-starter/pom.xml -DskipTests install
+
+COPY waves-eventing waves-eventing
+RUN ./mvnw -B -q -f waves-eventing/pom.xml -DskipTests install
+
+COPY clients/base-client clients/base-client
+RUN ./mvnw -B -q -f clients/base-client/pom.xml -DskipTests install
+
+COPY clients/goods-client clients/goods-client
+RUN ./mvnw -B -q -f clients/goods-client/pom.xml -DskipTests install
+
+COPY clients/inventory-client clients/inventory-client
+RUN ./mvnw -B -q -f clients/inventory-client/pom.xml -DskipTests install
+
+COPY clients/logistics-client clients/logistics-client
+RUN ./mvnw -B -q -f clients/logistics-client/pom.xml -DskipTests install
+
+COPY clients/settlement-client clients/settlement-client
+RUN ./mvnw -B -q -f clients/settlement-client/pom.xml -DskipTests install
