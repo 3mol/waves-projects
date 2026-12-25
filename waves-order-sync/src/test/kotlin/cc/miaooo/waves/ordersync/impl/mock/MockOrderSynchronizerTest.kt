@@ -6,6 +6,9 @@ import cc.miaooo.waves.common.enum.SalesStatus
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import cc.miaooo.waves.goods.client.dto.GoodsClientResponse
 import cc.miaooo.waves.ordersync.impl.amazon.AmazonOrderSynchronizer
+import cc.miaooo.waves.ordersync.publishing.PlatformOrderPublisher
+import cc.miaooo.waves.ordersync.scheduler.SyncSchedulingConfig
+import cc.miaooo.waves.ordersync.scheduler.SyncStats
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -15,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
+import org.springframework.scheduling.config.ScheduledTaskRegistrar
 import java.math.BigDecimal
 
 @Tag("order-sync")
@@ -155,5 +159,48 @@ class MockOrderSynchronizerTest {
         assertThat(synchronizer.intervalMs).isEqualTo(8000L)
         assertThat(synchronizer.pull()).isEmpty()
         Mockito.verifyNoInteractions(goodsFeignClient)
+    }
+
+    @Test
+    @DisplayName("enabled：Mock 同步器启用态随运行期配置切换（兼容 Native AOT）")
+    fun enabledReflectsRuntimeProperty() {
+        val disabledProps = MockOrderProperties(enabled = false)
+        val disabledSync = MockOrderSynchronizer(
+            disabledProps,
+            factory(SalesPlatform.INDEPENDENT),
+            PlatformSkuPoolLoader(goodsFeignClient, disabledProps),
+        )
+        assertThat(disabledSync.enabled).isFalse()
+
+        val enabledProps = MockOrderProperties(enabled = true)
+        val enabledSync = MockOrderSynchronizer(
+            enabledProps,
+            factory(SalesPlatform.INDEPENDENT),
+            PlatformSkuPoolLoader(goodsFeignClient, enabledProps),
+        )
+        assertThat(enabledSync.enabled).isTrue()
+    }
+
+    @Test
+    @DisplayName("SyncSchedulingConfig：跳过 enabled=false 的同步器，仅注册启用同步器")
+    fun schedulingConfigSkipsDisabledSynchronizers() {
+        val disabledProps = MockOrderProperties(enabled = false)
+        val disabledSync = MockOrderSynchronizer(
+            disabledProps,
+            factory(SalesPlatform.INDEPENDENT),
+            PlatformSkuPoolLoader(goodsFeignClient, disabledProps),
+        )
+        val enabledProps = MockOrderProperties(enabled = true, intervalMs = 8000L)
+        val enabledSync = AmazonOrderSynchronizer(
+            enabledProps,
+            factory(SalesPlatform.AMAZON),
+            PlatformSkuPoolLoader(goodsFeignClient, enabledProps),
+        )
+        val publisher = Mockito.mock(PlatformOrderPublisher::class.java)
+        val registrar = ScheduledTaskRegistrar()
+
+        SyncSchedulingConfig(listOf(disabledSync, enabledSync), publisher, SyncStats()).configureTasks(registrar)
+
+        assertThat(registrar.triggerTaskList).hasSize(1)
     }
 }

@@ -34,11 +34,19 @@ class SyncSchedulingConfig(
     private val log = LoggerFactory.getLogger(javaClass)
 
     override fun configureTasks(registrar: ScheduledTaskRegistrar) {
-        if (synchronizers.isEmpty()) {
-            log.info("no OrderSynchronizer bean registered — scheduler idle")
+        val activeSynchronizers = synchronizers.filter { sync ->
+            if (!sync.enabled) {
+                log.info("skip disabled OrderSynchronizer: platform={}", sync.platform)
+                false
+            } else {
+                true
+            }
+        }
+        if (activeSynchronizers.isEmpty()) {
+            log.info("no active OrderSynchronizer bean registered — scheduler idle")
             return
         }
-        synchronizers.forEach { sync ->
+        activeSynchronizers.forEach { sync ->
             val interval = sync.intervalMs.coerceAtLeast(100L)
             val initialDelay = sync.initialDelayMs.coerceAtLeast(0L)
             log.info(

@@ -4,7 +4,7 @@
 
 默认以 `in-memory` 配置运行，无需外部数据库即可快速启动调试；也可切换至 `db` profile 使用 PostgreSQL 16（Spring Data JPA + Flyway）。仓库无根聚合 POM：共享模块按顺序独立构建，4 个 Feign client 由 `clients/pom.xml` 聚合管理。
 
-> 快速导航：[快速开始指南](QUICKSTART.md) · [运维与排障手册](docs/runbook.md) · [产品路线图](docs/roadmap.md) · [项目总结](PROJECT_SUMMARY.md)
+> 快速导航：[快速开始指南](QUICKSTART.md) · [运维与排障手册](docs/runbook.md) · [Native Image 迁移指南](docs/native-image-migration-guide.md) · [产品路线图](docs/roadmap.md) · [项目总结](PROJECT_SUMMARY.md)
 
 ## 功能域
 
@@ -37,8 +37,9 @@
 
 ## 技术栈
 
-- **后端**：Java 21、Kotlin 2.1.20、Spring Boot 3.4.2、Spring Cloud 2024.0.0（Gateway / OpenFeign）、Maven 3.9（wrapper `3.9.12`）
-- **存储**：默认进程内 `ConcurrentHashMap`（`in-memory`）；`db` profile 为 PostgreSQL 16 + Spring Data JPA + Flyway（8 个持久化服务独立 database，`ddl-auto=validate`）
+- **后端**：JDK 25（字节码目标暂保持 21 以兼容 Kotlin 2.1.20 / Spring Boot 3.4.2）、Kotlin 2.1.20、Spring Boot 3.4.2、Spring Cloud 2024.0.0（Gateway / OpenFeign）、Maven 3.9（wrapper `3.9.12`）
+- **演进方向（JVM + Native 双轨）**：本地开发环境保留 JVM JAR；试用与生产环境向 **GraalVM CE 25 Native Image（`-Os`）** 演进。目前 11 个核心业务服务（含 `waves-goods`、`waves-order`、`waves-inventory`、`waves-logistics`、`waves-purchase`、`waves-settlement`、`waves-transfer`、`waves-order-sync`、`waves-base`、`waves-auth`、`waves-stats`）已完成 Native 化，镜像总体积下降约 **34%**、稳态总内存下降约 **81%**（`~5.6 GiB` → `~1.04 GiB`），启动耗时降至 `0.8s – 1.95s`（详见 [`docs/native-image-migration-guide.md`](docs/native-image-migration-guide.md)）。
+- **存储**：默认进程内 `ConcurrentHashMap`（`in-memory`）；`db` profile 为 PostgreSQL 16 + Spring Data JPA + Flyway（持久化服务独立 database，`ddl-auto=validate`）
 - **消息**：Kafka（KRaft 单节点，compose 提供；消费端配置 3 次重试 + DLT 死信兜底）
 - **前端**：React 19、TypeScript 5.7、Vite 6、TanStack Router / Query / Table、Zod、Tailwind CSS v4、Radix UI / shadcn/ui、`@e965/xlsx`、Vitest + Testing Library、Storybook 8、Biome、pnpm 11（本地开发、CI 与 Docker 构建统一使用 Node 22 + pnpm 11）
 - **监控与 CI**：Actuator + Micrometer / Prometheus + Grafana；GitHub Actions 差异测试 + JaCoCo 覆盖率报告
@@ -112,7 +113,14 @@ docker compose -f deploy/docker-compose.yml up -d
 docker compose -f deploy/docker-compose.yml ps
 ```
 
-compose 编排已配置 `service_healthy` 就绪依赖、`restart: unless-stopped` 与容器内存限制，各持久化服务自动以 `db` profile（各自独立 PostgreSQL database）运行，`waves-order-sync` 默认开启 Mock 拉单。
+compose 编排已配置 `service_healthy` 就绪依赖、`restart: unless-stopped` 与容器内存限制，各持久化服务自动以 `db` profile（各自独立 PostgreSQL database）运行，`waves-order-sync` 默认开启 Mock 拉单。**容器内部端口统一为 `8080`**（宿主机仍映射 `8081–8092` 方便直连调试）。
+
+**试用 / 生产启用 GraalVM Native Image**（11 个核心服务已就绪，不影响默认 JAR 编排）：
+
+```bash
+docker build -f deploy/docker/Dockerfile.native-base -t waves-native-base:local .
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.native.yml up -d --build
+```
 
 访问入口：
 
@@ -250,7 +258,7 @@ curl http://localhost:8080/actuator/gateway/routes
 - **默认 `in-memory`**：各服务 `application.properties` 默认激活 `in-memory`（数据存于 JVM 堆内，重启清空）；`waves-goods` 与 `waves-task` 额外提供了 `application-in-memory.properties` 配置。
 - **`db` profile**：各持久化服务提供 `application-db.properties`，使用 PostgreSQL 16 + JPA + Flyway；8 个持久化服务各自使用独立 database（`waves_goods`、`waves_inventory` 等），建库脚本在 `db/init/`，迁移脚本在 `db/migration/<service>/V*.sql`，统一 `ddl-auto=validate`。
 - **网关 `docker` profile**：位于 `waves-gateway/src/main/resources/application-docker.yml`，将路由目标 URI 切换为容器网络服务名。
-- **配置覆盖**：服务间地址（`goods.service.url`、`inventory.service.url`、`waves.task.save-invoker.base-url` 等）与端口均可通过环境变量或 `-D` 参数覆盖。
+- **配置覆盖与统一容器端口**：容器 / `db` profile 下各后端服务统一监听内部端口 **`8080`**，OpenFeign 默认地址统一为 Docker 服务域名 `:8080`（如 `http://waves-goods:8080`）；`waves-common` 提供 `DynamicFeignUrlInterceptor`，可在 Native 与 JVM 运行期通过 `*.service.url` / `*_SERVICE_URL` 环境变量动态覆盖目标地址（方便 Mock 测试）。本地 `in-memory` 开发态保留 `8081–8092` 端口不变。
 
 ## 开发约定
 
@@ -279,7 +287,7 @@ curl http://localhost:8080/actuator/gateway/routes
 | 持久化与分页 | [`docs/persistence-design.md`](docs/persistence-design.md)、[`docs/postgresql-jpa-flyway-design.md`](docs/postgresql-jpa-flyway-design.md)、[`docs/pagination-design.md`](docs/pagination-design.md) |
 | 架构与契约 | [`docs/clients-module-consolidation-design.md`](docs/clients-module-consolidation-design.md)、[`docs/kafka-domain-event-design.md`](docs/kafka-domain-event-design.md) |
 | 前端设计 | [`docs/frontend-architecture-design.md`](docs/frontend-architecture-design.md)、[`docs/frontend-two-level-menu.md`](docs/frontend-two-level-menu.md)、[`docs/frontend-missing-endpoints-design.md`](docs/frontend-missing-endpoints-design.md) |
-| 监控与指南 | [`docs/Prometheus-Grafana.md`](docs/Prometheus-Grafana.md)、[`QUICKSTART.md`](QUICKSTART.md)、[`PROJECT_SUMMARY.md`](PROJECT_SUMMARY.md) |
+| 监控与指南 | [`docs/Prometheus-Grafana.md`](docs/Prometheus-Grafana.md)、[`docs/native-image-migration-guide.md`](docs/native-image-migration-guide.md)、[`QUICKSTART.md`](QUICKSTART.md)、[`PROJECT_SUMMARY.md`](PROJECT_SUMMARY.md) |
 
 ## 许可证
 

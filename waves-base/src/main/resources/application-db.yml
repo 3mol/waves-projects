@@ -20,3 +20,6 @@ spring:
     locations: filesystem:/app/db/migration/waves-base
     baseline-on-migrate: true
     validate-on-migrate: true
+
+server:
+  port: 8080

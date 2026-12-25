@@ -18,6 +18,9 @@ interface OrderSynchronizer {
     /** 该同步器对应的平台。用于调度、统计聚合、admin endpoint 路由。 */
     val platform: SalesPlatform
 
+    /** 是否启用调度注册；默认启用，供实现类按运行期配置开关（兼容 Native AOT）。 */
+    val enabled: Boolean get() = true
+
     /** 拉单间隔（毫秒）。调度器按此值注册 fixed-delay 任务。 */
     val intervalMs: Long
 

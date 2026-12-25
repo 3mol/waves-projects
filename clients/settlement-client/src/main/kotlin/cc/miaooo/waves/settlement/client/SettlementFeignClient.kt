@@ -7,7 +7,7 @@ import org.springframework.cloud.openfeign.FeignClient
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 
-@FeignClient(name = "waves-settlement", url = "\${settlement.service.url:http://localhost:8083}")
+@FeignClient(name = "waves-settlement", url = "\${settlement.service.url:http://waves-settlement:8080}")
 interface SettlementFeignClient {
 
     @PostMapping("/api/settlement-item")
