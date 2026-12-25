@@ -14,7 +14,7 @@ import java.time.LocalDate
 @FeignClient(
     name = "waves-base",
     contextId = "baseExchangeRateFeignClient",
-    url = "\${base.service.url:http://localhost:8084}",
+    url = "\${base.service.url:http://waves-base:8080}",
 )
 interface BaseExchangeRateFeignClient {
 

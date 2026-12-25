@@ -13,8 +13,8 @@ Guidance for all AI coding agents (Claude Code, Antigravity, Codex, Cursor, etc.
 ## Essential Commands & Pitfalls
 
 ```bash
-# 1. JDK 21 必须（否则 ./mvnw 失败）
-export JAVA_HOME=/home/huyujing/.sdkman/candidates/java/21.0.8-graal
+# 1. JDK 25 必须（字节码目标版本在 waves-bom/pom.xml 中暂保持 21 以兼容 Kotlin 2.1.20）
+export JAVA_HOME=/home/huyujing/.sdkman/candidates/java/25.6.5.1-graal
 
 # 2. 先按序 install 共享模块，再构建/测单模块（禁止 ./mvnw clean install 或 -pl -am）
 for m in waves-bom waves-common waves-logging-starter waves-eventing clients; do

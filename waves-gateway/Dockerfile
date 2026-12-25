@@ -11,7 +11,7 @@ RUN cd waves-gateway && mvn -B -q -DskipTests package
 
 # ---------- Runtime stage ----------
 # gateway 是 WebFlux 反应式应用，JRE 即可（不需要 Netty native epoll）
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
     echo "Asia/Shanghai" > /etc/timezone

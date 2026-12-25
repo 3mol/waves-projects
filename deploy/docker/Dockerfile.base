@@ -11,7 +11,7 @@
 # 改单个模块（如 clients/goods-client）时，前面所有模块的层缓存命中，只重跑被改模块及其后续模块。
 # 顺序按依赖：bom → common → logging-starter → eventing → clients/*（client 依赖 common，彼此独立）。
 
-FROM maven:3.9-eclipse-temurin-21
+FROM maven:3.9-eclipse-temurin-25
 WORKDIR /src
 
 # 注入 Maven 镜像配置（内部 nexus 加速依赖下载）

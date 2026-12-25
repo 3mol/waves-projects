@@ -1,0 +1,31 @@
+# waves-transfer GraalVM Native Image 镜像（试用/生产环境使用；旧版 JAR 构建见 waves-transfer/Dockerfile）。
+# 构建上下文必须是 repo 根：
+#   docker build -t waves-transfer:native -f waves-transfer/Dockerfile.native .
+# 可通过 --build-arg NATIVE_AOT_PROFILES=db 覆盖构建期固化的 Spring profile（默认 db）。
+
+# ---------- Build stage ----------
+FROM waves-native-base:local AS build
+WORKDIR /src
+
+ARG NATIVE_AOT_PROFILES=db
+COPY waves-transfer waves-transfer
+RUN ./mvnw -B -f waves-transfer/pom.xml -Pnative -Dnative.aot.profiles=${NATIVE_AOT_PROFILES} -DskipTests clean package
+
+# ---------- Runtime stage ----------
+# 与 ghcr.io/graalvm/native-image-community:25（Oracle Linux 9）保持 glibc 一致
+FROM oraclelinux:9-slim
+WORKDIR /app
+
+RUN ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
+    echo "Asia/Shanghai" > /etc/timezone
+
+COPY --from=build /src/waves-transfer/target/waves-transfer /app/waves-transfer
+COPY --from=build /src/waves-transfer/target/*.so /app/
+# Flyway 迁移脚本：每服务独立子目录，运行时读取 /app/db/migration/waves-transfer
+COPY db/migration/waves-transfer /app/db/migration/waves-transfer
+
+ENV TZ=Asia/Shanghai \
+    SPRING_PROFILES_ACTIVE=db \
+    NATIVE_OPTS="-Xmx128m"
+EXPOSE 8080
+ENTRYPOINT ["sh", "-c", "exec /app/waves-transfer $NATIVE_OPTS"]

@@ -10,7 +10,7 @@ COPY waves-order-sync waves-order-sync
 RUN cd waves-order-sync && mvn -B -q -DskipTests package
 
 # ---------- Runtime stage ----------
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
     echo "Asia/Shanghai" > /etc/timezone
@@ -18,5 +18,5 @@ COPY --from=build /src/waves-order-sync/target/waves-order-sync-*.jar app.jar
 COPY db/migration/waves-order-sync /app/db/migration/waves-order-sync
 ENV TZ=Asia/Shanghai \
     JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -Duser.timezone=Asia/Shanghai"
-EXPOSE 8090
+EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar /app/app.jar"]

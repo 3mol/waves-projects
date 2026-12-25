@@ -11,7 +11,7 @@ COPY waves-goods waves-goods
 RUN cd waves-goods && mvn -B -q -DskipTests package
 
 # ---------- Runtime stage ----------
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
     echo "Asia/Shanghai" > /etc/timezone
@@ -19,5 +19,5 @@ COPY --from=build /src/waves-goods/target/waves-goods-*.jar app.jar
 COPY db/migration/waves-goods /app/db/migration/waves-goods
 ENV TZ=Asia/Shanghai \
     JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -Duser.timezone=Asia/Shanghai"
-EXPOSE 8081
+EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar /app/app.jar"]

@@ -2,6 +2,55 @@ package cc.miaooo.waves.common.security
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.event.DomainEvent
+import cc.miaooo.waves.common.event.GoodsListingChanged
+import cc.miaooo.waves.common.event.GoodsListingChangedPayload
+import cc.miaooo.waves.common.event.InventoryAvailableChanged
+import cc.miaooo.waves.common.event.InventoryAvailableChangedPayload
+import cc.miaooo.waves.common.event.InventoryCostChanged
+import cc.miaooo.waves.common.event.InventoryCostChangedPayload
+import cc.miaooo.waves.common.event.PlatformOrderItemPayload
+import cc.miaooo.waves.common.event.PlatformOrderPayload
+import cc.miaooo.waves.common.event.PlatformOrderReceived
+import cc.miaooo.waves.common.event.PurchaseCostAdjusted
+import cc.miaooo.waves.common.event.PurchaseCostAdjustedPayload
+import cc.miaooo.waves.common.event.PurchaseInboundSettlementRequested
+import cc.miaooo.waves.common.event.PurchaseReturnSettlementRequested
+import cc.miaooo.waves.common.event.SalesOrderReceivableRequested
+import cc.miaooo.waves.common.event.SellableInventoryReportRequested
+import cc.miaooo.waves.common.event.SellableInventoryReportRequestedPayload
+import cc.miaooo.waves.common.event.SettlementAdjustmentRequested
+import cc.miaooo.waves.common.event.SettlementItemPayload
+import cc.miaooo.waves.common.event.ShipmentBoxPayload
+import cc.miaooo.waves.common.event.ShipmentCompleted
+import cc.miaooo.waves.common.event.ShipmentCompletedPayload
+import cc.miaooo.waves.common.event.ShipmentFreightSettlementRequested
+import cc.miaooo.waves.common.event.TransferCompleted
+import cc.miaooo.waves.common.event.TransferCompletedPayload
+import cc.miaooo.waves.common.event.TransferFulfillmentBoxSnapshot
+import cc.miaooo.waves.common.event.TransferFulfillmentCancelCause
+import cc.miaooo.waves.common.event.TransferFulfillmentCancelled
+import cc.miaooo.waves.common.event.TransferFulfillmentCancelledPayload
+import cc.miaooo.waves.common.event.TransferFulfillmentCreated
+import cc.miaooo.waves.common.event.TransferFulfillmentCreatedPayload
+import cc.miaooo.waves.common.event.TransferFulfillmentDelivered
+import cc.miaooo.waves.common.event.TransferFulfillmentDeliveredPayload
+import cc.miaooo.waves.common.event.TransferFulfillmentDispatched
+import cc.miaooo.waves.common.event.TransferFulfillmentDispatchedPayload
+import cc.miaooo.waves.common.event.TransferFulfillmentMemberAdded
+import cc.miaooo.waves.common.event.TransferFulfillmentMemberAddedPayload
+import cc.miaooo.waves.common.event.TransferFulfillmentOrderSnapshot
+import cc.miaooo.waves.common.event.TransferFulfillmentPacked
+import cc.miaooo.waves.common.event.TransferFulfillmentPackedPayload
+import cc.miaooo.waves.common.event.TransferFulfillmentTransported
+import cc.miaooo.waves.common.event.TransferFulfillmentTransportedPayload
+import cc.miaooo.waves.common.event.TransferItemSnapshot
+import cc.miaooo.waves.common.event.TransferOrderCancelled
+import cc.miaooo.waves.common.event.TransferOrderCancelledPayload
+import cc.miaooo.waves.common.event.TransferOrderConfirmed
+import cc.miaooo.waves.common.event.TransferOrderConfirmedPayload
+import cc.miaooo.waves.common.event.TransferPlanCancelled
+import cc.miaooo.waves.common.event.TransferPlanCancelledPayload
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar
 import org.springframework.aot.hint.MemberCategory
 import org.springframework.aot.hint.RuntimeHints
@@ -10,7 +59,7 @@ import org.springframework.aot.hint.TypeReference
 
 /**
  * `waves-common` 通用 Native Image 反射提示：
- * 注册内部认证令牌载荷、配置属性、权限元数据与统一响应信封，避免 AOT/Native 下反射失败。
+ * 注册内部认证令牌载荷、配置属性、权限元数据、统一响应信封与共享领域事件，避免 AOT/Native 下反射失败。
  */
 class WavesCommonRuntimeHints : RuntimeHintsRegistrar {
 
@@ -25,6 +74,56 @@ class WavesCommonRuntimeHints : RuntimeHintsRegistrar {
             PageResponse::class.java,
             WavesAuthProperties::class.java,
             PermissionReportProperties::class.java,
+            // 共享领域事件与 Payload（Outbox / Kafka JSON 序列化）
+            DomainEvent::class.java,
+            GoodsListingChanged::class.java,
+            GoodsListingChangedPayload::class.java,
+            InventoryAvailableChanged::class.java,
+            InventoryAvailableChangedPayload::class.java,
+            InventoryCostChanged::class.java,
+            InventoryCostChangedPayload::class.java,
+            PlatformOrderReceived::class.java,
+            PlatformOrderPayload::class.java,
+            PlatformOrderItemPayload::class.java,
+            PurchaseCostAdjusted::class.java,
+            PurchaseCostAdjustedPayload::class.java,
+            PurchaseInboundSettlementRequested::class.java,
+            PurchaseReturnSettlementRequested::class.java,
+            SalesOrderReceivableRequested::class.java,
+            SellableInventoryReportRequested::class.java,
+            SellableInventoryReportRequestedPayload::class.java,
+            SettlementAdjustmentRequested::class.java,
+            SettlementItemPayload::class.java,
+            ShipmentCompleted::class.java,
+            ShipmentCompletedPayload::class.java,
+            ShipmentBoxPayload::class.java,
+            ShipmentFreightSettlementRequested::class.java,
+            TransferCompleted::class.java,
+            TransferCompletedPayload::class.java,
+            TransferItemSnapshot::class.java,
+            TransferFulfillmentCancelled::class.java,
+            TransferFulfillmentCancelCause::class.java,
+            TransferFulfillmentCancelledPayload::class.java,
+            TransferFulfillmentCreated::class.java,
+            TransferFulfillmentCreatedPayload::class.java,
+            TransferFulfillmentDelivered::class.java,
+            TransferFulfillmentDeliveredPayload::class.java,
+            TransferFulfillmentDispatched::class.java,
+            TransferFulfillmentDispatchedPayload::class.java,
+            TransferFulfillmentMemberAdded::class.java,
+            TransferFulfillmentMemberAddedPayload::class.java,
+            TransferFulfillmentPacked::class.java,
+            TransferFulfillmentPackedPayload::class.java,
+            TransferFulfillmentBoxSnapshot::class.java,
+            TransferFulfillmentTransported::class.java,
+            TransferFulfillmentTransportedPayload::class.java,
+            TransferFulfillmentOrderSnapshot::class.java,
+            TransferOrderCancelled::class.java,
+            TransferOrderCancelledPayload::class.java,
+            TransferOrderConfirmed::class.java,
+            TransferOrderConfirmedPayload::class.java,
+            TransferPlanCancelled::class.java,
+            TransferPlanCancelledPayload::class.java,
         )
         listOf(WavesAuthProperties::class.java, PermissionReportProperties::class.java).forEach { cls ->
             hints.reflection().registerType(
@@ -76,5 +175,16 @@ class WavesCommonRuntimeHints : RuntimeHintsRegistrar {
             TypeReference.of("com.zaxxer.hikari.HikariDataSource"),
             MemberCategory.DECLARED_FIELDS,
         )
+        // OpenFeign Capability.invoke 会通过 getClass().getMethods() 反射调用 enrich(...)。
+        listOf(
+            "feign.Capability",
+            "feign.micrometer.MicrometerObservationCapability",
+            "feign.micrometer.MicrometerCapability",
+        ).forEach { typeName ->
+            hints.reflection().registerType(
+                TypeReference.of(typeName),
+                MemberCategory.INVOKE_PUBLIC_METHODS,
+            )
+        }
     }
 }

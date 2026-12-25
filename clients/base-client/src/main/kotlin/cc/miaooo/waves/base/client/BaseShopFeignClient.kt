@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable
 @FeignClient(
     name = "waves-base",
     contextId = "baseShopFeignClient",
-    url = "\${base.service.url:http://localhost:8084}",
+    url = "\${base.service.url:http://waves-base:8080}",
 )
 interface BaseShopFeignClient {
 

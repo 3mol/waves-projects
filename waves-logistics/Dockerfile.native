@@ -26,6 +26,6 @@ COPY db/migration/waves-logistics /app/db/migration/waves-logistics
 
 ENV TZ=Asia/Shanghai \
     SPRING_PROFILES_ACTIVE=db \
-    NATIVE_OPTS="-Xmx64m"
-EXPOSE 8088
+    NATIVE_OPTS="-Xmx128m"
+EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "exec /app/waves-logistics $NATIVE_OPTS"]

@@ -192,19 +192,18 @@ services:
     image: waves-goods:0.0.1-SNAPSHOT
     container_name: waves-goods
     ports:
-      - "8081:8081"
+      - "8081:8080"
     environment:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: db
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_goods
       SPRING_DATASOURCE_USERNAME: waves_goods_app
       SPRING_DATASOURCE_PASSWORD: waves_goods_pwd
-      BASE_SERVICE_URL: http://waves-base:8084
       WAVES_BASE_VALIDATION_ENABLED: "true"
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
-      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8080
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
@@ -220,7 +219,7 @@ services:
     mem_limit: 512m
     healthcheck:
       # 运行镜像 eclipse-temurin:21-jre 自带 wget；actuator health 在 UP 时返回 200。
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8081/actuator/health"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -233,20 +232,18 @@ services:
     image: waves-inventory:0.0.1-SNAPSHOT
     container_name: waves-inventory
     ports:
-      - "8086:8086"
+      - "8086:8080"
     environment:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: db
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_inventory
       SPRING_DATASOURCE_USERNAME: waves_inventory_app
       SPRING_DATASOURCE_PASSWORD: waves_inventory_pwd
-      BASE_SERVICE_URL: http://waves-base:8084
       WAVES_BASE_VALIDATION_ENABLED: "true"
-      GOODS_SERVICE_URL: http://waves-goods:8081
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
-      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8080
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
@@ -263,7 +260,7 @@ services:
     restart: unless-stopped
     mem_limit: 768m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8086/actuator/health"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -276,10 +273,9 @@ services:
     image: waves-logistics:0.0.1-SNAPSHOT
     container_name: waves-logistics
     ports:
-      - "8088:8088"
+      - "8088:8080"
     environment:
       TZ: Asia/Shanghai
-      ORDER_SERVICE_URL: http://waves-order:8082
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       SPRING_PROFILES_ACTIVE: db
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_logistics
@@ -287,7 +283,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: waves_logistics_pwd
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
-      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8080
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
@@ -300,7 +296,7 @@ services:
     restart: unless-stopped
     mem_limit: 512m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8088/actuator/health"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -313,19 +309,17 @@ services:
     image: waves-transfer:0.0.1-SNAPSHOT
     container_name: waves-transfer
     ports:
-      - "8087:8087"
+      - "8087:8080"
     environment:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: db
-      INVENTORY_SERVICE_URL: http://waves-inventory:8086
-      LOGISTICS_SERVICE_URL: http://waves-logistics:8088
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_transfer
       SPRING_DATASOURCE_USERNAME: waves_transfer_app
       SPRING_DATASOURCE_PASSWORD: waves_transfer_pwd
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
-      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8080
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
@@ -342,7 +336,7 @@ services:
     restart: unless-stopped
     mem_limit: 768m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8087/actuator/health"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -355,20 +349,17 @@ services:
     image: waves-order:0.0.1-SNAPSHOT
     container_name: waves-order
     ports:
-      - "8082:8082"
+      - "8082:8080"
     environment:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: db
-      GOODS_SERVICE_URL: http://waves-goods:8081
-      INVENTORY_SERVICE_URL: http://waves-inventory:8086
-      LOGISTICS_SERVICE_URL: http://waves-logistics:8088
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_order
       SPRING_DATASOURCE_USERNAME: waves_order_app
       SPRING_DATASOURCE_PASSWORD: waves_order_pwd
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
-      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8080
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
@@ -387,7 +378,7 @@ services:
     restart: unless-stopped
     mem_limit: 512m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8082/actuator/health"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -400,7 +391,7 @@ services:
     image: waves-settlement:0.0.1-SNAPSHOT
     container_name: waves-settlement
     ports:
-      - "8083:8083"
+      - "8083:8080"
     environment:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: db
@@ -408,11 +399,10 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_settlement
       SPRING_DATASOURCE_USERNAME: waves_settlement_app
       SPRING_DATASOURCE_PASSWORD: waves_settlement_pwd
-      BASE_SERVICE_URL: http://waves-base:8084
       WAVES_BASE_VALIDATION_ENABLED: "true"
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
-      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8080
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
@@ -427,7 +417,7 @@ services:
     restart: unless-stopped
     mem_limit: 768m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8083/actuator/health"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -440,21 +430,18 @@ services:
     image: waves-purchase:0.0.1-SNAPSHOT
     container_name: waves-purchase
     ports:
-      - "8085:8085"
+      - "8085:8080"
     environment:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: db
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_purchase
       SPRING_DATASOURCE_USERNAME: waves_purchase_app
       SPRING_DATASOURCE_PASSWORD: waves_purchase_pwd
-      GOODS_SERVICE_URL: http://waves-goods:8081
-      INVENTORY_SERVICE_URL: http://waves-inventory:8086
-      BASE_SERVICE_URL: http://waves-base:8084
       WAVES_BASE_VALIDATION_ENABLED: "true"
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
-      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8080
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
@@ -473,7 +460,7 @@ services:
     restart: unless-stopped
     mem_limit: 768m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8085/actuator/health"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -486,14 +473,13 @@ services:
     image: waves-order-sync:0.0.1-SNAPSHOT
     container_name: waves-order-sync
     ports:
-      - "8090:8090"
+      - "8090:8080"
     environment:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: db
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_order_sync
       SPRING_DATASOURCE_USERNAME: waves_order_sync_app
       SPRING_DATASOURCE_PASSWORD: waves_order_sync_pwd
-      GOODS_SERVICE_URL: http://waves-goods:8081
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       # 启用 Mock 同步器（默认 false）
       WAVES_SYNC_MOCK_ENABLED: "true"
@@ -502,7 +488,7 @@ services:
       WAVES_SYNC_INVENTORY_REPORT_MOCK_ENABLED: "true"
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
-      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8080
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
@@ -517,7 +503,7 @@ services:
     restart: unless-stopped
     mem_limit: 512m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8090/actuator/health"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -530,11 +516,10 @@ services:
     image: waves-task:0.0.1-SNAPSHOT
     container_name: waves-task
     ports:
-      - "8091:8091"
+      - "8091:8080"
     environment:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: db
-      GOODS_SERVICE_URL: http://waves-goods:8081
       # 导入框架出网基址（save/validate-batch 经网关）：容器内 localhost 不是宿主，
       # 必须指向容器网络的 gateway，否则远端预检查降级、行级「已存在」检不出
       WAVES_TASK_SAVE_INVOKER_BASE_URL: http://waves-gateway:8080
@@ -543,7 +528,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: waves_task_pwd
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
-      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8080
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
@@ -559,7 +544,7 @@ services:
     restart: unless-stopped
     mem_limit: 512m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8091/actuator/health"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -573,7 +558,7 @@ services:
     image: waves-base:0.0.1-SNAPSHOT
     container_name: waves-base
     ports:
-      - "8084:8084"
+      - "8084:8080"
     environment:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: db
@@ -582,7 +567,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: waves_base_pwd
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
-      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8080
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
@@ -593,7 +578,7 @@ services:
     restart: unless-stopped
     mem_limit: 512m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8084/actuator/health"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -607,7 +592,7 @@ services:
     image: waves-auth:0.0.1-SNAPSHOT
     container_name: waves-auth
     ports:
-      - "8092:8092"
+      - "8092:8080"
     environment:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: db
@@ -628,7 +613,7 @@ services:
     restart: unless-stopped
     mem_limit: 512m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8092/actuator/health"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -641,7 +626,7 @@ services:
     image: waves-stats:0.0.1-SNAPSHOT
     container_name: waves-stats
     ports:
-      - "8089:8089"
+      - "8089:8080"
     environment:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: db
@@ -653,7 +638,7 @@ services:
       SPRING_DATA_REDIS_PORT: "6379"
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
-      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8092
+      WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8080
       WAVES_AUTH_INTERNAL_SECRET: ${WAVES_AUTH_INTERNAL_SECRET:-waves-dev-internal-secret-change-in-prod-32bytes}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
@@ -668,7 +653,7 @@ services:
     restart: unless-stopped
     mem_limit: 512m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8089/actuator/health"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -724,7 +709,7 @@ services:
     restart: unless-stopped
     mem_limit: 512m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/actuator/health"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]
       interval: 10s
       timeout: 5s
       retries: 5
