@@ -75,3 +75,41 @@ data class ReconciliationStatementResponse(
     val createdAt: LocalDateTime?,
     val updatedAt: LocalDateTime?,
 )
+
+data class ReconciliationSummaryEntry(
+    val field: String,
+    val value: String,
+)
+
+data class ReconciliationExportItemRow(
+    val itemCode: String,
+    val sourceType: String,
+    val sourceCode: String,
+    val skuCode: String,
+    val currencyCode: String,
+    val amount: String,
+    val exchangeRate: String,
+    val amountBase: String,
+    val taxAmount: String,
+    val remark: String,
+)
+
+data class ReconciliationExportDiscrepancyRow(
+    val discrepancyCode: String,
+    val sourceCode: String,
+    val discrepancyType: String,
+    val systemAmount: String,
+    val counterpartyAmount: String,
+    val diffAmount: String,
+    val resolution: String,
+    val generatedItemCode: String,
+    val resolutionNote: String,
+    val resolvedBy: String,
+)
+
+data class ReconciliationExportViewResponse(
+    val statementCode: String,
+    val summary: List<ReconciliationSummaryEntry>,
+    val items: List<ReconciliationExportItemRow>,
+    val discrepancies: List<ReconciliationExportDiscrepancyRow>,
+)

@@ -11,7 +11,11 @@ import cc.miaooo.waves.common.security.AuthContextHolder
 import cc.miaooo.waves.settlement.dto.CounterpartyFeedbackRequest
 import cc.miaooo.waves.settlement.dto.CreateReconciliationStatementRequest
 import cc.miaooo.waves.settlement.dto.ReconciliationDiscrepancyResponse
+import cc.miaooo.waves.settlement.dto.ReconciliationExportDiscrepancyRow
+import cc.miaooo.waves.settlement.dto.ReconciliationExportItemRow
+import cc.miaooo.waves.settlement.dto.ReconciliationExportViewResponse
 import cc.miaooo.waves.settlement.dto.ReconciliationStatementResponse
+import cc.miaooo.waves.settlement.dto.ReconciliationSummaryEntry
 import cc.miaooo.waves.settlement.dto.ResolveDiscrepancyRequest
 import cc.miaooo.waves.settlement.entity.ReconciliationDiscrepancy
 import cc.miaooo.waves.settlement.entity.ReconciliationStatement
@@ -287,14 +291,62 @@ class ReconciliationStatementService @Autowired constructor(
     }
 
     @Transactional(readOnly = true)
-    fun exportXlsx(statementCode: String): ByteArray {
+    fun getExportView(statementCode: String): ReconciliationExportViewResponse {
         val stmt = requireByCode(statementCode)
         val order = orderRepository.findByCode(stmt.settlementOrderCode)
             ?: throw BusinessException(
                 BusinessException.SETTLEMENT_NOT_FOUND,
                 "关联结算单不存在: ${stmt.settlementOrderCode}",
             )
-        return ReconciliationExcelExporter.export(stmt, order.items)
+        val summary = listOf(
+            ReconciliationSummaryEntry("对账单号", stmt.statementCode),
+            ReconciliationSummaryEntry("结算单号", stmt.settlementOrderCode),
+            ReconciliationSummaryEntry("方向", stmt.direction.name),
+            ReconciliationSummaryEntry("往来方类型", stmt.counterpartyType.name),
+            ReconciliationSummaryEntry("往来方编码", stmt.counterpartyCode),
+            ReconciliationSummaryEntry("往来方名称", stmt.counterpartyName),
+            ReconciliationSummaryEntry("币种", stmt.currencyCode),
+            ReconciliationSummaryEntry("周期开始", stmt.periodStart.toString()),
+            ReconciliationSummaryEntry("周期结束", stmt.periodEnd.toString()),
+            ReconciliationSummaryEntry("系统金额", stmt.systemAmount.toPlainString()),
+            ReconciliationSummaryEntry("对方确认金额", stmt.counterpartyAmount?.toPlainString().orEmpty()),
+            ReconciliationSummaryEntry("差异金额", stmt.discrepancyAmount.toPlainString()),
+            ReconciliationSummaryEntry("状态", stmt.status.name),
+        )
+        val items = order.items.map { item ->
+            ReconciliationExportItemRow(
+                itemCode = item.itemCode,
+                sourceType = item.sourceType.name,
+                sourceCode = item.sourceCode,
+                skuCode = item.skuCode.orEmpty(),
+                currencyCode = item.currencyCode,
+                amount = item.amount.toPlainString(),
+                exchangeRate = item.exchangeRate.toPlainString(),
+                amountBase = item.amountBase.toPlainString(),
+                taxAmount = item.taxAmount.toPlainString(),
+                remark = item.remark.orEmpty(),
+            )
+        }
+        val discrepancies = stmt.discrepancies.map { d ->
+            ReconciliationExportDiscrepancyRow(
+                discrepancyCode = d.discrepancyCode,
+                sourceCode = d.sourceCode.orEmpty(),
+                discrepancyType = d.discrepancyType.name,
+                systemAmount = d.systemAmount.toPlainString(),
+                counterpartyAmount = d.counterpartyAmount.toPlainString(),
+                diffAmount = d.diffAmount.toPlainString(),
+                resolution = d.resolution?.name.orEmpty(),
+                generatedItemCode = d.generatedItemCode.orEmpty(),
+                resolutionNote = d.resolutionNote.orEmpty(),
+                resolvedBy = d.resolvedBy.orEmpty(),
+            )
+        }
+        return ReconciliationExportViewResponse(
+            statementCode = stmt.statementCode,
+            summary = summary,
+            items = items,
+            discrepancies = discrepancies,
+        )
     }
 
     private fun confirmInternal(stmt: ReconciliationStatement) {

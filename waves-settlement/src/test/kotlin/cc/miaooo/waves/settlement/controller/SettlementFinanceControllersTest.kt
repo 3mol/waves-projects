@@ -8,6 +8,7 @@ import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.exception.CommonGlobalExceptionHandler
 import cc.miaooo.waves.settlement.dto.AgingAnalysisResponse
 import cc.miaooo.waves.settlement.dto.CounterpartyCreditTermResponse
+import cc.miaooo.waves.settlement.dto.ReconciliationExportViewResponse
 import cc.miaooo.waves.settlement.dto.ReconciliationStatementResponse
 import cc.miaooo.waves.settlement.service.CounterpartyCreditTermService
 import cc.miaooo.waves.settlement.service.ReconciliationStatementService
@@ -23,7 +24,6 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
@@ -51,7 +51,7 @@ class SettlementFinanceControllersTest {
     }
 
     @Test
-    fun `credit term, aging, reconciliation, and xlsx export endpoints respond properly`() {
+    fun `credit term, aging, reconciliation, and export-view endpoints respond properly`() {
         val termResp = CounterpartyCreditTermResponse(
             id = 1L,
             termCode = "CT-1",
@@ -118,10 +118,17 @@ class SettlementFinanceControllersTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.status").value("SENT"))
 
-        `when`(statementService.exportXlsx("RCS-1")).thenReturn(byteArrayOf(1, 2, 3))
-        mockMvc.perform(get("/api/reconciliation-statement/code/RCS-1/export?format=xlsx"))
+        `when`(statementService.getExportView("RCS-1")).thenReturn(
+            ReconciliationExportViewResponse(
+                statementCode = "RCS-1",
+                summary = emptyList(),
+                items = emptyList(),
+                discrepancies = emptyList(),
+            ),
+        )
+        mockMvc.perform(get("/api/reconciliation-statement/code/RCS-1/export-view"))
             .andExpect(status().isOk)
-            .andExpect(header().string("Content-Disposition", "attachment; filename=\"reconciliation-RCS-1.xlsx\""))
+            .andExpect(jsonPath("$.data.statementCode").value("RCS-1"))
 
         `when`(statementService.getByCode("RCS-1")).thenReturn(stmtResp)
         mockMvc.perform(get("/api/reconciliation-statement/code/RCS-1"))
