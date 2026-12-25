@@ -176,3 +176,20 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
+
+  waves-stats:
+    build:
+      context: ..
+      dockerfile: waves-stats/Dockerfile.native
+      args:
+        NATIVE_AOT_PROFILES: db
+    image: waves-stats:native
+    environment:
+      NATIVE_OPTS: "-Xmx128m"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
