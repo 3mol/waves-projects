@@ -34,9 +34,9 @@
 - 升级到 GraalVM 25 并启用 `-Os` 后，单服务镜像体积下降约 33%，容器内存占用下降约 **85%+**（相比 JVM 容器约 473–555 MiB），启动耗时进入亚秒级。
 - 编译阶段单服务峰值内存可达 **~7.6 GiB**，不建议在资源吃紧的运行中环境原地并发编译（详见第 6 节）。
 
-### 2.2 10 服务全量迁移前后实测报告（JVM vs GraalVM CE 25 Native）
+### 2.2 11 服务全量迁移前后实测报告（JVM vs GraalVM CE 25 Native）
 
-以下为试点 + 第一、第二梯队全部 **10 个服务** 统一迁移至 GraalVM CE 25（`-Os -Xmx128m`、`mem_limit: 256m`、容器内部统一端口 `8080`）并在本地 `deploy` Demo 栈带真实业务流量运行后的实测对比：
+以下为试点 + 第一、第二梯队 + `waves-stats` 全部 **11 个服务** 统一迁移至 GraalVM CE 25（`-Os -Xmx128m`、`mem_limit: 256m`、容器内部统一端口 `8080`）并在本地 `deploy` Demo 栈带真实业务流量运行后的实测对比：
 
 | 服务 | 梯队 | JVM 镜像 → Native 镜像（变化） | Native 启动耗时 | 迁移前内存 (JVM) | 迁移后稳态内存 (Native / 256MiB) | 内存降幅 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -50,14 +50,15 @@
 | `waves-order` | 第二 | `415.5 MB` → `272.6 MB`（`-34.4%`） | `0.887 s` | `489.1 MiB` | `77.2 MiB` (30.2%) | `-84.2%` |
 | `waves-settlement` | 第二 | `434.2 MB` → `273.5 MB`（`-37.0%`，含 PR #125 移除 POI 叠加收益） | `1.175 s` | `592.8 MiB` | `99.4 MiB` (38.8%) | `-83.2%` |
 | `waves-transfer` | 第二 | `415.7 MB` → `273.3 MB`（`-34.3%`） | `0.989 s` | `556.4 MiB` | `97.8 MiB` (38.2%) | `-82.4%` |
+| `waves-stats` | 统计 | `434.9 MB` → `296.2 MB`（`-31.9%`） | `0.872 s` *(JVM `7.399 s`)* | `439.3 MiB` | `103.6 MiB` (40.5%) | `-76.4%` |
 
 **汇总收益与验收结论**：
-- **镜像总体积**：`4,125.0 MB` → **`2,708.2 MB`**（净减 **`1,416.8 MB` / `-34.3%`**）。
-- **10 服务稳态总内存**：纯 JVM 约 **`~5.2 GiB`**（迁移前 9 JVM + 1 旧 Native 合计 `4,908 MiB`）→ **`963.2 MiB`**（整体不足 `1 GiB`，净省约 **`4.2 GiB` / `~81%`**）。
-- **启动速度**：10 服务全部在 **`0.82s – 1.95s`** 内启动完毕（JVM 通常 `5–8s+`）。
+- **镜像总体积**：`4,559.9 MB` → **`3,004.4 MB`**（净减 **`1,555.5 MB` / `-34.1%`**）。
+- **11 服务稳态总内存**：纯 JVM 约 **`~5.6 GiB`** → **`1,066.8 MiB`（`~1.04 GiB`）**（净省约 **`4.5 GiB` / `~81%`**）。
+- **启动速度**：11 服务全部在 **`0.82s – 1.95s`** 内启动完毕（JVM 通常 `5–8s+`；`waves-stats` 由 `7.399s` 降至 `0.872s`，提速 **8.5x**）。
 - **端到端 Demo 验证**：
-  - `deploy` 栈 **14/14 服务 `healthy`**（10 个 Native + `waves-gateway` + `waves-task` + `waves-stats` + `waves-demo`），后端容器内部端口全部统一为 **`8080`**（宿主机仍映射 `8081–8092`）。
-  - 网关 10 个核心路由冒烟全部 `HTTP 200`；10/10 Native 服务权限均 `attempt=1` 同步至 `waves-auth`；全量日志错误扫描 **`[CLEAN]`**（零 `MissingReflectionRegistrationError`、`ClassCastException`、`OutOfMemoryError`、`unsupported protocol: resource`、`Connection refused`）。
+  - `deploy` 栈 **14/14 服务 `healthy`**（11 个 Native + `waves-gateway` + `waves-task` + `waves-demo`），后端容器内部端口全部统一为 **`8080`**（宿主机仍映射 `8081–8092`）。
+  - 网关核心路由冒烟（含 `/api/stats/overview`、`/trends`、`/inventory-valuation`、`/fulfillment`）全部 `HTTP 200`；11/11 Native 服务权限均 `attempt=1` 同步至 `waves-auth`；全量日志错误扫描 **`[CLEAN]`**（零 `MissingReflectionRegistrationError`、`ClassCastException`、`OutOfMemoryError`、`unsupported protocol: resource`、`Connection refused`）。
   - 全链路订单流实测通过：`waves-order-sync`（`sync tick: pulled=1, published=1, failed=0`）→ Kafka `PlatformOrderReceived` → `waves-order` 经 Docker DNS Feign 调用 `http://waves-goods:8080/api/goods/by-shop/WAVESSHOP?salesStatus=ON_SALE`（`200 / 2ms`）→ Demo 角色完成拣货 → `waves-inventory` 消费 `InventoryAvailableChanged`（`ORDER_LOCK`）→ `waves-order-sync` 消费 `SellableInventoryReportRequested`（均 `outcome=OK`）。
 
 ---
@@ -343,6 +344,7 @@ export JAVA_HOME=/home/huyujing/.sdkman/candidates/java/25.6.5.1-graal
 | **已完成试点** | `waves-logistics` (8088) | 已完成 PR #126 试点与混合 Demo 验收，作为标准参考模板 |
 | **已完成迁移（第一梯队）** | `waves-goods` (8081)、`waves-base` (8084)、`waves-purchase` (8085)、`waves-order-sync` (8090) | 已完成 `native` profile、`*NativeConfiguration` + 单测、`Dockerfile.native` 与 `docker-compose.native.yml`；`waves-order-sync` 注册了 `MockOrderProperties` 与 `InventoryReportProperties`（含嵌套类） |
 | **已完成迁移（第二梯队）** | `waves-auth` (8092)、`waves-inventory` (8086)、`waves-order` (8082)、`waves-settlement` (8083)、`waves-transfer` (8087) | 已完成 `native` profile、`*NativeConfiguration` + 单测、`Dockerfile.native` 与 `docker-compose.native.yml`；`WavesCommonRuntimeHints` 已统一注册全部共享 `DomainEvent` 与 Payload；`waves-auth` 额外注册了 `SessionRecord` / `UserAuthzSnapshot` / `UserStatus` 与会话/启动配置属性；`waves-inventory` 注册了 `ChannelInventoryProperties`（含嵌套类） |
+| **已完成迁移（统计服务）** | `waves-stats` (8089) | 已补全 `native` profile、`StatsNativeConfiguration`（注册 `StatsPermission`、`StatsFactEvent` 事实模型、Redis 读模型 DTO 与 `Array<LocalDate>`）+ 单测、`Dockerfile.native` 与 `docker-compose.native.yml` |
 | **第三梯队（暂缓/单独评估）** | `waves-gateway` (8080) | 基于 Spring Cloud Gateway（Reactive Netty / WebFlux），路由 predicates/filters 与反射模型与 Servlet 服务不同，需单独验证 |
 | **建议保留 JVM** | `waves-task` (8091) | 承载 Apache POI Excel 读写、模板解析与异步导入/导出框架（`@SheetModel` / `@SheetField`），反射与 XML 解析极重，建议短期保留 JVM JAR |
 
@@ -369,6 +371,7 @@ export JAVA_HOME=/home/huyujing/.sdkman/candidates/java/25.6.5.1-graal
 | `AopConfigException` / `ClassCastException` at `...$$SpringCGLIB$$0.setCallbacks` | Spring AOT 下 `@Lazy` 构造注入与 `@Transactional` 叠加生成的懒加载 CGLIB 代理回调不兼容 | 将 `@Lazy` 构造参数改为 `ObjectProvider<T>`（可保留接受 `T` 的非 `@Autowired` 副构造器兼容现有单测），参考 `PaymentService`、`SalesOrderService`、`PackageService` |
 | 运行期开启环境变量（如 `WAVES_SYNC_MOCK_ENABLED=true`）但 Native 中 Bean 未生效 | Spring AOT 在构建期固化 `@ConditionalOnProperty` 分支，运行期环境变量无法重新激活被排除的 Bean | 像 `MockOrderSynchronizer` 改为始终注册 Bean + 运行期 `enabled` 属性门控（`SyncSchedulingConfig` 按 `sync.enabled` 过滤注册）；`waves-auth` 默认 `NATIVE_AOT_PROFILES=db`，`application-db.yml` 已默认 `waves.auth.session.store=redis`（固化为 `RedisSessionStore`） |
 | OpenFeign 调用报 `Connection refused http://localhost:808x` | Spring Cloud OpenFeign 在 AOT 构建期将 `@FeignClient(url = ...)` 固化进 BeanDefinition | 容器 / `db` profile 统一内部端口为 **`8080`**，Feign 默认统一走 Docker 服务域名 + `:8080`（如 `http://waves-goods:8080`）；并由 `waves-common` 的 `DynamicFeignUrlInterceptor` 在运行期读取 `*.service.url` / `*_SERVICE_URL` 动态覆盖目标地址以支持 Mock 测试 |
+| `MissingReflectionRegistrationError: Cannot reflectively instantiate the array class 'java.time.LocalDate[]'` | Hibernate `MultiIdEntityLoaderArrayParam` 会为非基础 `@Id` 类型（如 `LocalDate`）反射创建对应类型数组 | 在服务 `RuntimeHintsRegistrar` 中显式注册 `hints.reflection().registerType(Array<LocalDate>::class.java)`（参考 `StatsRuntimeHints`） |
 
 ---
 
