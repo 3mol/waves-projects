@@ -28,7 +28,9 @@ import {
   type UpdateCreditTermRequest,
   type UpsertCreditTermRequest,
 } from "@/lib/schemas/settlement"
+import type { TaskResponse } from "@/lib/schemas/task"
 import { apiGet, apiPost, apiPut } from "./client"
+import { createExportTask } from "./task"
 
 export interface SettlementOrderListParams {
   statuses?: string[]
@@ -254,6 +256,6 @@ export function cancelReconciliationStatement(
   )
 }
 
-export function reconciliationStatementExportUrl(code: string): string {
-  return `/api/reconciliation-statement/code/${encodeURIComponent(code)}/export?format=xlsx`
+export function exportReconciliationStatement(code: string): Promise<TaskResponse> {
+  return createExportTask("exporter.settlement.reconciliation", { code })
 }

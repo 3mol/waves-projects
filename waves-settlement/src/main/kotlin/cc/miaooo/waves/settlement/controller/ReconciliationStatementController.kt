@@ -5,15 +5,13 @@ import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.enum.ReconciliationStatus
 import cc.miaooo.waves.settlement.dto.CounterpartyFeedbackRequest
 import cc.miaooo.waves.settlement.dto.CreateReconciliationStatementRequest
+import cc.miaooo.waves.settlement.dto.ReconciliationExportViewResponse
 import cc.miaooo.waves.settlement.dto.ReconciliationStatementResponse
 import cc.miaooo.waves.settlement.dto.ResolveDiscrepancyRequest
 import cc.miaooo.waves.settlement.security.RequirePermission
 import cc.miaooo.waves.settlement.security.SettlementPermission
 import cc.miaooo.waves.settlement.service.ReconciliationStatementService
 import jakarta.validation.Valid
-import org.springframework.http.HttpHeaders
-import org.springframework.http.MediaType
-import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -85,18 +83,7 @@ class ReconciliationStatementController(
         ResponseDto.success(statementService.cancel(code))
 
     @RequirePermission(SettlementPermission.RECON_READ, SettlementPermission.REPORT_EXPORT)
-    @GetMapping("/code/{code}/export")
-    fun export(
-        @PathVariable code: String,
-        @RequestParam(defaultValue = "xlsx") format: String,
-    ): ResponseEntity<ByteArray> {
-        val bytes = statementService.exportXlsx(code)
-        val mediaType = MediaType.parseMediaType(
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        )
-        return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"reconciliation-$code.xlsx\"")
-            .contentType(mediaType)
-            .body(bytes)
-    }
+    @GetMapping("/code/{code}/export-view")
+    fun exportView(@PathVariable code: String): ResponseDto<ReconciliationExportViewResponse> =
+        ResponseDto.success(statementService.getExportView(code))
 }

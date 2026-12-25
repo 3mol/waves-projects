@@ -35,7 +35,7 @@
    - 严格实行同结算单单币种核算与收付款汇兑损益（`fxGainLossBase`）沉淀；
    - 落地往来方账期主数据（`counterparty_credit_term`）与到期日/超期账龄统计；
    - 落地对账单（`reconciliation_statement`）与差异核销（`reconciliation_discrepancy`）全生命周期；
-   - 复用 `waves-task` 声明式 `@SheetModel` / `ExportBinding` 框架交付 4 组异步财务报表导出 + 单张对账单即时下载。
+   - 复用 `waves-task` 声明式 `@SheetModel` / `ExportBinding` 框架交付 4 组异步财务报表导出 + 单张对账单 3-Sheet 异步导出（由 `waves-settlement` 提供 `export-view` JSON 视图，`waves-task` 统一渲染 `.xlsx`）。
 
 ### 1.2 全链路单向无环架构图
 
@@ -554,15 +554,16 @@ stateDiagram-v2
      - `REJECTED`：维持我方原数，关闭差异争议；
    - 全部差异核销完成后执行 `confirm`：对账单进入 `CONFIRMED`，并**自动推进关联 `SettlementOrder` 状态由 `CONFIRMED -> RECONCILED`**，衔接后续收付款核销。
 
-### 5.4 结算与成本报表导出（复用 `waves-task` 声明式框架 + 单据即时导出）
+### 5.4 结算与成本报表导出（统一复用 `waves-task` 声明式框架）
 
-1. **异步批量报表导出（`waves-task` 注册 4 组 `@SheetModel` + `ExportBinding`）**：
+1. **单页签异步报表导出（`waves-task` 注册 4 组 `@SheetModel` + `ExportBinding`）**：
    - `exporter.settlement.orders`：`GET /api/settlement-order`（权限 `settlement:report:export`）— 结算单台账（含币种、汇率、本位币金额、汇兑损益、账期到期日、状态）；
    - `exporter.settlement.items`：`GET /api/settlement-item`（权限 `settlement:report:export`）— 结算明细流水（含来源类型、单据编码、原币/汇率/本位币）；
    - `exporter.settlement.aging`：`GET /api/settlement-order/aging/rows`（权限 `settlement:report:export`）— 往来 AR/AP 账龄明细表；
    - `exporter.inventory.cost-ledger`：`GET /api/inventory/cost/ledgers`（权限 `inventory:cost:read`）— 存货成本移动加权凭证流水（含每笔前后库存、成本、移动均价及操作人）。
-2. **单张对账单即时导出**：
-   - `waves-settlement` 提供 `GET /api/reconciliation-statement/code/{code}/export?format=xlsx`（复用 Apache POI 输出含摘要页签、明细对账页签与差异核销页签的 `.xlsx` 工作簿），方便直接下载发送供应商/物流商盖章回传。
+2. **多页签异步对账单导出（`waves-task` 扩展 `ExportBinding.sheets` + `MultiSheetRestExporter`）**：
+   - `waves-settlement` 仅暴露 JSON 数据视图 `GET /api/reconciliation-statement/code/{code}/export-view`（不依赖 Apache POI）；
+   - `waves-task` 注册 `exporter.settlement.reconciliation`（权限 `settlement:reconciliation:read` 或 `settlement:report:export`），一次拉取视图 JSON 并按 3 个 `@SheetModel` 输出包含「对账摘要」「结算明细」「差异核销」页签的 `.xlsx` 工作簿，任务完成后在任务中心统一追踪与下载。
 
 ---
 

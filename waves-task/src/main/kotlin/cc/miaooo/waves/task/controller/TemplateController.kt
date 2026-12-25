@@ -56,10 +56,19 @@ class TemplateController(
 
     @RequirePermission(TaskPermission.JOB_READ, TaskPermission.IMPORT_CREATE, TaskPermission.EXPORT_CREATE)
     @GetMapping("/template")
-    fun list(): ResponseDto<List<TemplateSummary>> =
-        ResponseDto.success(
-            modelRegistry.all().map { TemplateSummary(it.type, it.name, it.columns.size) },
+    fun list(): ResponseDto<List<TemplateSummary>> {
+        val childSheetTypes = exportBindingRegistry.all()
+            .flatMap { it.sheets.map { s -> s.modelType } }
+            .toSet()
+        val visible = modelRegistry.all().filter { model ->
+            model.type !in childSheetTypes ||
+                importBindingRegistry.get(model.type) != null ||
+                exportBindingRegistry.get(model.type) != null
+        }
+        return ResponseDto.success(
+            visible.map { TemplateSummary(it.type, it.name, it.columns.size) },
         )
+    }
 
     @RequirePermission(TaskPermission.JOB_READ, TaskPermission.IMPORT_CREATE, TaskPermission.EXPORT_CREATE)
     @GetMapping("/template/{type}")
@@ -67,10 +76,8 @@ class TemplateController(
         val d = modelRegistry.get(type) ?: throw templateNotFound(type)
         enforceAnyTemplatePermission(
             authProperties,
-            listOfNotNull(
-                importBindingRegistry.get(type)?.requiredPermission,
-                exportBindingRegistry.get(type)?.requiredPermission,
-            ),
+            listOfNotNull(importBindingRegistry.get(type)?.requiredPermission) +
+                exportBindingRegistry.get(type)?.effectiveRequiredPermissions().orEmpty(),
         )
         return ResponseDto.success(TemplateDescriptorDto(d.type, d.name, d.columns.map { TemplateDescriptorDto.ColumnDto.from(it) }))
     }

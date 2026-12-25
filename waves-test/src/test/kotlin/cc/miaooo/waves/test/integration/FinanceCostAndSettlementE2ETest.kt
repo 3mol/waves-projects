@@ -20,7 +20,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.springframework.http.HttpMethod
 import java.math.BigDecimal
 import java.time.Duration
 import java.time.LocalDate
@@ -305,11 +304,19 @@ class FinanceCostAndSettlementE2ETest {
         )
         assertThat(confirmedRec.status).isEqualTo("CONFIRMED")
 
-        val exportRaw = gateway.raw(
-            HttpMethod.GET,
-            "/api/reconciliation-statement/code/${rec.statementCode}/export?format=xlsx",
+        val exportView = gateway.get<Map<String, Any>>(
+            "/api/reconciliation-statement/code/${rec.statementCode}/export-view",
         )
-        assertThat(exportRaw.statusCode).isEqualTo(200)
+        assertThat(exportView["statementCode"]).isEqualTo(rec.statementCode)
+
+        val reconExportTask = gateway.post<TaskExportDto>(
+            "/api/task/export",
+            mapOf(
+                "type" to "exporter.settlement.reconciliation",
+                "paramsJson" to """{"code":"${rec.statementCode}"}""",
+            ),
+        )
+        assertThat(reconExportTask.taskCode).isNotBlank()
 
         val reconciledOrder = gateway.get<FinanceSettlementOrderDto>("/api/settlement-order/code/$orderCode")
         assertThat(reconciledOrder.status).isEqualTo("RECONCILED")
