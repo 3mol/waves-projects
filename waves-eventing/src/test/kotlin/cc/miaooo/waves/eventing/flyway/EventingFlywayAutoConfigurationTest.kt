@@ -157,4 +157,41 @@ class EventingFlywayAutoConfigurationTest {
                 assertThat(dltVersions).containsExactly("0", "1")
             }
     }
+
+    @Test
+    fun `native-safe filesystem migration applies outbox and dlt sql and cleans temp directory`() {
+        val dbName = "ev_flyway_native_${UUID.randomUUID()}"
+        val url = "jdbc:h2:mem:$dbName;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
+        val ds = org.springframework.jdbc.datasource.DriverManagerDataSource(url, "sa", "")
+
+        var capturedTempDir: java.nio.file.Path? = null
+        NativeSafeFlywayLocations.withLocations(
+            classpathDir = "db/migration/waves-eventing/outbox",
+            knownScripts = listOf("V1__create_outbox_event.sql"),
+            useTempFilesystem = true,
+        ) { location ->
+            assertThat(location).startsWith("filesystem:")
+            capturedTempDir = java.nio.file.Path.of(location.removePrefix("filesystem:"))
+            assertThat(capturedTempDir!!.resolve("V1__create_outbox_event.sql")).exists()
+            location
+        }
+        assertThat(capturedTempDir).doesNotExist()
+
+        OutboxSchemaMigrator(ds).migrate(useTempFilesystem = true)
+        DltSchemaMigrator(ds).migrate(useTempFilesystem = true)
+
+        val jdbc = JdbcTemplate(ds)
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM flyway_outbox_schema_history WHERE version = '1' AND success = TRUE",
+                Int::class.java,
+            ),
+        ).isEqualTo(1)
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM flyway_dlt_schema_history WHERE version = '1' AND success = TRUE",
+                Int::class.java,
+            ),
+        ).isEqualTo(1)
+    }
 }
