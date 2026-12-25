@@ -16,9 +16,7 @@ RUN ./mvnw -B -f waves-logistics/pom.xml -Pnative -Dnative.aot.profiles=${NATIVE
 FROM oraclelinux:9-slim
 WORKDIR /app
 
-RUN microdnf install -y tzdata curl-minimal && \
-    microdnf clean all && \
-    ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
+RUN ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
     echo "Asia/Shanghai" > /etc/timezone
 
 COPY --from=build /src/waves-logistics/target/waves-logistics /app/waves-logistics

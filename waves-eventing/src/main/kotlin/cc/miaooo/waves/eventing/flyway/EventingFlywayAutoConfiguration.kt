@@ -13,6 +13,10 @@ import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.ImportRuntimeHints
+import org.springframework.core.NativeDetector
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import javax.sql.DataSource
 
 /**
@@ -60,21 +64,56 @@ class EventingFlywayAutoConfiguration {
     }
 }
 
+internal object NativeSafeFlywayLocations {
+
+    fun <T> withLocations(
+        classpathDir: String,
+        knownScripts: List<String>,
+        useTempFilesystem: Boolean = NativeDetector.inNativeImage(),
+        classLoader: ClassLoader = NativeSafeFlywayLocations::class.java.classLoader,
+        block: (String) -> T,
+    ): T {
+        if (!useTempFilesystem) {
+            return block("classpath:$classpathDir")
+        }
+        // GraalVM Native Image 下 Flyway ClassPathScanner 暂不支持 resource:// 协议，
+        // 将已打包进镜像的 SQL 资源提取到临时目录后以 filesystem: 方式执行，保持校验和与 SQL 语义一致。
+        val tempDir: Path = Files.createTempDirectory("waves-eventing-flyway-")
+        return try {
+            knownScripts.forEach { script ->
+                val resourcePath = "$classpathDir/$script"
+                val stream = classLoader.getResourceAsStream(resourcePath)
+                    ?: error("Missing Flyway migration resource: $resourcePath")
+                stream.use { Files.copy(it, tempDir.resolve(script), StandardCopyOption.REPLACE_EXISTING) }
+            }
+            block("filesystem:${tempDir.toAbsolutePath()}")
+        } finally {
+            tempDir.toFile().deleteRecursively()
+        }
+    }
+}
+
 class OutboxSchemaMigrator(
     private val dataSource: DataSource,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun migrate() {
-        val result = Flyway.configure()
-            .dataSource(dataSource)
-            .locations("classpath:db/migration/waves-eventing/outbox")
-            .table("flyway_outbox_schema_history")
-            .baselineOnMigrate(true)
-            .baselineVersion("0")
-            .validateOnMigrate(true)
-            .load()
-            .migrate()
+    fun migrate(useTempFilesystem: Boolean = NativeDetector.inNativeImage()) {
+        val result = NativeSafeFlywayLocations.withLocations(
+            classpathDir = "db/migration/waves-eventing/outbox",
+            knownScripts = listOf("V1__create_outbox_event.sql"),
+            useTempFilesystem = useTempFilesystem,
+        ) { location ->
+            Flyway.configure()
+                .dataSource(dataSource)
+                .locations(location)
+                .table("flyway_outbox_schema_history")
+                .baselineOnMigrate(true)
+                .baselineVersion("0")
+                .validateOnMigrate(true)
+                .load()
+                .migrate()
+        }
         log.info(
             "waves-eventing Outbox Flyway 迁移完成: executed={}, target={}",
             result.migrationsExecuted,
@@ -88,16 +127,22 @@ class DltSchemaMigrator(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun migrate() {
-        val result = Flyway.configure()
-            .dataSource(dataSource)
-            .locations("classpath:db/migration/waves-eventing/dlt")
-            .table("flyway_dlt_schema_history")
-            .baselineOnMigrate(true)
-            .baselineVersion("0")
-            .validateOnMigrate(true)
-            .load()
-            .migrate()
+    fun migrate(useTempFilesystem: Boolean = NativeDetector.inNativeImage()) {
+        val result = NativeSafeFlywayLocations.withLocations(
+            classpathDir = "db/migration/waves-eventing/dlt",
+            knownScripts = listOf("V1__create_dead_letter_event.sql"),
+            useTempFilesystem = useTempFilesystem,
+        ) { location ->
+            Flyway.configure()
+                .dataSource(dataSource)
+                .locations(location)
+                .table("flyway_dlt_schema_history")
+                .baselineOnMigrate(true)
+                .baselineVersion("0")
+                .validateOnMigrate(true)
+                .load()
+                .migrate()
+        }
         log.info(
             "waves-eventing DLT Flyway 迁移完成: executed={}, target={}",
             result.migrationsExecuted,
