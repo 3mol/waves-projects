@@ -6,7 +6,7 @@
 
 | 依赖 | 版本 | 用途 |
 |------|------|------|
-| JDK | 21 | 后端编译与运行 |
+| JDK | 25（字节码目标暂保持 21 以兼容 Kotlin 2.1.20 / Spring Boot 3.4.2） | 后端编译与运行 |
 | Maven | 3.6+，或使用仓库自带 `./mvnw`（wrapper 3.9.12） | 构建后端 |
 | Docker | 24+（含 Compose 插件） | 一键启动全系统 / Kafka / PostgreSQL |
 | Node.js | 22 | 前端 |
@@ -61,9 +61,14 @@ docker compose -f deploy/docker-compose.yml ps
 | <http://localhost:9090> | Prometheus |
 | `localhost:5432` / `localhost:9092` | PostgreSQL / Kafka |
 
-compose 下 goods、inventory、purchase、order、logistics、settlement、transfer、task 使用 `db` profile 和各自独立的 database；`waves-order-sync` 默认启用 Mock 拉单；网关使用 `docker` profile 连接容器网络。常用命令：
+compose 下 goods、inventory、purchase、order、logistics、settlement、transfer、task、auth、base、stats 使用 `db` profile 和各自独立的 database（容器内部端口统一 `8080`，宿主机映射 `8081–8092`）；`waves-order-sync` 默认启用 Mock 拉单；网关使用 `docker` profile 连接容器网络。常用命令：
 
 ```bash
+# 试用 / 生产环境叠加 GraalVM Native Image 覆盖文件（11 个服务已迁移）
+docker build -f deploy/docker/Dockerfile.native-base -t waves-native-base:local .
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.native.yml up -d --build
+# 详见 docs/native-image-migration-guide.md
+
 docker compose -f deploy/docker-compose.yml logs -f waves-goods   # 查看某个服务日志
 docker compose -f deploy/docker-compose.yml down                  # 停止，保留数据卷
 docker compose -f deploy/docker-compose.yml down -v               # 停止并清空数据库 / Kafka / 监控数据
@@ -71,12 +76,12 @@ docker compose -f deploy/docker-compose.yml down -v               # 停止并清
 
 ## 🚀 方式二：本地 Maven（in-memory）
 
-前置：JDK 21、Maven 3.6+（或 `./mvnw`）。默认 `in-memory` 配置，不需要数据库。
+前置：JDK 25、Maven 3.6+（或 `./mvnw`）。默认 `in-memory` 配置，不需要数据库。
 
 仓库没有根 POM，先安装共享模块：
 
 ```bash
-export JAVA_HOME=/path/to/jdk-21
+export JAVA_HOME=/path/to/jdk-25
 
 for m in waves-bom waves-common waves-eventing clients; do
   ./mvnw -f "$m/pom.xml" install -DskipTests

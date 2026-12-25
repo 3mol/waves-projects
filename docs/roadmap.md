@@ -36,6 +36,7 @@
 - **架构与契约一致性**：`GlobalExceptionHandler` 自动配置下沉至 `waves-common`；Feign 契约统一使用 `ResponseDto.unwrapOrThrow` 与标准 404 语义；5 个 `clients/*-client`（`base` / `goods` / `inventory` / `logistics` / `settlement`）均已补齐契约测试。
 - **前端工程**：全站 7 个业务域 + 基础数据（`/base/dicts`、`/base/shops`、`/base/exchange-rates`）+ 渠道库存三视图监控（`/inventory/channel-stock`、SKU 覆写规则）+ 存货成本台账（`/inventory/cost-ledger` 四 Tab）+ 对账单管理（`/settlements/reconciliations`）与账期账龄（`/settlements/credit-terms`）+ `/orders/sync` 双 Tab 订单拉取与可售上报台账 + 任务中心 + IAM 权限管理（`/system/users` & `/system/roles`）+ 事件运维（`/ops/events`）已完成 **B2 设计体系统一改造**；SKU 导入/导出已对接任务中心与在线表格预检查；Vitest 单测已覆盖全部 Zod Schema、核心 API 封装、导航与纯逻辑（共 **32 个单测文件 / 191 条用例**），并配备 Storybook 8 调试台，CI 已接入 lint / typecheck / test / build。
 - **CI 与质量门禁**：PR/push 触发基于 `.github/scripts/affected-modules.py` 的差异测试（模块清单单一事实源，PR #93 优化去重与无关打包）与 Node 24 Actions（PR #92）；全仓 **15 个后端模块**（12 个可运行服务 + `waves-common` + `waves-eventing` + `waves-logging-starter`）全部接入 JaCoCo 行覆盖率阻断门禁并按最新基线上调（57%–93%，业务服务 62%–91%，PR #94/#97）；Actuator + Prometheus + Tempo + Loki/Alloy + Kafka Exporter + Grafana 已内置 `deploy/` compose。
+- **GraalVM Native Image 架构演进（JVM + Native 双轨）**：统一构建与运行 JDK 至 **JDK 25**（字节码目标暂保持 `21` 以兼容 Kotlin 2.1.20 / Spring Boot 3.4.2，`waves-bom` 覆盖 Byte Buddy `1.17.8`）；容器 / `db` profile 内部端口统一为 **`8080`**，OpenFeign 默认走 Docker 服务域名 `:8080` 并经 `DynamicFeignUrlInterceptor` 支持运行期环境变量动态覆盖；**11 个核心业务服务已完成 GraalVM CE 25 Native 化**（`waves-logistics`、`waves-goods`、`waves-base`、`waves-purchase`、`waves-order-sync`、`waves-auth`、`waves-inventory`、`waves-order`、`waves-settlement`、`waves-transfer`、`waves-stats`），镜像总体积下降 **34.1%**（`4,559.9 MB` → `3,004.4 MB`）、稳态总内存下降约 **81%**（`~5.6 GiB` → `1,066.8 MiB`）、启动耗时 `0.82s – 1.95s`（详见 [`docs/native-image-migration-guide.md`](native-image-migration-guide.md)）。
 
 ### 当前限制
 
@@ -147,6 +148,7 @@
 > 原阶段 1.3 后置至此：不阻塞阶段 2 质量建设与阶段 3 业务增量，在业务开发与实际部署过程中按需分批完善。
 
 - 完善 Kubernetes/容器化 `readiness` / `liveness` 探针、优雅停机、网关限流。
+- **Native Image 演进后续**：评估 `waves-gateway`（Reactive Netty / Spring Cloud Gateway）的 Native 可行性；`waves-task` 因重度依赖 Apache POI（Excel 模板解析与异步导入/导出）短期保留 JVM JAR，后续按需拆分或评估替代库。
 - 密钥与敏感配置外置（不入库，覆盖 `WAVES_AUTH_INTERNAL_SECRET` 及数据库/Redis 凭据）。
 - `waves-task` 文件存储增加 S3 / MinIO 对象存储实现，解除多副本部署的本地磁盘限制。
 - 事件与死信运维（`/ops/events`）服务清单与 Topic 列表由前端静态写死改造为后端接口动态查询（聚合已启用 Outbox/DLT 的服务及对应 Topic）。
@@ -253,9 +255,12 @@ flowchart TB
 | 持久化与分页 | [`persistence-design.md`](persistence-design.md)、[`postgresql-jpa-flyway-design.md`](postgresql-jpa-flyway-design.md)、[`pagination-design.md`](pagination-design.md) |
 | Kafka 事件 | [`kafka-domain-event-design.md`](kafka-domain-event-design.md) |
 | 监控 | [`Prometheus-Grafana.md`](Prometheus-Grafana.md)、[`observability-and-event-reliability-design.md`](observability-and-event-reliability-design.md) |
+| Native 演进 | [`native-image-migration-guide.md`](native-image-migration-guide.md) |
 | 前端 | [`frontend-architecture-design.md`](frontend-architecture-design.md)、[`frontend-b2-unification-plan.md`](frontend-b2-unification-plan.md)、[`frontend-two-level-menu.md`](frontend-two-level-menu.md)、[`frontend-missing-endpoints-design.md`](frontend-missing-endpoints-design.md) |
 
 ## 十二、最近变更
+
+- **2026-12-25**：明确 **GraalVM Native Image 架构演进方向**（PR #125 / #126 / #127）：移除 `waves-settlement` 的 Apache POI 依赖并收敛导出至 `waves-task`；统一构建/运行环境至 JDK 25（字节码目标 21，Byte Buddy `1.17.8`）与容器内部端口 `8080`（Feign 默认走 Docker 服务域名 `:8080` + `DynamicFeignUrlInterceptor` 运行期覆盖）；完成 11 个核心业务服务 Native 化（镜像降 `34.1%`、稳态内存降约 `81%`、`deploy` Demo 栈全链路验收通过），实测报告与踩坑沉淀至 [`docs/native-image-migration-guide.md`](native-image-migration-guide.md)。
 
 - **2026-12-13**：更新路线图标记阶段 3 第 2 站（PR #98–#102）及近期底座加固（PR #97 `waves-logging-starter`、PR #103 PostgreSQL `max_connections=300`）全部完成，并输出阶段 3 第 3 站详细技术方案 [`docs/phase3-step3-finance-settlement-plan.md`](phase3-step3-finance-settlement-plan.md)（涵盖汇率与采购成本分摊、基于 CQRS 的移动加权平均存货成本引擎、红冲蓝减对存货价格快照的当期比例分摊与未关账重放修订、不可篡改审计与 SHA-256 哈希链、结算多币种汇兑损益/账期账龄/对账核销与 4 组报表导出及 6 步实施拆单）。
 - **2026-12-06 – 2026-12-08**：完成 **阶段 3 · 第 2 站【渠道库存与平台可售数量上报】**全部 5 步落地（PR #98–#102，含默认店铺 `WAVESSHOP` 与商品/订单/拉单强制非空 `shopCode`、中央/逻辑/可售三层计算引擎与防抖重算、`waves-order-sync` 双 Profile `waves_order_sync` 库与双向可售上报闭环、网关 43 路由与 11 库 `db-smoke`、`ChannelInventoryE2ETest` 及前端三视图监控）；新增 `waves-logging-starter` 统一 HTTP 与 Kafka Listener 入口日志自动配置并纳入全仓 15 模块 JaCoCo 门禁（PR #97）；上调 `waves-postgres` `max_connections` 至 `300` 以支撑 11 个持久化微服务（PR #103）。

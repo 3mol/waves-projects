@@ -4,7 +4,7 @@ Guidance for all AI coding agents (Claude Code, Antigravity, Codex, Cursor, etc.
 
 ## Project Snapshot
 
-- **Stack**: Java 21, Kotlin 2.1.20, Spring Boot 3.4.2, Spring Cloud 2024.0.0 (Gateway / OpenFeign), Kafka (KRaft), PostgreSQL 16 + Flyway (`db` profile), React 19 + pnpm 11 (`waves-frontend/`).
+- **Stack**: JDK 25（字节码目标暂保持 21 以兼容 Kotlin 2.1.20）、Kotlin 2.1.20、Spring Boot 3.4.2、Spring Cloud 2024.0.0 (Gateway / OpenFeign)、GraalVM CE 25 Native Image（`-Os` 双轨）、Kafka (KRaft)、PostgreSQL 16 + Flyway (`db` profile)、React 19 + pnpm 11 (`waves-frontend/`)。
 - **10 Runnable Services**: `waves-gateway` (8080), `waves-goods` (8081), `waves-order` (8082), `waves-settlement` (8083), `waves-purchase` (8085), `waves-inventory` (8086), `waves-transfer` (8087), `waves-logistics` (8088), `waves-order-sync` (8090), `waves-task` (8091). `waves-base` (8084) is a non-runnable shared library.
 - **Support Modules**: `waves-bom`, `waves-common`, `waves-logging-starter`, `waves-eventing`, `clients/` (`goods|inventory|logistics|settlement-client`), `waves-test` (9 `@Tag("integration")` + 3 `@Tag("db-smoke")` suites), `waves-frontend/` (7 business domains + task center + Storybook 8).
 - **No Root Reactor**: 根目录无 `pom.xml`；共享模块需按序 `install` 到 `~/.m2`，业务模块用 `-f <module>/pom.xml` 独立构建。
@@ -36,6 +36,7 @@ cd waves-frontend && pnpm typecheck && pnpm lint && pnpm test
 5. **声明式导入/导出（`waves-task`）**: 由 `@SheetModel` / `@SheetField` 单一事实源派生模板，经网关 REST 解耦调用下游 save / list / 批量校验接口。
 6. **Flyway 唯一 Schema 真相**: `db` profile 统一 `ddl-auto=validate`，表结构只在 `db/migration/<service>/V*.sql` 演进；`InventoryRepository` 按 `(warehouseCode, skuCode)` 语义键存取。
 7. **前端只走网关**: 一律经 `/api/*` 访问网关 `:8080`，禁止硬编码后端端口；响应 Zod schema 使用 `.strict()`。
+8. **GraalVM Native 双轨与容器端口 `8080`**: 架构向 Native 演进，但本地开发严禁破坏 JVM JAR 构建、`Dockerfile`、`Dockerfile.base` 与 `docker-compose.yml`。新增/修改后端服务须同步提供 `native` profile、`*NativeConfiguration.kt` + 单元测试（满足 JaCoCo 门禁）及独立 `Dockerfile.native`；运行期开关 Bean 禁止用 `@ConditionalOnProperty`（AOT 构建期会固化），`@Lazy` + `@Transactional` 循环依赖改用 `ObjectProvider<T>`；容器/`db` profile 内部端口统一 `8080`，Feign 默认走 Docker 服务域名 `:8080`（经 `DynamicFeignUrlInterceptor` 支持运行期环境变量覆盖）。
 
 ## Topic Rules（按需读取 `.agents/rules/`）
 
@@ -51,5 +52,6 @@ cd waves-frontend && pnpm typecheck && pnpm lint && pnpm test
 - 项目总览与快速开始：[`README.md`](README.md)、[`QUICKSTART.md`](QUICKSTART.md)
 - 运维与排障手册（启动顺序、本地 `db`、DLT、故障速查与 E2E）：[`docs/runbook.md`](docs/runbook.md)
 - 当前现状、阶段优先级与暂缓事项：[`docs/roadmap.md`](docs/roadmap.md)
+- GraalVM Native Image 迁移规范与 11 服务对比报告：[`docs/native-image-migration-guide.md`](docs/native-image-migration-guide.md)
 - 网关路由全集（33 条 YAML）：[`waves-gateway/src/main/resources/application.yml`](waves-gateway/src/main/resources/application.yml)
 - 版本与依赖清单：[`waves-bom/pom.xml`](waves-bom/pom.xml)、[`waves-frontend/package.json`](waves-frontend/package.json)
