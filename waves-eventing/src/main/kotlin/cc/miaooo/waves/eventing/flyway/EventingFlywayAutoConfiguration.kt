@@ -12,6 +12,7 @@ import org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.ImportRuntimeHints
 import javax.sql.DataSource
 
 /**
@@ -25,6 +26,7 @@ import javax.sql.DataSource
 @AutoConfiguration(after = [FlywayAutoConfiguration::class])
 @ConditionalOnClass(name = ["org.flywaydb.core.Flyway", "javax.sql.DataSource"])
 @ConditionalOnProperty(name = ["waves.eventing.flyway.enabled"], havingValue = "true", matchIfMissing = true)
+@ImportRuntimeHints(WavesEventingRuntimeHints::class)
 class EventingFlywayAutoConfiguration {
 
     @Configuration(proxyBeanMethods = false)
