@@ -9,73 +9,73 @@ scrape_configs:
   - job_name: 'waves-goods'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['waves-goods:8081']
+      - targets: ['waves-goods:8080']
         labels: { application: 'waves-goods' }
 
   - job_name: 'waves-inventory'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['waves-inventory:8086']
+      - targets: ['waves-inventory:8080']
         labels: { application: 'waves-inventory' }
 
   - job_name: 'waves-logistics'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['waves-logistics:8088']
+      - targets: ['waves-logistics:8080']
         labels: { application: 'waves-logistics' }
 
   - job_name: 'waves-transfer'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['waves-transfer:8087']
+      - targets: ['waves-transfer:8080']
         labels: { application: 'waves-transfer' }
 
   - job_name: 'waves-order'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['waves-order:8082']
+      - targets: ['waves-order:8080']
         labels: { application: 'waves-order' }
 
   - job_name: 'waves-settlement'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['waves-settlement:8083']
+      - targets: ['waves-settlement:8080']
         labels: { application: 'waves-settlement' }
 
   - job_name: 'waves-purchase'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['waves-purchase:8085']
+      - targets: ['waves-purchase:8080']
         labels: { application: 'waves-purchase' }
 
   - job_name: 'waves-order-sync'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['waves-order-sync:8090']
+      - targets: ['waves-order-sync:8080']
         labels: { application: 'waves-order-sync' }
 
   - job_name: 'waves-task'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['waves-task:8091']
+      - targets: ['waves-task:8080']
         labels: { application: 'waves-task' }
 
   - job_name: 'waves-auth'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['waves-auth:8092']
+      - targets: ['waves-auth:8080']
         labels: { application: 'waves-auth' }
 
   - job_name: 'waves-base'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['waves-base:8084']
+      - targets: ['waves-base:8080']
         labels: { application: 'waves-base' }
 
   - job_name: 'waves-stats'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['waves-stats:8089']
+      - targets: ['waves-stats:8080']
         labels: { application: 'waves-stats' }
 
   - job_name: 'waves-gateway'

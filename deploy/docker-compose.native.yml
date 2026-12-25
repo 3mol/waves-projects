@@ -1,9 +1,10 @@
 # 试用/生产环境 Native Image 覆盖文件（不影响开发环境默认的 JAR 编排）。
 # 用法：
 #   docker build -f deploy/docker/Dockerfile.native-base -t waves-native-base:local .
-#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.native.yml up -d --build waves-logistics
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.native.yml up -d --build <service>
 
 services:
+  # ---------- 试点已完成 ----------
   waves-logistics:
     build:
       context: ..
@@ -11,9 +12,166 @@ services:
       args:
         NATIVE_AOT_PROFILES: db
     image: waves-logistics:native
-    mem_limit: 192m
+    environment:
+      NATIVE_OPTS: "-Xmx128m"
+    mem_limit: 256m
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8088/actuator/health > /dev/null"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ---------- 第一梯队 ----------
+  waves-goods:
+    build:
+      context: ..
+      dockerfile: waves-goods/Dockerfile.native
+      args:
+        NATIVE_AOT_PROFILES: db
+    image: waves-goods:native
+    environment:
+      NATIVE_OPTS: "-Xmx128m"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  waves-base:
+    build:
+      context: ..
+      dockerfile: waves-base/Dockerfile.native
+      args:
+        NATIVE_AOT_PROFILES: db
+    image: waves-base:native
+    environment:
+      NATIVE_OPTS: "-Xmx128m"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  waves-purchase:
+    build:
+      context: ..
+      dockerfile: waves-purchase/Dockerfile.native
+      args:
+        NATIVE_AOT_PROFILES: db
+    image: waves-purchase:native
+    environment:
+      NATIVE_OPTS: "-Xmx128m"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  waves-order-sync:
+    build:
+      context: ..
+      dockerfile: waves-order-sync/Dockerfile.native
+      args:
+        NATIVE_AOT_PROFILES: db
+    image: waves-order-sync:native
+    environment:
+      NATIVE_OPTS: "-Xmx128m"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ---------- 第二梯队 ----------
+  waves-auth:
+    build:
+      context: ..
+      dockerfile: waves-auth/Dockerfile.native
+      args:
+        NATIVE_AOT_PROFILES: db
+    image: waves-auth:native
+    environment:
+      NATIVE_OPTS: "-Xmx128m"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  waves-inventory:
+    build:
+      context: ..
+      dockerfile: waves-inventory/Dockerfile.native
+      args:
+        NATIVE_AOT_PROFILES: db
+    image: waves-inventory:native
+    environment:
+      NATIVE_OPTS: "-Xmx128m"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  waves-order:
+    build:
+      context: ..
+      dockerfile: waves-order/Dockerfile.native
+      args:
+        NATIVE_AOT_PROFILES: db
+    image: waves-order:native
+    environment:
+      NATIVE_OPTS: "-Xmx128m"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  waves-settlement:
+    build:
+      context: ..
+      dockerfile: waves-settlement/Dockerfile.native
+      args:
+        NATIVE_AOT_PROFILES: db
+    image: waves-settlement:native
+    environment:
+      NATIVE_OPTS: "-Xmx128m"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  waves-transfer:
+    build:
+      context: ..
+      dockerfile: waves-transfer/Dockerfile.native
+      args:
+        NATIVE_AOT_PROFILES: db
+    image: waves-transfer:native
+    environment:
+      NATIVE_OPTS: "-Xmx128m"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health > /dev/null"]
       interval: 10s
       timeout: 5s
       retries: 5

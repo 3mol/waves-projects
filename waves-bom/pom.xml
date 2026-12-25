@@ -23,6 +23,8 @@
         <!-- Third-party libraries -->
         <jackson.version>2.18.2</jackson.version>
         <validation-api.version>3.0.2</validation-api.version>
+        <!-- JDK 25 (classfile 69) 需要 Byte Buddy 1.17.x+；Spring Boot 3.4.2 默认 1.15.11 仅支持至 Java 24 -->
+        <byte-buddy.version>1.17.8</byte-buddy.version>
 
         <!-- Build plugins -->
         <maven-compiler-plugin.version>3.11.0</maven-compiler-plugin.version>
@@ -36,6 +38,18 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Byte Buddy 覆盖 Spring Boot 3.4.2 默认的 1.15.11，以在 JDK 25 下支持 Mockito/Hibernate -->
+            <dependency>
+                <groupId>net.bytebuddy</groupId>
+                <artifactId>byte-buddy</artifactId>
+                <version>${byte-buddy.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.bytebuddy</groupId>
+                <artifactId>byte-buddy-agent</artifactId>
+                <version>${byte-buddy.version}</version>
+            </dependency>
+
             <!-- Spring Boot BOM -->
             <dependency>
                 <groupId>org.springframework.boot</groupId>

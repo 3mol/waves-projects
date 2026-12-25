@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam
 @FeignClient(
     name = "waves-base",
     contextId = "baseDictFeignClient",
-    url = "\${base.service.url:http://localhost:8084}",
+    url = "\${base.service.url:http://waves-base:8080}",
 )
 interface BaseDictFeignClient {
 

@@ -10,7 +10,7 @@ COPY waves-demo waves-demo
 RUN cd waves-demo && mvn -B -q -DskipTests package
 
 # ---------- Runtime stage ----------
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
     echo "Asia/Shanghai" > /etc/timezone

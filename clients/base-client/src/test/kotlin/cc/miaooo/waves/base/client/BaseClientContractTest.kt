@@ -99,7 +99,7 @@ class BaseClientContractTest {
         assertNotNull(client)
         assertEquals("waves-base", client.name)
         assertEquals("baseExchangeRateFeignClient", client.contextId)
-        assertEquals("\${base.service.url:http://localhost:8084}", client.url)
+        assertEquals("\${base.service.url:http://waves-base:8080}", client.url)
 
         val method = BaseExchangeRateFeignClient::class.java.getDeclaredMethod(
             "resolveRate",

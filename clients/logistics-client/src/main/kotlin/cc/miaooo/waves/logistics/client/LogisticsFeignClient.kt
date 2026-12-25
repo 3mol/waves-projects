@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 
-@FeignClient(name = "waves-logistics", url = "\${logistics.service.url:http://localhost:8088}")
+@FeignClient(name = "waves-logistics", url = "\${logistics.service.url:http://waves-logistics:8080}")
 interface LogisticsFeignClient {
 
     @PostMapping("/api/shipment")

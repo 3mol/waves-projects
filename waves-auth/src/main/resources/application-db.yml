@@ -30,3 +30,6 @@ waves:
   auth:
     session:
       store: redis
+
+server:
+  port: 8080
