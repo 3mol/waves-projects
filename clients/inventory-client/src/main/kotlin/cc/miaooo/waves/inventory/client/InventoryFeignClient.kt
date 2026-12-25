@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 
-@FeignClient(name = "waves-inventory", url = "\${inventory.service.url:http://localhost:8086}")
+@FeignClient(name = "waves-inventory", url = "\${inventory.service.url:http://waves-inventory:8080}")
 interface InventoryFeignClient {
 
     @GetMapping("/api/warehouse/code/{code}")

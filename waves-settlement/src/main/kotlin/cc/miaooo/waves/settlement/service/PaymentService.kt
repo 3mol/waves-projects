@@ -11,8 +11,8 @@ import cc.miaooo.waves.settlement.dto.PaymentResponse
 import cc.miaooo.waves.settlement.entity.Payment
 import cc.miaooo.waves.settlement.repository.PaymentRepository
 import io.micrometer.core.instrument.MeterRegistry
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.context.annotation.Lazy
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
@@ -21,12 +21,43 @@ import java.math.BigDecimal
 
 @Service
 @Transactional
-class PaymentService @Autowired constructor(
+class PaymentService protected constructor(
     private val paymentRepository: PaymentRepository,
-    @Lazy private val settlementOrderService: SettlementOrderService,
+    private val settlementOrderServiceSupplier: () -> SettlementOrderService,
     private val baseFinanceClient: SettlementBaseFinanceClient = NoOpSettlementBaseFinanceClient,
     private val meterRegistry: MeterRegistry? = null,
 ) {
+    /**
+     * Spring AOT / GraalVM Native 下 `@Lazy` 与 `@Transactional` 叠加会触发 CGLIB `setCallbacks` 类型转换异常，
+     * 使用 [ObjectProvider] 延迟解析循环依赖，避免生成额外的懒加载 CGLIB 代理。
+     */
+    @Autowired
+    constructor(
+        paymentRepository: PaymentRepository,
+        settlementOrderServiceProvider: ObjectProvider<SettlementOrderService>,
+        baseFinanceClient: SettlementBaseFinanceClient = NoOpSettlementBaseFinanceClient,
+        meterRegistry: MeterRegistry? = null,
+    ) : this(
+        paymentRepository = paymentRepository,
+        settlementOrderServiceSupplier = { settlementOrderServiceProvider.getObject() },
+        baseFinanceClient = baseFinanceClient,
+        meterRegistry = meterRegistry,
+    )
+
+    constructor(
+        paymentRepository: PaymentRepository,
+        settlementOrderService: SettlementOrderService,
+        baseFinanceClient: SettlementBaseFinanceClient = NoOpSettlementBaseFinanceClient,
+        meterRegistry: MeterRegistry? = null,
+    ) : this(
+        paymentRepository = paymentRepository,
+        settlementOrderServiceSupplier = { settlementOrderService },
+        baseFinanceClient = baseFinanceClient,
+        meterRegistry = meterRegistry,
+    )
+
+    private val settlementOrderService: SettlementOrderService
+        get() = settlementOrderServiceSupplier()
 
     fun create(request: CreatePaymentRequest): PaymentResponse {
         val order = settlementOrderService.findByCode(request.settlementOrderCode)

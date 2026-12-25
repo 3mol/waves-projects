@@ -2,6 +2,10 @@ package cc.miaooo.waves.common.security
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.event.DomainEvent
+import cc.miaooo.waves.common.event.PlatformOrderReceived
+import cc.miaooo.waves.common.event.PurchaseCostAdjusted
+import cc.miaooo.waves.common.event.TransferOrderConfirmed
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.aot.hint.MemberCategory
@@ -24,6 +28,10 @@ class WavesCommonRuntimeHintsTest {
             PermissionMetadata::class.java,
             ResponseDto::class.java,
             PageResponse::class.java,
+            DomainEvent::class.java,
+            PlatformOrderReceived::class.java,
+            TransferOrderConfirmed::class.java,
+            PurchaseCostAdjusted::class.java,
         ).forEach { cls ->
             assertThat(RuntimeHintsPredicates.reflection().onType(cls)).accepts(hints)
         }
@@ -77,5 +85,16 @@ class WavesCommonRuntimeHintsTest {
             RuntimeHintsPredicates.reflection().onType(TypeReference.of("com.zaxxer.hikari.HikariDataSource"))
                 .withMemberCategory(MemberCategory.DECLARED_FIELDS),
         ).accepts(hints)
+
+        listOf(
+            "feign.Capability",
+            "feign.micrometer.MicrometerObservationCapability",
+            "feign.micrometer.MicrometerCapability",
+        ).forEach { typeName ->
+            assertThat(
+                RuntimeHintsPredicates.reflection().onType(TypeReference.of(typeName))
+                    .withMemberCategory(MemberCategory.INVOKE_PUBLIC_METHODS),
+            ).accepts(hints)
+        }
     }
 }

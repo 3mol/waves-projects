@@ -7,7 +7,7 @@ description: 构建或启动后端 Maven 服务、调整 client 契约依赖、�
 
 ## 1. JDK 与无根 Reactor 构建
 
-- **JDK 21 必须**：运行 `./mvnw` 前先确认 `JAVA_HOME` 指向 JDK 21（当前开发机示例：`export JAVA_HOME=/home/huyujing/.sdkman/candidates/java/21.0.8-graal`）。
+- **JDK 25 必须**：运行 `./mvnw` 前先确认 `JAVA_HOME` 指向 JDK 25（当前开发机示例：`export JAVA_HOME=/home/huyujing/.sdkman/candidates/java/25.6.5.1-graal`；`waves-bom/pom.xml` 的 `<java.version>` 暂保持 `21` 作为字节码目标以兼容 Kotlin 2.1.20 / Spring Boot 3.4.2）。
 - **无根 POM**：仓库根目录无 `pom.xml`，**禁止**运行 `./mvnw clean install` 或 `./mvnw -pl <module> -am`，所有模块必须用 `-f <module>/pom.xml`。
 - **先装共享模块**：业务模块从本地 `~/.m2` 解析兄弟模块，构建业务模块前按序安装：
   ```bash

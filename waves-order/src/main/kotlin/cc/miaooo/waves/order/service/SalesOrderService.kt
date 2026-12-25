@@ -23,7 +23,8 @@ import cc.miaooo.waves.order.entity.SalesOrderItem
 import cc.miaooo.waves.order.repository.SalesOrderRepository
 import feign.FeignException
 import org.slf4j.LoggerFactory
-import org.springframework.context.annotation.Lazy
+import org.springframework.beans.factory.ObjectProvider
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -31,12 +32,43 @@ import java.math.BigDecimal
 
 @Service
 @Transactional
-class SalesOrderService(
+class SalesOrderService protected constructor(
     private val salesOrderRepository: SalesOrderRepository,
     private val goodsFeignClient: GoodsFeignClient,
-    @Lazy private val fulfillmentOrderService: FulfillmentOrderService,
+    private val fulfillmentOrderServiceSupplier: () -> FulfillmentOrderService,
     private val eventPublisher: EventPublisher,
 ) {
+    /**
+     * Spring AOT / GraalVM Native 下 `@Lazy` 与 `@Transactional` 叠加会触发 CGLIB `setCallbacks` 类型转换异常，
+     * 使用 [ObjectProvider] 延迟解析循环依赖，避免生成额外的懒加载 CGLIB 代理。
+     */
+    @Autowired
+    constructor(
+        salesOrderRepository: SalesOrderRepository,
+        goodsFeignClient: GoodsFeignClient,
+        fulfillmentOrderServiceProvider: ObjectProvider<FulfillmentOrderService>,
+        eventPublisher: EventPublisher,
+    ) : this(
+        salesOrderRepository = salesOrderRepository,
+        goodsFeignClient = goodsFeignClient,
+        fulfillmentOrderServiceSupplier = { fulfillmentOrderServiceProvider.getObject() },
+        eventPublisher = eventPublisher,
+    )
+
+    constructor(
+        salesOrderRepository: SalesOrderRepository,
+        goodsFeignClient: GoodsFeignClient,
+        fulfillmentOrderService: FulfillmentOrderService,
+        eventPublisher: EventPublisher,
+    ) : this(
+        salesOrderRepository = salesOrderRepository,
+        goodsFeignClient = goodsFeignClient,
+        fulfillmentOrderServiceSupplier = { fulfillmentOrderService },
+        eventPublisher = eventPublisher,
+    )
+
+    private val fulfillmentOrderService: FulfillmentOrderService
+        get() = fulfillmentOrderServiceSupplier()
 
     private val log = LoggerFactory.getLogger(SalesOrderService::class.java)
 

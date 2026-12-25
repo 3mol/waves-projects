@@ -17,7 +17,8 @@ import cc.miaooo.waves.order.entity.Package
 import cc.miaooo.waves.order.entity.PackageItem
 import cc.miaooo.waves.order.repository.PackageRepository
 import feign.FeignException
-import org.springframework.context.annotation.Lazy
+import org.springframework.beans.factory.ObjectProvider
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -26,11 +27,38 @@ import java.util.concurrent.ConcurrentHashMap
 
 @Service
 @Transactional
-class PackageService(
+class PackageService protected constructor(
     private val packageRepository: PackageRepository,
-    @Lazy private val fulfillmentOrderService: FulfillmentOrderService,
-    private val logisticsFeignClient: LogisticsFeignClient
+    private val fulfillmentOrderServiceSupplier: () -> FulfillmentOrderService,
+    private val logisticsFeignClient: LogisticsFeignClient,
 ) {
+    /**
+     * Spring AOT / GraalVM Native 下 `@Lazy` 与 `@Transactional` 叠加会触发 CGLIB `setCallbacks` 类型转换异常，
+     * 使用 [ObjectProvider] 延迟解析循环依赖，避免生成额外的懒加载 CGLIB 代理。
+     */
+    @Autowired
+    constructor(
+        packageRepository: PackageRepository,
+        fulfillmentOrderServiceProvider: ObjectProvider<FulfillmentOrderService>,
+        logisticsFeignClient: LogisticsFeignClient,
+    ) : this(
+        packageRepository = packageRepository,
+        fulfillmentOrderServiceSupplier = { fulfillmentOrderServiceProvider.getObject() },
+        logisticsFeignClient = logisticsFeignClient,
+    )
+
+    constructor(
+        packageRepository: PackageRepository,
+        fulfillmentOrderService: FulfillmentOrderService,
+        logisticsFeignClient: LogisticsFeignClient,
+    ) : this(
+        packageRepository = packageRepository,
+        fulfillmentOrderServiceSupplier = { fulfillmentOrderService },
+        logisticsFeignClient = logisticsFeignClient,
+    )
+
+    private val fulfillmentOrderService: FulfillmentOrderService
+        get() = fulfillmentOrderServiceSupplier()
 
     /**
      * #23：同一履约单的「累计打包量校验 + 创建」互斥体（按 fulfillmentOrderCode 粒度，

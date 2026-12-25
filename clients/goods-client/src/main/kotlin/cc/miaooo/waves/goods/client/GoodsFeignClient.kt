@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 
-@FeignClient(name = "waves-goods", url = "\${goods.service.url:http://localhost:8081}")
+@FeignClient(name = "waves-goods", url = "\${goods.service.url:http://waves-goods:8080}")
 interface GoodsFeignClient {
 
     @GetMapping("/api/sku")
