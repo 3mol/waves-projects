@@ -35,9 +35,9 @@ PR #131 已打通 **Medusa v2 → `waves-order-sync` → Kafka → `waves-order`
 3. **PostgreSQL 16 原生 `JSONB` 持久化第三方原始模型（替代引入 MongoDB）**：
    - 在现有 `waves_order_sync` 库内使用 `JSONB` 存储异构第三方原始商品与订单文档，配合 `GIN (raw_payload jsonb_path_ops)` 索引。
    - 无需新增 MongoDB 容器、驱动、备份与 Native Image 适配成本；更重要的是可在**同一 PostgreSQL 本地事务**中原子提交「原始文档 + 同步游标 + Transactional Outbox 事件」，彻底杜绝跨库双写不一致与丢单。详细对比见第 4 节。
-4. **两阶段 ELT 留存与可重放架构（Raw Staging → Projection / Replay）**：
-   - **Stage 1（Raw Staging）**：先将第三方原始 JSON 文档原样落库（`external_order_document` / `external_product_document`）并推进游标。
-   - **Stage 2（Projection & Replay）**：由平台纯函数 Mapper 从 `JSONB` 原始文档解析出规范模型，经 `waves-order-sync` 的 Transactional Outbox 发布 Kafka 事件。任何映射规则变更或下游修复后，可直接按条件从本地重放，无需重新请求第三方 API。
+4. **两阶段逻辑分层（留存与投影解耦，单线程单事务执行）**：
+   - **在线拉取（单线程、同一 PostgreSQL 本地事务，不另起第二套轮询线程）**：先将第三方原始 JSON 文档原样落库（`external_order_document` / `external_product_document`）并推进游标，同一事务内当场调用 `puller.mapDocument(shopCode, rawPayloadJson)` 解析出规范模型并写入 `outbox_event`（单条映射异常以 `runCatching` 隔离，原文照常落库记 `FAILED`，不阻塞同批其它正常单）。
+   - **离线重放（Replay）**：任何映射规则变更或下游修复后，直接重读本地 `JSONB` 原文调用同一个 `puller.mapDocument(...)` 投递 Outbox，无需重新请求第三方 API。
 5. **店铺级 SPI 路由（防同平台多店铺串台）**：所有 Inbound / Outbound SPI 接口统一按 `(salesPlatform, shopCode)` 匹配（`supports(platform, shopCode)`），彻底隔离同属 `SalesPlatform.INDEPENDENT` 的 `WAVESSHOP` 与 `MEDUSA`。
 6. **零修改 Medusa 源码**：全部 5 项能力均调用 Medusa v2.25.5 原生 Admin REST API（Secret API Key Basic Auth），直接复用 PR #131 发布的 `ghcr.io/3mol/medusa-dtc-starter:latest` 镜像（Storefront 已支持渲染 `fulfillments.labels[].tracking_number`）。
 7. **未匹配商品订单异常态自愈（替代直接进 DLT）**：`waves-order` 消费 `PlatformOrderReceived` 发现有未匹配/未上架/未绑定内部 SKU 的 `platformSku` 时，不直接抛错落入 DLT 导致运营看不到订单，而是落盘为 `ABNORMAL`（`SKU_UNMATCHED`）并经 Outbox 发布 **`SalesOrderSkuMissing`**；`waves-order-sync` 按 `(shopCode, platformSku)` 冷却防抖后按需补拉该商品；后续无论自动补拉上架还是运营手工绑定上架，**直接复用既有 `GoodsListingChanged` 事件**自动回填并批量解锁异常订单转正为 `PENDING`。
@@ -57,7 +57,7 @@ flowchart TB
         PM["sync-platform-medusa"]
         PA["sync-platform-amazon"]
         PK["sync-platform-mock"]
-        SPI["sync-spi<br/>5 大 SPI 接口 · Raw 文档 · Mapper · 异常分层"]
+        SPI["sync-spi<br/>5 大核心 SPI 接口 · Raw 文档 · 异常分层"]
         APP["sync-app<br/>调度 · 重放引擎 · REST · Outbox / DLT"]
         PG[("PostgreSQL 16 (waves_order_sync)<br/>JSONB 原始文档 · SKU 元数据索引 · 游标 · 台账")]
     end
@@ -183,7 +183,7 @@ flowchart TB
 - **`sync-platform-*`**：仅依赖 `sync-spi`、Spring HTTP Client（`RestClient` 或 `java.net.http.HttpClient`）及 Jackson。**严禁依赖 `waves-eventing`、`clients/*`、Spring Data JPA、Kafka 或任何 Waves 业务模块**。
   - 每个平台模块可独立单测（纯 Mock HTTP server / `MockRestServiceServer`），无需启动 Spring 上下文、DB 或 Kafka。
   - 未来新增 `sync-platform-shopify` / `sync-platform-ebay` 时，只需新增一个子模块并在 `sync-app/pom.xml` 引入依赖即可自动被 Spring 装配发现。
-- **`sync-app`**：作为唯一可运行服务入口（包含 `WavesOrderSyncApplication`、`application*.properties`、`OrderSyncNativeConfiguration`），通过 `List<Platform*Puller>`、`List<Platform*Pusher>` 与 `List<External*DocumentMapper>` 自动收集所有平台 Bean 并按 `(salesPlatform, shopCode)` 动态路由。**明确不包含 `waves-goods-client` 或任何 `clients/*` 依赖。**
+- **`sync-app`**：作为唯一可运行服务入口（包含 `WavesOrderSyncApplication`、`application*.properties`、`OrderSyncNativeConfiguration`），通过 `List<Platform*Puller>` 与 `List<Platform*Pusher>` 自动收集所有平台 Bean 并按 `(salesPlatform, shopCode)` 动态路由。**明确不包含 `waves-goods-client` 或任何 `clients/*` 依赖。**
 
 ### 2.3 CI、Docker、Native Image 与 JaCoCo 接线
 
@@ -216,25 +216,17 @@ classDiagram
 
     class PlatformProductPuller {
         <<interface>>
+        +Int mapperVersion
         +pullProducts(cursor, limit) ProductPullBatch
         +pullProductsBySkus(skus) List~RawExternalProduct~
-    }
-
-    class ExternalProductDocumentMapper {
-        <<interface>>
-        +Int mapperVersion
-        +map(shopCode, rawJson) List~ExternalProduct~
+        +mapDocument(shopCode, rawJson) List~ExternalProduct~
     }
 
     class PlatformOrderPuller {
         <<interface>>
-        +pullOrders(cursor, limit) OrderPullBatch
-    }
-
-    class ExternalOrderDocumentMapper {
-        <<interface>>
         +Int mapperVersion
-        +map(shopCode, rawJson) OrderMapResult
+        +pullOrders(cursor, limit) OrderPullBatch
+        +mapDocument(shopCode, rawJson) OrderMapResult
     }
 
     class PlatformTrackingPusher {
@@ -266,9 +258,7 @@ classDiagram
     }
 
     PlatformAdapterPort <|-- PlatformProductPuller
-    PlatformAdapterPort <|-- ExternalProductDocumentMapper
     PlatformAdapterPort <|-- PlatformOrderPuller
-    PlatformAdapterPort <|-- ExternalOrderDocumentMapper
     PlatformAdapterPort <|-- PlatformTrackingPusher
     PlatformAdapterPort <|-- PlatformInventoryPusher
     PlatformAdapterPort <|-- PlatformOrderCancelPusher
@@ -315,9 +305,11 @@ interface PlatformAdapterPort {
 
 > 说明：`Medusa*` 适配器覆写 `supports(platform, shopCode)` 为 `platform == SalesPlatform.INDEPENDENT && shopCode.equals(props.shopCode, ignoreCase = true)`。对于 `Mock*` 适配器，仅在无专属平台适配器命中且自身启用时作为兜底（与既有 `InventoryReportService` 策略一致）。
 
-### 3.2 获取数据（2 组 Inbound 接口：Raw Document + Mapper 两段分离）
+### 3.2 获取数据（2 个 Inbound 接口：内置 `mapDocument` 支持离线重放）
 
-#### 能力 1：获取商品（`PlatformProductPuller` + `ExternalProductDocumentMapper`）
+> **路由与测试约定**：`sync-app` 定时拉取时检查 `enabled && supports(platform, shopCode)`；离线重放（Replay）只需匹配 `supports(platform, shopCode)` 即可直接调用 `mapDocument(...)`（不依赖定时开关或网络连通）。平台模块内部仍可按需保留包级私有的纯函数解析 helper 以便轻量单测，但不作为 `sync-spi` 顶级接口暴露。
+
+#### 能力 1：获取商品（`PlatformProductPuller`）
 
 ```kotlin
 data class RawExternalProduct(
@@ -333,18 +325,6 @@ data class ProductPullBatch(
     val nextCursor: SyncCursor? = null,
     val hasMore: Boolean = false,
 )
-
-interface PlatformProductPuller : PlatformAdapterPort {
-    val shopCode: String
-    val adapterKey: String
-    fun pullProducts(cursor: SyncCursor?, limit: Int): ProductPullBatch
-
-    /**
-     * 按 platformSku 按需定向补拉（供消费 SalesOrderSkuMissing 时触发）。
-     * 默认返回空列表，不支持按 SKU 反查的平台可忽略。
-     */
-    fun pullProductsBySkus(skus: Set<String>): List<RawExternalProduct> = emptyList()
-}
 
 /** 规范化外部商品（按 Variant SKU 展开，1 个 Product 可映射 0..N 个 ExternalProduct） */
 data class ExternalProduct(
@@ -364,16 +344,27 @@ data class ExternalProduct(
     val updatedAt: Instant? = null,
 )
 
-/** 纯函数：从持久化在 PostgreSQL JSONB 中的原始文档解析规范商品，无 IO 副作用 */
-interface ExternalProductDocumentMapper : PlatformAdapterPort {
+interface PlatformProductPuller : PlatformAdapterPort {
+    val shopCode: String
+    val adapterKey: String
     val mapperVersion: Int
-    fun map(shopCode: String, rawPayloadJson: String): List<ExternalProduct>
+
+    fun pullProducts(cursor: SyncCursor?, limit: Int): ProductPullBatch
+
+    /**
+     * 按 platformSku 按需定向补拉（供消费 SalesOrderSkuMissing 时触发）。
+     * 默认返回空列表，不支持按 SKU 反查的平台可忽略。
+     */
+    fun pullProductsBySkus(skus: Set<String>): List<RawExternalProduct> = emptyList()
+
+    /** 纯函数：从持久化在 PostgreSQL JSONB 中的原始文档解析规范商品，无 IO 副作用，供在线与离线重放共用 */
+    fun mapDocument(shopCode: String, rawPayloadJson: String): List<ExternalProduct>
 }
 ```
 
-#### 能力 2：获取订单（`PlatformOrderPuller` + `ExternalOrderDocumentMapper`）
+#### 能力 2：获取订单（`PlatformOrderPuller`）
 
-演进自现有 `OrderSynchronizer`，将“拉取原始 JSON”与“业务映射”彻底分离：
+演进自现有 `OrderSynchronizer`，将拉取原始 JSON 与纯函数文档映射收敛在同一接口内：
 
 ```kotlin
 data class RawExternalOrder(
@@ -390,12 +381,6 @@ data class OrderPullBatch(
     val nextCursor: SyncCursor? = null,
     val hasMore: Boolean = false,
 )
-
-interface PlatformOrderPuller : PlatformAdapterPort {
-    val shopCode: String
-    val adapterKey: String
-    fun pullOrders(cursor: SyncCursor?, limit: Int): OrderPullBatch
-}
 
 data class ExternalOrderItem(
     val platformSku: String,
@@ -419,10 +404,15 @@ sealed interface OrderMapResult {
     data class Skipped(val reason: String) : OrderMapResult
 }
 
-/** 纯函数：支持从 JSONB 随时重放（例如未来扩展收货地址/税费/买家信息时只需升级 mapperVersion 并触发 Replay） */
-interface ExternalOrderDocumentMapper : PlatformAdapterPort {
+interface PlatformOrderPuller : PlatformAdapterPort {
+    val shopCode: String
+    val adapterKey: String
     val mapperVersion: Int
-    fun map(shopCode: String, rawPayloadJson: String): OrderMapResult
+
+    fun pullOrders(cursor: SyncCursor?, limit: Int): OrderPullBatch
+
+    /** 纯函数：支持从 JSONB 随时重放（例如未来扩展收货地址/税费/买家信息时只需升级 mapperVersion 并触发 Replay） */
+    fun mapDocument(shopCode: String, rawPayloadJson: String): OrderMapResult
 }
 ```
 
@@ -554,7 +544,7 @@ flowchart TB
         PULL["Platform*Puller<br/>拉取 Raw JSON"]
         DOC["1. Upsert JSONB 文档<br/>+ SKU 元数据索引"]
         CUR["2. 推进游标<br/>order_sync_cursor"]
-        MAP["3. 纯函数 Mapper 解析"]
+        MAP["3. puller.mapDocument 解析<br/>（单条 runCatching 容错）"]
         OUT["4. 写入 outbox_event"]
 
         API --> PULL --> DOC --> CUR --> MAP --> OUT
@@ -563,7 +553,7 @@ flowchart TB
     subgraph Replay["离线重放（改映射 / 补 SKU 后）"]
         RAPI["Replay API<br/>单条 / 条件批量"]
         READ["重读本地 JSONB 原文"]
-        RMAP["最新 Mapper 重解析"]
+        RMAP["puller.mapDocument 重解析"]
         ROUT["写入 outbox_event<br/>replay_count++"]
 
         RAPI --> READ --> RMAP --> ROUT
@@ -589,12 +579,14 @@ flowchart TB
     class ERP erp
 ```
 
+> **执行线程模型**：在线拉取**不另起第二套轮询线程**——调度线程拉回原始 JSON 后，在**同一个 PostgreSQL 本地事务**内顺序执行 1→2→3→4，提交后由 `waves-eventing` Transactional Outbox 在 `afterCommit` 立即发往 Kafka。单条 `puller.mapDocument(...)` 使用 `runCatching` 包裹，解析报错时仅该条记录为 `FAILED` + `last_error`（原文照常落库不丢失），绝不阻塞同批其它正常单。离线重放仅在人工/批量触发 Replay API 时单独复用第 3→4 步。
+
 **文档状态机（`projection_status`）**：
 
 - `RAW_SAVED`：原始 JSON 已落库，尚未执行映射投递（如异常中断恢复前）。
 - `PUBLISHED`：已成功映射并写入 `outbox_event` 投递至 Kafka（记录 `target_event_id`、`mapped_code` 与 `mapper_version`）。
 - `SKIPPED`：按业务规则主动跳过（例如取消态订单、未付款态订单、无 SKU 的草稿商品），保留 `last_error` 说明原因，**原文完整保留**——日后若调整过滤条件（如允许某支付态），直接批量重放即可补录。
-- `FAILED`：映射阶段抛错（如 JSON 结构变更导致解析失败），原文保留，修复 Mapper 后一键重放恢复。
+- `FAILED`：映射阶段抛错（如 JSON 结构变更导致解析失败），原文保留，修复解析逻辑后一键重放恢复。
 
 **变更检测（`payload_hash`）**：
 
@@ -641,7 +633,7 @@ waves.eventing.outbox.enabled=true
 
 为了在可售库存上报时避免每次都先调用第三方 `GET` 反查内部 ID（节省 API 配额、降低 `429` 限流风险且服务重启无需预热）：
 
-- 商品同步落盘 `external_product_document.raw_payload (JSONB)` 的同时，纯函数 `ExternalProductDocumentMapper` 从原文提取每个 Variant SKU 的第三方库存标识（`externalInventoryMetaJson`），同事务 Upsert 至轻量索引表 **`external_product_sku_index`**（唯一键 `(shop_code, platform_sku)`，`inventory_sync_meta JSONB NOT NULL`）。
+- 商品同步落盘 `external_product_document.raw_payload (JSONB)` 的同时，`PlatformProductPuller.mapDocument(...)` 从原文提取每个 Variant SKU 的第三方库存标识（`externalInventoryMetaJson`），同事务 Upsert 至轻量索引表 **`external_product_sku_index`**（唯一键 `(shop_code, platform_sku)`，`inventory_sync_meta JSONB NOT NULL`）。
 - **跨平台通用字段示例**：
   - Medusa v2：`{"inventory_item_id": "iitem_...", "location_id": "sloc_..."}`
   - Shopify：`{"inventory_item_id": "gid://shopify/InventoryItem/...", "location_id": "gid://shopify/Location/..."}`
@@ -749,7 +741,7 @@ waves.eventing.outbox.enabled=true
 #### C. `waves-order` 发布 `SalesOrderCancelled`（防回环保护）
 
 - 在 `SalesOrderService.cancel` 确认无 `SHIPPED` 履约单、完成级联释放锁库并将状态置为 `CANCELLED` 后，同事务经 Outbox 发布 `SalesOrderCancelled`。
-- **防回环保护**：`MedusaOrderDocumentMapper` 继承既有 PR #131 规则——遇到外部 `status == "canceled"` 的订单直接标为 `SKIPPED`（原文仍保留在 PG `JSONB` 中备查），不会反向重拉为新销售订单。
+- **防回环保护**：`MedusaOrderPuller.mapDocument` 继承既有 PR #131 规则——遇到外部 `status == "canceled"` 的订单直接标为 `SKIPPED`（原文仍保留在 PG `JSONB` 中备查），不会反向重拉为新销售订单。
 
 #### D. 未匹配商品异常订单闭环（`ABNORMAL` + `SalesOrderSkuMissing` + 复用 `GoodsListingChanged`）
 
@@ -805,10 +797,12 @@ classDiagram
         <<PlatformProductPuller>>
         +pullProducts()
         +pullProductsBySkus()
+        +mapDocument()
     }
     class MedusaOrderPuller {
         <<PlatformOrderPuller>>
         +pullOrders()
+        +mapDocument()
     }
     class MedusaTrackingPusher {
         <<PlatformTrackingPusher>>
@@ -821,14 +815,6 @@ classDiagram
     class MedusaOrderCancelPusher {
         <<PlatformOrderCancelPusher>>
         +pushOrderCancel()
-    }
-    class MedusaProductDocumentMapper {
-        <<ExternalProductDocumentMapper>>
-        +map()
-    }
-    class MedusaOrderDocumentMapper {
-        <<ExternalOrderDocumentMapper>>
-        +map()
     }
 
     class MedusaAdminClient {
@@ -855,10 +841,12 @@ classDiagram
     MedusaAdminClient <|.. RestClientMedusaAdminClient
 ```
 
+*注：与 `sync-spi` 的 5 个能力接口严格 1:1 对应；`sync-platform-medusa` 模块内部仍可将 JSON 解析逻辑委托给包级私有的纯函数 helper，方便无 IO 单元测试。*
+
 | 能力 | SPI 接口实现 | Medusa v2 Admin REST API | 关键实现与幂等策略 |
 |---|---|---|---|
-| **① 获取商品** | `MedusaProductPuller` + `MedusaProductDocumentMapper` | `GET /admin/products?fields=id,title,status,updated_at,*variants,*variants.prices,*variants.inventory_items,*variants.inventory_items.inventory,*variants.inventory_items.inventory.location_levels&order=updated_at&updated_at[gte]=...&limit=...&offset=...` | 按 `updated_at` 增量拉取（同时支持 `pullProductsBySkus` 按需补拉）；原始 JSON 存 `external_product_document`，同时提取 `inventory_item_id` 与 `location_id` 写入 `external_product_sku_index.inventory_sync_meta (JSONB)`；独立游标 `medusa:products:<shopCode>` |
-| **② 获取订单** | `MedusaOrderPuller` + `MedusaOrderDocumentMapper` | `GET /admin/orders?fields=id,display_id,status,payment_status,currency_code,created_at,updated_at,*items&order=created_at&created_at[gte]=...&limit=...&offset=...` | 迁移 PR #131 实现；原文全量存 `external_order_document`（`JSONB`）；取消态或非允许支付态（默认 `authorized`/`captured`/`partially_captured`）记 `SKIPPED` 但原文不丢；独立游标 `medusa:orders:<shopCode>` |
+| **① 获取商品** | `MedusaProductPuller` | `GET /admin/products?fields=id,title,status,updated_at,*variants,*variants.prices,*variants.inventory_items,*variants.inventory_items.inventory,*variants.inventory_items.inventory.location_levels&order=updated_at&updated_at[gte]=...&limit=...&offset=...` | 按 `updated_at` 增量拉取（同时支持 `pullProductsBySkus` 按需补拉）；原始 JSON 存 `external_product_document`，同时提取 `inventory_item_id` 与 `location_id` 写入 `external_product_sku_index.inventory_sync_meta (JSONB)`；独立游标 `medusa:products:<shopCode>` |
+| **② 获取订单** | `MedusaOrderPuller` | `GET /admin/orders?fields=id,display_id,status,payment_status,currency_code,created_at,updated_at,*items&order=created_at&created_at[gte]=...&limit=...&offset=...` | 迁移 PR #131 实现；原文全量存 `external_order_document`（`JSONB`）；取消态或非允许支付态（默认 `authorized`/`captured`/`partially_captured`）记 `SKIPPED` 但原文不丢；独立游标 `medusa:orders:<shopCode>` |
 | **③ 上报物流跟踪号** | `MedusaTrackingPusher` | ① `GET /admin/orders/{id}?fields=id,status,fulfillment_status,*items,*fulfillments,*fulfillments.items,*fulfillments.labels`<br/>② `POST /admin/orders/{id}/fulfillments`<br/>③ `POST /admin/orders/{id}/fulfillments/{ful_id}/shipments` | **两步协议 + 双重幂等**：创建 Fulfillment 时写入 `metadata: { waves_package_code, waves_shipment_code, waves_sales_order_code }`；Shipment 步骤写入 `labels: [{ tracking_number, tracking_url?, label_url: "" }]`。重放/超时恢复时优先复用本地 `external_fulfillment_id` 或反查远端 `metadata.waves_package_code`，**绝不重复创建 Fulfillment**；已含同 `tracking_number` 且 `shipped_at != null` 时直接幂等返回 `SHIPPED` |
 | **④ 上报可售库存** | `MedusaInventoryPusher` | **热路径（单次 POST）**：`POST /admin/inventory-items/{id}/location-levels/{loc_id}`（无 level 则 `POST .../location-levels`）<br/>**冷路径自愈**：`GET /admin/stock-locations` + `GET /admin/inventory-items?sku={platformSku}` | 直接使用本地 `external_product_sku_index.inventory_sync_meta` 中的 `inventory_item_id` 与 `location_id` **零额外 GET 直推**；若本地缺失或 POST 返回 `404` 则回源 GET 一次并回写索引重试；SKU 在 Medusa 不存在抛 `PlatformPermanentException` |
 | **⑤ 取消订单** | `MedusaOrderCancelPusher` | ① `GET /admin/orders/{id}?fields=id,status,fulfillment_status,*fulfillments`<br/>② `POST /admin/orders/{id}/cancel` | 若已为 `canceled`，幂等返回 `alreadyCancelled = true`；若已存在已发货 Fulfillment（`shipped_at != null`），抛 `PlatformPermanentException` 交由人工介入；否则执行取消 |
