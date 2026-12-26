@@ -34,10 +34,7 @@ services:
       - medusa_network
 
   medusa:
-    image: waves-medusa:local
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ${MEDUSA_IMAGE:-ghcr.io/3mol/waves-medusa:latest}
     container_name: waves-medusa-backend
     restart: unless-stopped
     depends_on:
@@ -49,18 +46,17 @@ services:
       - "9000:9000"
       - "5173:5173"
     environment:
-      - NODE_ENV=development
-      - DATABASE_URL=postgres://postgres:postgres@postgres:5432/medusa-store
-      - REDIS_URL=redis://redis:6379
-      - MEDUSA_ADMIN_EMAIL=admin@medusa.local
-      - MEDUSA_ADMIN_PASSWORD=supersecret
-    env_file:
-      - ./src/apps/backend/.env
+      NODE_ENV: development
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/medusa-store
+      REDIS_URL: redis://redis:6379
+      STORE_CORS: http://localhost:8000,https://docs.medusajs.com
+      ADMIN_CORS: http://localhost:5173,http://localhost:9000,https://docs.medusajs.com
+      AUTH_CORS: http://localhost:5173,http://localhost:9000,https://docs.medusajs.com
+      JWT_SECRET: ${MEDUSA_JWT_SECRET:-supersecret}
+      COOKIE_SECRET: ${MEDUSA_COOKIE_SECRET:-supersecret}
+      MEDUSA_ADMIN_EMAIL: ${MEDUSA_ADMIN_EMAIL:-admin@medusa.local}
+      MEDUSA_ADMIN_PASSWORD: ${MEDUSA_ADMIN_PASSWORD:-supersecret}
     volumes:
-      - ./src:/server
-      - /server/node_modules
-      - /server/apps/backend/node_modules
-      - /server/apps/storefront/node_modules
       - medusa_shared:/shared
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9000/health >/dev/null 2>&1 || exit 1"]
@@ -72,7 +68,7 @@ services:
       - medusa_network
 
   storefront:
-    image: waves-medusa:local
+    image: ${MEDUSA_IMAGE:-ghcr.io/3mol/waves-medusa:latest}
     container_name: waves-medusa-storefront
     restart: unless-stopped
     depends_on:
@@ -81,17 +77,13 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - MEDUSA_BACKEND_URL=http://medusa:9000
-      - NEXT_PUBLIC_MEDUSA_BACKEND_URL=http://localhost:9000
-      - HOSTNAME=0.0.0.0
-    env_file:
-      - ./src/apps/storefront/.env
+      NODE_ENV: development
+      MEDUSA_BACKEND_URL: http://medusa:9000
+      NEXT_PUBLIC_MEDUSA_BACKEND_URL: http://localhost:9000
+      NEXT_PUBLIC_BASE_URL: http://localhost:8000
+      NEXT_PUBLIC_DEFAULT_REGION: dk
+      HOSTNAME: 0.0.0.0
     volumes:
-      - ./src:/server
-      - /server/node_modules
-      - /server/apps/backend/node_modules
-      - /server/apps/storefront/node_modules
-      - /server/apps/storefront/.next
       - medusa_shared:/shared
     entrypoint: ["/usr/local/bin/medusa-start-storefront.sh"]
     healthcheck:
