@@ -1,12 +1,26 @@
 import {
+  type BatchReplayPayload,
+  type ExternalDocumentFilters,
   getSyncStatus,
+  listExternalOrders,
+  listExternalProducts,
+  listFulfillmentWritebacks,
   listInventoryReportRecords,
   listInventoryReportStates,
   listMockPlatformStocks,
+  listOrderCancels,
+  listSyncCapabilities,
+  replayExternalOrder,
+  replayExternalOrdersBatch,
+  replayExternalProduct,
+  replayExternalProductsBatch,
+  retryFulfillmentWriteback,
+  retryOrderCancel,
   triggerPlatformSync,
+  triggerProductSync,
 } from "@/lib/api/sync"
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
-import type { InventoryReportStatus, SalesPlatform } from "@/lib/schemas/sync"
+import type { InventoryReportStatus, SalesPlatform, WritebackStatus } from "@/lib/schemas/sync"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 export function useSyncStatus(autoRefresh = true) {
@@ -17,6 +31,13 @@ export function useSyncStatus(autoRefresh = true) {
   })
 }
 
+export function useSyncCapabilities() {
+  return useQuery({
+    queryKey: ["order-sync", "capabilities"],
+    queryFn: () => listSyncCapabilities(),
+  })
+}
+
 export function useTriggerPlatformSync() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -24,8 +45,153 @@ export function useTriggerPlatformSync() {
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["order-sync", "status"] }),
+        queryClient.invalidateQueries({ queryKey: ["order-sync", "external-orders"] }),
         queryClient.invalidateQueries({ queryKey: ["sales-order"] }),
       ])
+    },
+  })
+}
+
+export function useTriggerProductSync() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => triggerProductSync(),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["order-sync", "external-products"] }),
+        queryClient.invalidateQueries({ queryKey: ["goods"] }),
+      ])
+    },
+  })
+}
+
+export function useExternalOrders(
+  page: number,
+  size: number,
+  filters: ExternalDocumentFilters,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["order-sync", "external-orders", { page, size, ...filters }],
+    queryFn: () => listExternalOrders(page, size, filters),
+    enabled,
+  })
+}
+
+export function useReplayExternalOrder() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, forceReplay = true }: { id: number; forceReplay?: boolean }) =>
+      replayExternalOrder(id, forceReplay),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["order-sync", "external-orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["sales-order"] }),
+      ])
+    },
+  })
+}
+
+export function useReplayExternalOrdersBatch() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: BatchReplayPayload) => replayExternalOrdersBatch(payload),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["order-sync", "external-orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["sales-order"] }),
+      ])
+    },
+  })
+}
+
+export function useExternalProducts(
+  page: number,
+  size: number,
+  filters: ExternalDocumentFilters,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["order-sync", "external-products", { page, size, ...filters }],
+    queryFn: () => listExternalProducts(page, size, filters),
+    enabled,
+  })
+}
+
+export function useReplayExternalProduct() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, forceReplay = true }: { id: number; forceReplay?: boolean }) =>
+      replayExternalProduct(id, forceReplay),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["order-sync", "external-products"] }),
+        queryClient.invalidateQueries({ queryKey: ["goods"] }),
+      ])
+    },
+  })
+}
+
+export function useReplayExternalProductsBatch() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: BatchReplayPayload) => replayExternalProductsBatch(payload),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["order-sync", "external-products"] }),
+        queryClient.invalidateQueries({ queryKey: ["goods"] }),
+      ])
+    },
+  })
+}
+
+export function useFulfillmentWritebacks(
+  page: number,
+  size: number,
+  filters: {
+    shopCode?: string
+    status?: WritebackStatus
+    packageCode?: string
+    salesOrderCode?: string
+  },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["order-sync", "fulfillment-writebacks", { page, size, ...filters }],
+    queryFn: () => listFulfillmentWritebacks(page, size, filters),
+    enabled,
+  })
+}
+
+export function useRetryFulfillmentWriteback() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (packageCode: string) => retryFulfillmentWriteback(packageCode),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["order-sync", "fulfillment-writebacks"] })
+    },
+  })
+}
+
+export function useOrderCancels(
+  page: number,
+  size: number,
+  filters: { shopCode?: string; status?: WritebackStatus; salesOrderCode?: string },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["order-sync", "order-cancels", { page, size, ...filters }],
+    queryFn: () => listOrderCancels(page, size, filters),
+    enabled,
+  })
+}
+
+export function useRetryOrderCancel() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (salesOrderCode: string) => retryOrderCancel(salesOrderCode),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["order-sync", "order-cancels"] })
     },
   })
 }

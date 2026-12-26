@@ -143,6 +143,14 @@
 - **`waves-stats` + 首页看板**（端口 8089 预留）：消费 `PlatformOrderReceived`、`ShipmentCompleted`、`SalesOrderReceivableRequested`、`TransferCompleted`、采购入库/退货等既有事件，构建 SKU 销量、平台业绩、履约时效看板（规划 `/api/stats/*`）。
 - **真实平台同步**：接入 Amazon SP-API 或 Shopify，替换 `waves-order-sync` 占位拉单与可售库存上报适配器，补齐限流、游标断点与去重。
 
+### 5. 外部渠道集成中枢与 Medusa v2 全闭环（✅ 第 5 站 5-PR 代码已完成，PR #134–#138）
+
+- [x] **Step 1（PR #134）**：`waves-order-sync` 拆分为 `sync-spi`（5 接口收敛）/`sync-platform-medusa`/`sync-platform-mock`/`sync-platform-amazon`/`sync-app`；移除 `waves-goods-client` Feign 依赖，启用 Transactional Outbox 与 `local_goods_listing` 只读镜像（`V3`）。
+- [x] **Step 2（PR #135）**：PG `JSONB` 原始文档留存（`external_order_document` / `external_product_document` / `external_product_sku_index`，`V4`）与单/批量 Replay API；`MedusaProductPuller` / `MedusaOrderPuller`、`waves-goods` 幂等 Upsert Consumer + `PlatformProductSynced-dlt`；`waves-order` `ABNORMAL(SKU_UNMATCHED)` + `SalesOrderSkuMissing`（60s 冷却防抖按需补拉）+ `GoodsListingChanged` 自动解锁与 `retry-match`。
+- [x] **Step 3（PR #136）**：退役 `InventoryReporter` 统一至 `PlatformInventoryPusher` 并按 `(salesPlatform, shopCode)` 双维度隔离路由；实现 `MedusaInventoryPusher`（`DIRECT_STOCKED` 热路径零 GET 直推、缺失/`404` 冷路径自愈回写、`ALIGN_AVAILABLE`）。
+- [x] **Step 4（PR #137）**：`waves-common` 新增 `SalesPackageHandedOver` / `SalesOrderCancelled`；`waves-order` 在 `PackageService.handover` 与 `SalesOrderService.cancel` 经 Outbox 发布；`V5` 落地回写台账；实现 `MedusaTrackingPusher`（两步协议 + 双重幂等断点续传）与 `MedusaOrderCancelPusher` 及重试 API。
+- [x] **Step 5（本 PR）**：`/api/sync/capabilities` 补齐适配器 `shopCode`；前端 `/orders/sync` 升级为 5-Tab 渠道集成中枢控制台（含 JSON 原始报文预览抽屉、重放与回写重试）、销售订单详情页补齐 `ABNORMAL` 提示与「重新匹配商品」按钮、更新 `/ops/events` 服务清单与 `deploy/medusa/README.md`；`waves-demo` `verify-chain` 参数缺失问题已登记为 GitHub Issue [#139](https://github.com/3mol/waves-projects/issues/139)。
+
 ## 七、阶段 4：运维基线与部署加固（后置，随业务演进逐步完善）
 
 > 原阶段 1.3 后置至此：不阻塞阶段 2 质量建设与阶段 3 业务增量，在业务开发与实际部署过程中按需分批完善。

@@ -93,6 +93,11 @@ describe("ops schemas and helpers", () => {
     expect(outboxMap["waves-goods"]).toContain("GoodsListingChanged")
     expect(outboxMap["waves-inventory"]).toContain("InventoryAvailableChanged")
     expect(outboxMap["waves-inventory"]).toContain("SellableInventoryReportRequested")
+    expect(outboxMap["waves-order"]).toContain("SalesPackageHandedOver")
+    expect(outboxMap["waves-order"]).toContain("SalesOrderCancelled")
+    expect(outboxMap["waves-order"]).toContain("SalesOrderSkuMissing")
+    expect(outboxMap["waves-order-sync"]).toContain("PlatformOrderReceived")
+    expect(outboxMap["waves-order-sync"]).toContain("PlatformProductSynced")
 
     const dltMap = Object.fromEntries(DLT_OPS_SERVICES.map((s) => [s.code, s.topics]))
     expect(dltMap["waves-inventory"]).toEqual([
@@ -103,7 +108,15 @@ describe("ops schemas and helpers", () => {
       "PurchaseCostAdjusted",
     ])
     expect(dltMap["waves-settlement"]).toContain("SettlementAdjustmentRequested")
-    expect(dltMap["waves-order-sync"]).toEqual(["SellableInventoryReportRequested"])
+    expect(dltMap["waves-goods"]).toEqual(["PlatformProductSynced"])
+    expect(dltMap["waves-order"]).toContain("GoodsListingChanged")
+    expect(dltMap["waves-order-sync"]).toEqual([
+      "SellableInventoryReportRequested",
+      "SalesPackageHandedOver",
+      "SalesOrderCancelled",
+      "GoodsListingChanged",
+      "SalesOrderSkuMissing",
+    ])
     expect(dltMap["waves-stats"]).toHaveLength(9)
     expect(dltMap["waves-stats"]).not.toContain("PurchaseCostAdjusted")
   })
