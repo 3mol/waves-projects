@@ -1,0 +1,412 @@
+import type {
+  PrecheckChannelSnapshot,
+  PublishChannelConfigDto,
+  PublishOptionDto,
+  PublishValidationIssue,
+  PublishVariantDto,
+  SaveSpuListingRequest,
+} from "@/lib/schemas/spu-publish"
+import type { PublishMetadataResponse } from "@/lib/schemas/sync"
+
+export const HANDLE_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+export const HTTP_URL_REGEX = /^https?:\/\/.+/i
+export const DEFAULT_REGION_CURRENCIES = ["USD", "EUR"] as const
+
+export function generateSlugHandle(shopCode: string, spuCode: string): string {
+  const raw = `waves-${shopCode}-${spuCode}`.toLowerCase()
+  const normalized = raw
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+  return normalized || "waves-product"
+}
+
+export function getRegionCurrencies(
+  metadata: PublishMetadataResponse | null | undefined,
+): string[] {
+  const fromMeta = (metadata?.supportedCurrencies ?? [])
+    .map((c) => c.trim().toUpperCase())
+    .filter((c) => c.length > 0)
+  if (fromMeta.length > 0) {
+    return Array.from(new Set(fromMeta))
+  }
+  return [...DEFAULT_REGION_CURRENCIES]
+}
+
+export function buildChannelSnapshot(
+  metadata: PublishMetadataResponse | null | undefined,
+  sellableStockBySku: Record<string, number>,
+): PrecheckChannelSnapshot {
+  const enabledSalesChannelIds = (metadata?.salesChannels ?? [])
+    .filter((c) => !c.disabled)
+    .map((c) => c.id)
+  const validShippingProfileIds = (metadata?.shippingProfiles ?? []).map((p) => p.id)
+  const regionCurrencyCodes = getRegionCurrencies(metadata)
+
+  return {
+    reachable: metadata?.reachable ?? false,
+    adapterEnabled: metadata?.adapterEnabled ?? false,
+    enabledSalesChannelIds,
+    validShippingProfileIds,
+    regionCurrencyCodes,
+    sellableStockBySku,
+  }
+}
+
+export function applyDefaultChannelConfig(
+  config: PublishChannelConfigDto,
+  metadata: PublishMetadataResponse | null | undefined,
+): { config: PublishChannelConfigDto; changed: boolean } {
+  if (!metadata || !metadata.reachable) {
+    return { config, changed: false }
+  }
+  let changed = false
+  let salesChannelIds = config.salesChannelIds
+  let shippingProfileId = config.shippingProfileId
+
+  if (salesChannelIds.length === 0) {
+    const firstEnabled = metadata.salesChannels.find((c) => !c.disabled)
+    if (firstEnabled) {
+      salesChannelIds = [firstEnabled.id]
+      changed = true
+    }
+  }
+
+  if (!shippingProfileId?.trim()) {
+    const defaultProfile =
+      metadata.shippingProfiles.find((p) => p.type?.toLowerCase() === "default") ??
+      metadata.shippingProfiles[0]
+    if (defaultProfile) {
+      shippingProfileId = defaultProfile.id
+      changed = true
+    }
+  }
+
+  return changed
+    ? { config: { ...config, salesChannelIds, shippingProfileId }, changed }
+    : { config, changed: false }
+}
+
+export function applyBatchFillPrices(
+  variants: PublishVariantDto[],
+  basePriceBySku: Record<string, number>,
+  currencyCode: string,
+  rate = 1,
+): PublishVariantDto[] {
+  const normCurrency = currencyCode.trim().toLowerCase()
+  return variants.map((v) => {
+    if (!v.selected) return v
+    const base = basePriceBySku[v.skuCode]
+    if (base == null || Number.isNaN(base) || base < 0) return v
+    const nextAmount = Number((base * rate).toFixed(2))
+    const exists = v.prices.some((p) => p.currencyCode.trim().toLowerCase() === normCurrency)
+    const nextPrices = exists
+      ? v.prices.map((p) =>
+          p.currencyCode.trim().toLowerCase() === normCurrency ? { ...p, amount: nextAmount } : p,
+        )
+      : [...v.prices, { currencyCode: normCurrency, amount: nextAmount }]
+    return { ...v, prices: nextPrices }
+  })
+}
+
+export function getVariantPrice(variant: PublishVariantDto, currencyCode: string): string {
+  const target = currencyCode.trim().toLowerCase()
+  const hit = variant.prices.find((p) => p.currencyCode.trim().toLowerCase() === target)
+  if (!hit || hit.amount === "" || hit.amount == null) return ""
+  return String(hit.amount)
+}
+
+export function setVariantPrice(
+  variant: PublishVariantDto,
+  currencyCode: string,
+  rawValue: string,
+): PublishVariantDto {
+  const target = currencyCode.trim().toLowerCase()
+  const trimmed = rawValue.trim()
+  const filtered = variant.prices.filter((p) => p.currencyCode.trim().toLowerCase() !== target)
+  if (!trimmed) {
+    return { ...variant, prices: filtered }
+  }
+  const parsed = Number(trimmed)
+  const amount = Number.isNaN(parsed) ? trimmed : parsed
+  return { ...variant, prices: [...filtered, { currencyCode: target, amount }] }
+}
+
+export function deriveOptionSummary(options: PublishOptionDto[]): PublishOptionDto[] {
+  return options
+    .map((opt) => ({
+      title: opt.title.trim(),
+      values: Array.from(new Set(opt.values.map((v) => v.trim()).filter((v) => v.length > 0))),
+    }))
+    .filter((opt) => opt.title.length > 0 && opt.values.length > 0)
+}
+
+export function computeLocalPrecheck(
+  draft: SaveSpuListingRequest,
+  shopCode: string,
+  metadata: PublishMetadataResponse | null | undefined,
+  sellableStockBySku: Record<string, number>,
+): PublishValidationIssue[] {
+  const issues: PublishValidationIssue[] = []
+  const trimmedTitle = draft.title.trim()
+  if (!trimmedTitle) {
+    issues.push({
+      code: "TITLE_REQUIRED",
+      severity: "ERROR",
+      scope: "SPU",
+      fieldPath: "title",
+      targetCode: null,
+      title: "未填写商品标题",
+      message: "请填写标题后再发布",
+    })
+  } else if (trimmedTitle.length > 200) {
+    issues.push({
+      code: "TITLE_TOO_LONG",
+      severity: "ERROR",
+      scope: "SPU",
+      fieldPath: "title",
+      targetCode: null,
+      title: "商品标题过长",
+      message: "最多支持 200 个字符",
+    })
+  }
+
+  if (!HANDLE_REGEX.test(draft.handle.trim())) {
+    issues.push({
+      code: "HANDLE_INVALID",
+      severity: "ERROR",
+      scope: "SPU",
+      fieldPath: "handle",
+      targetCode: null,
+      title: "链接标识格式无效",
+      message: "仅支持小写字母、数字和 -",
+    })
+  }
+
+  draft.imageUrls.forEach((url, idx) => {
+    if (!HTTP_URL_REGEX.test(url.trim())) {
+      issues.push({
+        code: "IMAGE_URL_INVALID",
+        severity: "ERROR",
+        scope: "IMAGES",
+        fieldPath: `imageUrls[${idx}]`,
+        targetCode: null,
+        title: `第 ${idx + 1} 张图片地址无效`,
+        message: "需为 http(s):// 链接",
+      })
+    }
+  })
+
+  if (metadata && (!metadata.adapterEnabled || !metadata.reachable)) {
+    issues.push({
+      code: "CHANNEL_READY",
+      severity: "ERROR",
+      scope: "CHANNEL_CONFIG",
+      fieldPath: "shopCode",
+      targetCode: shopCode,
+      title: metadata.adapterEnabled ? "无法连接目标店铺" : "店铺未启用刊登",
+      message: metadata.errorMessage ?? "请检查目标店铺网络与密钥配置",
+    })
+  }
+
+  const enabledChannelIds = new Set(
+    (metadata?.salesChannels ?? []).filter((c) => !c.disabled).map((c) => c.id),
+  )
+  const hasValidChannel =
+    draft.channelConfig.salesChannelIds.length > 0 &&
+    (enabledChannelIds.size === 0 ||
+      draft.channelConfig.salesChannelIds.every((id) => enabledChannelIds.has(id)))
+  if (!hasValidChannel) {
+    issues.push({
+      code: "SALES_CHANNEL_REQUIRED",
+      severity: "ERROR",
+      scope: "CHANNEL_CONFIG",
+      fieldPath: "channelConfig.salesChannelIds",
+      targetCode: shopCode,
+      title: "未选择销售渠道",
+      message: "前台将无法展示此商品",
+    })
+  }
+
+  const validProfileIds = new Set((metadata?.shippingProfiles ?? []).map((p) => p.id))
+  const shippingProfileId = draft.channelConfig.shippingProfileId?.trim() ?? ""
+  if (!shippingProfileId || (validProfileIds.size > 0 && !validProfileIds.has(shippingProfileId))) {
+    issues.push({
+      code: "SHIPPING_PROFILE_REQUIRED",
+      severity: "ERROR",
+      scope: "CHANNEL_CONFIG",
+      fieldPath: "channelConfig.shippingProfileId",
+      targetCode: shopCode,
+      title: "未选择运费方案",
+      message: "买家结账无法匹配物流",
+    })
+  }
+
+  const selectedVariants = draft.variants.filter((v) => v.selected)
+  if (selectedVariants.length === 0) {
+    issues.push({
+      code: "VARIANTS_EMPTY",
+      severity: "ERROR",
+      scope: "VARIANT",
+      fieldPath: "variants",
+      targetCode: null,
+      title: "未勾选 SKU",
+      message: "至少选择 1 个变体",
+    })
+    return issues
+  }
+
+  const regionCurrencies = getRegionCurrencies(metadata)
+  const regionCurrencySet = new Set(regionCurrencies.map((c) => c.toLowerCase()))
+  const currencyLabel = regionCurrencies.join(" 和 ")
+  const optionTitles = draft.options.map((o) => o.title.trim()).filter(Boolean)
+  const seenSkus = new Set<string>()
+  const seenCombos = new Map<string, string>()
+
+  for (const variant of selectedVariants) {
+    const idx = draft.variants.findIndex((item) => item.skuCode === variant.skuCode)
+    const platformSku = variant.platformSku.trim()
+    if (!platformSku) {
+      issues.push({
+        code: "PLATFORM_SKU_REQUIRED",
+        severity: "ERROR",
+        scope: "VARIANT",
+        fieldPath: `variants[${idx}].platformSku`,
+        targetCode: variant.skuCode,
+        title: `${variant.skuCode} 缺少平台 SKU`,
+        message: "请填写平台 SKU 编码",
+      })
+    } else if (seenSkus.has(platformSku)) {
+      issues.push({
+        code: "PLATFORM_SKU_DUPLICATE",
+        severity: "ERROR",
+        scope: "VARIANT",
+        fieldPath: `variants[${idx}].platformSku`,
+        targetCode: variant.skuCode,
+        title: `平台 SKU 重复：${platformSku}`,
+        message: "同一商品内平台 SKU 不可重复",
+      })
+    } else {
+      seenSkus.add(platformSku)
+    }
+
+    if (optionTitles.length > 0) {
+      const missingOpt = optionTitles.find((t) => !variant.options[t]?.trim())
+      if (missingOpt) {
+        issues.push({
+          code: "VARIANT_OPTION_MISSING",
+          severity: "ERROR",
+          scope: "VARIANT",
+          fieldPath: `variants[${idx}].options`,
+          targetCode: variant.skuCode,
+          title: `${variant.skuCode} 缺少规格值`,
+          message: `请补全「${missingOpt}」`,
+        })
+      } else {
+        const comboKey = optionTitles.map((t) => `${t}=${variant.options[t]?.trim()}`).join("|")
+        const existed = seenCombos.get(comboKey)
+        if (existed) {
+          issues.push({
+            code: "VARIANT_OPTION_DUPLICATE",
+            severity: "ERROR",
+            scope: "VARIANT",
+            fieldPath: `variants[${idx}].options`,
+            targetCode: variant.skuCode,
+            title: `${variant.skuCode} 规格组合重复`,
+            message: `与 ${existed} 的规格组合相同`,
+          })
+        } else {
+          seenCombos.set(comboKey, variant.skuCode)
+        }
+      }
+    }
+
+    const negativePrice = variant.prices.find((p) => {
+      const num = Number(p.amount)
+      return Number.isNaN(num) || num < 0
+    })
+    if (negativePrice) {
+      issues.push({
+        code: "PRICE_INVALID",
+        severity: "ERROR",
+        scope: "VARIANT",
+        fieldPath: `variants[${idx}].prices`,
+        targetCode: variant.skuCode,
+        title: `${variant.skuCode} 售价无效`,
+        message: "请输入大于等于 0 的数值",
+      })
+    }
+
+    const hasValidRegionPrice = variant.prices.some((p) => {
+      const num = Number(p.amount)
+      return (
+        regionCurrencySet.has(p.currencyCode.trim().toLowerCase()) && !Number.isNaN(num) && num >= 0
+      )
+    })
+    if (!hasValidRegionPrice) {
+      issues.push({
+        code: "PRICE_CURRENCY_REQUIRED",
+        severity: "ERROR",
+        scope: "VARIANT",
+        fieldPath: `variants[${idx}].prices`,
+        targetCode: variant.skuCode,
+        title: `${variant.skuCode} 缺少售价`,
+        message: `${currencyLabel} 至少填一个`,
+      })
+    }
+
+    const stock = sellableStockBySku[variant.skuCode]
+    if (stock === 0) {
+      issues.push({
+        code: "SELLABLE_STOCK_ZERO",
+        severity: "WARNING",
+        scope: "VARIANT",
+        fieldPath: `variants[${idx}]`,
+        targetCode: variant.skuCode,
+        title: `${variant.skuCode} 当前缺货`,
+        message: "前台将显示缺货",
+      })
+    }
+  }
+
+  return issues
+}
+
+export function mergeIssues(
+  localIssues: PublishValidationIssue[],
+  serverIssues: PublishValidationIssue[],
+): PublishValidationIssue[] {
+  const result: PublishValidationIssue[] = []
+  const seen = new Set<string>()
+  for (const item of [...localIssues, ...serverIssues]) {
+    const key = `${item.code}|${item.fieldPath}|${item.targetCode ?? ""}`
+    if (!seen.has(key)) {
+      seen.add(key)
+      result.push(item)
+    }
+  }
+  return result
+}
+
+/**
+ * 纯前端定位映射：将后端语义 `fieldPath` / `targetCode` 转为工作台本地表单元素 ID。
+ */
+export function resolveIssueAnchorId(issue: PublishValidationIssue): string {
+  if (issue.scope === "SPU") {
+    if (issue.fieldPath.startsWith("handle")) return "field-handle"
+    if (issue.fieldPath.startsWith("description")) return "field-description"
+    return "field-title"
+  }
+  if (issue.scope === "IMAGES") {
+    return "field-images"
+  }
+  if (issue.scope === "CHANNEL_CONFIG") {
+    if (issue.fieldPath.includes("shippingProfile")) return "field-shipping-profile"
+    if (issue.fieldPath.includes("salesChannel")) return "field-sales-channels"
+    return "field-channel-section"
+  }
+  if (issue.scope === "VARIANT" && issue.targetCode) {
+    return `variant-row-${issue.targetCode}`
+  }
+  return "field-variants-section"
+}

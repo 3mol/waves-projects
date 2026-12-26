@@ -63,6 +63,7 @@ export const navSections: NavSection[] = [
         prefix: "/goods",
         children: [
           { label: "商品管理", to: "/goods", permission: "goods:item:read" },
+          { label: "商品刊登", to: "/goods/publish", permission: "goods:item:read" },
           { label: "SPU", to: "/goods/spus", permission: "goods:spu:read" },
           { label: "SKU", to: "/goods/skus", permission: "goods:sku:read" },
           { label: "类目", to: "/goods/categories", permission: "goods:category:read" },

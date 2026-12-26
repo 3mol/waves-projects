@@ -1,0 +1,248 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { SpuPublishWorkbench } from "./spu-publish-workbench"
+
+const mocks = vi.hoisted(() => ({
+  saveDraft: vi.fn(),
+  precheck: vi.fn(),
+  publish: vi.fn(),
+  unpublish: vi.fn(),
+  retry: vi.fn(),
+  refetchMeta: vi.fn(),
+  listing: {
+    id: 11,
+    spuCode: "SPU-TEE-1",
+    shopCode: "MEDUSA",
+    salesPlatform: "INDEPENDENT" as const,
+    publishStatus: "PUBLISH_FAILED" as const,
+    targetStatus: "published",
+    title: "Classic Tee",
+    subtitle: "Cotton",
+    handle: "waves-medusa-spu-tee-1",
+    description: "Everyday tee",
+    thumbnailUrl: "https://img.example/1.png",
+    imageUrls: ["https://img.example/1.png"],
+    options: [{ title: "Size", values: ["S", "M"] }],
+    channelConfig: {
+      salesChannelIds: [] as string[],
+      shippingProfileId: null as string | null,
+      categoryIds: [] as string[],
+      discountable: true,
+      weight: null,
+      length: null,
+      width: null,
+      height: null,
+      originCountry: null,
+      hsCode: null,
+      material: null,
+    },
+    variants: [
+      {
+        skuCode: "TEE-S",
+        platformSku: "TEE-S",
+        variantTitle: "S",
+        selected: true,
+        options: { Size: "S" },
+        prices: [{ currencyCode: "usd", amount: 29.5 }],
+        allowBackorder: false,
+        barcode: null,
+        externalVariantId: null,
+      },
+      {
+        skuCode: "TEE-M",
+        platformSku: "TEE-M",
+        variantTitle: "M",
+        selected: true,
+        options: { Size: "M" },
+        prices: [] as { currencyCode: string; amount: number }[],
+        allowBackorder: false,
+        barcode: null,
+        externalVariantId: null,
+      },
+    ],
+    externalProductId: null,
+    lastPublishRequestId: "PUB-1",
+    lastErrorCode: "SKU_CONFLICT",
+    lastErrorMessage: "SKU TEE-S 在 Medusa 中已存在（HTTP 400）",
+    lastPublishedAt: null,
+    createdAt: "2026-12-26T10:00:00",
+    updatedAt: "2026-12-26T10:00:00",
+  },
+  metadata: {
+    shopCode: "MEDUSA",
+    salesPlatform: "INDEPENDENT" as const,
+    adapterName: "MedusaProductPusher",
+    adapterEnabled: true,
+    reachable: true,
+    errorMessage: null,
+    salesChannels: [{ id: "sc_1", name: "Default Sales Channel", disabled: false }],
+    shippingProfiles: [{ id: "sp_1", name: "Standard Shipping", type: "default" }],
+    regions: [],
+    supportedCurrencies: ["usd", "eur"],
+    stockLocations: [{ id: "sloc_1", name: "Main" }],
+    categories: [
+      { id: "pcat_1", name: "Tees", handle: "tees", active: true, parentCategoryId: null },
+    ],
+    fetchedAt: "2026-12-26T10:00:00Z",
+  },
+  logs: [
+    {
+      id: 1,
+      listingId: 11,
+      publishRequestId: "PUB-1",
+      action: "CREATE_OR_UPDATE" as const,
+      status: "FAILED",
+      errorCode: "SKU_CONFLICT",
+      errorSummary: "SKU TEE-S 在 Medusa 中已存在（HTTP 400）",
+      stepLogs: [
+        {
+          step: "create_product",
+          label: "创建商品",
+          status: "FAILED",
+          durationMs: 120,
+          httpStatus: 400,
+          detail: "SKU 冲突",
+          rawError: '{"message":"Variant sku already exists"}',
+        },
+      ],
+      operatorName: "admin",
+      startedAt: "2026-12-26T10:00:00",
+      finishedAt: "2026-12-26T10:00:01",
+    },
+  ],
+}))
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, ...rest }: { children: React.ReactNode; to?: string }) => (
+    <a href={rest.to ?? "#"}>{children}</a>
+  ),
+}))
+
+vi.mock("@/lib/api/inventory", () => ({
+  listSellableInventory: vi.fn().mockResolvedValue({
+    snapshots: {
+      content: [
+        { skuCode: "TEE-S", sellableQty: 42 },
+        { skuCode: "TEE-M", sellableQty: 0 },
+      ],
+      total: 2,
+      page: 0,
+      size: 200,
+    },
+    crossPoolWarnings: [],
+  }),
+}))
+
+vi.mock("@/lib/queries/use-base", () => ({
+  useActiveShops: () => ({ data: [{ shopCode: "MEDUSA", shopName: "Medusa" }] }),
+}))
+
+vi.mock("@/lib/queries/use-goods", () => ({
+  useSkusBySpu: () => ({
+    data: [
+      { skuCode: "TEE-S", price: 29.5 },
+      { skuCode: "TEE-M", price: 32 },
+    ],
+  }),
+}))
+
+vi.mock("@/lib/queries/use-spu-publish", () => ({
+  useSpuListingPrepare: () => ({ data: mocks.listing, isLoading: false, error: null }),
+  useSpuPublishLogs: () => ({ data: mocks.logs, isLoading: false }),
+  useSaveSpuListingDraft: () => ({ mutateAsync: mocks.saveDraft, isPending: false }),
+  usePrecheckSpuListing: () => ({ mutateAsync: mocks.precheck, isPending: false }),
+  usePublishSpuListing: () => ({ mutateAsync: mocks.publish, isPending: false }),
+  useUnpublishSpuListing: () => ({ mutateAsync: mocks.unpublish, isPending: false }),
+}))
+
+vi.mock("@/lib/queries/use-sync", () => ({
+  usePublishMetadata: () => ({
+    data: mocks.metadata,
+    isFetching: false,
+    refetch: mocks.refetchMeta,
+  }),
+  useRetryProductPublish: () => ({ mutateAsync: mocks.retry, isPending: false }),
+}))
+
+function renderWorkbench() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <SpuPublishWorkbench spuCode="SPU-TEE-1" shopCode="MEDUSA" />
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  Element.prototype.scrollIntoView = vi.fn()
+  mocks.saveDraft.mockResolvedValue(mocks.listing)
+  mocks.precheck.mockResolvedValue({
+    publishable: true,
+    blockingCount: 0,
+    warningCount: 0,
+    channelReachable: true,
+    issues: [],
+  })
+  mocks.publish.mockResolvedValue({ ...mocks.listing, publishStatus: "PUBLISHING" })
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+describe("SpuPublishWorkbench", () => {
+  it("auto-fills defaults, blocks publish when missing variant price, fixes and publishes", async () => {
+    renderWorkbench()
+
+    // 自动预填默认销售渠道与运费方案
+    await waitFor(() => {
+      const profileSelect = screen.getByLabelText(/运费方案/) as HTMLSelectElement
+      expect(profileSelect.value).toBe("sp_1")
+    })
+
+    // TEE-M 缺少售价 -> 发布按钮禁用
+    const publishBtn = screen.getByRole("button", { name: /发布到渠道/ }) as HTMLButtonElement
+    expect(publishBtn.disabled).toBe(true)
+
+    // 切换到「待处理」并点击「去修改」定位到变体行
+    fireEvent.click(screen.getByRole("button", { name: /待处理/ }))
+    expect(screen.getByText("TEE-M 缺少售价")).toBeTruthy()
+    fireEvent.click(screen.getAllByRole("button", { name: "去修改" })[0])
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
+
+    // 补填 TEE-M USD 售价后发布按钮可用
+    const priceInput = screen.getByLabelText("TEE-M USD 售价")
+    fireEvent.change(priceInput, { target: { value: "32" } })
+
+    await waitFor(() => {
+      expect(publishBtn.disabled).toBe(false)
+    })
+
+    fireEvent.click(publishBtn)
+    await waitFor(() => {
+      expect(mocks.saveDraft).toHaveBeenCalledTimes(1)
+      expect(mocks.precheck).toHaveBeenCalledTimes(1)
+      expect(mocks.publish).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it("renders interactive preview switching and expands failure step logs", async () => {
+    renderWorkbench()
+
+    // 预览默认选中 TEE-S (USD 29.5)，点击 M 后切换 SKU
+    expect(await screen.findByText("USD 29.5")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "M" }))
+    expect(screen.getByText("USD —")).toBeTruthy()
+
+    // 失败摘要可见，展开记录详情查看步骤与原始返回
+    fireEvent.click(screen.getByRole("button", { name: "查看记录" }))
+    fireEvent.click(screen.getByRole("button", { name: "查看详情" }))
+    expect(screen.getByText("创建商品")).toBeTruthy()
+    expect(screen.getByText("HTTP 400")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "查看原始返回" }))
+    expect(screen.getByText('{"message":"Variant sku already exists"}')).toBeTruthy()
+  })
+})
