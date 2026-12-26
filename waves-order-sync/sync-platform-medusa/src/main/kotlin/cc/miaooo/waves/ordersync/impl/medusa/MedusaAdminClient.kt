@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
 import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
@@ -17,6 +18,10 @@ interface MedusaAdminClient {
     fun listOrdersRaw(createdAtGte: Instant?, limit: Int, offset: Int): List<String>
     fun listProductsRaw(updatedAtGte: Instant?, limit: Int, offset: Int): List<String>
     fun listProductsBySkusRaw(skus: Set<String>): List<String>
+    fun listStockLocationsRaw(limit: Int = 50): List<String>
+    fun listInventoryItemsBySkuRaw(sku: String): List<String>
+    fun updateInventoryLocationLevel(inventoryItemId: String, locationId: String, stockedQuantity: Int): String
+    fun createInventoryLocationLevel(inventoryItemId: String, locationId: String, stockedQuantity: Int): String
 }
 
 /**
@@ -128,6 +133,63 @@ class RestClientMedusaAdminClient(
         return dedupById.values.toList()
     }
 
+    override fun listStockLocationsRaw(limit: Int): List<String> {
+        val rawBody = restClient.get()
+            .uri { uriBuilder ->
+                uriBuilder
+                    .path("/admin/stock-locations")
+                    .queryParam("limit", limit)
+                    .build()
+            }
+            .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+            .retrieve()
+            .body(String::class.java)
+            .orEmpty()
+        return extractArrayNodes(rawBody, "stock_locations")
+    }
+
+    override fun listInventoryItemsBySkuRaw(sku: String): List<String> {
+        val rawBody = restClient.get()
+            .uri { uriBuilder ->
+                uriBuilder
+                    .path("/admin/inventory-items")
+                    .queryParam("sku", sku.trim())
+                    .queryParam("fields", INVENTORY_ITEM_FIELDS)
+                    .build()
+            }
+            .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+            .retrieve()
+            .body(String::class.java)
+            .orEmpty()
+        return extractArrayNodes(rawBody, "inventory_items")
+    }
+
+    override fun updateInventoryLocationLevel(
+        inventoryItemId: String,
+        locationId: String,
+        stockedQuantity: Int,
+    ): String = restClient.post()
+        .uri("/admin/inventory-items/{inventoryItemId}/location-levels/{locationId}", inventoryItemId, locationId)
+        .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(mapOf("stocked_quantity" to stockedQuantity))
+        .retrieve()
+        .body(String::class.java)
+        .orEmpty()
+
+    override fun createInventoryLocationLevel(
+        inventoryItemId: String,
+        locationId: String,
+        stockedQuantity: Int,
+    ): String = restClient.post()
+        .uri("/admin/inventory-items/{inventoryItemId}/location-levels", inventoryItemId)
+        .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(mapOf("location_id" to locationId, "stocked_quantity" to stockedQuantity))
+        .retrieve()
+        .body(String::class.java)
+        .orEmpty()
+
     private fun extractArrayNodes(rawBody: String, field: String): List<String> {
         if (rawBody.isBlank()) return emptyList()
         val root = objectMapper.readTree(rawBody)
@@ -146,6 +208,7 @@ class RestClientMedusaAdminClient(
         const val ORDER_FIELDS = "id,display_id,status,payment_status,currency_code,created_at,updated_at,*items"
         const val PRODUCT_FIELDS =
             "id,title,status,updated_at,*variants,*variants.prices,*variants.inventory_items,*variants.inventory_items.inventory,*variants.inventory_items.inventory.location_levels"
+        const val INVENTORY_ITEM_FIELDS = "id,sku,*location_levels"
 
         private fun buildRestClient(props: MedusaSyncProperties): RestClient {
             val requestFactory = SimpleClientHttpRequestFactory().apply {
