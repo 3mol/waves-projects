@@ -4,8 +4,13 @@ import cc.miaooo.waves.common.enum.SalesPlatform
 import cc.miaooo.waves.ordersync.OrderSynchronizer
 import cc.miaooo.waves.ordersync.PlatformOrder
 import cc.miaooo.waves.ordersync.PlatformOrderItem
+import cc.miaooo.waves.ordersync.document.OrderDocumentSyncService
+import cc.miaooo.waves.ordersync.document.ProductSyncService
 import cc.miaooo.waves.ordersync.publishing.PlatformOrderPublisher
+import cc.miaooo.waves.ordersync.report.InventoryReporter
 import cc.miaooo.waves.ordersync.scheduler.SyncStats
+import cc.miaooo.waves.ordersync.spi.PlatformOrderPuller
+import cc.miaooo.waves.ordersync.spi.PlatformProductPuller
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -131,5 +136,55 @@ class SyncAdminControllerTest {
         assertThat(snap.pulled).isEqualTo(5)
         assertThat(snap.published).isEqualTo(4)
         assertThat(snap.failed).isEqualTo(1)
+    }
+
+    @Test
+    @DisplayName("capabilities 与 triggerProducts / trigger(orderPuller)：汇总适配器能力并委派文档同步")
+    fun shouldExposeCapabilitiesAndDelegateDocumentSync() {
+        val orderPuller = Mockito.mock(PlatformOrderPuller::class.java)
+        Mockito.`when`(orderPuller.adapterName).thenReturn("medusa-orders")
+        Mockito.`when`(orderPuller.platform).thenReturn(SalesPlatform.INDEPENDENT)
+        Mockito.`when`(orderPuller.shopCode).thenReturn("MEDUSA")
+        Mockito.`when`(orderPuller.enabled).thenReturn(true)
+
+        val productPuller = Mockito.mock(PlatformProductPuller::class.java)
+        Mockito.`when`(productPuller.adapterName).thenReturn("medusa-products")
+        Mockito.`when`(productPuller.platform).thenReturn(SalesPlatform.INDEPENDENT)
+        Mockito.`when`(productPuller.shopCode).thenReturn("MEDUSA")
+        Mockito.`when`(productPuller.enabled).thenReturn(true)
+
+        val reporter = Mockito.mock(InventoryReporter::class.java)
+        Mockito.`when`(reporter.adapterName).thenReturn("medusa-inv")
+        Mockito.`when`(reporter.platform).thenReturn(SalesPlatform.INDEPENDENT)
+        Mockito.`when`(reporter.enabled).thenReturn(false)
+
+        val orderDocSvc = Mockito.mock(OrderDocumentSyncService::class.java)
+        val prodDocSvc = Mockito.mock(ProductSyncService::class.java)
+        Mockito.`when`(orderDocSvc.syncOnce(orderPuller)).thenReturn(3)
+        Mockito.`when`(prodDocSvc.syncOnce(productPuller)).thenReturn(7)
+
+        val controller = SyncAdminController(
+            synchronizers = listOf(StubSynchronizer(SalesPlatform.AMAZON, emptyList())),
+            publisher = publisher,
+            stats = stats,
+            orderPullers = listOf(orderPuller),
+            productPullers = listOf(productPuller),
+            inventoryReporters = listOf(reporter),
+            orderDocumentSyncService = orderDocSvc,
+            productSyncService = prodDocSvc,
+        )
+
+        val caps = controller.capabilities().data!!
+        assertThat(caps).hasSize(4)
+        assertThat(caps.map { it.capability }).contains(
+            "PULL_PRODUCTS",
+            "PULL_ORDERS",
+            "PUSH_SELLABLE_STOCK",
+        )
+        assertThat(controller.trigger(SalesPlatform.INDEPENDENT).data).isEqualTo(3)
+        assertThat(controller.triggerProducts().data).isEqualTo(7)
+
+        val noProdSvc = SyncAdminController(emptyList(), publisher, stats)
+        assertThat(noProdSvc.triggerProducts().data).isEqualTo(0)
     }
 }

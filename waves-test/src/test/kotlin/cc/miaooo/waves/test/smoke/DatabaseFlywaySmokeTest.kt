@@ -99,6 +99,7 @@ class DatabaseFlywaySmokeTest {
             "waves_transfer",
         )
         val dltDbs = listOf(
+            "waves_goods",
             "waves_inventory",
             "waves_order",
             "waves_order_sync",

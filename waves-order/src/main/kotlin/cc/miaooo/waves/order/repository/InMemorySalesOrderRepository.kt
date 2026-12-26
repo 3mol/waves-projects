@@ -49,6 +49,11 @@ class InMemorySalesOrderRepository : InMemoryRepository<SalesOrder>(), SalesOrde
     override fun countByStatus(status: SalesOrderStatus): Long =
         store.values.count { it.status == status }.toLong()
 
+    override fun findByShopCodeAndStatus(shopCode: String, status: SalesOrderStatus): List<SalesOrder> {
+        val normalizedShop = shopCode.trim().uppercase()
+        return store.values.filter { it.shopCode == normalizedShop && it.status == status }
+    }
+
     override fun saveIfAbsent(entity: SalesOrder): SalesOrder = synchronized(store) {
         store.values.find { it.salesOrderCode == entity.salesOrderCode } ?: save(entity)
     }

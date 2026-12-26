@@ -31,5 +31,7 @@ interface SalesOrderRepository : Repository<SalesOrder, Long> {
 
     fun countByStatus(status: SalesOrderStatus): Long
 
+    fun findByShopCodeAndStatus(shopCode: String, status: SalesOrderStatus): List<SalesOrder>
+
     fun saveIfAbsent(entity: SalesOrder): SalesOrder
 }

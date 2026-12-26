@@ -58,4 +58,9 @@ class SalesOrderController(private val salesOrderService: SalesOrderService) {
     @PutMapping("/code/{salesOrderCode}/cancel")
     fun cancel(@PathVariable salesOrderCode: String): ResponseDto<SalesOrderResponse> =
         ResponseDto.success(salesOrderService.cancel(salesOrderCode))
+
+    @RequirePermission(OrderPermission.SALES_WRITE)
+    @PostMapping("/code/{salesOrderCode}/retry-match")
+    fun retryMatch(@PathVariable salesOrderCode: String): ResponseDto<SalesOrderResponse> =
+        ResponseDto.success(salesOrderService.retryMatch(salesOrderCode))
 }
