@@ -47,64 +47,83 @@ PR #131 已打通 **Medusa v2 → `waves-order-sync` → Kafka → `waves-order`
 
 ```mermaid
 flowchart TB
-    subgraph External["外部第三方平台（按平台独立子模块）"]
-        MED["Medusa v2 商城<br/>(Admin API :9000 / Storefront :8000)"]
-        AMZ["Amazon SP-API<br/>(占位模块)"]
-        MOCK["Mock 平台<br/>(联调 / Demo / E2E)"]
+    subgraph External["外部第三方平台"]
+        direction LR
+        MED["Medusa v2 商城<br/>Admin :9000 / Storefront :8000"]
+        AMZ["Amazon SP-API<br/>（占位模块）"]
+        MOCK["Mock 平台<br/>（联调 / Demo / E2E）"]
     end
 
-    subgraph Hub["waves-order-sync :8090 / 容器 :8080（渠道集成中枢）"]
+    subgraph Hub["waves-order-sync（宿主机 :8090 / 容器 :8080 · 渠道集成中枢）"]
         direction TB
-        subgraph Adapters["平台适配器层（仅依赖 sync-spi）"]
+        subgraph Adapters["平台插件层（仅依赖 sync-spi）"]
+            direction LR
             PM["sync-platform-medusa"]
             PA["sync-platform-amazon"]
             PK["sync-platform-mock"]
         end
 
-        SPI["sync-spi<br/>5 大抽象接口 + Raw Document + Mapper + 异常分层"]
+        SPI["sync-spi 契约层<br/>5 大 SPI 接口 · Raw 文档 · Mapper · 异常分层"]
 
-        subgraph App["sync-app（宿主运行时）"]
-            SCHED["调度 / 重放引擎 / REST 管理台"]
-            PG["PostgreSQL 16 (waves_order_sync)<br/>external_*_document / sku_index (JSONB + GIN)<br/>order_sync_cursor / writeback 台账<br/>local_goods_listing / outbox_event / dead_letter_event"]
+        subgraph Runtime["宿主运行时层"]
+            direction LR
+            APP["sync-app<br/>调度 · 重放引擎 · REST 管理台 · Outbox/DLT"]
+            PG[("PostgreSQL 16<br/>waves_order_sync<br/>JSONB 文档 + SKU 索引<br/>游标 · 回写台账 · 镜像")]
         end
 
         PM --> SPI
         PA --> SPI
         PK --> SPI
-        App --> SPI
-        App --> Adapters
-        SCHED <--> PG
+        APP --> SPI
+        APP <--> PG
     end
 
-    subgraph Kafka["Kafka 事件总线（100% 异步解耦，零 Feign）"]
-        T_PROD["PlatformProductSynced"]
-        T_ORD["PlatformOrderReceived"]
-        T_MISS["SalesOrderSkuMissing"]
-        T_GLIST["GoodsListingChanged"]
-        T_INV["SellableInventoryReportRequested"]
-        T_TRK["SalesPackageHandedOver"]
-        T_CAN["SalesOrderCancelled"]
+    subgraph Kafka["Kafka 事件总线（100% 异步解耦 · 零 Feign）"]
+        direction LR
+        K_IN["入站拉取总线<br/>PlatformProductSynced<br/>PlatformOrderReceived"]
+        K_OUT["出站回传总线<br/>SellableInventoryReportRequested<br/>SalesPackageHandedOver<br/>SalesOrderCancelled"]
+        K_HEAL["协同与自愈总线<br/>SalesOrderSkuMissing<br/>GoodsListingChanged"]
     end
 
     subgraph ERP["Waves ERP 核心业务域"]
-        G["waves-goods :8081<br/>(Outbox + 新增 DLT)"]
-        O["waves-order :8082<br/>(Outbox + DLT + ABNORMAL 解锁)"]
-        I["waves-inventory :8086<br/>(Outbox + DLT)"]
+        direction LR
+        G["waves-goods :8081<br/>商品中心（Outbox + DLT）"]
+        O["waves-order :8082<br/>销售订单（Outbox + DLT + ABNORMAL）"]
+        I["waves-inventory :8086<br/>库存中心（Outbox + DLT）"]
     end
 
     MED <--> PM
     AMZ <--> PA
     MOCK <--> PK
 
-    App -->|"① 获取商品 (含库存元数据)"| T_PROD --> G
-    App -->|"② 获取订单"| T_ORD --> O
-    O -->|"缺 SKU 异常单 → 冷却补拉"| T_MISS --> App
-    G -->|"本地刊登镜像 + 异常单解锁"| T_GLIST
-    T_GLIST --> App
-    T_GLIST --> O
-    I -->|"③ 上报可售库存 (直读 JSONB 元数据)"| T_INV --> App
-    O -->|"④ 上报物流跟踪号"| T_TRK --> App
-    O -->|"⑤ 取消订单"| T_CAN --> App
+    APP -->|"① 拉取商品 / ② 拉取订单"| K_IN
+    K_IN --> G
+    K_IN --> O
+
+    I -->|"③ 可售库存"| K_OUT
+    O -->|"④ 物流跟踪号 / ⑤ 取消单"| K_OUT
+    K_OUT --> APP
+
+    O -.->|"缺 SKU 补拉"| K_HEAL
+    G -.->|"刊登镜像 / 异常单解锁"| K_HEAL
+    K_HEAL -.-> APP
+    K_HEAL -.-> O
+
+    classDef ext fill:#f1f5f9,stroke:#64748b,color:#0f172a
+    classDef adapter fill:#dbeafe,stroke:#2563eb,color:#0f172a
+    classDef spi fill:#e0e7ff,stroke:#4f46e5,color:#0f172a
+    classDef app fill:#dcfce7,stroke:#16a34a,color:#0f172a
+    classDef db fill:#fef3c7,stroke:#d97706,color:#0f172a
+    classDef bus fill:#fae8ff,stroke:#a21caf,color:#0f172a
+    classDef erp fill:#ffe4e6,stroke:#e11d48,color:#0f172a
+
+    class MED,AMZ,MOCK ext
+    class PM,PA,PK adapter
+    class SPI spi
+    class APP app
+    class PG db
+    class K_IN,K_OUT,K_HEAL bus
+    class G,O,I erp
 ```
 
 ---
@@ -135,26 +154,45 @@ waves-order-sync/
 ### 2.2 模块依赖隔离铁律
 
 ```mermaid
-flowchart LR
-    SPI["sync-spi"]
-    MED["sync-platform-medusa"]
-    MOCK["sync-platform-mock"]
-    AMZ["sync-platform-amazon"]
-    APP["sync-app"]
-    COMMON["waves-common"]
-    EVENT["waves-eventing"]
-    LOG["waves-logging-starter"]
+flowchart TB
+    APP["sync-app（唯一可运行入口 · 无 clients/* 依赖）"]
 
-    MED --> SPI
-    MOCK --> SPI
-    AMZ --> SPI
-    APP --> SPI
+    subgraph Adapters["平台适配器（零 ERP / JPA / Kafka 依赖）"]
+        direction LR
+        MED["sync-platform-medusa"]
+        MOCK["sync-platform-mock"]
+        AMZ["sync-platform-amazon"]
+    end
+
+    subgraph Infra["Waves 基础设施"]
+        direction LR
+        COMMON["waves-common"]
+        EVENT["waves-eventing"]
+        LOG["waves-logging-starter"]
+    end
+
+    SPI["sync-spi（纯抽象接口与规范模型）"]
+
     APP --> MED
     APP --> MOCK
     APP --> AMZ
     APP --> COMMON
     APP --> EVENT
     APP --> LOG
+
+    MED --> SPI
+    MOCK --> SPI
+    AMZ --> SPI
+
+    classDef app fill:#dcfce7,stroke:#16a34a,color:#0f172a
+    classDef adapter fill:#dbeafe,stroke:#2563eb,color:#0f172a
+    classDef infra fill:#f1f5f9,stroke:#64748b,color:#0f172a
+    classDef spi fill:#e0e7ff,stroke:#4f46e5,color:#0f172a
+
+    class APP app
+    class MED,MOCK,AMZ adapter
+    class COMMON,EVENT,LOG infra
+    class SPI spi
 ```
 
 - **`sync-spi`**：仅允许极轻量基础依赖（`waves-common` 中仅枚举如 `SalesPlatform` 等，或只依赖 JDK / `jackson-annotations` / `slf4j`——实施时建议仅依赖 `waves-common` 的枚举/值对象契约或最小化引入，避免将 Web / JPA 传递到平台模块）。
@@ -451,20 +489,36 @@ interface PlatformOrderCancelPusher : PlatformAdapterPort {
 
 ```mermaid
 flowchart LR
-    API["第三方 Admin API"] --> PULL["Platform*Puller<br/>拉取 Raw JSON"]
-    PULL --> TX["同一 PG 本地事务 (waves_order_sync)"]
-    subgraph TX["原子提交"]
-        DOC["Upsert external_*_document (JSONB)<br/>计算 SHA-256 payload_hash"]
-        CUR["推进 order_sync_cursor"]
-        MAP["纯函数 Mapper 解析 JSONB"]
-        OUT["写入 outbox_event<br/>(PlatformOrderReceived / PlatformProductSynced)"]
+    subgraph Online["在线拉取路径（Stage 1 + Stage 2）"]
+        direction LR
+        API["第三方 Admin API"] --> PULL["Platform*Puller<br/>拉取 Raw JSON"]
+        subgraph PG_TX["PostgreSQL 本地事务（waves_order_sync 原子提交）"]
+            direction LR
+            DOC["1. Upsert 原始文档 JSONB<br/>计算 SHA-256 + SKU 索引"] --> CUR["2. 推进游标<br/>order_sync_cursor"] --> MAP["3. 纯函数 Mapper<br/>解析规范模型"] --> OUT["4. 写入 outbox_event"]
+        end
+        PULL --> DOC
     end
-    TX -->|"afterCommit 投递"| K["Kafka"]
+
+    subgraph Replay["离线重放路径（字段扩展 / 修复 Mapper / 补建 SKU 后）"]
+        direction LR
+        RAPI["Replay API<br/>单条 / 条件批量"] --> READ["重读本地 JSONB 原文"] --> RMAP["最新 Mapper 重解析"] --> ROUT["写 outbox_event<br/>replay_count++"]
+    end
+
+    OUT -->|"afterCommit"| K["Kafka"]
+    ROUT -->|"afterCommit"| K
     K --> ERP["waves-order / waves-goods"]
 
-    REPLAY["人工/批量 Replay API<br/>(字段扩展 / 修复 Mapper / 补建 SKU 后)"] --> MAP2["重读本地 JSONB 原文<br/>用最新 Mapper 重新解析"]
-    MAP2 --> OUT2["写 outbox_event +<br/>replay_count++ / last_replayed_at"]
-    OUT2 --> K
+    classDef ext fill:#f1f5f9,stroke:#64748b,color:#0f172a
+    classDef step fill:#dbeafe,stroke:#2563eb,color:#0f172a
+    classDef replay fill:#fef3c7,stroke:#d97706,color:#0f172a
+    classDef bus fill:#fae8ff,stroke:#a21caf,color:#0f172a
+    classDef erp fill:#ffe4e6,stroke:#e11d48,color:#0f172a
+
+    class API ext
+    class PULL,DOC,CUR,MAP,OUT step
+    class RAPI,READ,RMAP,ROUT replay
+    class K bus
+    class ERP erp
 ```
 
 **文档状态机（`projection_status`）**：
@@ -634,12 +688,28 @@ waves.eventing.outbox.enabled=true
 替代「找不到商品直接抛异常进 DLT 死信」的旧行为，避免已付款客户订单在订单列表隐身：
 
 ```mermaid
-flowchart LR
-    OS["waves-order-sync"] -- "PlatformOrderReceived" --> O["waves-order"]
-    O -- "缺 SKU → 落 ABNORMAL 单<br/>Outbox 发 SalesOrderSkuMissing" --> OS
-    OS -- "(shopCode, sku) 60s 冷却防抖<br/>按需补拉 → PlatformProductSynced" --> G["waves-goods"]
-    G -- "上架并绑定 SKU 后<br/>复用既有 GoodsListingChanged" --> O
-    O -- "批量回填 productSku<br/>整单补齐 → 自动转 PENDING" --> OK["可确认 / 可履约"]
+sequenceDiagram
+    autonumber
+    participant OS as waves-order-sync
+    participant O as waves-order
+    participant G as waves-goods
+    participant OP as 运营人员
+
+    OS->>O: PlatformOrderReceived（含未匹配 platformSku）
+    Note over O: 落盘为 ABNORMAL（SKU_UNMATCHED）<br/>禁止确认与履约，允许取消同步
+    O->>OS: Outbox: SalesOrderSkuMissing
+    Note over OS: 按 (shopCode, sku) 60s 冷却防抖<br/>按需调用 pullProductsBySkus
+    OS->>G: PlatformProductSynced（含库存元数据已存 PG）
+
+    alt 内部已存在同码 SKU 且开启 auto-bind-sku
+        G->>O: GoodsListingChanged（ON_SALE + relatedSkuCode）
+    else 尚未建立内部 SKU
+        Note over G: 落为 DRAFT（待关联 SKU）
+        OP->>G: 关联产品 SKU 并上架
+        G->>O: GoodsListingChanged（ON_SALE + relatedSkuCode）
+    end
+
+    Note over O: 批量回填 ABNORMAL 单的 productSku<br/>整单补齐后自动转正为 PENDING（可确认/履约）
 ```
 
 - **状态与约束（`waves-common` + `waves-order`）**：
