@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPU 刊登 · Medusa</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @keyframes flashRing {
+      0% { box-shadow: 0 0 0 0 var(--error); }
+      45% { box-shadow: 0 0 0 3px var(--error); }
+      100% { box-shadow: 0 0 0 0 transparent; }
+    }
+    .flash-highlight {
+      animation: flashRing 0.9s ease-out 2;
+      border-radius: 0.5rem;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <!-- 顶部栏 -->
+  <header class="sticky top-0 z-30 bg-[var(--card)] border-b border-[var(--border)]">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <a href="javascript:void(0)" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)] font-mono shrink-0">← SPU-TEE-001</a>
+        <span class="text-sm font-semibold truncate hidden sm:inline">Classic Organic Cotton Tee</span>
+        <span id="publishStatusBadge" class="text-xs px-2 py-0.5 rounded-full font-medium border shrink-0"></span>
+        <span class="hidden md:inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] pl-2 border-l border-[var(--card-border)] shrink-0">
+          <select id="shopSelect" class="bg-transparent text-[var(--foreground)] font-mono text-xs focus:outline-none cursor-pointer">
+            <option value="MEDUSA">MEDUSA</option>
+          </select>
+          <span class="w-1.5 h-1.5 rounded-full bg-[var(--success)]"></span>
+          <span>已连接</span>
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0 text-xs">
+        <button id="validationSummaryPill" type="button" class="px-2.5 py-1 rounded-full border font-medium cursor-pointer transition whitespace-nowrap"></button>
+        <button id="btnSaveDraft" type="button" class="px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-[var(--foreground)] transition cursor-pointer whitespace-nowrap">
+          保存草稿
+        </button>
+        <button id="btnPublish" type="button" class="px-3.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap">
+          发布
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 提示条 -->
+  <div id="toastBanner" class="hidden fixed bottom-4 right-4 z-50 max-w-sm rounded-lg border border-[var(--border)] bg-[var(--card)] px-3.5 py-2.5 text-xs shadow-lg"></div>
+
+  <!-- 左下角演示开关（与正式界面隔离） -->
+  <div class="fixed bottom-4 left-4 z-40">
+    <button id="btnToggleDemo" type="button" class="text-xs px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shadow-sm">
+      演示模拟
+    </button>
+    <div id="demoPopover" class="hidden mt-2 p-3 rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-lg text-xs space-y-2 w-52">
+      <div class="font-medium text-[var(--foreground)]">模拟发布结果</div>
+      <select id="simOutcome" class="w-full bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none">
+        <option value="SUCCESS">成功</option>
+        <option value="FAIL_400">失败：SKU 冲突 (400)</option>
+        <option value="FAIL_503">失败：服务超时 (503)</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- 双栏主体 -->
+  <main class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 pb-16">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- 左栏：4 分区表单 -->
+      <div class="lg:col-span-7 space-y-4 min-w-0">
+        <!-- 1. 商品信息 -->
+        <section id="sec-basic" class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-[var(--card-border)] flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">商品信息</h2>
+            <span id="badgeSecBasic" class="text-xs px-2 py-0.5 rounded-full font-medium border"></span>
+          </div>
+          <div class="p-4 space-y-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div id="field-title" class="space-y-1">
+                <label class="text-xs font-medium flex items-center justify-between">
+                  <span>标题 <span class="text-[var(--error)]">*</span></span>
+                  <span id="titleCount" class="text-[var(--muted-foreground)] font-mono tabular-nums"></span>
+                </label>
+                <input id="inputTitle" type="text" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+              </div>
+
+              <div class="space-y-1">
+                <label class="text-xs font-medium">副标题</label>
+                <input id="inputSubtitle" type="text" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+              </div>
+            </div>
+
+            <div id="field-handle" class="space-y-1">
+              <label class="text-xs font-medium flex items-center justify-between">
+                <span>链接标识 <span class="text-[var(--error)]">*</span></span>
+                <button id="btnGenHandle" type="button" class="text-[var(--link)] hover:underline cursor-pointer">生成</button>
+              </label>
+              <input id="inputHandle" type="text" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs font-mono focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" placeholder="classic-organic-cotton-tee" />
+            </div>
+
+            <div id="field-description" class="space-y-1">
+              <label class="text-xs font-medium">描述</label>
+              <textarea id="inputDescription" rows="3" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)] resize-y"></textarea>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 商品图片 -->
+        <section id="sec-images" class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-[var(--card-border)] flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">商品图片</h2>
+            <span id="badgeSecImages" class="text-xs px-2 py-0.5 rounded-full font-medium border"></span>
+          </div>
+          <div class="p-4 space-y-3">
+            <div id="galleryList" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+            <div class="flex gap-2">
+              <input id="inputImageUrl" type="text" placeholder="粘贴图片 URL（https://...）" class="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+              <button id="btnAddImage" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-xs cursor-pointer shrink-0">添加</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. 规格与价格 -->
+        <section id="sec-variants" class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold">规格与价格</h2>
+              <span id="selectedVariantCount" class="text-xs text-[var(--muted-foreground)] font-mono tabular-nums"></span>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <button id="btnFillUsd" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--background)] cursor-pointer">
+                填入原价
+              </button>
+              <button id="btnFillEur" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--background)] cursor-pointer">
+                换算 EUR
+              </button>
+              <span id="badgeSecVariants" class="text-xs px-2 py-0.5 rounded-full font-medium border"></span>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs border-collapse min-w-[640px]">
+              <thead>
+                <tr class="border-b border-[var(--card-border)] text-[var(--muted-foreground)] text-left bg-[var(--content)]/50">
+                  <th class="px-3 py-2 w-10">选</th>
+                  <th class="px-3 py-2">SKU</th>
+                  <th class="px-3 py-2 w-24">颜色</th>
+                  <th class="px-3 py-2 w-20">尺码</th>
+                  <th class="px-3 py-2 w-24">USD</th>
+                  <th class="px-3 py-2 w-24">EUR</th>
+                  <th class="px-3 py-2 w-16 text-right">库存</th>
+                </tr>
+              </thead>
+              <tbody id="variantsBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 4. 渠道设置 -->
+        <section id="sec-channel" class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-[var(--card-border)] flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">渠道设置</h2>
+            <span id="badgeSecChannel" class="text-xs px-2 py-0.5 rounded-full font-medium border"></span>
+          </div>
+          <div class="p-4 space-y-4">
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium block">上架方式</label>
+              <div class="grid grid-cols-2 gap-2 max-w-sm">
+                <label class="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs cursor-pointer">
+                  <input type="radio" name="targetStatus" value="published" checked class="accent-[var(--primary)]" />
+                  <span>立即上架</span>
+                </label>
+                <label class="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs cursor-pointer">
+                  <input type="radio" name="targetStatus" value="draft" class="accent-[var(--primary)]" />
+                  <span>存为草稿</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div id="field-sales-channels" class="space-y-1.5">
+                <label class="text-xs font-medium block">销售渠道 <span class="text-[var(--error)]">*</span></label>
+                <div id="salesChannelsBox" class="space-y-1.5"></div>
+              </div>
+
+              <div id="field-shipping-profile" class="space-y-1.5">
+                <label class="text-xs font-medium block">运费方案 <span class="text-[var(--error)]">*</span></label>
+                <select id="selectShippingProfile" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
+                  <option value="">请选择运费方案</option>
+                  <option value="sp_default_01">Default Shipping Profile</option>
+                  <option value="sp_express_02">Express Heavy Cargo</option>
+                </select>
+                <p id="shippingProfileHint" class="hidden text-xs text-[var(--error)]">未选择时买家无法结账</p>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium block">商品类目</label>
+              <div id="categoriesBox" class="flex flex-wrap gap-2"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 右栏：预览 / 待处理 / 记录 -->
+      <aside class="lg:col-span-5 lg:sticky lg:top-[76px] min-w-0">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+          <div class="px-3 pt-2 border-b border-[var(--card-border)] flex items-center justify-between gap-2 overflow-x-auto">
+            <div class="flex items-center gap-1 whitespace-nowrap">
+              <button id="tabPreviewBtn" type="button" class="px-3 py-2 text-xs font-medium border-b-2 transition cursor-pointer">
+                预览
+              </button>
+              <button id="tabIssuesBtn" type="button" class="px-3 py-2 text-xs font-medium border-b-2 transition cursor-pointer flex items-center gap-1.5">
+                <span>待处理</span>
+                <span id="tabIssuesCount" class="px-1.5 rounded-full text-xs font-mono tabular-nums border"></span>
+              </button>
+              <button id="tabLogsBtn" type="button" class="px-3 py-2 text-xs font-medium border-b-2 transition cursor-pointer flex items-center gap-1.5">
+                <span>记录</span>
+                <span id="tabLogsCount" class="text-xs text-[var(--muted-foreground)] font-mono tabular-nums"></span>
+              </button>
+            </div>
+
+            <div id="deviceSwitch" class="flex items-center gap-1 pb-2 text-xs shrink-0">
+              <button id="btnDesktop" type="button" class="px-2 py-0.5 rounded border cursor-pointer">桌面</button>
+              <button id="btnMobile" type="button" class="px-2 py-0.5 rounded border cursor-pointer">移动</button>
+            </div>
+          </div>
+
+          <!-- Tab 1: 预览 -->
+          <div id="panelPreview" class="p-4 bg-[var(--content)]">
+            <div id="previewFrame" class="mx-auto bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden transition-all">
+              <div class="px-3 py-2 border-b border-[var(--card-border)] flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+                <span class="font-mono truncate" id="previewUrl"></span>
+                <span id="previewChannelBadge" class="px-1.5 py-0.5 rounded border shrink-0 text-xs"></span>
+              </div>
+
+              <div id="previewGrid" class="p-4 grid gap-4">
+                <div class="space-y-2">
+                  <div class="aspect-square rounded-lg border border-[var(--card-border)] bg-[var(--content)] overflow-hidden flex items-center justify-center relative">
+                    <img id="previewMainImg" alt="主图" class="w-full h-full object-cover" />
+                    <div id="previewBrokenImgTip" class="hidden absolute inset-0 bg-[var(--content)] flex items-center justify-center text-center p-4 text-xs text-[var(--error)]">
+                      图片无法加载
+                    </div>
+                  </div>
+                  <div id="previewThumbs" class="flex gap-2 overflow-x-auto pb-0.5"></div>
+                </div>
+
+                <div class="space-y-3 min-w-0">
+                  <div>
+                    <div class="flex items-center justify-between gap-2">
+                      <span id="previewSubtitle" class="text-xs text-[var(--muted-foreground)] truncate"></span>
+                      <span id="previewStatusPill" class="text-xs px-1.5 py-0.5 rounded border shrink-0"></span>
+                    </div>
+                    <h3 id="previewTitle" class="text-base font-semibold mt-1 leading-snug break-words"></h3>
+                  </div>
+
+                  <div class="flex items-baseline justify-between gap-2">
+                    <div id="previewPrice" class="text-lg font-semibold font-mono tabular-nums"></div>
+                    <select id="previewCurrency" class="bg-[var(--content)] border border-[var(--border)] rounded px-2 py-0.5 text-xs font-mono cursor-pointer">
+                      <option value="USD">USD</option>
+                      <option value="EUR">EUR</option>
+                    </select>
+                  </div>
+
+                  <div id="previewOptionGroups" class="space-y-2.5"></div>
+
+                  <div class="pt-2 border-t border-[var(--card-border)] space-y-1 text-xs">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[var(--muted-foreground)]">SKU</span>
+                      <span id="previewSku" class="font-mono"></span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                      <span class="text-[var(--muted-foreground)]">库存</span>
+                      <span id="previewStock" class="font-medium"></span>
+                    </div>
+                  </div>
+
+                  <button id="previewAddCartBtn" type="button" class="w-full py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] transition disabled:opacity-45 disabled:cursor-not-allowed">
+                    加入购物车
+                  </button>
+
+                  <p id="previewDesc" class="text-xs text-[var(--muted-foreground)] leading-relaxed pt-2 border-t border-[var(--card-border)] break-words"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: 待处理 -->
+          <div id="panelIssues" class="hidden p-4 space-y-2.5">
+            <div id="issuesList" class="space-y-2"></div>
+          </div>
+
+          <!-- Tab 3: 记录 -->
+          <div id="panelLogs" class="hidden p-4 space-y-2.5">
+            <div id="publishLogsList" class="space-y-2.5"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    function makeTeeSvg(fill, stroke, label) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
+        <rect width="320" height="320" fill="${fill === '#22262d' ? '#e9edf2' : '#dde3ea'}"/>
+        <path d="M98 62 L130 50 Q160 72 190 50 L222 62 L272 104 L244 146 L218 128 L218 262 L102 262 L102 128 L76 146 L48 104 Z" fill="${fill}" stroke="${stroke}" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M130 50 Q160 80 190 50" fill="none" stroke="${stroke}" stroke-width="4"/>
+        <text x="160" y="294" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="600" fill="#475569">${label}</text>
+      </svg>`;
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    const state = {
+      spuCode: 'SPU-TEE-001',
+      shopCode: 'MEDUSA',
+      publishStatus: 'PUBLISH_FAILED',
+      title: 'Classic Organic Cotton Tee',
+      subtitle: '100% Combed Cotton',
+      handle: 'classic-organic-cotton-tee',
+      description: '220g 长绒棉面料，预缩水处理，多色多码可选。',
+      targetStatus: 'published',
+      salesChannels: [
+        { id: 'sc_default_01', name: 'Default Sales Channel', checked: true },
+        { id: 'sc_b2b_eu_02', name: 'EU B2B Channel', checked: false },
+      ],
+      shippingProfileId: '',
+      categories: [
+        { id: 'pcat_shirts', name: 'Shirts', checked: true },
+        { id: 'pcat_basics', name: 'Basics', checked: false },
+        { id: 'pcat_summer', name: 'Summer Drop', checked: false },
+      ],
+      images: [
+        { id: 'img_1', label: '黑色', url: makeTeeSvg('#22262d', '#0f172a', 'Black'), isThumbnail: true, isBroken: false },
+        { id: 'img_2', label: '白色', url: makeTeeSvg('#f8fafc', '#64748b', 'White'), isThumbnail: false, isBroken: false },
+        { id: 'img_3', label: '灰绿', url: makeTeeSvg('#5b7365', '#334e3f', 'Sage'), isThumbnail: false, isBroken: false },
+      ],
+      variants: [
+        { id: 'v1', skuCode: 'TEE-BLK-S', platformSku: 'TEE-BLK-S', basePrice: 29.50, selected: true, color: 'Black', size: 'S', usd: '29.50', eur: '27.00', stock: 18 },
+        { id: 'v2', skuCode: 'TEE-BLK-M', platformSku: 'TEE-BLK-M', basePrice: 29.50, selected: true, color: 'Black', size: 'M', usd: '29.50', eur: '27.00', stock: 42 },
+        { id: 'v3', skuCode: 'TEE-BLK-L', platformSku: 'TEE-BLK-L', basePrice: 29.50, selected: false, color: 'Black', size: 'L', usd: '29.50', eur: '', stock: 12 },
+        { id: 'v4', skuCode: 'TEE-WHT-L', platformSku: 'TEE-WHT-L', basePrice: 31.00, selected: true, color: 'White', size: 'L', usd: '', eur: '', stock: 0 },
+      ],
+      rightTab: 'preview',
+      previewDevice: 'desktop',
+      previewCurrency: 'USD',
+      selectedColor: 'Black',
+      selectedSize: 'M',
+      publishLogs: [
+        {
+          id: 'pub_hist_01',
+          time: '12-26 20:52',
+          status: 'FAILED',
+          duration: '1.2s',
+          summary: 'SKU "TEE-BLK-S" 在 Medusa 中已存在（HTTP 400）',
+          expanded: false,
+          retryable: false,
+          steps: [
+            { label: '参数校验', status: 'SUCCESS', ms: 14, detail: '通过' },
+            { label: '查重商品', status: 'SUCCESS', ms: 92, detail: '未找到同名链接标识' },
+            { label: '创建商品', status: 'FAILED', ms: 218, httpStatus: 400, detail: 'SKU 冲突', raw: '{"type":"invalid_data","message":"Variant with sku: TEE-BLK-S already exists."}' },
+          ],
+        },
+      ],
+    };
+
+    const STATUS_STYLE = {
+      DRAFT: { text: '草稿', cls: 'border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]' },
+      PUBLISHING: { text: '发布中', cls: 'border-[var(--primary)] bg-[var(--content)] text-[var(--primary)]' },
+      PUBLISHED: { text: '已发布', cls: 'border-[var(--success)] bg-[var(--content)] text-[var(--success)]' },
+      PUBLISH_FAILED: { text: '发布失败', cls: 'border-[var(--error)] bg-[var(--content)] text-[var(--error)]' },
+    };
+
+    function isValidHttpUrl(url) {
+      if (url.startsWith('data:image/svg+xml;utf8,')) return true;
+      return /^https?:\/\/.+\..+/i.test(url.trim());
+    }
+
+    function runValidation() {
+      const issues = [];
+      const selected = state.variants.filter((v) => v.selected);
+
+      if (!state.title.trim()) {
+        issues.push({ severity: 'ERROR', sec: 'basic', anchor: 'field-title', title: '未填写标题', detail: '商品标题不能为空' });
+      }
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(state.handle.trim())) {
+        issues.push({ severity: 'ERROR', sec: 'basic', anchor: 'field-handle', title: '链接标识格式无效', detail: '仅支持小写字母、数字和 -' });
+      }
+      if (!state.description.trim()) {
+        issues.push({ severity: 'WARNING', sec: 'basic', anchor: 'field-description', title: '未填写描述', detail: '可继续发布' });
+      }
+      if (!state.salesChannels.some((c) => c.checked)) {
+        issues.push({ severity: 'ERROR', sec: 'channel', anchor: 'field-sales-channels', title: '未选择销售渠道', detail: '前台将无法展示此商品' });
+      }
+      if (!state.shippingProfileId) {
+        issues.push({ severity: 'ERROR', sec: 'channel', anchor: 'field-shipping-profile', title: '未选择运费方案', detail: '买家结账无法匹配物流' });
+      }
+      if (state.images.length === 0) {
+        issues.push({ severity: 'WARNING', sec: 'images', anchor: 'sec-images', title: '未添加图片', detail: '前台将显示占位图' });
+      } else {
+        state.images.forEach((img, idx) => {
+          if (!isValidHttpUrl(img.url)) {
+            issues.push({ severity: 'ERROR', sec: 'images', anchor: 'sec-images', title: `第 ${idx + 1} 张图片地址无效`, detail: '需为 http(s):// 链接' });
+          }
+        });
+      }
+      if (selected.length === 0) {
+        issues.push({ severity: 'ERROR', sec: 'variants', anchor: 'sec-variants', title: '未勾选 SKU', detail: '至少选择 1 个变体' });
+      }
+
+      const skuSet = new Set();
+      const comboMap = new Map();
+      selected.forEach((v) => {
+        const sku = v.platformSku.trim();
+        if (!sku) {
+          issues.push({ severity: 'ERROR', sec: 'variants', anchor: `variant-row-${v.id}`, title: `${v.skuCode} 缺少 SKU`, detail: '请填写平台 SKU' });
+        } else if (skuSet.has(sku.toUpperCase())) {
+          issues.push({ severity: 'ERROR', sec: 'variants', anchor: `variant-row-${v.id}`, title: `SKU "${sku}" 重复`, detail: '每个变体 SKU 必须唯一' });
+        } else {
+          skuSet.add(sku.toUpperCase());
+        }
+
+        if (!v.color.trim() || !v.size.trim()) {
+          issues.push({ severity: 'ERROR', sec: 'variants', anchor: `variant-row-${v.id}`, title: `${v.skuCode} 规格不完整`, detail: '需填写颜色和尺码' });
+        } else {
+          const comboKey = `${v.color.trim().toLowerCase()}|${v.size.trim().toLowerCase()}`;
+          if (comboMap.has(comboKey)) {
+            issues.push({ severity: 'ERROR', sec: 'variants', anchor: `variant-row-${v.id}`, title: `${v.skuCode} 规格重复`, detail: `与 ${comboMap.get(comboKey)} 组合相同` });
+          } else {
+            comboMap.set(comboKey, v.skuCode);
+          }
+        }
+
+        const usdVal = v.usd.trim() === '' ? null : Number(v.usd);
+        const eurVal = v.eur.trim() === '' ? null : Number(v.eur);
+        const hasValidUsd = usdVal !== null && Number.isFinite(usdVal) && usdVal >= 0;
+        const hasValidEur = eurVal !== null && Number.isFinite(eurVal) && eurVal >= 0;
+        if ((usdVal !== null && (!Number.isFinite(usdVal) || usdVal < 0)) || (eurVal !== null && (!Number.isFinite(eurVal) || eurVal < 0))) {
+          issues.push({ severity: 'ERROR', sec: 'variants', anchor: `variant-row-${v.id}`, title: `${v.skuCode} 售价无效`, detail: '售价需大于或等于 0' });
+        } else if (!hasValidUsd && !hasValidEur) {
+          issues.push({ severity: 'ERROR', sec: 'variants', anchor: `variant-row-${v.id}`, title: `${v.skuCode} 缺少售价`, detail: 'USD 和 EUR 至少填一个' });
+        }
+
+        if (v.stock <= 0) {
+          issues.push({ severity: 'WARNING', sec: 'variants', anchor: `variant-row-${v.id}`, title: `${v.skuCode} 当前缺货`, detail: '可继续发布，前台显示缺货' });
+        }
+      });
+
+      return issues;
+    }
+
+    function showToast(msg, type = 'info') {
+      const el = document.getElementById('toastBanner');
+      const colorCls = type === 'error'
+        ? 'border-[var(--error)] text-[var(--error)]'
+        : type === 'success'
+        ? 'border-[var(--success)] text-[var(--success)]'
+        : 'border-[var(--border)] text-[var(--foreground)]';
+      el.className = `fixed bottom-4 right-4 z-50 max-w-sm rounded-lg border bg-[var(--card)] px-3.5 py-2.5 text-xs shadow-lg ${colorCls}`;
+      el.textContent = msg;
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function jumpToAnchor(anchorId) {
+      const el = document.getElementById(anchorId);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.remove('flash-highlight');
+      void el.offsetWidth;
+      el.classList.add('flash-highlight');
+      const input = el.querySelector('input, select, textarea');
+      if (input) input.focus({ preventScroll: true });
+    }
+
+    function renderSecBadge(elId, issues, sec) {
+      const el = document.getElementById(elId);
+      const secErr = issues.filter((i) => i.sec === sec && i.severity === 'ERROR').length;
+      const secWarn = issues.filter((i) => i.sec === sec && i.severity === 'WARNING').length;
+      if (secErr > 0) {
+        el.textContent = `${secErr} 项待补`;
+        el.className = 'text-xs px-2 py-0.5 rounded-full font-medium border border-[var(--error)] text-[var(--error)] bg-[var(--content)]';
+      } else if (secWarn > 0) {
+        el.textContent = `${secWarn} 项提醒`;
+        el.className = 'text-xs px-2 py-0.5 rounded-full font-medium border border-[var(--warning)] text-[var(--warning)] bg-[var(--content)]';
+      } else {
+        el.textContent = '完整';
+        el.className = 'text-xs px-2 py-0.5 rounded-full font-medium border border-[var(--success)] text-[var(--success)] bg-[var(--content)]';
+      }
+    }
+
+    function renderGallery() {
+      const box = document.getElementById('galleryList');
+      box.innerHTML = '';
+      state.images.forEach((img, idx) => {
+        const card = document.createElement('div');
+        card.className = `rounded-lg border p-2 bg-[var(--content)] space-y-1.5 ${img.isThumbnail ? 'border-[var(--primary)]' : 'border-[var(--card-border)]'} ${img.isBroken ? 'border-[var(--error)]' : ''}`;
+        const thumbHtml = img.isBroken
+          ? `<div class="aspect-square rounded border border-dashed border-[var(--error)] flex items-center justify-center text-xs text-[var(--error)] text-center p-2">地址无效</div>`
+          : `<img src="${img.url}" alt="${img.label}" class="aspect-square w-full object-cover rounded border border-[var(--card-border)]" />`;
+        card.innerHTML = `
+          <div class="relative">
+            ${thumbHtml}
+            ${img.isThumbnail ? `<span class="absolute top-1 left-1 px-1.5 py-0.5 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">主图</span>` : ''}
+          </div>
+          <div class="flex items-center justify-between gap-1 text-xs">
+            <button data-act="thumb" data-idx="${idx}" class="text-[var(--link)] hover:underline cursor-pointer">${img.isThumbnail ? '主图' : '设主图'}</button>
+            <div class="flex items-center gap-1">
+              ${idx > 0 ? `<button data-act="left" data-idx="${idx}" class="px-1 rounded border border-[var(--border)] cursor-pointer">←</button>` : ''}
+              ${idx < state.images.length - 1 ? `<button data-act="right" data-idx="${idx}" class="px-1 rounded border border-[var(--border)] cursor-pointer">→</button>` : ''}
+              <button data-act="del" data-idx="${idx}" class="px-1 rounded border border-[var(--border)] text-[var(--error)] cursor-pointer">×</button>
+            </div>
+          </div>
+        `;
+        box.appendChild(card);
+      });
+      box.querySelectorAll('button[data-act]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.idx);
+          const act = btn.dataset.act;
+          if (act === 'thumb') {
+            state.images.forEach((im, k) => { im.isThumbnail = k === i; });
+          } else if (act === 'left' && i > 0) {
+            [state.images[i - 1], state.images[i]] = [state.images[i], state.images[i - 1]];
+          } else if (act === 'right' && i < state.images.length - 1) {
+            [state.images[i], state.images[i + 1]] = [state.images[i + 1], state.images[i]];
+          } else if (act === 'del') {
+            const removed = state.images.splice(i, 1)[0];
+            if (removed.isThumbnail && state.images.length > 0) state.images[0].isThumbnail = true;
+          }
+          renderAll();
+        });
+      });
+    }
+
+    function renderVariants(issues) {
+      const tbody = document.getElementById('variantsBody');
+      tbody.innerHTML = '';
+      const errAnchors = new Set(issues.filter((i) => i.severity === 'ERROR').map((i) => i.anchor));
+      state.variants.forEach((v) => {
+        const hasErr = errAnchors.has(`variant-row-${v.id}`);
+        const tr = document.createElement('tr');
+        tr.id = `variant-row-${v.id}`;
+        tr.className = `border-b border-[var(--card-border)] ${hasErr ? 'bg-[var(--content)]' : ''} ${!v.selected ? 'opacity-55' : ''}`;
+        tr.innerHTML = `
+          <td class="px-3 py-2">
+            <input type="checkbox" data-vid="${v.id}" data-field="selected" ${v.selected ? 'checked' : ''} class="accent-[var(--primary)] cursor-pointer" />
+          </td>
+          <td class="px-3 py-2">
+            <input type="text" data-vid="${v.id}" data-field="platformSku" value="${v.platformSku}" class="w-full px-2 py-1 rounded border ${hasErr && !v.platformSku.trim() ? 'border-[var(--error)]' : 'border-[var(--border)]'} bg-[var(--card)] font-mono text-xs" />
+          </td>
+          <td class="px-3 py-2">
+            <input type="text" data-vid="${v.id}" data-field="color" value="${v.color}" class="w-full px-2 py-1 rounded border ${hasErr && !v.color.trim() ? 'border-[var(--error)]' : 'border-[var(--border)]'} bg-[var(--card)] text-xs" />
+          </td>
+          <td class="px-3 py-2">
+            <input type="text" data-vid="${v.id}" data-field="size" value="${v.size}" class="w-full px-2 py-1 rounded border ${hasErr && !v.size.trim() ? 'border-[var(--error)]' : 'border-[var(--border)]'} bg-[var(--card)] text-xs" />
+          </td>
+          <td class="px-3 py-2">
+            <input type="text" data-vid="${v.id}" data-field="usd" value="${v.usd}" placeholder="—" class="w-full px-2 py-1 rounded border ${hasErr && v.usd.trim() === '' && v.eur.trim() === '' ? 'border-[var(--error)]' : 'border-[var(--border)]'} bg-[var(--card)] font-mono text-xs tabular-nums" />
+          </td>
+          <td class="px-3 py-2">
+            <input type="text" data-vid="${v.id}" data-field="eur" value="${v.eur}" placeholder="—" class="w-full px-2 py-1 rounded border ${hasErr && v.usd.trim() === '' && v.eur.trim() === '' ? 'border-[var(--error)]' : 'border-[var(--border)]'} bg-[var(--card)] font-mono text-xs tabular-nums" />
+          </td>
+          <td class="px-3 py-2 text-right font-mono tabular-nums ${v.stock <= 0 ? 'text-[var(--warning)] font-semibold' : ''}">${v.stock}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('input').forEach((inp) => {
+        const handler = () => {
+          const v = state.variants.find((item) => item.id === inp.dataset.vid);
+          if (!v) return;
+          const f = inp.dataset.field;
+          if (f === 'selected') v.selected = inp.checked;
+          else v[f] = inp.value;
+          updateDerived(false);
+        };
+        if (inp.type === 'checkbox') {
+          inp.addEventListener('change', () => { handler(); renderAll(); });
+        } else {
+          inp.addEventListener('input', handler);
+          inp.addEventListener('blur', () => renderAll());
+        }
+      });
+
+      const selectedCount = state.variants.filter((v) => v.selected).length;
+      document.getElementById('selectedVariantCount').textContent = `${selectedCount}/${state.variants.length}`;
+    }
+
+    function renderPreview() {
+      const frame = document.getElementById('previewFrame');
+      const grid = document.getElementById('previewGrid');
+      const isMobile = state.previewDevice === 'mobile';
+      frame.style.maxWidth = isMobile ? '320px' : '100%';
+      grid.className = isMobile ? 'p-3 grid grid-cols-1 gap-3' : 'p-4 grid grid-cols-1 sm:grid-cols-2 gap-4';
+
+      document.getElementById('btnDesktop').className = `px-2 py-0.5 rounded border cursor-pointer ${!isMobile ? 'border-[var(--primary)] text-[var(--primary)] bg-[var(--content)]' : 'border-[var(--border)] text-[var(--muted-foreground)]'}`;
+      document.getElementById('btnMobile').className = `px-2 py-0.5 rounded border cursor-pointer ${isMobile ? 'border-[var(--primary)] text-[var(--primary)] bg-[var(--content)]' : 'border-[var(--border)] text-[var(--muted-foreground)]'}`;
+
+      document.getElementById('previewUrl').textContent = `/${state.handle || 'unset'}`;
+      const chCount = state.salesChannels.filter((c) => c.checked).length;
+      const chBadge = document.getElementById('previewChannelBadge');
+      chBadge.textContent = chCount > 0 ? `${chCount} 渠道` : '不可见';
+      chBadge.className = `px-1.5 py-0.5 rounded border shrink-0 text-xs ${chCount > 0 ? 'border-[var(--success)] text-[var(--success)] bg-[var(--content)]' : 'border-[var(--error)] text-[var(--error)] bg-[var(--content)]'}`;
+
+      const thumb = state.images.find((i) => i.isThumbnail) || state.images[0];
+      const mainImg = document.getElementById('previewMainImg');
+      const brokenTip = document.getElementById('previewBrokenImgTip');
+      if (thumb && !thumb.isBroken && isValidHttpUrl(thumb.url)) {
+        mainImg.src = thumb.url;
+        mainImg.classList.remove('hidden');
+        brokenTip.classList.add('hidden');
+      } else {
+        mainImg.classList.add('hidden');
+        brokenTip.classList.remove('hidden');
+      }
+
+      const thumbsBox = document.getElementById('previewThumbs');
+      thumbsBox.innerHTML = '';
+      state.images.forEach((img) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `w-10 h-10 rounded border shrink-0 overflow-hidden cursor-pointer ${img.isThumbnail ? 'border-[var(--primary)]' : 'border-[var(--card-border)]'}`;
+        b.innerHTML = img.isBroken
+          ? `<span class="text-xs text-[var(--error)]">!</span>`
+          : `<img src="${img.url}" alt="${img.label}" class="w-full h-full object-cover" />`;
+        b.addEventListener('click', () => {
+          state.images.forEach((im) => { im.isThumbnail = im.id === img.id; });
+          renderAll();
+        });
+        thumbsBox.appendChild(b);
+      });
+
+      document.getElementById('previewSubtitle').textContent = state.subtitle || '';
+      document.getElementById('previewTitle').textContent = state.title || '未命名商品';
+      document.getElementById('previewDesc').textContent = state.description || '';
+
+      const stPill = document.getElementById('previewStatusPill');
+      stPill.textContent = state.targetStatus === 'published' ? '上架' : '草稿';
+      stPill.className = `text-xs px-1.5 py-0.5 rounded border shrink-0 ${state.targetStatus === 'published' ? 'border-[var(--success)] text-[var(--success)]' : 'border-[var(--border)] text-[var(--muted-foreground)]'}`;
+
+      const selected = state.variants.filter((v) => v.selected);
+      const colors = [...new Set(selected.map((v) => v.color.trim()).filter(Boolean))];
+      const sizes = [...new Set(selected.map((v) => v.size.trim()).filter(Boolean))];
+      if (colors.length && !colors.includes(state.selectedColor)) state.selectedColor = colors[0];
+      if (sizes.length && !sizes.includes(state.selectedSize)) state.selectedSize = sizes[0];
+
+      const optBox = document.getElementById('previewOptionGroups');
+      optBox.innerHTML = '';
+      [
+        { label: '颜色', values: colors, current: state.selectedColor, setter: (val) => { state.selectedColor = val; } },
+        { label: '尺码', values: sizes, current: state.selectedSize, setter: (val) => { state.selectedSize = val; } },
+      ].forEach((grp) => {
+        const div = document.createElement('div');
+        div.className = 'space-y-1';
+        div.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">${grp.label}</div>`;
+        const row = document.createElement('div');
+        row.className = 'flex flex-wrap gap-1.5';
+        grp.values.forEach((val) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = val;
+          btn.className = `px-2.5 py-1 rounded border text-xs cursor-pointer transition ${val === grp.current ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'border-[var(--border)] bg-[var(--content)] text-[var(--foreground)]'}`;
+          btn.addEventListener('click', () => {
+            grp.setter(val);
+            if (grp.label === '颜色') {
+              const targetImg = state.images.find((i) => i.url.includes(val) && !i.isBroken);
+              if (targetImg) state.images.forEach((im) => { im.isThumbnail = im.id === targetImg.id; });
+            }
+            renderAll();
+          });
+          row.appendChild(btn);
+        });
+        div.appendChild(row);
+        optBox.appendChild(div);
+      });
+
+      const matched = selected.find((v) => v.color.trim() === state.selectedColor && v.size.trim() === state.selectedSize) || selected[0];
+      const priceEl = document.getElementById('previewPrice');
+      const skuEl = document.getElementById('previewSku');
+      const stockEl = document.getElementById('previewStock');
+      const cartBtn = document.getElementById('previewAddCartBtn');
+
+      if (!matched) {
+        priceEl.textContent = '—';
+        skuEl.textContent = '—';
+        stockEl.textContent = '—';
+        cartBtn.disabled = true;
+      } else {
+        const rawP = state.previewCurrency === 'USD' ? matched.usd : matched.eur;
+        const numP = rawP.trim() === '' ? null : Number(rawP);
+        if (numP !== null && Number.isFinite(numP) && numP >= 0) {
+          priceEl.textContent = `${state.previewCurrency} ${numP.toFixed(2)}`;
+          priceEl.className = 'text-lg font-semibold font-mono tabular-nums text-[var(--foreground)]';
+        } else {
+          priceEl.textContent = `未定价 (${state.previewCurrency})`;
+          priceEl.className = 'text-sm font-semibold text-[var(--error)]';
+        }
+        skuEl.textContent = matched.platformSku || '—';
+        if (matched.stock > 0) {
+          stockEl.textContent = `${matched.stock} 件`;
+          stockEl.className = 'font-medium font-mono tabular-nums text-[var(--success)]';
+        } else {
+          stockEl.textContent = '缺货';
+          stockEl.className = 'font-medium text-[var(--warning)]';
+        }
+        cartBtn.disabled = !(numP !== null && Number.isFinite(numP) && numP >= 0 && matched.stock > 0 && chCount > 0 && Boolean(state.shippingProfileId));
+        cartBtn.textContent = cartBtn.disabled ? '暂不可购' : '加入购物车';
+      }
+    }
+
+    function renderIssuesAndLogs(issues) {
+      const list = document.getElementById('issuesList');
+      list.innerHTML = '';
+
+      if (issues.length === 0) {
+        list.innerHTML = `<div class="rounded-lg border border-[var(--success)] bg-[var(--content)] px-3 py-2.5 text-xs text-[var(--success)]">检查通过，可以发布</div>`;
+      } else {
+        issues.forEach((it) => {
+          const isErr = it.severity === 'ERROR';
+          const row = document.createElement('div');
+          row.className = `rounded-lg border px-3 py-2.5 flex items-center justify-between gap-3 bg-[var(--content)] ${isErr ? 'border-[var(--error)]' : 'border-[var(--warning)]'}`;
+          row.innerHTML = `
+            <div class="min-w-0">
+              <div class="text-xs font-medium flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full shrink-0 ${isErr ? 'bg-[var(--error)]' : 'bg-[var(--warning)]'}"></span>
+                <span>${it.title}</span>
+              </div>
+              <div class="text-xs text-[var(--muted-foreground)] mt-0.5 pl-3">${it.detail}</div>
+            </div>
+            <button type="button" data-jump="${it.anchor}" class="text-xs font-medium text-[var(--link)] hover:underline shrink-0 cursor-pointer">去修改</button>
+          `;
+          list.appendChild(row);
+        });
+        list.querySelectorAll('button[data-jump]').forEach((b) => {
+          b.addEventListener('click', () => jumpToAnchor(b.dataset.jump));
+        });
+      }
+
+      const logsBox = document.getElementById('publishLogsList');
+      logsBox.innerHTML = '';
+      state.publishLogs.forEach((log) => {
+        const isFail = log.status === 'FAILED';
+        const card = document.createElement('div');
+        card.className = `rounded-lg border bg-[var(--content)] p-3 space-y-2 ${isFail ? 'border-[var(--error)]' : 'border-[var(--success)]'}`;
+        const stepsHtml = log.steps.map((s) => `
+          <div class="border-t border-[var(--card-border)] pt-2 space-y-1">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="${s.status === 'FAILED' ? 'text-[var(--error)] font-medium' : 'text-[var(--foreground)]'}">${s.status === 'FAILED' ? '×' : '✓'} ${s.label}</span>
+              <span class="font-mono text-[var(--muted-foreground)] tabular-nums">${s.httpStatus ? `${s.httpStatus} · ` : ''}${s.ms}ms</span>
+            </div>
+            ${s.raw ? `<pre class="p-2 rounded bg-[var(--card)] border border-[var(--card-border)] text-xs font-mono text-[var(--code-foreground)] overflow-x-auto whitespace-pre-wrap break-all">${s.raw}</pre>` : `<div class="text-xs text-[var(--muted-foreground)]">${s.detail}</div>`}
+          </div>
+        `).join('');
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="font-semibold ${isFail ? 'text-[var(--error)]' : 'text-[var(--success)]'}">${isFail ? '失败' : '成功'} · ${log.time}</span>
+            <span class="font-mono text-[var(--muted-foreground)] tabular-nums">${log.duration}</span>
+          </div>
+          <p class="text-xs text-[var(--foreground)]">${log.summary}</p>
+          <div class="flex items-center gap-3 text-xs">
+            <button type="button" data-toggle-log="${log.id}" class="text-[var(--link)] hover:underline cursor-pointer">${log.expanded ? '收起' : '查看详情'}</button>
+            ${log.retryable ? `<button type="button" data-retry-log="${log.id}" class="text-[var(--primary)] font-medium hover:underline cursor-pointer">重试</button>` : ''}
+          </div>
+          ${log.expanded ? `<div class="space-y-2">${stepsHtml}</div>` : ''}
+        `;
+        logsBox.appendChild(card);
+      });
+
+      logsBox.querySelectorAll('button[data-toggle-log]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const item = state.publishLogs.find((l) => l.id === b.dataset.toggleLog);
+          if (item) { item.expanded = !item.expanded; renderAll(); }
+        });
+      });
+      logsBox.querySelectorAll('button[data-retry-log]').forEach((b) => {
+        b.addEventListener('click', () => triggerPublish('SUCCESS'));
+      });
+    }
+
+    function updateDerived(fullRebuild = true) {
+      const issues = runValidation();
+      const errCount = issues.filter((i) => i.severity === 'ERROR').length;
+
+      document.getElementById('titleCount').textContent = `${state.title.length}/200`;
+      const stInfo = STATUS_STYLE[state.publishStatus];
+      const stBadge = document.getElementById('publishStatusBadge');
+      stBadge.textContent = stInfo.text;
+      stBadge.className = `text-xs px-2 py-0.5 rounded-full font-medium border shrink-0 ${stInfo.cls}`;
+
+      const pill = document.getElementById('validationSummaryPill');
+      if (errCount > 0) {
+        pill.textContent = `${errCount} 项待完善`;
+        pill.className = 'px-2.5 py-1 rounded-full border border-[var(--error)] text-[var(--error)] bg-[var(--content)] font-medium cursor-pointer whitespace-nowrap';
+      } else {
+        pill.textContent = '可发布';
+        pill.className = 'px-2.5 py-1 rounded-full border border-[var(--success)] text-[var(--success)] bg-[var(--content)] font-medium cursor-pointer whitespace-nowrap';
+      }
+
+      document.getElementById('btnPublish').disabled = errCount > 0 || state.publishStatus === 'PUBLISHING';
+      document.getElementById('shippingProfileHint').classList.toggle('hidden', Boolean(state.shippingProfileId));
+
+      const tabIssuesCount = document.getElementById('tabIssuesCount');
+      tabIssuesCount.textContent = String(issues.length);
+      tabIssuesCount.className = `px-1.5 rounded-full text-xs font-mono tabular-nums border ${errCount > 0 ? 'border-[var(--error)] text-[var(--error)]' : 'border-[var(--border)] text-[var(--muted-foreground)]'}`;
+      document.getElementById('tabLogsCount').textContent = state.publishLogs.length ? `(${state.publishLogs.length})` : '';
+
+      renderSecBadge('badgeSecBasic', issues, 'basic');
+      renderSecBadge('badgeSecImages', issues, 'images');
+      renderSecBadge('badgeSecVariants', issues, 'variants');
+      renderSecBadge('badgeSecChannel', issues, 'channel');
+      renderPreview();
+      renderIssuesAndLogs(issues);
+      if (fullRebuild) renderVariants(issues);
+    }
+
+    function switchTab(tab) {
+      state.rightTab = tab;
+      document.getElementById('panelPreview').classList.toggle('hidden', tab !== 'preview');
+      document.getElementById('panelIssues').classList.toggle('hidden', tab !== 'issues');
+      document.getElementById('panelLogs').classList.toggle('hidden', tab !== 'logs');
+      document.getElementById('deviceSwitch').classList.toggle('hidden', tab !== 'preview');
+
+      [
+        ['tabPreviewBtn', 'preview'],
+        ['tabIssuesBtn', 'issues'],
+        ['tabLogsBtn', 'logs'],
+      ].forEach(([id, key]) => {
+        const active = tab === key;
+        document.getElementById(id).className = `px-3 py-2 text-xs font-medium border-b-2 transition cursor-pointer flex items-center gap-1.5 ${active ? 'border-[var(--primary)] text-[var(--foreground)]' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
+      });
+    }
+
+    function renderAll() {
+      renderGallery();
+      updateDerived(true);
+      switchTab(state.rightTab);
+    }
+
+    function triggerPublish(overrideMode) {
+      const issues = runValidation();
+      if (issues.some((i) => i.severity === 'ERROR')) {
+        switchTab('issues');
+        return;
+      }
+      const mode = overrideMode || document.getElementById('simOutcome').value;
+      const now = new Date();
+      const ts = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${now.toTimeString().slice(0, 5)}`;
+      const selectedCount = state.variants.filter((v) => v.selected).length;
+      state.publishStatus = 'PUBLISHING';
+      updateDerived(false);
+      switchTab('logs');
+
+      setTimeout(() => {
+        if (mode === 'SUCCESS') {
+          state.publishStatus = 'PUBLISHED';
+          state.publishLogs.unshift({
+            id: 'pub_' + Date.now(),
+            time: ts,
+            status: 'SUCCESS',
+            duration: '0.8s',
+            summary: `已发布至 Medusa（prod_01JNEW8X2），共 ${selectedCount} 个变体`,
+            expanded: false,
+            retryable: false,
+            steps: [
+              { label: '参数校验', status: 'SUCCESS', ms: 11, detail: '通过' },
+              { label: '创建商品', status: 'SUCCESS', ms: 460, httpStatus: 200, detail: 'prod_01JNEW8X2' },
+              { label: '同步索引', status: 'SUCCESS', ms: 112, httpStatus: 200, detail: '库存上报就绪' },
+            ],
+          });
+          showToast('发布成功', 'success');
+        } else if (mode === 'FAIL_400') {
+          state.publishStatus = 'PUBLISH_FAILED';
+          state.publishLogs.unshift({
+            id: 'pub_' + Date.now(),
+            time: ts,
+            status: 'FAILED',
+            duration: '0.6s',
+            summary: 'SKU "TEE-BLK-S" 在 Medusa 中已存在（HTTP 400）',
+            expanded: true,
+            retryable: false,
+            steps: [
+              { label: '参数校验', status: 'SUCCESS', ms: 12, detail: '通过' },
+              { label: '创建商品', status: 'FAILED', ms: 203, httpStatus: 400, detail: 'SKU 冲突', raw: '{"type":"invalid_data","message":"Variant with sku: TEE-BLK-S already exists."}' },
+            ],
+          });
+          showToast('发布失败：SKU 冲突', 'error');
+        } else {
+          state.publishStatus = 'PUBLISH_FAILED';
+          state.publishLogs.unshift({
+            id: 'pub_' + Date.now(),
+            time: ts,
+            status: 'FAILED',
+            duration: '2.4s',
+            summary: 'Medusa 服务暂时不可用（HTTP 503）',
+            expanded: true,
+            retryable: true,
+            steps: [
+              { label: '参数校验', status: 'SUCCESS', ms: 10, detail: '通过' },
+              { label: '创建商品', status: 'FAILED', ms: 2300, httpStatus: 503, detail: 'upstream unavailable', raw: '{"error":"upstream temporarily unavailable"}' },
+            ],
+          });
+          showToast('发布失败：服务超时', 'error');
+        }
+        renderAll();
+      }, 400);
+    }
+
+    // 绑定事件
+    const titleInput = document.getElementById('inputTitle');
+    const subtitleInput = document.getElementById('inputSubtitle');
+    const handleInput = document.getElementById('inputHandle');
+    const descInput = document.getElementById('inputDescription');
+    titleInput.value = state.title;
+    subtitleInput.value = state.subtitle;
+    handleInput.value = state.handle;
+    descInput.value = state.description;
+
+    titleInput.addEventListener('input', () => { state.title = titleInput.value; updateDerived(false); });
+    subtitleInput.addEventListener('input', () => { state.subtitle = subtitleInput.value; updateDerived(false); });
+    handleInput.addEventListener('input', () => { state.handle = handleInput.value; updateDerived(false); });
+    descInput.addEventListener('input', () => { state.description = descInput.value; updateDerived(false); });
+    document.getElementById('btnGenHandle').addEventListener('click', () => {
+      state.handle = state.title.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || state.spuCode.toLowerCase();
+      handleInput.value = state.handle;
+      updateDerived(false);
+    });
+    document.querySelectorAll('input[name="targetStatus"]').forEach((r) => {
+      r.addEventListener('change', () => { state.targetStatus = r.value; updateDerived(false); });
+    });
+    document.getElementById('selectShippingProfile').addEventListener('change', (e) => {
+      state.shippingProfileId = e.target.value;
+      updateDerived(false);
+    });
+
+    const scBox = document.getElementById('salesChannelsBox');
+    state.salesChannels.forEach((sc) => {
+      const lbl = document.createElement('label');
+      lbl.className = 'flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs cursor-pointer';
+      lbl.innerHTML = `<input type="checkbox" ${sc.checked ? 'checked' : ''} class="accent-[var(--primary)]" /><span>${sc.name}</span>`;
+      lbl.querySelector('input').addEventListener('change', (e) => { sc.checked = e.target.checked; updateDerived(false); });
+      scBox.appendChild(lbl);
+    });
+
+    const catBox = document.getElementById('categoriesBox');
+    state.categories.forEach((cat) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const syncBtn = () => {
+        btn.textContent = cat.name;
+        btn.className = `px-2.5 py-1 rounded-full border text-xs cursor-pointer transition ${cat.checked ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]' : 'border-[var(--border)] bg-[var(--content)] text-[var(--foreground)]'}`;
+      };
+      syncBtn();
+      btn.addEventListener('click', () => { cat.checked = !cat.checked; syncBtn(); });
+      catBox.appendChild(btn);
+    });
+
+    document.getElementById('btnAddImage').addEventListener('click', () => {
+      const inp = document.getElementById('inputImageUrl');
+      const url = inp.value.trim();
+      if (!url) return;
+      const valid = isValidHttpUrl(url);
+      state.images.push({ id: 'img_' + Date.now(), label: '新图片', url, isThumbnail: state.images.length === 0, isBroken: !valid });
+      inp.value = '';
+      renderAll();
+    });
+
+    document.getElementById('btnFillUsd').addEventListener('click', () => {
+      state.variants.forEach((v) => { v.usd = v.basePrice.toFixed(2); });
+      renderAll();
+      showToast('已填入 SKU 原价', 'success');
+    });
+    document.getElementById('btnFillEur').addEventListener('click', () => {
+      state.variants.forEach((v) => {
+        const base = v.usd.trim() !== '' && Number.isFinite(Number(v.usd)) ? Number(v.usd) : v.basePrice;
+        v.eur = (base * 0.92).toFixed(2);
+      });
+      renderAll();
+      showToast('已按 0.92 换算 EUR', 'success');
+    });
+
+    document.getElementById('tabPreviewBtn').addEventListener('click', () => switchTab('preview'));
+    document.getElementById('tabIssuesBtn').addEventListener('click', () => switchTab('issues'));
+    document.getElementById('tabLogsBtn').addEventListener('click', () => switchTab('logs'));
+    document.getElementById('validationSummaryPill').addEventListener('click', () => switchTab('issues'));
+    document.getElementById('btnDesktop').addEventListener('click', () => { state.previewDevice = 'desktop'; renderPreview(); });
+    document.getElementById('btnMobile').addEventListener('click', () => { state.previewDevice = 'mobile'; renderPreview(); });
+    document.getElementById('previewCurrency').addEventListener('change', (e) => { state.previewCurrency = e.target.value; renderPreview(); });
+
+    document.getElementById('btnToggleDemo').addEventListener('click', () => {
+      document.getElementById('demoPopover').classList.toggle('hidden');
+    });
+    document.getElementById('btnSaveDraft').addEventListener('click', () => showToast('草稿已保存', 'info'));
+    document.getElementById('btnPublish').addEventListener('click', () => triggerPublish());
+
+    renderAll();
+  </script>
+</body>
+</html>

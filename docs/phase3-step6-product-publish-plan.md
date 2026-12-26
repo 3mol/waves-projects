@@ -493,7 +493,7 @@ CREATE INDEX IF NOT EXISTS idx_product_publish_spu_shop
 2. **自动预填**：打开即带出 SPU 文案/图集、SKU 规格/价格及店铺默认渠道与运费方案。
 3. **直达修复**：顶栏显示简洁状态胶囊（`N 项待完善` / `可发布`），点击切换右侧「待处理」；每条问题点「去修改」即平滑滚动到对应字段或变体行并高亮。
 4. **可交互预览**：右侧「预览」支持桌面/移动切换、币种切换、颜色/尺码点选联动主图、售价、SKU 与库存。
-5. **交互原型**：已同步生成精简版 HTML 原型 `spu-publish-workbench-prototype.html`（侧边对话 Artifact）。
+5. **交互原型**：已归档至 [`prototypes/spu-publish-workbench-prototype.html`](prototypes/spu-publish-workbench-prototype.html)。
 
 ---
 
