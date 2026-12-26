@@ -93,6 +93,7 @@ class DatabaseFlywaySmokeTest {
             "waves_goods",
             "waves_inventory",
             "waves_order",
+            "waves_order_sync",
             "waves_purchase",
             "waves_logistics",
             "waves_transfer",

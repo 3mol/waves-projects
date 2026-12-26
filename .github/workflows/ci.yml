@@ -183,6 +183,8 @@ jobs:
           path: |
             waves-*/target/site/jacoco/**
             waves-*/target/jacoco.exec
+            waves-*/*/target/site/jacoco/**
+            waves-*/*/target/jacoco.exec
           if-no-files-found: warn
 
   frontend:

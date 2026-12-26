@@ -59,7 +59,11 @@ MODULES = {
     "waves-goods": "waves-goods",
     "waves-logistics": "waves-logistics",
     "waves-order": "waves-order",
-    "waves-order-sync": "waves-order-sync",
+    "waves-order-sync/sync-spi": "waves-sync-spi",
+    "waves-order-sync/sync-platform-medusa": "waves-sync-platform-medusa",
+    "waves-order-sync/sync-platform-mock": "waves-sync-platform-mock",
+    "waves-order-sync/sync-platform-amazon": "waves-sync-platform-amazon",
+    "waves-order-sync/sync-app": "waves-sync-app",
     "waves-purchase": "waves-purchase",
     "waves-settlement": "waves-settlement",
     "waves-stats": "waves-stats",
@@ -87,7 +91,11 @@ ORDER = [
     "waves-goods",
     "waves-logistics",
     "waves-order",
-    "waves-order-sync",
+    "waves-order-sync/sync-spi",
+    "waves-order-sync/sync-platform-medusa",
+    "waves-order-sync/sync-platform-mock",
+    "waves-order-sync/sync-platform-amazon",
+    "waves-order-sync/sync-app",
     "waves-purchase",
     "waves-settlement",
     "waves-stats",
@@ -111,6 +119,12 @@ SHARED = [
     "clients/inventory-client",
     "clients/logistics-client",
     "clients/settlement-client",
+    # waves-order-sync 内部共享子模块：CI 差异构建仅改 sync-app 时需预装到本地 .m2；
+    # deploy/docker/Dockerfile.base 无需同步添加（waves-order-sync/Dockerfile 会自行编译全部子模块）。
+    "waves-order-sync/sync-spi",
+    "waves-order-sync/sync-platform-medusa",
+    "waves-order-sync/sync-platform-mock",
+    "waves-order-sync/sync-platform-amazon",
 ]
 
 # 仓库自身的 groupId；对它的依赖即兄弟模块。
@@ -126,6 +140,10 @@ IGNORE_RE = re.compile(
 
 FRONTEND_PREFIX = "waves-frontend/"
 MIGRATION_PREFIX = "db/migration/"
+# 聚合目录服务的 Flyway 迁移目录 -> 实际可执行子模块路径
+MIGRATION_ALIASES = {
+    "waves-order-sync": "waves-order-sync/sync-app",
+}
 
 
 def discover_modules(repo: str) -> set[str]:
@@ -285,9 +303,11 @@ def affected_from_changed(
             # 若落在未知子目录或根目录脚本，则保守回退全量。
             rest = path[len(MIGRATION_PREFIX):]
             parts = rest.split("/", 1)
-            if len(parts) == 2 and parts[0] in MODULES:
-                directly.add(parts[0])
-                continue
+            if len(parts) == 2:
+                mapped = MIGRATION_ALIASES.get(parts[0], parts[0])
+                if mapped in MODULES:
+                    directly.add(mapped)
+                    continue
         module = next(
             (m for m in MODULES if path == m or path.startswith(m + "/")), None
         )

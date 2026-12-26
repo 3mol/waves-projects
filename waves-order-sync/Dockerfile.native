@@ -9,7 +9,11 @@ WORKDIR /src
 
 ARG NATIVE_AOT_PROFILES=db
 COPY waves-order-sync waves-order-sync
-RUN ./mvnw -B -f waves-order-sync/pom.xml -Pnative -Dnative.aot.profiles=${NATIVE_AOT_PROFILES} -DskipTests clean package
+RUN ./mvnw -B -f waves-order-sync/sync-spi/pom.xml -DskipTests install && \
+    ./mvnw -B -f waves-order-sync/sync-platform-medusa/pom.xml -DskipTests install && \
+    ./mvnw -B -f waves-order-sync/sync-platform-mock/pom.xml -DskipTests install && \
+    ./mvnw -B -f waves-order-sync/sync-platform-amazon/pom.xml -DskipTests install && \
+    ./mvnw -B -f waves-order-sync/sync-app/pom.xml -Pnative -Dnative.aot.profiles=${NATIVE_AOT_PROFILES} -DskipTests clean package
 
 # ---------- Runtime stage ----------
 # 与 ghcr.io/graalvm/native-image-community:25（Oracle Linux 9）保持 glibc 一致
@@ -19,8 +23,8 @@ WORKDIR /app
 RUN ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
     echo "Asia/Shanghai" > /etc/timezone
 
-COPY --from=build /src/waves-order-sync/target/waves-order-sync /app/waves-order-sync
-COPY --from=build /src/waves-order-sync/target/*.so /app/
+COPY --from=build /src/waves-order-sync/sync-app/target/waves-order-sync /app/waves-order-sync
+COPY --from=build /src/waves-order-sync/sync-app/target/*.so /app/
 # Flyway 迁移脚本：每服务独立子目录，运行时读取 /app/db/migration/waves-order-sync
 COPY db/migration/waves-order-sync /app/db/migration/waves-order-sync
 

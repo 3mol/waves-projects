@@ -32,7 +32,11 @@ LINE_THRESHOLD: dict[str, int] = {
     "waves-logging-starter": 93,  # 基线 95.2%
     "waves-logistics": 82,   # 基线 84.8%（原规划达标线 45%）
     "waves-order": 62,       # 基线 64.1%
-    "waves-order-sync": 91,  # 基线 93.2%
+    "waves-order-sync/sync-spi": 85,
+    "waves-order-sync/sync-platform-medusa": 85,
+    "waves-order-sync/sync-platform-mock": 85,
+    "waves-order-sync/sync-platform-amazon": 85,
+    "waves-order-sync/sync-app": 91,  # 沿用原 waves-order-sync 门禁
     "waves-purchase": 78,    # 基线 79.8%（保持不回退）
     "waves-settlement": 73,  # 基线 75.5%（原待补厚门禁 23%）
     "waves-stats": 75,       # 阶段 3 第 4 站 1/4 新增底座
@@ -84,8 +88,12 @@ def gate_column(module: str, line_covered: int, line_total: int) -> tuple[str, s
 
 def main() -> int:
     rows = []
-    for csv_path in sorted(glob.glob("waves-*/target/site/jacoco/jacoco.csv")):
-        module = csv_path.split(os.sep)[0]
+    csv_paths = sorted(
+        set(glob.glob("waves-*/target/site/jacoco/jacoco.csv"))
+        | set(glob.glob("waves-*/*/target/site/jacoco/jacoco.csv"))
+    )
+    for csv_path in csv_paths:
+        module = csv_path.rsplit(os.sep + "target" + os.sep, 1)[0]
         line_missed, line_covered, branch_missed, branch_covered = coverage_totals(csv_path)
         rows.append(
             (
