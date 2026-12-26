@@ -8,6 +8,7 @@ export const Route = createFileRoute("/")({
     if (!user) {
       throw redirect({ to: "/login" })
     }
-    throw redirect({ href: findFirstPermittedRoute(user) })
+    const target = findFirstPermittedRoute(user)
+    throw redirect({ to: target === "/" ? "/403" : target })
   },
 })

@@ -27,10 +27,14 @@ function sanitizeRedirect(raw: string | undefined, user: AuthUser): string {
 
 export const Route = createFileRoute("/login")({
   validateSearch: loginSearchSchema,
-  beforeLoad: async ({ search }) => {
+  beforeLoad: async ({ search, cause }) => {
+    if (cause === "preload") return
     const user = await initAuth()
     if (user) {
       const target = sanitizeRedirect(search.redirect, user)
+      if (!target.includes("?") && !target.includes("#")) {
+        throw redirect({ to: target })
+      }
       throw redirect({ href: target })
     }
   },
