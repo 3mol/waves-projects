@@ -15,6 +15,7 @@ import cc.miaooo.waves.ordersync.spi.PlatformInventoryPusher
 import cc.miaooo.waves.ordersync.spi.PlatformOrderCancelPusher
 import cc.miaooo.waves.ordersync.spi.PlatformOrderPuller
 import cc.miaooo.waves.ordersync.spi.PlatformProductPuller
+import cc.miaooo.waves.ordersync.spi.PlatformProductPusher
 import cc.miaooo.waves.ordersync.spi.PlatformTrackingPusher
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.web.bind.annotation.GetMapping
@@ -36,13 +37,14 @@ class SyncAdminController @Autowired constructor(
     private val orderCancelPushers: List<PlatformOrderCancelPusher>,
     private val orderDocumentSyncService: OrderDocumentSyncService?,
     private val productSyncService: ProductSyncService?,
+    private val productPushers: List<PlatformProductPusher> = emptyList(),
 ) {
 
     constructor(
         synchronizers: List<OrderSynchronizer>,
         publisher: PlatformOrderPublisher,
         stats: SyncStats,
-    ) : this(synchronizers, publisher, stats, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), null, null)
+    ) : this(synchronizers, publisher, stats, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), null, null, emptyList())
 
     @RequirePermission(OrderSyncPermission.SYNC_READ)
     @GetMapping("/status")
@@ -70,6 +72,9 @@ class SyncAdminController @Autowired constructor(
         }
         orderCancelPushers.forEach {
             list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PUSH_ORDER_CANCEL.name, it.platform, it.shopCode, it.enabled))
+        }
+        productPushers.forEach {
+            list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PUSH_PRODUCTS.name, it.platform, it.shopCode, it.enabled))
         }
         return ResponseDto.success(list)
     }
