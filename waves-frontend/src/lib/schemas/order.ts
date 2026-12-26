@@ -27,6 +27,8 @@ export const SalesOrderResponseSchema = z
     shopCode: z.string(),
     salesPlatform: SalesPlatformSchema,
     status: SalesOrderStatusSchema,
+    abnormalReason: z.string().nullable().optional(),
+    abnormalDetail: z.string().nullable().optional(),
     totalAmount: BigDecimal,
     items: z.array(SalesOrderItemResponseSchema),
   })

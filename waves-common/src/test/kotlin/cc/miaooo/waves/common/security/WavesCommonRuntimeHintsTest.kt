@@ -3,7 +3,10 @@ package cc.miaooo.waves.common.security
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.event.DomainEvent
+import cc.miaooo.waves.common.enum.SalesOrderAbnormalReason
 import cc.miaooo.waves.common.event.PlatformOrderReceived
+import cc.miaooo.waves.common.event.PlatformProductSynced
+import cc.miaooo.waves.common.event.SalesOrderSkuMissing
 import cc.miaooo.waves.common.event.PurchaseCostAdjusted
 import cc.miaooo.waves.common.event.TransferOrderConfirmed
 import org.assertj.core.api.Assertions.assertThat
@@ -30,6 +33,9 @@ class WavesCommonRuntimeHintsTest {
             PageResponse::class.java,
             DomainEvent::class.java,
             PlatformOrderReceived::class.java,
+            PlatformProductSynced::class.java,
+            SalesOrderSkuMissing::class.java,
+            SalesOrderAbnormalReason::class.java,
             TransferOrderConfirmed::class.java,
             PurchaseCostAdjusted::class.java,
         ).forEach { cls ->

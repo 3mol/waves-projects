@@ -29,6 +29,7 @@ interface JpaSalesOrderRepositoryInner : JpaRepository<SalesOrder, Long> {
         statuses: List<SalesOrderStatus>,
         pageable: Pageable,
     ): Page<SalesOrder>
+    fun findByShopCodeAndStatus(shopCode: String, status: SalesOrderStatus): List<SalesOrder>
     fun countByStatus(status: SalesOrderStatus): Long
 }
 
@@ -89,6 +90,9 @@ class JpaSalesOrderRepositoryAdapter(
     }
 
     override fun countByStatus(status: SalesOrderStatus): Long = inner.countByStatus(status)
+
+    override fun findByShopCodeAndStatus(shopCode: String, status: SalesOrderStatus): List<SalesOrder> =
+        inner.findByShopCodeAndStatus(shopCode.trim().uppercase(), status)
 
     /**
      * 原子创建（#23）：先查已存在则返回之；否则插入。

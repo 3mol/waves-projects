@@ -85,6 +85,7 @@ export const PurchaseOrderStatusLabels: Record<string, string> = {
 
 export const SalesOrderStatusSchema = z.enum([
   "PENDING",
+  "ABNORMAL",
   "CONFIRMED",
   "FULFILLING",
   "SHIPPED",
@@ -93,6 +94,7 @@ export const SalesOrderStatusSchema = z.enum([
 ])
 export const SalesOrderStatusLabels: Record<string, string> = {
   PENDING: "待确认",
+  ABNORMAL: "异常待处理",
   CONFIRMED: "已确认",
   FULFILLING: "履约中",
   SHIPPED: "已发货",
