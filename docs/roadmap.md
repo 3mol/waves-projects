@@ -148,8 +148,8 @@
 
 - [x] **Medusa v2 独立部署与订单增量拉取**（PR #131）：落地 `deploy/medusa/`（直连 `ghcr.io/3mol/medusa-dtc-starter:latest`）、`order_sync_cursor`（`V2`）与 `MedusaOrderSynchronizer`（单向增量拉单）。
 - [ ] **多模块重构与 100% Kafka 解耦**：`waves-order-sync` 拆分为 `sync-spi` / `sync-platform-medusa` / `sync-platform-mock` / `sync-platform-amazon` / `sync-app`，消费 `GoodsListingChanged` 维护 `local_goods_listing`，移除 `clients/goods-client` Feign 依赖并开启 Transactional Outbox。
-- [ ] **PostgreSQL 16 `JSONB` 原始文档留存与重放**：新增 `external_order_document` / `external_product_document`（`JSONB` + GIN 索引）留存第三方完整原始报文，提供单条/批量条件重放 API（不引入 MongoDB）。
-- [ ] **5 大双向能力全闭环（零修改 Medusa 源码）**：在 `sync-spi` 统一抽象下完成获取商品（`PlatformProductSynced` → `waves-goods` DLT 幂等 Upsert）、获取订单（`PlatformOrderReceived`）、上报可售库存（店铺级路由 + `DIRECT_STOCKED` 防超卖）、上报物流跟踪号（`SalesPackageHandedOver` → 两步协议 + 双重幂等写 `tracking_number`）与取消订单（`SalesOrderCancelled` → 幂等取消防回环）。
+- [ ] **PostgreSQL 16 `JSONB` 原始文档留存、重放与库存元数据索引**：新增 `external_order_document` / `external_product_document` / `external_product_sku_index`（`JSONB` + GIN 索引）留存第三方完整原始报文与库存上报元数据（热路径单次 POST 直推、冷路径 `404` 自愈回写），提供单条/批量条件重放 API（不引入 MongoDB）。
+- [ ] **5 大双向能力与异常订单自愈闭环（零修改 Medusa 源码）**：在 `sync-spi` 统一抽象下完成获取商品（`PlatformProductSynced` → `waves-goods` DLT 幂等 Upsert）、获取订单（`PlatformOrderReceived`；未匹配 SKU 落 `ABNORMAL` 发 `SalesOrderSkuMissing` 按需补拉并复用 `GoodsListingChanged` 自动解锁转 `PENDING`）、上报可售库存（店铺级路由 + `DIRECT_STOCKED` 防超卖）、上报物流跟踪号（`SalesPackageHandedOver` → 两步协议 + 双重幂等写 `tracking_number`）与取消订单（`SalesOrderCancelled` → 幂等取消防回环）。
 - [ ] **前端 5-Tab 渠道集成工作台与全链路验收**：升级 `/orders/sync`（含原始 JSON 预览与重放、回写重试）、更新 `/ops/events` 静态清单、补齐 Vitest 单测并完成 5 大能力实机闭环验收。
 
 ### 6. 平台延展与新业务域

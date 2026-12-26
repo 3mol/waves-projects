@@ -40,6 +40,8 @@ PR #131 已打通 **Medusa v2 → `waves-order-sync` → Kafka → `waves-order`
    - **Stage 2（Projection & Replay）**：由平台纯函数 Mapper 从 `JSONB` 原始文档解析出规范模型，经 `waves-order-sync` 的 Transactional Outbox 发布 Kafka 事件。任何映射规则变更或下游修复后，可直接按条件从本地重放，无需重新请求第三方 API。
 5. **店铺级 SPI 路由（防同平台多店铺串台）**：所有 Inbound / Outbound SPI 接口统一按 `(salesPlatform, shopCode)` 匹配（`supports(platform, shopCode)`），彻底隔离同属 `SalesPlatform.INDEPENDENT` 的 `WAVESSHOP` 与 `MEDUSA`。
 6. **零修改 Medusa 源码**：全部 5 项能力均调用 Medusa v2.25.5 原生 Admin REST API（Secret API Key Basic Auth），直接复用 PR #131 发布的 `ghcr.io/3mol/medusa-dtc-starter:latest` 镜像（Storefront 已支持渲染 `fulfillments.labels[].tracking_number`）。
+7. **未匹配商品订单异常态自愈（替代直接进 DLT）**：`waves-order` 消费 `PlatformOrderReceived` 发现有未匹配/未上架/未绑定内部 SKU 的 `platformSku` 时，不直接抛错落入 DLT 导致运营看不到订单，而是落盘为 `ABNORMAL`（`SKU_UNMATCHED`）并经 Outbox 发布 **`SalesOrderSkuMissing`**；`waves-order-sync` 按 `(shopCode, platformSku)` 冷却防抖后按需补拉该商品；后续无论自动补拉上架还是运营手工绑定上架，**直接复用既有 `GoodsListingChanged` 事件**自动回填并批量解锁异常订单转正为 `PENDING`。
+8. **商品同步阶段持久化库存上报元数据（热路径零额外 HTTP GET）**：拉取商品时一并展开并持久化第三方库存标识（如 Medusa `inventory_item_id`、`location_id`，Shopify 同理）至 `external_product_sku_index.inventory_sync_meta (JSONB)`；上报可售库存热路径直接 O(1) 读取本地元数据进行单次 POST 直推，仅在本地缺失或远端返回 `404` 时回源 GET 自愈并回写索引。
 
 ### 1.3 端到端架构总图
 
@@ -63,7 +65,7 @@ flowchart TB
 
         subgraph App["sync-app（宿主运行时）"]
             SCHED["调度 / 重放引擎 / REST 管理台"]
-            PG["PostgreSQL 16 (waves_order_sync)<br/>external_*_document (JSONB + GIN)<br/>order_sync_cursor / writeback 台账<br/>local_goods_listing / outbox_event / dead_letter_event"]
+            PG["PostgreSQL 16 (waves_order_sync)<br/>external_*_document / sku_index (JSONB + GIN)<br/>order_sync_cursor / writeback 台账<br/>local_goods_listing / outbox_event / dead_letter_event"]
         end
 
         PM --> SPI
@@ -77,6 +79,7 @@ flowchart TB
     subgraph Kafka["Kafka 事件总线（100% 异步解耦，零 Feign）"]
         T_PROD["PlatformProductSynced"]
         T_ORD["PlatformOrderReceived"]
+        T_MISS["SalesOrderSkuMissing"]
         T_GLIST["GoodsListingChanged"]
         T_INV["SellableInventoryReportRequested"]
         T_TRK["SalesPackageHandedOver"]
@@ -85,7 +88,7 @@ flowchart TB
 
     subgraph ERP["Waves ERP 核心业务域"]
         G["waves-goods :8081<br/>(Outbox + 新增 DLT)"]
-        O["waves-order :8082<br/>(Outbox + DLT)"]
+        O["waves-order :8082<br/>(Outbox + DLT + ABNORMAL 解锁)"]
         I["waves-inventory :8086<br/>(Outbox + DLT)"]
     end
 
@@ -93,10 +96,13 @@ flowchart TB
     AMZ <--> PA
     MOCK <--> PK
 
-    App -->|"① 获取商品"| T_PROD --> G
+    App -->|"① 获取商品 (含库存元数据)"| T_PROD --> G
     App -->|"② 获取订单"| T_ORD --> O
-    G -->|"本地刊登镜像"| T_GLIST --> App
-    I -->|"③ 上报可售库存"| T_INV --> App
+    O -->|"缺 SKU 异常单 → 冷却补拉"| T_MISS --> App
+    G -->|"本地刊登镜像 + 异常单解锁"| T_GLIST
+    T_GLIST --> App
+    T_GLIST --> O
+    I -->|"③ 上报可售库存 (直读 JSONB 元数据)"| T_INV --> App
     O -->|"④ 上报物流跟踪号"| T_TRK --> App
     O -->|"⑤ 取消订单"| T_CAN --> App
 ```
@@ -234,6 +240,12 @@ interface PlatformProductPuller : PlatformAdapterPort {
     val shopCode: String
     val adapterKey: String
     fun pullProducts(cursor: SyncCursor?, limit: Int): ProductPullBatch
+
+    /**
+     * 按 platformSku 按需定向补拉（供消费 SalesOrderSkuMissing 时触发）。
+     * 默认返回空列表，不支持按 SKU 反查的平台可忽略。
+     */
+    fun pullProductsBySkus(skus: Set<String>): List<RawExternalProduct> = emptyList()
 }
 
 /** 规范化外部商品（按 Variant SKU 展开，1 个 Product 可映射 0..N 个 ExternalProduct） */
@@ -249,6 +261,8 @@ data class ExternalProduct(
     val currencyCode: String? = null,
     val listPrice: BigDecimal? = null,
     val attributes: Map<String, String> = emptyMap(),
+    /** 供库存上报热路径直推使用的第三方元数据（持久化到 external_product_sku_index.inventory_sync_meta JSONB），如 inventory_item_id / location_id */
+    val externalInventoryMetaJson: String = "{}",
     val updatedAt: Instant? = null,
 )
 
@@ -369,12 +383,16 @@ data class PushInventoryCommand(
     val sellableQty: Int,
     val reportVersion: Long,
     val forceReport: Boolean,
+    /** 来自本地 external_product_sku_index.inventory_sync_meta (JSONB)，热路径免除额外 HTTP GET */
+    val externalInventoryMetaJson: String? = null,
 )
 
 data class InventoryPushReceipt(
     val adapterName: String,
     val externalRequestId: String,
     val message: String,
+    /** 冷路径回源自愈后返回最新元数据 JSON，供 sync-app 回写更新 external_product_sku_index */
+    val refreshedInventoryMetaJson: String? = null,
 )
 
 interface PlatformInventoryPusher : PlatformAdapterPort {
@@ -497,20 +515,33 @@ waves.eventing.outbox.enabled=true
 
 `waves-eventing` 会通过 `OutboxSchemaMigrator`（已适配 GraalVM Native `NativeSafeFlywayLocations`）自动创建 `outbox_event` 表，确保「原始文档落库 + 游标推进 + `PlatformOrderReceived` / `PlatformProductSynced` 事件入队」在同一本地事务内原子提交。
 
+### 4.5 库存上报元数据派生索引（热路径零额外 HTTP GET）
+
+为了在可售库存上报时避免每次都先调用第三方 `GET` 反查内部 ID（节省 API 配额、降低 `429` 限流风险且服务重启无需预热）：
+
+- 商品同步落盘 `external_product_document.raw_payload (JSONB)` 的同时，纯函数 `ExternalProductDocumentMapper` 从原文提取每个 Variant SKU 的第三方库存标识（`externalInventoryMetaJson`），同事务 Upsert 至轻量索引表 **`external_product_sku_index`**（唯一键 `(shop_code, platform_sku)`，`inventory_sync_meta JSONB NOT NULL`）。
+- **跨平台通用字段示例**：
+  - Medusa v2：`{"inventory_item_id": "iitem_...", "location_id": "sloc_..."}`
+  - Shopify：`{"inventory_item_id": "gid://shopify/InventoryItem/...", "location_id": "gid://shopify/Location/..."}`
+  - Amazon / eBay：`{"listing_id": "...", "offer_id": "..."}`
+- **热路径（99%）**：`InventoryReportService` 消费 `SellableInventoryReportRequested` → 按 `(shopCode, platformSku)` 直查本地 `external_product_sku_index` → 将 `inventory_sync_meta` 随 `PushInventoryCommand` 传入 → 适配器**单次 HTTP POST 直达更新库存**。
+- **冷路径自愈（1%）**：本地无索引（如历史未同步商品）或远端重建 `inventory_item_id` 导致 POST 返回 `404` 时，适配器自动回源 GET 查询一次并随 `InventoryPushReceipt.refreshedInventoryMetaJson` 返回，`sync-app` 回写更新 `external_product_sku_index` 后完成重试。
+
 ---
 
 ## 5. 全链路 Kafka 事件契约与 ERP 侧接线（100% Kafka 解耦）
 
-### 5.1 6 类事件完整矩阵
+### 5.1 7 类事件完整矩阵
 
 | # | 能力 | Kafka Topic | 消息 Key | Producer | Consumer | Outbox / DLT | 幂等键 |
 |---|---|---|---|---|---|---|---|
 | 1 | 获取商品 | `PlatformProductSynced`（**新增**） | `$shopCode:$platformSku` | `waves-order-sync` | `waves-goods` | Outbox + `PlatformProductSynced-dlt` | `(shopCode, platformSku)` |
 | 2 | 获取订单 | `PlatformOrderReceived`（既有） | `platformOrderNo` | `waves-order-sync` | `waves-order` | Outbox + `PlatformOrderReceived-dlt` | `salesOrderCode` |
-| 3 | 上报物流跟踪号 | `SalesPackageHandedOver`（**新增**） | `salesOrderCode` | `waves-order` | `waves-order-sync` | Outbox + `SalesPackageHandedOver-dlt` | `packageCode` |
-| 4 | 上报可售库存 | `SellableInventoryReportRequested`（既有） | `$shopCode:$platformSku` | `waves-inventory` | `waves-order-sync` | Outbox + `SellableInventoryReportRequested-dlt` | `reportRequestId` + `reportVersion` |
-| 5 | 取消订单 | `SalesOrderCancelled`（**新增**） | `salesOrderCode` | `waves-order` | `waves-order-sync` | Outbox + `SalesOrderCancelled-dlt` | `salesOrderCode` |
-| 6 | 本地刊登镜像（去 Feign） | `GoodsListingChanged`（既有） | `relatedSkuCode ?: platformSku` | `waves-goods` | `waves-inventory` + `waves-order-sync`（**新增**） | Outbox + `GoodsListingChanged-dlt` | `(shopCode, platformSku)` |
+| 3 | 缺商品自动补拉 | `SalesOrderSkuMissing`（**新增**） | `$shopCode:$salesOrderCode` | `waves-order` | `waves-order-sync` | Outbox + `SalesOrderSkuMissing-dlt` | `(shopCode, platformSku)` 60s 冷却 |
+| 4 | 上报物流跟踪号 | `SalesPackageHandedOver`（**新增**） | `salesOrderCode` | `waves-order` | `waves-order-sync` | Outbox + `SalesPackageHandedOver-dlt` | `packageCode` |
+| 5 | 上报可售库存 | `SellableInventoryReportRequested`（既有） | `$shopCode:$platformSku` | `waves-inventory` | `waves-order-sync` | Outbox + `SellableInventoryReportRequested-dlt` | `reportRequestId` + `reportVersion` |
+| 6 | 取消订单 | `SalesOrderCancelled`（**新增**） | `salesOrderCode` | `waves-order` | `waves-order-sync` | Outbox + `SalesOrderCancelled-dlt` | `salesOrderCode` |
+| 7 | 刊登镜像与异常单解锁 | `GoodsListingChanged`（既有） | `relatedSkuCode ?: platformSku` | `waves-goods` | `waves-inventory` + `waves-order-sync`（**新增**）+ `waves-order`（**新增**） | Outbox + `GoodsListingChanged-dlt` | `(shopCode, platformSku)` |
 
 ### 5.2 新增事件 Payload 定义（`waves-common`）
 
@@ -563,6 +594,16 @@ waves.eventing.outbox.enabled=true
        val cancelledAt: LocalDateTime,
    )
    ```
+4. **`SalesOrderSkuMissing`**：
+   ```kotlin
+   data class SalesOrderSkuMissingPayload(
+       val salesOrderCode: String,
+       val platformOrderNo: String,
+       val salesPlatform: SalesPlatform,
+       val shopCode: String,
+       val missingPlatformSkus: List<String>,
+   )
+   ```
 
 ### 5.3 ERP 侧关键消费与发布语义
 
@@ -588,6 +629,28 @@ waves.eventing.outbox.enabled=true
 - 在 `SalesOrderService.cancel` 确认无 `SHIPPED` 履约单、完成级联释放锁库并将状态置为 `CANCELLED` 后，同事务经 Outbox 发布 `SalesOrderCancelled`。
 - **防回环保护**：`MedusaOrderDocumentMapper` 继承既有 PR #131 规则——遇到外部 `status == "canceled"` 的订单直接标为 `SKIPPED`（原文仍保留在 PG `JSONB` 中备查），不会反向重拉为新销售订单。
 
+#### D. 未匹配商品异常订单闭环（`ABNORMAL` + `SalesOrderSkuMissing` + 复用 `GoodsListingChanged`）
+
+替代「找不到商品直接抛异常进 DLT 死信」的旧行为，避免已付款客户订单在订单列表隐身：
+
+```mermaid
+flowchart LR
+    OS["waves-order-sync"] -- "PlatformOrderReceived" --> O["waves-order"]
+    O -- "缺 SKU → 落 ABNORMAL 单<br/>Outbox 发 SalesOrderSkuMissing" --> OS
+    OS -- "(shopCode, sku) 60s 冷却防抖<br/>按需补拉 → PlatformProductSynced" --> G["waves-goods"]
+    G -- "上架并绑定 SKU 后<br/>复用既有 GoodsListingChanged" --> O
+    O -- "批量回填 productSku<br/>整单补齐 → 自动转 PENDING" --> OK["可确认 / 可履约"]
+```
+
+- **状态与约束（`waves-common` + `waves-order`）**：
+  - `SalesOrderStatus` 新增 **`ABNORMAL`**；新增 `SalesOrderAbnormalReason`（首发 `SKU_UNMATCHED`）及 `SalesOrder.abnormalReason` / `abnormalDetail` 字段（`SalesOrderItem.productSku` 允许为空串表示待匹配）。
+  - `ABNORMAL` 订单**禁止**确认（`confirm`）与创建履约单，但**允许**取消（取消时同样发 `SalesOrderCancelled` 同步取消外部单）。
+  - 多 SKU 订单逐项匹配：消费 `GoodsListingChanged`（过滤 `salesStatus == ON_SALE && !relatedSkuCode.isNullOrBlank()`）时，批量查询本店处于 `ABNORMAL` 且含该 `platformSku` 的订单并回填 `productSku`；仅当整张订单所有明细行均补齐时，才自动清除异常标记并流转为 `PENDING`。
+  - **额外红利**：直接复用既有 `GoodsListingChanged`（无需新增《商品已同步》事件），同时自动覆盖「按需补拉后自动绑定上架」与「商品落 `DRAFT` 后运营手工关联 SKU 上架」两条解锁路径。
+- **防限流风暴（`waves-order-sync`）**：消费 `SalesOrderSkuMissing` 时，按 `(shopCode, platformSku)` 维护 **冷却去重窗口（默认 60s）**，避免爆款商品短时间涌入数百单打爆第三方 API `429`。补拉结果照常走 `external_product_document (JSONB)` + `external_product_sku_index` + `PlatformProductSynced` 链路。
+- **人工兜底接口**：`waves-order` 新增 `POST /api/sales-orders/{code}/retry-match`（及异常单列表筛选），供运营排查或手动刷新。
+- **下游兼容**：`waves-stats` 与前端 `SalesOrderStatus` 枚举同步适配 `ABNORMAL`（异常单单列计数，不误计为已完成或已履约）。
+
 ---
 
 ## 6. Medusa v2 平台模块（`sync-platform-medusa`）完整实现映射
@@ -596,10 +659,10 @@ waves.eventing.outbox.enabled=true
 
 | 能力 | SPI 接口实现 | Medusa v2 Admin REST API | 关键实现与幂等策略 |
 |---|---|---|---|
-| **① 获取商品** | `MedusaProductPuller` + `MedusaProductDocumentMapper` | `GET /admin/products?fields=id,title,status,updated_at,*variants,*variants.prices&order=updated_at&updated_at[gte]=...&limit=...&offset=...` | 按 `updated_at` 增量拉取原始 JSON 存 `external_product_document`；Mapper 展开 Variant（跳过无 SKU 项）；独立游标 `medusa:products:<shopCode>` |
+| **① 获取商品** | `MedusaProductPuller` + `MedusaProductDocumentMapper` | `GET /admin/products?fields=id,title,status,updated_at,*variants,*variants.prices,*variants.inventory_items,*variants.inventory_items.inventory,*variants.inventory_items.inventory.location_levels&order=updated_at&updated_at[gte]=...&limit=...&offset=...` | 按 `updated_at` 增量拉取（同时支持 `pullProductsBySkus` 按需补拉）；原始 JSON 存 `external_product_document`，同时提取 `inventory_item_id` 与 `location_id` 写入 `external_product_sku_index.inventory_sync_meta (JSONB)`；独立游标 `medusa:products:<shopCode>` |
 | **② 获取订单** | `MedusaOrderPuller` + `MedusaOrderDocumentMapper` | `GET /admin/orders?fields=id,display_id,status,payment_status,currency_code,created_at,updated_at,*items&order=created_at&created_at[gte]=...&limit=...&offset=...` | 迁移 PR #131 实现；原文全量存 `external_order_document`（`JSONB`）；取消态或非允许支付态（默认 `authorized`/`captured`/`partially_captured`）记 `SKIPPED` 但原文不丢；独立游标 `medusa:orders:<shopCode>` |
 | **③ 上报物流跟踪号** | `MedusaTrackingPusher` | ① `GET /admin/orders/{id}?fields=id,status,fulfillment_status,*items,*fulfillments,*fulfillments.items,*fulfillments.labels`<br/>② `POST /admin/orders/{id}/fulfillments`<br/>③ `POST /admin/orders/{id}/fulfillments/{ful_id}/shipments` | **两步协议 + 双重幂等**：创建 Fulfillment 时写入 `metadata: { waves_package_code, waves_shipment_code, waves_sales_order_code }`；Shipment 步骤写入 `labels: [{ tracking_number, tracking_url?, label_url: "" }]`。重放/超时恢复时优先复用本地 `external_fulfillment_id` 或反查远端 `metadata.waves_package_code`，**绝不重复创建 Fulfillment**；已含同 `tracking_number` 且 `shipped_at != null` 时直接幂等返回 `SHIPPED` |
-| **④ 上报可售库存** | `MedusaInventoryPusher` | ① `GET /admin/stock-locations`<br/>② `GET /admin/inventory-items?sku={platformSku}&fields=id,sku,*location_levels`<br/>③ `POST /admin/inventory-items/{id}/location-levels`（无 level 时）或 `POST /admin/inventory-items/{id}/location-levels/{loc_id}`（已有时） | 未配置 `waves.sync.medusa.location-id` 时自动发现并缓存唯一/首个 Stock Location；精确匹配 `sku`（避免模糊匹配误伤）并短期缓存 `sku -> inventory_item_id`；SKU 不存在抛 `PlatformPermanentException` |
+| **④ 上报可售库存** | `MedusaInventoryPusher` | **热路径（单次 POST）**：`POST /admin/inventory-items/{id}/location-levels/{loc_id}`（无 level 则 `POST .../location-levels`）<br/>**冷路径自愈**：`GET /admin/stock-locations` + `GET /admin/inventory-items?sku={platformSku}` | 直接使用本地 `external_product_sku_index.inventory_sync_meta` 中的 `inventory_item_id` 与 `location_id` **零额外 GET 直推**；若本地缺失或 POST 返回 `404` 则回源 GET 一次并回写索引重试；SKU 在 Medusa 不存在抛 `PlatformPermanentException` |
 | **⑤ 取消订单** | `MedusaOrderCancelPusher` | ① `GET /admin/orders/{id}?fields=id,status,fulfillment_status,*fulfillments`<br/>② `POST /admin/orders/{id}/cancel` | 若已为 `canceled`，幂等返回 `alreadyCancelled = true`；若已存在已发货 Fulfillment（`shipped_at != null`），抛 `PlatformPermanentException` 交由人工介入；否则执行取消 |
 
 ### 6.1 可售库存回传口径（`stocked_quantity` vs `reserved_quantity`）
@@ -615,7 +678,7 @@ Medusa 前台可售量 = `stocked_quantity - reserved_quantity`。通过配置�
 
 ### 7.1 `db/migration/waves-order-sync/V3__channel_hub_tables.sql`
 
-复用既有 `V1`（`inventory_report_state` / `inventory_report_record`）与 `V2`（`order_sync_cursor`），新增 5 张表：
+复用既有 `V1`（`inventory_report_state` / `inventory_report_record`）与 `V2`（`order_sync_cursor`），新增 6 张表：
 
 ```sql
 -- 1. 第三方原始订单文档（PostgreSQL JSONB，替代 MongoDB，支持 GIN 检索与本地重放）
@@ -743,18 +806,39 @@ CREATE TABLE IF NOT EXISTS local_goods_listing (
 
 CREATE INDEX IF NOT EXISTS idx_local_goods_listing_status
     ON local_goods_listing (sales_status, shop_code);
+
+-- 6. 外部商品 SKU 级库存上报元数据索引（PostgreSQL JSONB，库存上报热路径免除额外 HTTP GET）
+CREATE TABLE IF NOT EXISTS external_product_sku_index (
+    id                   BIGSERIAL PRIMARY KEY,
+    shop_code            VARCHAR(64)   NOT NULL,
+    sales_platform       VARCHAR(32)   NOT NULL,
+    platform_sku         VARCHAR(128)  NOT NULL,
+    external_product_id  VARCHAR(128)  NOT NULL,
+    external_variant_id  VARCHAR(128)  NOT NULL,
+    inventory_sync_meta  JSONB         NOT NULL DEFAULT '{}'::jsonb,
+    source_document_id   BIGINT,
+    updated_at           TIMESTAMP     NOT NULL DEFAULT NOW(),
+    CONSTRAINT uk_ext_product_sku_idx_shop_sku UNIQUE (shop_code, platform_sku)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ext_product_sku_idx_meta_gin
+    ON external_product_sku_index USING GIN (inventory_sync_meta jsonb_path_ops);
 ```
+
+> **同步变更 `waves-order` 迁移**（实施 Step 2 时新增 `db/migration/waves-order/V2__sales_order_abnormal_status.sql`）：为 `sales_order` 增加 `abnormal_reason VARCHAR(64)`、`abnormal_detail TEXT` 及状态索引 `(shop_code, status)`，`sales_order_item.product_sku` 约定空串表示待匹配商品。
 
 ### 7.2 Outbox、DLT 归档与可观测性
 
 - **`waves-order-sync`（`sync-app/src/main/resources/application-db.properties`）**：
   - 新增 `waves.eventing.outbox.enabled=true`
-  - 扩展 `waves.eventing.dlt.archive.topics=SellableInventoryReportRequested-dlt,SalesPackageHandedOver-dlt,SalesOrderCancelled-dlt,GoodsListingChanged-dlt`
+  - 扩展 `waves.eventing.dlt.archive.topics=SellableInventoryReportRequested-dlt,SalesPackageHandedOver-dlt,SalesOrderCancelled-dlt,GoodsListingChanged-dlt,SalesOrderSkuMissing-dlt`
+- **`waves-order`（`application-db.properties`）**：
+  - 扩展 `waves.eventing.dlt.archive.topics=PlatformOrderReceived-dlt,GoodsListingChanged-dlt`
 - **`waves-goods`（`application-db.properties`）**：
   - 开启 `waves.eventing.consumer.enabled=true`
   - 开启 `waves.eventing.dlt.archive.enabled=true`
   - 新增 `waves.eventing.dlt.archive.topics=PlatformProductSynced-dlt`
-- **前端 `/ops/events` 静态清单**：同步在 `waves-frontend/src/lib/schemas/ops.ts` 中将 `waves-order-sync` 纳入 `OUTBOX_OPS_SERVICES`、将 `waves-goods` 纳入 `DLT_OPS_SERVICES` 并补齐对应 Topic（直至阶段 4 改为动态查询）。
+- **前端 `/ops/events` 静态清单**：同步在 `waves-frontend/src/lib/schemas/ops.ts` 中将 `waves-order-sync` 纳入 `OUTBOX_OPS_SERVICES`、将 `waves-goods` 纳入 `DLT_OPS_SERVICES` 并补齐 `waves-order` / `waves-order-sync` 对应 Topic（直至阶段 4 改为动态查询）。
 - **Micrometer 指标（接入既有 Prometheus / Grafana）**：
   - `waves_channel_product_sync_total{platform, shop, status}`
   - `waves_channel_doc_replay_total{doc_type, platform, status}`
@@ -785,6 +869,7 @@ CREATE INDEX IF NOT EXISTS idx_local_goods_listing_status
 | `POST /api/sync/fulfillment-writebacks/{packageCode}/retry` | `sync:writeback:write` | 手动重试失败或卡在 `FULFILLMENT_CREATED` 的物流跟踪号回写 |
 | `GET /api/sync/order-cancels` | `sync:writeback:read` | 分页查询取消订单回写台账 |
 | `POST /api/sync/order-cancels/{salesOrderCode}/retry` | `sync:writeback:write` | 手动重试失败的取消订单回写 |
+| `POST /api/sales-orders/{code}/retry-match`（`waves-order`） | `order:sales:write` | 手动触发 `ABNORMAL`（`SKU_UNMATCHED`）订单重新匹配商品并转正为 `PENDING` |
 
 ### 8.2 前端工作台升级（`waves-frontend/src/routes/_authed/orders/sync/`）
 
@@ -829,8 +914,8 @@ services:
 | 步骤 | 范围 | 涉及模块 | 验收标准 |
 |---|---|---|---|
 | **Step 1** | **多模块重构 + 去 Feign 化 + 开启 Outbox**：拆分 `sync-spi` / `sync-platform-medusa` / `sync-platform-mock` / `sync-platform-amazon` / `sync-app`；更新 `.github/scripts/affected-modules.py`、`.ci/pom.xml`、`Dockerfile` / `Dockerfile.native`；开启 `waves-order-sync` Transactional Outbox；新增 `local_goods_listing` 并消费 `GoodsListingChanged`，移除 `waves-goods-client` 依赖 | `waves-order-sync/*`、`.github/scripts/affected-modules.py`、`.ci/pom.xml`、`db/migration/waves-order-sync/` | 全子模块单测 + JaCoCo 达标；`waves-order-sync` 依赖树零 `clients/*`；JVM 与 Native 镜像构建通过且既存 E2E/Demo 不回归 |
-| **Step 2** | **PG `JSONB` 原始文档留存/重放底座 + 获取商品闭环**：落地 `external_order_document` / `external_product_document`（`JSONB` + GIN 索引）与单条/批量 Replay API；改造 `MedusaOrderPuller` 接入 Raw Staging + Replay；新增 `PlatformProductSynced`、`MedusaProductPuller` 与 `waves-goods` 幂等 Upsert Consumer + `PlatformProductSynced-dlt` | `waves-common`、`waves-order-sync/*`、`waves-goods`、`db/migration/waves-order-sync/`、`db/migration/waves-goods/` | `db-smoke` 校验 `JSONB` 列与 GIN 索引通过；实机拉取 Medusa 商品与订单后 PG 原文完整可见；修改映射/补建 SKU 后通过 Replay API 成功离线重放至 ERP |
-| **Step 3** | **可售库存回传闭环**：`PlatformInventoryPusher` 升级为 `(salesPlatform, shopCode)` 双维度路由；实现 `MedusaInventoryPusher`（自动发现 Stock Location、`sku -> inventory_item_id` 精确映射与缓存、`DIRECT_STOCKED` 防超卖策略）；更新 `deploy/docker-compose.medusa-sync.yml` | `waves-order-sync/*`、`deploy/` | 单测覆盖 `WAVESSHOP` 与 `MEDUSA` 路由隔离、SKU 不存在降级 `FAILED`、5xx 上抛重试；实机调整 Waves 库存后 Medusa Admin 库存即时同步更新 |
+| **Step 2** | **PG `JSONB` 原始文档留存/重放底座 + 获取商品闭环 + 异常订单自动解锁**：落地 `external_order_document` / `external_product_document` / `external_product_sku_index`（`JSONB` + GIN 索引）与单条/批量 Replay API；改造 `MedusaOrderPuller` 接入 Raw Staging + Replay；新增 `PlatformProductSynced`、`MedusaProductPuller`（展开 `inventory_items` 持久化库存元数据）与 `waves-goods` 幂等 Upsert Consumer + `PlatformProductSynced-dlt`；`waves-order` 新增 `ABNORMAL` 状态、`SalesOrderSkuMissing` Outbox 与消费 `GoodsListingChanged` 自动解锁异常单 + `retry-match` 接口；`waves-order-sync` 消费 `SalesOrderSkuMissing` 加 60s 冷却防抖按需补拉 | `waves-common`、`waves-order-sync/*`、`waves-goods`、`waves-order`、`db/migration/*` | `db-smoke` 校验 `JSONB` 列与 GIN 索引通过；实机未同步商品的订单落 `ABNORMAL`（非 DLT）→ 自动补拉上架或人工绑 SKU 后自动转 `PENDING`；修改映射后经 Replay API 成功离线重放 |
+| **Step 3** | **可售库存回传闭环（热路径直推）**：`PlatformInventoryPusher` 升级为 `(salesPlatform, shopCode)` 双维度路由；实现 `MedusaInventoryPusher`（热路径直读 `external_product_sku_index.inventory_sync_meta` 单次 POST 直达、缺失或 `404` 冷路径 GET 自愈回写、`DIRECT_STOCKED` 防超卖策略）；更新 `deploy/docker-compose.medusa-sync.yml` | `waves-order-sync/*`、`deploy/` | 单测覆盖 `WAVESSHOP` 与 `MEDUSA` 路由隔离、热路径零 GET、冷路径 `404` 自愈回写、SKU 不存在降级 `FAILED`、5xx 上抛重试；实机调整 Waves 库存后 Medusa Admin 库存即时同步更新 |
 | **Step 4** | **物流跟踪号回写 + 取消订单回写闭环**：`waves-common` 新增 `SalesPackageHandedOver` / `SalesOrderCancelled`；`waves-order` 在 `PackageService.handover` 与 `SalesOrderService.cancel` 经 Outbox 发布；`V3` 落地 `fulfillment_writeback_record` 与 `order_cancel_writeback_record`；实现 `MedusaTrackingPusher`（两步协议 + 双重幂等）与 `MedusaOrderCancelPusher`；补齐查询与重试 REST API 及 Native Hints | `waves-common`、`waves-order`、`waves-order-sync/*`、`db/migration/waves-order-sync/` | 单测覆盖两步断点续传不重复建 Fulfillment、取消幂等与防回环；实机包裹交接后 Medusa Storefront 实时渲染 `Tracking` 运单号；实机取消未发货单后 Medusa 订单同步取消 |
 | **Step 5** | **前端 5-Tab 渠道集成台 + 全链路实机验收 + 文档收口**：升级 `/orders/sync`（含 JSON 原始文档预览抽屉、重放与回写重试）、更新 `/ops/events` 静态清单、补齐 Zod `.strict()` 与 Vitest 单测；提供可选联调引导脚本；执行 Medusa 全链路实机验收并刷新 `docs/roadmap.md` 与 `deploy/medusa/README.md` | `waves-frontend`、`deploy/medusa/`、`docs/`、`scripts/`（可选） | 前端 `typecheck/lint/test/build` 全绿；端到端 5 大能力一次跑通且零 DLT 死信残留 |
 
@@ -838,6 +923,8 @@ services:
 
 - [ ] `waves-order-sync` 下 5 个子模块边界清晰，`sync-platform-*` 零 Waves 业务 / JPA / Kafka / Feign 依赖；`sync-app` 彻底移除 `waves-goods-client`。
 - [ ] PostgreSQL 16 `external_order_document` 与 `external_product_document` 正确落盘完整原始 JSON（`JSONB` + GIN 索引），且支持单条/批量条件重放（`replay_count` 递增、下游幂等不重复建单）。
+- [ ] `external_product_sku_index` 在商品同步阶段持久化 `inventory_sync_meta (JSONB)`，可售库存上报热路径零额外 HTTP GET，且 `404` 冷路径可自动回源修复并回写索引。
+- [ ] 未匹配商品的订单落盘为 `ABNORMAL`（禁止确认与履约），触发 `SalesOrderSkuMissing`（60s 冷却防抖）按需补拉；商品上架绑定 SKU 后通过 `GoodsListingChanged` 自动批量解锁转正为 `PENDING`。
 - [ ] Medusa v2 源码零修改，通过原生 Admin API 跑通 **5 大能力闭环**：拉取商品 → 关联 SKU 上架 → 外部下单拉单 → 可售库存回传扣减 → 履约交接回写运单号（Storefront 实时显示 `Tracking`）+ 未发货单取消同步。
 - [ ] `WAVESSHOP` 与 `MEDUSA` 同属 `SalesPlatform.INDEPENDENT`，库存上报 / 物流回写 / 取消单路由严格隔离、互不串台。
 - [ ] GraalVM CE 25 Native Image 构建与启动通过，零 `MissingReflectionRegistrationError` / `unsupported protocol` 报错；全子模块 JaCoCo 门禁达标。
