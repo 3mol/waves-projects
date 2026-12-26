@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /**
@@ -55,6 +56,9 @@ class CommonGlobalExceptionHandlerTest {
         @GetMapping("/optimistic-lock")
         fun optimisticLock(): ResponseDto<String> =
             throw ObjectOptimisticLockingFailureException("cc.miaooo.waves.demo.DemoEntity", 1L)
+
+        @GetMapping("/required-param")
+        fun requiredParam(@RequestParam warehouseCode: String): ResponseDto<String> = ResponseDto.success(warehouseCode)
 
         @GetMapping("/boom")
         fun boom(): ResponseDto<String> = throw IllegalStateException("boom-detail")
@@ -105,6 +109,16 @@ class CommonGlobalExceptionHandlerTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.code").value(BusinessException.CONCURRENT_CONFLICT))
             .andExpect(jsonPath("$.message").value(startsWith("并发冲突，操作未生效，请重试: ")))
+    }
+
+    @Test
+    fun `MissingServletRequestParameterException maps to ResponseDto 400 without unexpected error metric`() {
+        mockMvc.perform(get("/required-param"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(400))
+            .andExpect(jsonPath("$.message").value("缺少必填请求参数: warehouseCode"))
+
+        assertThat(meterRegistry.find("waves.http.unexpected.errors").counter()).isNull()
     }
 
     @Test

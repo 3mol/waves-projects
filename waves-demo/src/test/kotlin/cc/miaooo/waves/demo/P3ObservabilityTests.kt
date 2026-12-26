@@ -86,18 +86,66 @@ class P3ObservabilityTests {
         `when`(http.getJson(eqStr("checker"), eqStr("admin"), eqStr("r1"), eqStr("/api/inventory/by-warehouse/DEMO-WH-MAIN")))
             .thenReturn(mapper.readTree("""[{"skuCode":"DEMO-SKU-01","availableQty":-5,"lockedQty":0,"inTransitQty":0}]"""))
         `when`(http.getJson(eqStr("checker"), eqStr("admin"), eqStr("r1"), eqStr("/api/inventory/by-warehouse/DEMO-WH-SUB")))
-            .thenReturn(mapper.readTree("""[]"""))
-        `when`(http.getJson(eqStr("checker"), eqStr("admin"), eqStr("r1"), eqStr("/api/inventory/cost/audits/verify-chain")))
-            .thenReturn(mapper.readTree("""{"valid":false}"""))
+            .thenReturn(mapper.readTree("""[{"skuCode":"DEMO-SKU-02","availableQty":10,"lockedQty":0,"inTransitQty":0}]"""))
+        `when`(
+            http.getJson(
+                eqStr("checker"),
+                eqStr("admin"),
+                eqStr("r1"),
+                eqStr("/api/inventory/cost/audits/verify-chain?warehouseCode=DEMO-WH-MAIN&skuCode=DEMO-SKU-01"),
+            ),
+        ).thenReturn(mapper.readTree("""{"valid":false}"""))
+        `when`(
+            http.getJson(
+                eqStr("checker"),
+                eqStr("admin"),
+                eqStr("r1"),
+                eqStr("/api/inventory/cost/audits/verify-chain?warehouseCode=DEMO-WH-SUB&skuCode=DEMO-SKU-02"),
+            ),
+        ).thenReturn(mapper.readTree("""{"valid":true}"""))
         `when`(http.getJson(eqStr("checker"), eqStr("admin"), eqStr("r1"), ArgumentMatchers.startsWith("/api/ops/") ?: ""))
             .thenReturn(mapper.readTree("""{"total":2}"""))
 
         checker.runOnce("r1")
 
         val violations = checker.listViolations()
+        assertThat(violations).hasSize(2)
         assertThat(violations.map { it.rule }).containsExactlyInAnyOrder("inventory_cost_audit_chain", "inventory_non_negative")
+        val auditViolation = violations.first { it.rule == "inventory_cost_audit_chain" }
+        assertThat(auditViolation.details["warehouseCode"]).isEqualTo("DEMO-WH-MAIN")
+        assertThat(auditViolation.details["skuCode"]).isEqualTo("DEMO-SKU-01")
+        Mockito.verify(http, Mockito.never())
+            .getJson(eqStr("checker"), eqStr("admin"), eqStr("r1"), eqStr("/api/inventory/cost/audits/verify-chain"))
         assertThat(checker.latestOpsHealth.dltOpenCount).isEqualTo(14L)
         assertThat(checker.latestOpsHealth.outboxDeadCount).isEqualTo(14L)
+    }
+
+    @Test
+    fun `invariant checker skips verify-chain when both warehouses have no inventory`() {
+        val props = DemoProperties()
+        val registry = SimpleMeterRegistry()
+        val metrics = DemoMetrics(registry)
+        val logger = DemoEventLogger(ActionRingBuffer(props), metrics, mapper)
+        val http = Mockito.mock(RoleHttpClient::class.java)
+        val checker = InvariantChecker(props, http, logger, metrics)
+
+        fun eqStr(s: String): String = ArgumentMatchers.eq(s) ?: s
+        `when`(http.getJson(eqStr("checker"), eqStr("admin"), eqStr("r1"), eqStr("/api/inventory/by-warehouse/DEMO-WH-MAIN")))
+            .thenReturn(mapper.readTree("""[]"""))
+        `when`(http.getJson(eqStr("checker"), eqStr("admin"), eqStr("r1"), eqStr("/api/inventory/by-warehouse/DEMO-WH-SUB")))
+            .thenReturn(mapper.readTree("""[]"""))
+        `when`(http.getJson(eqStr("checker"), eqStr("admin"), eqStr("r1"), ArgumentMatchers.startsWith("/api/ops/") ?: ""))
+            .thenReturn(mapper.readTree("""{"total":0}"""))
+
+        checker.runOnce("r1")
+
+        assertThat(checker.listViolations()).isEmpty()
+        Mockito.verify(http, Mockito.never()).getJson(
+            eqStr("checker"),
+            eqStr("admin"),
+            eqStr("r1"),
+            ArgumentMatchers.startsWith("/api/inventory/cost/audits/verify-chain") ?: "",
+        )
     }
 
     @Test
