@@ -27,6 +27,9 @@ class BusinessException(
         const val GOODS_UNAVAILABLE = 1019
         const val GOODS_SHOP_PLATFORM_MISMATCH = 1020
         const val GOODS_PLATFORM_SKU_AMBIGUOUS = 1021
+        const val SPU_LISTING_NOT_FOUND = 1022
+        const val SPU_LISTING_STATUS_INVALID = 1023
+        const val SPU_LISTING_PRECHECK_FAILED = 1024
 
         const val SALES_ORDER_NOT_FOUND = 2001
         const val SALES_ORDER_CODE_DUPLICATE = 2002
