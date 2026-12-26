@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.web.bind.MethodArgumentNotValidException
+import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
  * 覆盖范围（前两项与下沉前各服务版本行为一致，第三项为补齐的兜底）：
  * - [BusinessException] → `ResponseDto(code, message)`，HTTP 200 + 业务错误码
  * - [MethodArgumentNotValidException]（@Valid 校验失败）→ `ResponseDto(400, "field: message; ...")`
+ * - [MissingServletRequestParameterException]（缺少必填请求参数）→ `ResponseDto(400, "缺少必填请求参数: ...")`
  * - 兜底 [Exception] → `ResponseDto(500, "服务器内部错误: ...")`，并记录错误日志
  *
  * 服务需要特殊化时：声明自己的 `@RestControllerAdvice` 并标注**更小**的 `@Order` 值即可按异常粒度覆盖；
@@ -39,6 +41,10 @@ class CommonGlobalExceptionHandler(
         val msg = e.bindingResult.fieldErrors.joinToString("; ") { "${it.field}: ${it.defaultMessage}" }
         return ResponseDto.error(400, msg)
     }
+
+    @ExceptionHandler(MissingServletRequestParameterException::class)
+    fun handleMissingRequestParameter(e: MissingServletRequestParameterException): ResponseDto<Nothing> =
+        ResponseDto.error(400, "缺少必填请求参数: ${e.parameterName}")
 
     @ExceptionHandler(Exception::class)
     fun handleUnexpected(e: Exception): ResponseDto<Nothing> {

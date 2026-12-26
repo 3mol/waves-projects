@@ -53,9 +53,14 @@ class InvariantChecker(
     val latestOpsHealth: OpsHealthSnapshot get() = opsHealth
 
     fun runOnce(runId: String) {
-        checkWarehouseNonNegative(runId, props.warehouseCode)
-        checkWarehouseNonNegative(runId, props.subWarehouseCode)
-        checkAuditChain(runId)
+        val pairs = linkedSetOf<Pair<String, String>>()
+        checkWarehouseNonNegative(runId, props.warehouseCode).forEach { sku ->
+            pairs.add(props.warehouseCode to sku)
+        }
+        checkWarehouseNonNegative(runId, props.subWarehouseCode).forEach { sku ->
+            pairs.add(props.subWarehouseCode to sku)
+        }
+        checkAuditChain(runId, pairs)
         scanDltAndOutbox(runId)
     }
 
@@ -63,12 +68,16 @@ class InvariantChecker(
     fun listViolations(limit: Int = 50): List<InvariantViolation> =
         violations.toList().asReversed().take(limit.coerceIn(1, 200))
 
-    private fun checkWarehouseNonNegative(runId: String, warehouseCode: String) {
+    private fun checkWarehouseNonNegative(runId: String, warehouseCode: String): Set<String> {
         val list = runCatching {
             http.getJson("checker", props.adminUsername, runId, "/api/inventory/by-warehouse/$warehouseCode")
-        }.getOrNull() ?: return
+        }.getOrNull() ?: return emptySet()
+        val skus = linkedSetOf<String>()
         list.forEach { row ->
             val sku = row.path("skuCode").asText("")
+            if (sku.isNotBlank()) {
+                skus.add(sku)
+            }
             val available = row.path("availableQty").asInt(0)
             val locked = row.path("lockedQty").asInt(0)
             val inTransit = row.path("inTransitQty").asInt(0)
@@ -86,19 +95,31 @@ class InvariantChecker(
                 )
             }
         }
+        return skus
     }
 
-    private fun checkAuditChain(runId: String) {
-        val node = runCatching {
-            http.getJson("checker", props.adminUsername, runId, "/api/inventory/cost/audits/verify-chain")
-        }.getOrNull() ?: return
-        val valid = node.path("valid").asBoolean(true)
-        if (!valid) {
-            recordViolation(
-                rule = "inventory_cost_audit_chain",
-                message = "存货成本审计链校验失败",
-                details = mapOf("result" to node.toString()),
-            )
+    private fun checkAuditChain(runId: String, warehouseSkuPairs: Collection<Pair<String, String>>) {
+        warehouseSkuPairs.forEach { (warehouseCode, skuCode) ->
+            val node = runCatching {
+                http.getJson(
+                    "checker",
+                    props.adminUsername,
+                    runId,
+                    "/api/inventory/cost/audits/verify-chain?warehouseCode=$warehouseCode&skuCode=$skuCode",
+                )
+            }.getOrNull() ?: return@forEach
+            val valid = node.path("valid").asBoolean(true)
+            if (!valid) {
+                recordViolation(
+                    rule = "inventory_cost_audit_chain",
+                    message = "存货成本审计链校验失败: $warehouseCode / $skuCode",
+                    details = mapOf(
+                        "warehouseCode" to warehouseCode,
+                        "skuCode" to skuCode,
+                        "result" to node.toString(),
+                    ),
+                )
+            }
         }
     }
 

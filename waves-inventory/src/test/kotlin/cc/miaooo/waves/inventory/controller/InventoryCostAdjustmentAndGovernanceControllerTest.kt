@@ -240,4 +240,17 @@ class InventoryCostAdjustmentAndGovernanceControllerTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.total").value(0))
     }
+
+    @Test
+    fun `verify-chain returns ResponseDto 400 when required query params are missing`() {
+        mockMvc.perform(get("/api/inventory/cost/audits/verify-chain"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(400))
+            .andExpect(jsonPath("$.message").value("缺少必填请求参数: warehouseCode"))
+
+        mockMvc.perform(get("/api/inventory/cost/audits/verify-chain?warehouseCode=WH-1"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value(400))
+            .andExpect(jsonPath("$.message").value("缺少必填请求参数: skuCode"))
+    }
 }
