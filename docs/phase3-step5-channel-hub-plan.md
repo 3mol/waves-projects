@@ -217,6 +217,88 @@ flowchart TB
 
 ## 3. 统一抽象接口体系（`sync-spi`）
 
+### 3.0 SPI 核心接口与异常体系类图
+
+```mermaid
+classDiagram
+    direction TB
+
+    class PlatformAdapterPort {
+        <<interface>>
+        +SalesPlatform platform
+        +Boolean enabled
+        +String adapterName
+        +supports(platform, shopCode) Boolean
+    }
+
+    class PlatformProductPuller {
+        <<interface>>
+        +String shopCode
+        +String adapterKey
+        +pullProducts(cursor, limit) ProductPullBatch
+        +pullProductsBySkus(skus) List~RawExternalProduct~
+    }
+
+    class ExternalProductDocumentMapper {
+        <<interface>>
+        +Int mapperVersion
+        +map(shopCode, rawJson) List~ExternalProduct~
+    }
+
+    class PlatformOrderPuller {
+        <<interface>>
+        +String shopCode
+        +String adapterKey
+        +pullOrders(cursor, limit) OrderPullBatch
+    }
+
+    class ExternalOrderDocumentMapper {
+        <<interface>>
+        +Int mapperVersion
+        +map(shopCode, rawJson) OrderMapResult
+    }
+
+    class PlatformTrackingPusher {
+        <<interface>>
+        +pushTracking(cmd) TrackingPushReceipt
+    }
+
+    class PlatformInventoryPusher {
+        <<interface>>
+        +pushInventory(cmd) InventoryPushReceipt
+    }
+
+    class PlatformOrderCancelPusher {
+        <<interface>>
+        +pushOrderCancel(cmd) OrderCancelPushReceipt
+    }
+
+    class PlatformIntegrationException {
+        <<abstract>>
+        +String adapterName
+        +String detail
+    }
+
+    class PlatformRetryableException {
+        +Int httpStatus
+    }
+
+    class PlatformPermanentException {
+        +String errorCode
+    }
+
+    PlatformAdapterPort <|-- PlatformProductPuller
+    PlatformAdapterPort <|-- ExternalProductDocumentMapper
+    PlatformAdapterPort <|-- PlatformOrderPuller
+    PlatformAdapterPort <|-- ExternalOrderDocumentMapper
+    PlatformAdapterPort <|-- PlatformTrackingPusher
+    PlatformAdapterPort <|-- PlatformInventoryPusher
+    PlatformAdapterPort <|-- PlatformOrderCancelPusher
+
+    PlatformIntegrationException <|-- PlatformRetryableException
+    PlatformIntegrationException <|-- PlatformPermanentException
+```
+
 ### 3.1 基础契约与店铺级路由
 
 ```kotlin
@@ -727,6 +809,101 @@ sequenceDiagram
 
 > **零修改 Medusa 源码**：全部 5 项能力均调用 Medusa v2.25.5 原生 Admin REST API（Secret API Key Basic Auth），直接复用现有 `ghcr.io/3mol/medusa-dtc-starter:latest` 镜像（Storefront 已支持实时展示 `fulfillments.labels[].tracking_number`）。
 
+### 6.0 模块实现与依赖倒置类图
+
+```mermaid
+classDiagram
+    direction LR
+
+    class PlatformProductPuller {
+        <<interface>>
+    }
+    class ExternalProductDocumentMapper {
+        <<interface>>
+    }
+    class PlatformOrderPuller {
+        <<interface>>
+    }
+    class ExternalOrderDocumentMapper {
+        <<interface>>
+    }
+    class PlatformTrackingPusher {
+        <<interface>>
+    }
+    class PlatformInventoryPusher {
+        <<interface>>
+    }
+    class PlatformOrderCancelPusher {
+        <<interface>>
+    }
+
+    class MedusaProductPuller {
+        +pullProducts(cursor, limit) ProductPullBatch
+        +pullProductsBySkus(skus) List~RawExternalProduct~
+    }
+    class MedusaProductDocumentMapper {
+        +map(shopCode, rawJson) List~ExternalProduct~
+    }
+    class MedusaOrderPuller {
+        +pullOrders(cursor, limit) OrderPullBatch
+    }
+    class MedusaOrderDocumentMapper {
+        +map(shopCode, rawJson) OrderMapResult
+    }
+    class MedusaTrackingPusher {
+        +pushTracking(cmd) TrackingPushReceipt
+    }
+    class MedusaInventoryPusher {
+        +pushInventory(cmd) InventoryPushReceipt
+    }
+    class MedusaOrderCancelPusher {
+        +pushOrderCancel(cmd) OrderCancelPushReceipt
+    }
+
+    class MedusaAdminClient {
+        <<interface>>
+        +listProductsRaw(since, limit, offset) String
+        +listOrdersRaw(since, limit, offset) String
+        +getOrder(orderId) MedusaOrderDetail
+        +createFulfillment(orderId, req) MedusaFulfillment
+        +createShipment(orderId, fulId, req) MedusaShipment
+        +listStockLocations() List~MedusaStockLocation~
+        +findInventoryItemBySku(sku) MedusaInventoryItem
+        +upsertInventoryLevel(itemId, locId, qty) void
+        +cancelOrder(orderId) void
+    }
+
+    class RestClientMedusaAdminClient {
+        -RestClient restClient
+        -MedusaSyncProperties props
+    }
+
+    class MedusaSyncProperties {
+        +Boolean enabled
+        +String baseUrl
+        +String shopCode
+        +String inventoryMode
+        +String locationId
+    }
+
+    PlatformProductPuller <|.. MedusaProductPuller
+    ExternalProductDocumentMapper <|.. MedusaProductDocumentMapper
+    PlatformOrderPuller <|.. MedusaOrderPuller
+    ExternalOrderDocumentMapper <|.. MedusaOrderDocumentMapper
+    PlatformTrackingPusher <|.. MedusaTrackingPusher
+    PlatformInventoryPusher <|.. MedusaInventoryPusher
+    PlatformOrderCancelPusher <|.. MedusaOrderCancelPusher
+
+    MedusaProductPuller --> MedusaAdminClient
+    MedusaOrderPuller --> MedusaAdminClient
+    MedusaTrackingPusher --> MedusaAdminClient
+    MedusaInventoryPusher --> MedusaAdminClient
+    MedusaOrderCancelPusher --> MedusaAdminClient
+
+    MedusaAdminClient <|.. RestClientMedusaAdminClient
+    RestClientMedusaAdminClient --> MedusaSyncProperties
+```
+
 | 能力 | SPI 接口实现 | Medusa v2 Admin REST API | 关键实现与幂等策略 |
 |---|---|---|---|
 | **① 获取商品** | `MedusaProductPuller` + `MedusaProductDocumentMapper` | `GET /admin/products?fields=id,title,status,updated_at,*variants,*variants.prices,*variants.inventory_items,*variants.inventory_items.inventory,*variants.inventory_items.inventory.location_levels&order=updated_at&updated_at[gte]=...&limit=...&offset=...` | 按 `updated_at` 增量拉取（同时支持 `pullProductsBySkus` 按需补拉）；原始 JSON 存 `external_product_document`，同时提取 `inventory_item_id` 与 `location_id` 写入 `external_product_sku_index.inventory_sync_meta (JSONB)`；独立游标 `medusa:products:<shopCode>` |
@@ -745,6 +922,97 @@ Medusa 前台可售量 = `stocked_quantity - reserved_quantity`。通过配置�
 ---
 
 ## 7. 数据库 Schema（Flyway `V3`）、双 Profile 与 DLT/可观测设计
+
+### 7.0 核心表 ER 关系图
+
+```mermaid
+erDiagram
+    order_sync_cursor {
+        bigint id PK
+        varchar adapter_key UK
+        varchar shop_code
+        varchar cursor_timestamp
+        varchar last_order_id
+    }
+
+    external_product_document {
+        bigint id PK
+        varchar shop_code UK
+        varchar external_product_id UK
+        jsonb raw_payload
+        varchar payload_hash
+        varchar projection_status
+        int replay_count
+    }
+
+    external_product_sku_index {
+        bigint id PK
+        varchar shop_code UK
+        varchar platform_sku UK
+        bigint source_document_id FK
+        varchar external_variant_id
+        jsonb inventory_sync_meta
+    }
+
+    external_order_document {
+        bigint id PK
+        varchar shop_code UK
+        varchar external_order_id UK
+        jsonb raw_payload
+        varchar payload_hash
+        varchar projection_status
+        varchar mapped_order_code
+        int replay_count
+    }
+
+    local_goods_listing {
+        bigint id PK
+        varchar shop_code UK
+        varchar platform_sku UK
+        varchar related_sku_code
+        varchar sales_status
+    }
+
+    inventory_report_state {
+        bigint id PK
+        varchar shop_code UK
+        varchar platform_sku UK
+        bigint last_applied_version
+        int last_reported_qty
+    }
+
+    inventory_report_record {
+        bigint id PK
+        varchar report_request_id UK
+        varchar shop_code
+        varchar platform_sku
+        bigint report_version
+        varchar status
+    }
+
+    fulfillment_writeback_record {
+        bigint id PK
+        varchar package_code UK
+        varchar sales_order_code
+        varchar platform_order_no
+        varchar tracking_no
+        varchar external_fulfillment_id
+        varchar status
+    }
+
+    order_cancel_writeback_record {
+        bigint id PK
+        varchar sales_order_code UK
+        varchar platform_order_no
+        varchar status
+    }
+
+    external_product_document ||--o{ external_product_sku_index : "派生 SKU 元数据"
+    external_product_sku_index |o--o| inventory_report_state : "热路径直推元数据"
+    inventory_report_state ||--o{ inventory_report_record : "上报流水"
+    external_order_document |o--o{ fulfillment_writeback_record : "包裹回写"
+    external_order_document |o--o| order_cancel_writeback_record : "取消回写"
+```
 
 ### 7.1 `db/migration/waves-order-sync/V3__channel_hub_tables.sql`
 
