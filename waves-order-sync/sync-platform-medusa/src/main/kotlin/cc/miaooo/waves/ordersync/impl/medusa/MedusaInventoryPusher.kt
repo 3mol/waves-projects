@@ -2,21 +2,15 @@ package cc.miaooo.waves.ordersync.impl.medusa
 
 import cc.miaooo.waves.common.enum.SalesPlatform
 import cc.miaooo.waves.ordersync.spi.InventoryPushReceipt
-import cc.miaooo.waves.ordersync.spi.PlatformIntegrationException
 import cc.miaooo.waves.ordersync.spi.PlatformInventoryPusher
 import cc.miaooo.waves.ordersync.spi.PlatformPermanentException
-import cc.miaooo.waves.ordersync.spi.PlatformRetryableException
 import cc.miaooo.waves.ordersync.spi.PushInventoryCommand
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
-import org.springframework.web.client.HttpClientErrorException
-import org.springframework.web.client.HttpServerErrorException
-import org.springframework.web.client.ResourceAccessException
 
 /**
  * Medusa v2 可售库存上报适配器（实现 [PlatformInventoryPusher]）。
@@ -217,49 +211,7 @@ class MedusaInventoryPusher(
         )
 
     private inline fun <T> callMedusa(action: String, block: () -> T): T =
-        try {
-            block()
-        } catch (ex: PlatformIntegrationException) {
-            throw ex
-        } catch (ex: HttpClientErrorException) {
-            val statusCode = ex.statusCode.value()
-            if (ex.statusCode == HttpStatus.TOO_MANY_REQUESTS) {
-                throw PlatformRetryableException(
-                    adapterName = adapterName,
-                    httpStatus = statusCode,
-                    message = "Medusa $action 触发限流 (HTTP 429): ${ex.message}",
-                    cause = ex,
-                )
-            }
-            throw PlatformPermanentException(
-                adapterName = adapterName,
-                errorCode = "HTTP_$statusCode",
-                message = "Medusa $action 客户端错误 (HTTP $statusCode): ${ex.message}",
-                cause = ex,
-            )
-        } catch (ex: HttpServerErrorException) {
-            val statusCode = ex.statusCode.value()
-            throw PlatformRetryableException(
-                adapterName = adapterName,
-                httpStatus = statusCode,
-                message = "Medusa $action 服务端错误 (HTTP $statusCode): ${ex.message}",
-                cause = ex,
-            )
-        } catch (ex: ResourceAccessException) {
-            throw PlatformRetryableException(
-                adapterName = adapterName,
-                httpStatus = null,
-                message = "Medusa $action 网络不可达/超时: ${ex.message}",
-                cause = ex,
-            )
-        } catch (ex: Exception) {
-            throw PlatformRetryableException(
-                adapterName = adapterName,
-                httpStatus = null,
-                message = "Medusa $action 调用异常: ${ex.message}",
-                cause = ex,
-            )
-        }
+        cc.miaooo.waves.ordersync.impl.medusa.callMedusa(adapterName, action, block)
 
     private data class LocalInventoryMeta(
         val inventoryItemId: String,

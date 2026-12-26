@@ -22,6 +22,10 @@ interface MedusaAdminClient {
     fun listInventoryItemsBySkuRaw(sku: String): List<String>
     fun updateInventoryLocationLevel(inventoryItemId: String, locationId: String, stockedQuantity: Int): String
     fun createInventoryLocationLevel(inventoryItemId: String, locationId: String, stockedQuantity: Int): String
+    fun getOrderRaw(orderId: String, fields: String): String
+    fun createOrderFulfillment(orderId: String, body: Map<String, Any?>): String
+    fun createOrderShipment(orderId: String, fulfillmentId: String, body: Map<String, Any?>): String
+    fun cancelOrder(orderId: String): String
 }
 
 /**
@@ -186,6 +190,47 @@ class RestClientMedusaAdminClient(
         .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .contentType(MediaType.APPLICATION_JSON)
         .body(mapOf("location_id" to locationId, "stocked_quantity" to stockedQuantity))
+        .retrieve()
+        .body(String::class.java)
+        .orEmpty()
+
+    override fun getOrderRaw(orderId: String, fields: String): String = restClient.get()
+        .uri { uriBuilder ->
+            uriBuilder
+                .path("/admin/orders/{orderId}")
+                .queryParam("fields", fields)
+                .build(orderId)
+        }
+        .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+        .retrieve()
+        .body(String::class.java)
+        .orEmpty()
+
+    override fun createOrderFulfillment(orderId: String, body: Map<String, Any?>): String = restClient.post()
+        .uri("/admin/orders/{orderId}/fulfillments", orderId)
+        .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(body)
+        .retrieve()
+        .body(String::class.java)
+        .orEmpty()
+
+    override fun createOrderShipment(
+        orderId: String,
+        fulfillmentId: String,
+        body: Map<String, Any?>,
+    ): String = restClient.post()
+        .uri("/admin/orders/{orderId}/fulfillments/{fulfillmentId}/shipments", orderId, fulfillmentId)
+        .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(body)
+        .retrieve()
+        .body(String::class.java)
+        .orEmpty()
+
+    override fun cancelOrder(orderId: String): String = restClient.post()
+        .uri("/admin/orders/{orderId}/cancel", orderId)
+        .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .retrieve()
         .body(String::class.java)
         .orEmpty()

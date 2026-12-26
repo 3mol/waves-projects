@@ -200,4 +200,34 @@ class MedusaAdminClientTest {
         assertThat(updated).contains("iitem_1")
         assertThat(created).contains("iitem_1")
     }
+
+    @Test
+    fun `order detail fulfillment shipment and cancel endpoints send expected requests`() {
+        val builder = RestClient.builder().baseUrl("http://localhost:9000")
+        val server = MockRestServiceServer.bindTo(builder).build()
+        val client = RestClientMedusaAdminClient(builder.build(), props("sk_wb"))
+
+        server.expect(requestTo(containsString("/admin/orders/ord_1?fields=")))
+            .andExpect(method(HttpMethod.GET))
+            .andExpect(header(HttpHeaders.AUTHORIZATION, expectedBasicHeader("sk_wb")))
+            .andRespond(withSuccess("""{"order":{"id":"ord_1","status":"pending"}}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo("http://localhost:9000/admin/orders/ord_1/fulfillments"))
+            .andExpect(method(HttpMethod.POST))
+            .andRespond(withSuccess("""{"order":{"fulfillments":[{"id":"ful_1"}]}}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo("http://localhost:9000/admin/orders/ord_1/fulfillments/ful_1/shipments"))
+            .andExpect(method(HttpMethod.POST))
+            .andRespond(withSuccess("""{"order":{"fulfillments":[{"id":"ful_1"}]}}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo("http://localhost:9000/admin/orders/ord_1/cancel"))
+            .andExpect(method(HttpMethod.POST))
+            .andRespond(withSuccess("""{"order":{"id":"ord_1","status":"canceled"}}""", MediaType.APPLICATION_JSON))
+
+        assertThat(client.getOrderRaw("ord_1", "id,status")).contains("ord_1")
+        assertThat(client.createOrderFulfillment("ord_1", mapOf("items" to emptyList<Any>()))).contains("ful_1")
+        assertThat(client.createOrderShipment("ord_1", "ful_1", mapOf("items" to emptyList<Any>()))).contains("ful_1")
+        assertThat(client.cancelOrder("ord_1")).contains("canceled")
+        server.verify()
+    }
 }
