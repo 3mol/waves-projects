@@ -1,5 +1,7 @@
 package cc.miaooo.waves.ordersync.impl.medusa
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpHeaders
 import org.springframework.http.client.SimpleClientHttpRequestFactory
@@ -12,6 +14,9 @@ import java.util.Base64
 
 interface MedusaAdminClient {
     fun listOrders(createdAtGte: Instant?, limit: Int, offset: Int): MedusaOrderListResponse
+    fun listOrdersRaw(createdAtGte: Instant?, limit: Int, offset: Int): List<String>
+    fun listProductsRaw(updatedAtGte: Instant?, limit: Int, offset: Int): List<String>
+    fun listProductsBySkusRaw(skus: Set<String>): List<String>
 }
 
 /**
@@ -22,16 +27,14 @@ interface MedusaAdminClient {
 class RestClientMedusaAdminClient(
     private val restClient: RestClient,
     private val props: MedusaSyncProperties,
+    private val objectMapper: ObjectMapper = jacksonObjectMapper(),
 ) : MedusaAdminClient {
 
     @Autowired
-    constructor(props: MedusaSyncProperties) : this(buildRestClient(props), props)
+    constructor(props: MedusaSyncProperties) : this(buildRestClient(props), props, jacksonObjectMapper())
 
-    override fun listOrders(createdAtGte: Instant?, limit: Int, offset: Int): MedusaOrderListResponse {
-        val authValue = Base64.getEncoder()
-            .encodeToString("${props.apiKey.trim()}:".toByteArray(StandardCharsets.UTF_8))
-
-        return restClient.get()
+    override fun listOrders(createdAtGte: Instant?, limit: Int, offset: Int): MedusaOrderListResponse =
+        restClient.get()
             .uri { uriBuilder ->
                 uriBuilder
                     .path("/admin/orders")
@@ -44,14 +47,105 @@ class RestClientMedusaAdminClient(
                 }
                 uriBuilder.build()
             }
-            .header(HttpHeaders.AUTHORIZATION, "Basic $authValue")
+            .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
             .retrieve()
             .body(MedusaOrderListResponse::class.java)
             ?: MedusaOrderListResponse()
+
+    override fun listOrdersRaw(createdAtGte: Instant?, limit: Int, offset: Int): List<String> {
+        val rawBody = restClient.get()
+            .uri { uriBuilder ->
+                uriBuilder
+                    .path("/admin/orders")
+                    .queryParam("fields", ORDER_FIELDS)
+                    .queryParam("order", "created_at")
+                    .queryParam("limit", limit)
+                    .queryParam("offset", offset)
+                if (createdAtGte != null) {
+                    uriBuilder.queryParam("created_at[gte]", createdAtGte.toString())
+                }
+                uriBuilder.build()
+            }
+            .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+            .retrieve()
+            .body(String::class.java)
+            .orEmpty()
+        return extractArrayNodes(rawBody, "orders")
+    }
+
+    override fun listProductsRaw(updatedAtGte: Instant?, limit: Int, offset: Int): List<String> {
+        val rawBody = restClient.get()
+            .uri { uriBuilder ->
+                uriBuilder
+                    .path("/admin/products")
+                    .queryParam("fields", PRODUCT_FIELDS)
+                    .queryParam("order", "updated_at")
+                    .queryParam("limit", limit)
+                    .queryParam("offset", offset)
+                if (updatedAtGte != null) {
+                    uriBuilder.queryParam("updated_at[gte]", updatedAtGte.toString())
+                }
+                uriBuilder.build()
+            }
+            .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+            .retrieve()
+            .body(String::class.java)
+            .orEmpty()
+        return extractArrayNodes(rawBody, "products")
+    }
+
+    override fun listProductsBySkusRaw(skus: Set<String>): List<String> {
+        val normalized = skus.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        if (normalized.isEmpty()) return emptyList()
+        val dedupById = LinkedHashMap<String, String>()
+        for (sku in normalized) {
+            val rawBody = restClient.get()
+                .uri { uriBuilder ->
+                    uriBuilder
+                        .path("/admin/products")
+                        .queryParam("fields", PRODUCT_FIELDS)
+                        .queryParam("q", sku)
+                        .queryParam("limit", 20)
+                        .build()
+                }
+                .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+                .retrieve()
+                .body(String::class.java)
+                .orEmpty()
+            for (productJson in extractArrayNodes(rawBody, "products")) {
+                val node = objectMapper.readTree(productJson)
+                val productId = node.path("id").asText("").trim()
+                if (productId.isEmpty()) continue
+                val variants = node.path("variants")
+                val hasExactSku = variants.isArray && variants.any { v ->
+                    v.path("sku").asText("").trim() in normalized
+                }
+                if (hasExactSku) {
+                    dedupById.putIfAbsent(productId, productJson)
+                }
+            }
+        }
+        return dedupById.values.toList()
+    }
+
+    private fun extractArrayNodes(rawBody: String, field: String): List<String> {
+        if (rawBody.isBlank()) return emptyList()
+        val root = objectMapper.readTree(rawBody)
+        val arr = root.path(field)
+        if (!arr.isArray) return emptyList()
+        return arr.map { objectMapper.writeValueAsString(it) }
+    }
+
+    private fun basicAuthHeader(): String {
+        val authValue = Base64.getEncoder()
+            .encodeToString("${props.apiKey.trim()}:".toByteArray(StandardCharsets.UTF_8))
+        return "Basic $authValue"
     }
 
     companion object {
-        const val ORDER_FIELDS = "id,display_id,status,payment_status,currency_code,created_at,*items"
+        const val ORDER_FIELDS = "id,display_id,status,payment_status,currency_code,created_at,updated_at,*items"
+        const val PRODUCT_FIELDS =
+            "id,title,status,updated_at,*variants,*variants.prices,*variants.inventory_items,*variants.inventory_items.inventory,*variants.inventory_items.inventory.location_levels"
 
         private fun buildRestClient(props: MedusaSyncProperties): RestClient {
             val requestFactory = SimpleClientHttpRequestFactory().apply {

@@ -13,6 +13,10 @@ class MedusaSyncProperties {
     var codePrefix: String = "MEDUSA-"
     var intervalMs: Long = 15_000L
     var initialDelayMs: Long = 5_000L
+    var productSyncEnabled: Boolean = true
+    var productIntervalMs: Long = 60_000L
+    var productInitialDelayMs: Long = 10_000L
+    var locationId: String = ""
     var pageSize: Int = 50
     var maxPagesPerTick: Int = 10
     var lookbackSeconds: Long = 5L

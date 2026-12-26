@@ -1,8 +1,14 @@
 package cc.miaooo.waves.ordersync.scheduler
 
 import cc.miaooo.waves.ordersync.OrderSynchronizer
+import cc.miaooo.waves.ordersync.document.OrderDocumentSyncService
+import cc.miaooo.waves.ordersync.document.ProductSyncService
 import cc.miaooo.waves.ordersync.publishing.PlatformOrderPublisher
+import cc.miaooo.waves.ordersync.spi.PlatformOrderPuller
+import cc.miaooo.waves.ordersync.spi.PlatformProductPuller
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Configuration
 import org.springframework.scheduling.Trigger
 import org.springframework.scheduling.annotation.EnableScheduling
@@ -10,68 +16,77 @@ import org.springframework.scheduling.annotation.SchedulingConfigurer
 import org.springframework.scheduling.config.ScheduledTaskRegistrar
 import java.time.Instant
 
-/**
- * 同步器调度装配。
- *
- * 采用 [SchedulingConfigurer] 编程化注册：启动时把容器里所有 [OrderSynchronizer] bean
- * 各注册一个动态 [Trigger] 任务，每轮执行完成后实时读取 [OrderSynchronizer.intervalMs]，
- * 支持运行时调速即时生效。
- * 新增平台同步器无需改本类——丢一个 bean 进来就会被收集。
- *
- * 单轮失败隔离：`pull()` / `publishAll()` 抛出的异常被 catch 在 [runOneTick] 内，
- * 不向上传播，避免破坏调度线程。
- *
- * 默认串行（单线程 `TaskScheduler`）；某平台若需要并发拉取，再切 `ThreadPoolTaskScheduler`。
- */
 @Configuration
 @EnableScheduling
-class SyncSchedulingConfig(
+class SyncSchedulingConfig @Autowired constructor(
     private val synchronizers: List<OrderSynchronizer>,
     private val publisher: PlatformOrderPublisher,
     private val stats: SyncStats,
+    private val orderPullers: List<PlatformOrderPuller>,
+    private val orderDocumentSyncService: OrderDocumentSyncService?,
+    private val productPullers: List<PlatformProductPuller>,
+    private val productSyncService: ProductSyncService?,
+    @Value("\${waves.sync.medusa.interval-ms:15000}")
+    private val orderPullIntervalMs: Long = 15_000L,
+    @Value("\${waves.sync.medusa.product-interval-ms:60000}")
+    private val productPullIntervalMs: Long = 60_000L,
+    @Value("\${waves.sync.medusa.initial-delay-ms:5000}")
+    private val orderPullInitialDelayMs: Long = 5_000L,
+    @Value("\${waves.sync.medusa.product-initial-delay-ms:10000}")
+    private val productPullInitialDelayMs: Long = 10_000L,
 ) : SchedulingConfigurer {
+
+    constructor(
+        synchronizers: List<OrderSynchronizer>,
+        publisher: PlatformOrderPublisher,
+        stats: SyncStats,
+    ) : this(synchronizers, publisher, stats, emptyList(), null, emptyList(), null)
 
     private val log = LoggerFactory.getLogger(javaClass)
 
     override fun configureTasks(registrar: ScheduledTaskRegistrar) {
-        val activeSynchronizers = synchronizers.filter { sync ->
-            if (!sync.enabled) {
-                log.info("skip disabled OrderSynchronizer: platform={}", sync.platform)
-                false
-            } else {
-                true
-            }
-        }
-        if (activeSynchronizers.isEmpty()) {
-            log.info("no active OrderSynchronizer bean registered — scheduler idle")
-            return
-        }
-        activeSynchronizers.forEach { sync ->
-            val interval = sync.intervalMs.coerceAtLeast(100L)
-            val initialDelay = sync.initialDelayMs.coerceAtLeast(0L)
+        synchronizers.filter { it.enabled }.forEach { sync ->
             log.info(
-                "register sync task: platform={}, intervalMs={}, initialDelayMs={}",
-                sync.platform, interval, initialDelay,
+                "register legacy sync task: platform={}, intervalMs={}, initialDelayMs={}",
+                sync.platform, sync.intervalMs.coerceAtLeast(100L), sync.initialDelayMs.coerceAtLeast(0L),
             )
-            val trigger = Trigger { context ->
-                val clockInstant = context.clock.instant()
-                val lastCompletion = context.lastCompletion()
-                if (lastCompletion == null) {
-                    val delay = sync.initialDelayMs.coerceAtLeast(0L)
-                    clockInstant.plusMillis(delay)
-                } else {
-                    val nextDelay = sync.intervalMs.coerceAtLeast(100L)
-                    lastCompletion.plusMillis(nextDelay)
-                }
-            }
             registrar.addTriggerTask(
                 { runOneTick(sync) },
-                trigger,
+                intervalTrigger({ sync.initialDelayMs }, { sync.intervalMs }),
             )
+        }
+
+        if (orderDocumentSyncService != null) {
+            orderPullers.filter { it.enabled }.forEach { puller ->
+                log.info("register order puller: adapter={}, shop={}", puller.adapterName, puller.shopCode)
+                registrar.addTriggerTask(
+                    { runOrderPullerTick(puller, orderDocumentSyncService) },
+                    intervalTrigger({ orderPullInitialDelayMs }, { orderPullIntervalMs }),
+                )
+            }
+        }
+
+        if (productSyncService != null) {
+            productPullers.filter { it.enabled }.forEach { puller ->
+                log.info("register product puller: adapter={}, shop={}", puller.adapterName, puller.shopCode)
+                registrar.addTriggerTask(
+                    { runProductPullerTick(puller, productSyncService) },
+                    intervalTrigger({ productPullInitialDelayMs }, { productPullIntervalMs }),
+                )
+            }
         }
     }
 
-    /** 单轮调度：拉取 → 投递 → 记统计。任何异常都在这里被吸收。 */
+    private fun intervalTrigger(initialDelay: () -> Long, interval: () -> Long) = Trigger { context ->
+        val clockInstant = context.clock.instant()
+        val lastCompletion = context.lastCompletion()
+        if (lastCompletion == null) {
+            clockInstant.plusMillis(initialDelay().coerceAtLeast(0L))
+        } else {
+            lastCompletion.plusMillis(interval().coerceAtLeast(100L))
+        }
+    }
+
     private fun runOneTick(sync: OrderSynchronizer) {
         val started = Instant.now()
         val pulled = runCatching { sync.pull() }
@@ -93,5 +108,24 @@ class SyncSchedulingConfig(
             "sync tick: platform={}, pulled={}, published={}, failed={}, elapsedMs={}",
             sync.platform, pulled.size, published, failed, elapsedMs,
         )
+    }
+
+    private fun runOrderPullerTick(puller: PlatformOrderPuller, service: OrderDocumentSyncService) {
+        val started = Instant.now()
+        val published = runCatching { service.syncOnce(puller) }
+            .onFailure { log.warn("order puller {} failed: {}", puller.adapterName, it.message) }
+            .getOrDefault(0)
+        val elapsedMs = System.currentTimeMillis() - started.toEpochMilli()
+        stats.record(puller.platform, pulled = published, published = published, failed = 0, elapsedMs = elapsedMs)
+        log.info("order puller tick: adapter={}, published={}, elapsedMs={}", puller.adapterName, published, elapsedMs)
+    }
+
+    private fun runProductPullerTick(puller: PlatformProductPuller, service: ProductSyncService) {
+        val started = Instant.now()
+        val published = runCatching { service.syncOnce(puller) }
+            .onFailure { log.warn("product puller {} failed: {}", puller.adapterName, it.message) }
+            .getOrDefault(0)
+        val elapsedMs = System.currentTimeMillis() - started.toEpochMilli()
+        log.info("product puller tick: adapter={}, publishedSkus={}, elapsedMs={}", puller.adapterName, published, elapsedMs)
     }
 }

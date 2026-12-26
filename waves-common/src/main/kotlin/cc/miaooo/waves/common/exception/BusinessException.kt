@@ -205,5 +205,9 @@ class BusinessException(
         const val DEMO_SCENARIO_NOT_FOUND = 9303
         const val DEMO_STATE_INVALID = 9304
         const val DEMO_SYNC_CONTROL_FAILED = 9305
+
+        // order-sync 渠道集成中枢域
+        const val SYNC_DOCUMENT_NOT_FOUND = 9401
+        const val SYNC_ADAPTER_NOT_FOUND = 9402
     }
 }
