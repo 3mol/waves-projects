@@ -162,7 +162,7 @@ sequenceDiagram
 
     Op->>UI: 编辑标题/图集/规格/多币种定价（右栏实时交互式预览）
     UI->>Goods: POST /api/goods/spu-listings/{id}/precheck
-    Goods-->>UI: PublishPrecheckResponse（明确列出阻断项/警告项与定位锚点）
+    Goods-->>UI: PublishPrecheckResponse（明确列出阻断项/警告项与 fieldPath）
 
     alt 存在 ERROR 级阻断项
         UI-->>Op: 禁用发布按钮，高亮缺失项并支持「定位修复」
@@ -381,7 +381,7 @@ CREATE INDEX IF NOT EXISTS idx_product_publish_spu_shop
 | `waves-goods` | `GET /api/goods/spu-listings` | 按 `shopCode`、`spuCode`、`publishStatus` 分页查询刊登单列表 |
 | `waves-goods` | `GET /api/goods/spu-listings/prepare?spuCode=&shopCode=` | 读取已有草稿/刊登单；不存在则按 `Spu`/`Sku` 自动生成预填草稿 |
 | `waves-goods` | `PUT /api/goods/spu-listings/{id}` | 保存刊登草稿（允许存在未补全参数） |
-| `waves-goods` | `POST /api/goods/spu-listings/{id}/precheck` | 执行渠道集成校验（可附带前端拉取的远端元数据快照，返回缺失项与定位锚点） |
+| `waves-goods` | `POST /api/goods/spu-listings/{id}/precheck` | 执行渠道集成校验（可附带前端拉取的远端元数据快照，返回缺失项与 `fieldPath`） |
 | `waves-goods` | `POST /api/goods/spu-listings/{id}/publish` | 校验通过后置 `PUBLISHING` 并发出 `GoodsPublishRequested` |
 | `waves-goods` | `POST /api/goods/spu-listings/{id}/unpublish` | 发起下架（`UNPUBLISH` → 远端 `status=draft`） |
 | `waves-goods` | `GET /api/goods/spu-listings/{id}/logs` | 查询该刊登单的发布尝试历史与结构化步骤日志 |
@@ -428,8 +428,7 @@ CREATE INDEX IF NOT EXISTS idx_product_publish_spu_shop
       "fieldPath": "channelConfig.shippingProfileId",
       "targetCode": "MEDUSA",
       "title": "未选择运费方案",
-      "message": "买家结账无法匹配物流",
-      "jumpAnchor": "field-shipping-profile"
+      "message": "买家结账无法匹配物流"
     },
     {
       "code": "PRICE_CURRENCY_REQUIRED",
@@ -438,12 +437,13 @@ CREATE INDEX IF NOT EXISTS idx_product_publish_spu_shop
       "fieldPath": "variants[3].prices",
       "targetCode": "TEE-WHT-L",
       "title": "TEE-WHT-L 缺少售价",
-      "message": "USD 和 EUR 至少填一个",
-      "jumpAnchor": "variant-row-TEE-WHT-L"
+      "message": "USD 和 EUR 至少填一个"
     }
   ]
 }
 ```
+
+> 前端根据语义字段 `fieldPath` / `targetCode` 自行映射到表单控件并滚动高亮，后端契约不返回任何 DOM ID。
 
 ---
 
