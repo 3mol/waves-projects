@@ -6,6 +6,8 @@
 # 之后各服务的 Dockerfile.native 直接 FROM waves-native-base:local AS build 即可。
 
 FROM ghcr.io/graalvm/native-image-community:25
+# 镜像内置 LANG=en_US.UTF-8 但未安装对应语言包，改用 C.UTF-8 消除 setlocale: LC_CTYPE 警告
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8
 WORKDIR /src
 
 # 注入 Maven 镜像配置（内部 nexus 加速依赖下载；无内部镜像时留空 <settings/>）
