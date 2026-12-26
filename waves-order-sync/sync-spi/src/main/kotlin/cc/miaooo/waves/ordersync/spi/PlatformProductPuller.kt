@@ -41,7 +41,7 @@ data class ExternalProduct(
  * 核心能力 SPI 1：获取外部平台商品（内置纯函数 `mapDocument` 供在线单事务与离线重放共用）。
  */
 interface PlatformProductPuller : PlatformAdapterPort {
-    val shopCode: String
+    override val shopCode: String
     val adapterKey: String
     val mapperVersion: Int
 

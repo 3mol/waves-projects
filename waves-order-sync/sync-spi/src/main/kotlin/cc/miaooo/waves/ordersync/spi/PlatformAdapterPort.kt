@@ -9,6 +9,8 @@ import cc.miaooo.waves.common.enum.SalesPlatform
 interface PlatformAdapterPort {
     val platform: SalesPlatform
     val enabled: Boolean
+    val shopCode: String?
+        get() = null
     val adapterName: String
         get() = javaClass.simpleName
 

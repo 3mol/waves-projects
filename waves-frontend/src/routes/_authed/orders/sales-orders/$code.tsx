@@ -14,7 +14,12 @@ import {
 import { DocRef } from "@/features/common/doc-ref"
 import { FulfillmentCreateDialog } from "@/features/orders/fulfillment-create-dialog"
 import { ApiError } from "@/lib/api/client"
-import { cancelSalesOrder, confirmSalesOrder, createFulfillmentOrder } from "@/lib/api/order"
+import {
+  cancelSalesOrder,
+  confirmSalesOrder,
+  createFulfillmentOrder,
+  retryMatchSalesOrder,
+} from "@/lib/api/order"
 import { useWarehouseOptions } from "@/lib/queries/use-inventory"
 import { useFulfillmentsBySalesOrder, useSalesOrder } from "@/lib/queries/use-order"
 import {
@@ -137,6 +142,14 @@ function SalesOrderDetailPage() {
         subtitle={`店铺：${data.shopCode} · 平台：${SalesPlatformLabels[data.salesPlatform]}`}
         actions={
           <>
+            {data.status === "ABNORMAL" && (
+              <ActionButton
+                label="重新匹配商品"
+                pending={pending === "重新匹配商品"}
+                disabled={pending !== null}
+                onClick={() => run("重新匹配商品", () => retryMatchSalesOrder(code))}
+              />
+            )}
             {data.status === "PENDING" && (
               <ActionButton
                 label="确认"
@@ -168,6 +181,18 @@ function SalesOrderDetailPage() {
           </>
         }
       />
+
+      {data.status === "ABNORMAL" && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <div className="font-medium">
+            异常待处理订单{data.abnormalReason ? `（${data.abnormalReason}）` : ""}
+          </div>
+          <div className="mt-1 text-xs text-amber-800">
+            {data.abnormalDetail ??
+              "存在未匹配的平台 SKU，完成商品绑定上架后将自动解锁或点击右上角「重新匹配商品」。"}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <InfoCard label="所属店铺">

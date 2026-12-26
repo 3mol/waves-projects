@@ -64,6 +64,13 @@ export function cancelSalesOrder(code: string): Promise<SalesOrderResponse> {
   return apiPut(`/sales-order/code/${encodeURIComponent(code)}/cancel`, SalesOrderResponseSchema)
 }
 
+export function retryMatchSalesOrder(code: string): Promise<SalesOrderResponse> {
+  return apiPost(
+    `/sales-order/code/${encodeURIComponent(code)}/retry-match`,
+    SalesOrderResponseSchema,
+  )
+}
+
 export function listFulfillmentOrders(
   page = 0,
   size = 20,

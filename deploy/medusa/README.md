@@ -50,16 +50,36 @@ docker compose -f deploy/medusa/docker-compose.yml exec medusa \
   sh -c "cd /server/apps/backend && pnpm medusa exec ./src/scripts/seed-demo-products.ts"
 ```
 
-## 对接 `waves-order-sync` 拉单联调
+## 对接 `waves-order-sync` 全闭环联调（5 大能力）
 
 1. 登录 http://localhost:9000/app
 2. 进入 **Settings -> Secret API Keys** 创建一个 Secret API Key（格式 `sk_...`）
-3. 在 Waves 基础数据中确保存在店铺 `MEDUSA`（平台 `INDEPENDENT`），并在商品中心为需要同步的 Medusa SKU（例如 `SWEATSHIRT-S`）建立 `ON_SALE` 刊登
-4. 使用覆盖编排切换 `waves-order-sync` 为 Medusa 真实拉单：
+3. 在 Waves 基础数据中确保存在店铺 `MEDUSA`（平台 `INDEPENDENT`）
+4. 使用覆盖编排切换 `waves-order-sync` 为 Medusa 真实适配（默认同时开启拉商品、拉订单、库存热路径直推、物流跟踪号两步回写与订单取消回写）：
 
 ```bash
 MEDUSA_SECRET_API_KEY="sk_..." \
   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.medusa-sync.yml up -d waves-order-sync
 ```
 
-同步器默认每 `15s` 拉取一次（支持 `order_sync_cursor` 游标断点续拉，订单编码格式 `MEDUSA-<medusa_order_id>`，仅拉取 `authorized` / `captured` / `partially_captured` 且未取消的订单）。
+### 关键环境变量（`deploy/docker-compose.medusa-sync.yml`）
+
+| 变量 | 默认值 | 说明 |
+|------|--------|------|
+| `WAVES_SYNC_MEDUSA_ENABLED` | `true` | 总开关 |
+| `WAVES_SYNC_MEDUSA_BASE_URL` | `http://host.docker.internal:9000` | Medusa Admin API 地址 |
+| `WAVES_SYNC_MEDUSA_API_KEY` | 必填 | Medusa Secret API Key |
+| `WAVES_SYNC_MEDUSA_SHOP_CODE` | `MEDUSA` | 店铺编码（与 `WAVESSHOP` 严格隔离） |
+| `WAVES_SYNC_MEDUSA_PRODUCT_SYNC_ENABLED` | `true` | 商品增量拉取（每 `60s`）并持久化 `inventory_sync_meta JSONB` |
+| `WAVES_SYNC_MEDUSA_INVENTORY_PUSH_ENABLED` | `true` | 可售库存热路径直推（缺失/`404` 自动冷路径回源修复） |
+| `WAVES_SYNC_MEDUSA_INVENTORY_MODE` | `DIRECT_STOCKED` | `DIRECT_STOCKED`（防超卖优先）或 `ALIGN_AVAILABLE`（叠加预留量） |
+| `WAVES_SYNC_MEDUSA_LOCATION_ID` | 空（自动探测） | 指定 Medusa Stock Location ID |
+| `WAVES_SYNC_MEDUSA_TRACKING_PUSH_ENABLED` | `true` | 物流跟踪号两步幂等回写（`fulfillments` → `shipments`） |
+| `WAVES_SYNC_MEDUSA_TRACKING_URL_TEMPLATE` | 空 | 可选跟踪链接模板，如 `https://track.example/{channelCode}/{trackingNo}` |
+| `WAVES_SYNC_MEDUSA_CANCEL_PUSH_ENABLED` | `true` | 取消订单同步回写（已取消幂等、已发货拦截） |
+
+### 控制台与异常订单闭环
+
+- **订单拉取**：默认每 `15s` 拉取一次，原文留存 `external_order_document (JSONB)`，仅投递 `authorized` / `captured` / `partially_captured` 且未取消订单。
+- **未匹配商品异常订单**：订单先到而商品未绑定/未上架时，落库为 `ABNORMAL(SKU_UNMATCHED)` 并异步发出 `SalesOrderSkuMissing`（60s 冷却防抖按需补拉）；绑定内部 SKU 上架后经 `GoodsListingChanged` 自动解锁回 `PENDING`，也可在订单详情页点击「重新匹配商品」。
+- **5-Tab 渠道集成中枢控制台**：访问 `/orders/sync` 查看 5 项适配器能力状态、订单/商品原始 `JSONB` 报文预览与单条/批量离线重放、可售库存上报台账、物流跟踪号回写重试及取消订单回写重试。

@@ -97,3 +97,164 @@ export const MockPlatformStockResponseSchema = z
   })
   .strict()
 export type MockPlatformStockResponse = z.infer<typeof MockPlatformStockResponseSchema>
+
+// ---- 外部渠道集成中枢：能力 / 原始文档与重放 / 回写台账（阶段 3 第 5 站） ----
+
+export const PlatformCapabilitySchema = z.enum([
+  "PULL_PRODUCTS",
+  "PULL_ORDERS",
+  "PUSH_TRACKING",
+  "PUSH_SELLABLE_STOCK",
+  "PUSH_ORDER_CANCEL",
+])
+export type PlatformCapability = z.infer<typeof PlatformCapabilitySchema>
+export const PlatformCapabilityLabels: Record<PlatformCapability, string> = {
+  PULL_PRODUCTS: "拉取商品",
+  PULL_ORDERS: "拉取订单",
+  PUSH_TRACKING: "回写运单号",
+  PUSH_SELLABLE_STOCK: "上报可售库存",
+  PUSH_ORDER_CANCEL: "同步取消订单",
+}
+
+export const AdapterCapabilityResponseSchema = z
+  .object({
+    adapterName: z.string(),
+    capability: PlatformCapabilitySchema,
+    platform: SalesPlatformSchema,
+    shopCode: z.string().nullable(),
+    enabled: z.boolean(),
+  })
+  .strict()
+export type AdapterCapabilityResponse = z.infer<typeof AdapterCapabilityResponseSchema>
+
+export const DocumentProjectionStatusSchema = z.enum([
+  "RAW_SAVED",
+  "PUBLISHED",
+  "SKIPPED",
+  "FAILED",
+])
+export type DocumentProjectionStatus = z.infer<typeof DocumentProjectionStatusSchema>
+export const DocumentProjectionStatusLabels: Record<DocumentProjectionStatus, string> = {
+  RAW_SAVED: "仅留存",
+  PUBLISHED: "已投影发布",
+  SKIPPED: "已跳过",
+  FAILED: "映射失败",
+}
+
+export const ExternalOrderDocumentResponseSchema = z
+  .object({
+    id: z.number().nullable(),
+    shopCode: z.string(),
+    salesPlatform: SalesPlatformSchema,
+    adapterName: z.string(),
+    externalOrderId: z.string(),
+    statusHint: z.string().nullable(),
+    paymentStatusHint: z.string().nullable(),
+    rawPayload: z.string(),
+    payloadHash: z.string(),
+    projectionStatus: DocumentProjectionStatusSchema,
+    mapperVersion: z.number(),
+    mappedOrderCode: z.string().nullable(),
+    targetEventId: z.string().nullable(),
+    replayCount: z.number(),
+    lastReplayedAt: z.string().nullable(),
+    lastError: z.string().nullable(),
+    firstFetchedAt: z.string(),
+    lastFetchedAt: z.string(),
+  })
+  .strict()
+export type ExternalOrderDocumentResponse = z.infer<typeof ExternalOrderDocumentResponseSchema>
+export const ExternalOrderDocumentPageSchema = pageSchema(ExternalOrderDocumentResponseSchema)
+
+export const ExternalProductDocumentResponseSchema = z
+  .object({
+    id: z.number().nullable(),
+    shopCode: z.string(),
+    salesPlatform: SalesPlatformSchema,
+    adapterName: z.string(),
+    externalProductId: z.string(),
+    statusHint: z.string().nullable(),
+    rawPayload: z.string(),
+    payloadHash: z.string(),
+    projectionStatus: DocumentProjectionStatusSchema,
+    mapperVersion: z.number(),
+    mappedSkuCount: z.number(),
+    replayCount: z.number(),
+    lastReplayedAt: z.string().nullable(),
+    lastError: z.string().nullable(),
+    firstFetchedAt: z.string(),
+    lastFetchedAt: z.string(),
+  })
+  .strict()
+export type ExternalProductDocumentResponse = z.infer<typeof ExternalProductDocumentResponseSchema>
+export const ExternalProductDocumentPageSchema = pageSchema(ExternalProductDocumentResponseSchema)
+
+export const ReplayResultResponseSchema = z
+  .object({
+    matched: z.number(),
+    published: z.number(),
+    skipped: z.number(),
+    failed: z.number(),
+  })
+  .strict()
+export type ReplayResultResponse = z.infer<typeof ReplayResultResponseSchema>
+
+export const WritebackStatusSchema = z.enum([
+  "FULFILLMENT_CREATED",
+  "SUCCESS",
+  "FAILED",
+  "SKIPPED_UNSUPPORTED",
+])
+export type WritebackStatus = z.infer<typeof WritebackStatusSchema>
+export const WritebackStatusLabels: Record<WritebackStatus, string> = {
+  FULFILLMENT_CREATED: "待回写运单",
+  SUCCESS: "回写成功",
+  FAILED: "回写失败",
+  SKIPPED_UNSUPPORTED: "未启用适配器",
+}
+
+export const FulfillmentWritebackResponseSchema = z
+  .object({
+    id: z.number().nullable(),
+    packageCode: z.string(),
+    salesOrderCode: z.string(),
+    platformOrderNo: z.string(),
+    fulfillmentOrderCode: z.string(),
+    shipmentCode: z.string(),
+    channelCode: z.string(),
+    trackingNo: z.string(),
+    shopCode: z.string(),
+    salesPlatform: SalesPlatformSchema,
+    status: WritebackStatusSchema,
+    adapterName: z.string(),
+    externalFulfillmentId: z.string().nullable(),
+    externalShipmentId: z.string().nullable(),
+    retryCount: z.number(),
+    lastError: z.string().nullable(),
+    lastAttemptedAt: z.string().nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .strict()
+export type FulfillmentWritebackResponse = z.infer<typeof FulfillmentWritebackResponseSchema>
+export const FulfillmentWritebackPageSchema = pageSchema(FulfillmentWritebackResponseSchema)
+
+export const OrderCancelWritebackResponseSchema = z
+  .object({
+    id: z.number().nullable(),
+    salesOrderCode: z.string(),
+    platformOrderNo: z.string(),
+    shopCode: z.string(),
+    salesPlatform: SalesPlatformSchema,
+    reason: z.string().nullable(),
+    status: WritebackStatusSchema,
+    adapterName: z.string(),
+    retryCount: z.number(),
+    lastError: z.string().nullable(),
+    lastAttemptedAt: z.string().nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .strict()
+export type OrderCancelWritebackResponse = z.infer<typeof OrderCancelWritebackResponseSchema>
+export const OrderCancelWritebackPageSchema = pageSchema(OrderCancelWritebackResponseSchema)

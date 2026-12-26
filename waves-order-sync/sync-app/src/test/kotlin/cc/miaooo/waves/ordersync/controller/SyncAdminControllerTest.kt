@@ -158,16 +158,19 @@ class SyncAdminControllerTest {
         val pusher = Mockito.mock(PlatformInventoryPusher::class.java)
         Mockito.`when`(pusher.adapterName).thenReturn("medusa-inv")
         Mockito.`when`(pusher.platform).thenReturn(SalesPlatform.INDEPENDENT)
+        Mockito.`when`(pusher.shopCode).thenReturn("MEDUSA")
         Mockito.`when`(pusher.enabled).thenReturn(false)
 
         val trackingPusher = Mockito.mock(PlatformTrackingPusher::class.java)
         Mockito.`when`(trackingPusher.adapterName).thenReturn("medusa-tracking")
         Mockito.`when`(trackingPusher.platform).thenReturn(SalesPlatform.INDEPENDENT)
+        Mockito.`when`(trackingPusher.shopCode).thenReturn("MEDUSA")
         Mockito.`when`(trackingPusher.enabled).thenReturn(true)
 
         val cancelPusher = Mockito.mock(PlatformOrderCancelPusher::class.java)
         Mockito.`when`(cancelPusher.adapterName).thenReturn("medusa-cancel")
         Mockito.`when`(cancelPusher.platform).thenReturn(SalesPlatform.INDEPENDENT)
+        Mockito.`when`(cancelPusher.shopCode).thenReturn("MEDUSA")
         Mockito.`when`(cancelPusher.enabled).thenReturn(true)
 
         val orderDocSvc = Mockito.mock(OrderDocumentSyncService::class.java)
@@ -197,6 +200,8 @@ class SyncAdminControllerTest {
             "PUSH_TRACKING",
             "PUSH_ORDER_CANCEL",
         )
+        assertThat(caps.filter { it.platform == SalesPlatform.INDEPENDENT }.map { it.shopCode })
+            .allMatch { it == "MEDUSA" }
         assertThat(controller.trigger(SalesPlatform.INDEPENDENT).data).isEqualTo(3)
         assertThat(controller.triggerProducts().data).isEqualTo(7)
 
