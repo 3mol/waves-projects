@@ -35,4 +35,7 @@ interface OrderSynchronizer {
      * - 临时故障（网络/限流）应在本方法内消化并返回空列表，避免阻塞调度线程。
      */
     fun pull(): List<PlatformOrder>
+
+    /** 本轮拉取结果全部成功投递 Kafka 后的回调，供真实平台同步器安全推进游标。 */
+    fun onBatchPublished(orders: List<PlatformOrder>) {}
 }

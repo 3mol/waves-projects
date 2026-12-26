@@ -67,3 +67,6 @@ dependency-reduced-pom.xml
 buildNumber.properties
 .mvn/timing.properties
 deploy/docker/maven-settings.xml
+
+### Medusa local standalone stack
+deploy/medusa/src/

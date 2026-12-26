@@ -50,11 +50,17 @@ class SyncSchedulingConfigTest {
     ) : OrderSynchronizer {
         var pullCount: Int = 0
             private set
+        var committedCount: Int = 0
+            private set
 
         override fun pull(): List<PlatformOrder> {
             pullCount++
             error?.let { throw it }
             return pulled
+        }
+
+        override fun onBatchPublished(orders: List<PlatformOrder>) {
+            committedCount++
         }
     }
 
@@ -138,8 +144,20 @@ class SyncSchedulingConfigTest {
         val snap = stats.snapshot().getValue(SalesPlatform.AMAZON)
         assertThat(snap.pulled).isEqualTo(3)
         assertThat(snap.published).isEqualTo(2)
-        // failed = pulled - published，部分投递失败不阻断批次
+        // failed = pulled - published，部分投递失败不阻断批次，也不推进游标
         assertThat(snap.failed).isEqualTo(1)
+        assertThat(sync.committedCount).isEqualTo(0)
+    }
+
+    @Test
+    @DisplayName("runOneTick：全部投递成功时回调 onBatchPublished 推进游标")
+    fun shouldCommitCursorWhenAllPublishedInTick() {
+        val sync = StubSynchronizer(SalesPlatform.AMAZON, intervalMs = 1000L, pulled = listOf(order("SO-1"), order("SO-2")))
+        `when`(publisher.publishAll(sync.pulled)).thenReturn(2)
+
+        registeredTicks(sync).single().run()
+
+        assertThat(sync.committedCount).isEqualTo(1)
     }
 
     @Test

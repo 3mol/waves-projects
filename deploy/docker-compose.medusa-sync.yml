@@ -1,0 +1,10 @@
+services:
+  waves-order-sync:
+    environment:
+      WAVES_SYNC_MOCK_ENABLED: "false"
+      WAVES_SYNC_MEDUSA_ENABLED: "true"
+      WAVES_SYNC_MEDUSA_BASE_URL: "${WAVES_SYNC_MEDUSA_BASE_URL:-http://host.docker.internal:9000}"
+      WAVES_SYNC_MEDUSA_API_KEY: "${MEDUSA_SECRET_API_KEY:?MEDUSA_SECRET_API_KEY is required}"
+      WAVES_SYNC_MEDUSA_SHOP_CODE: "${WAVES_SYNC_MEDUSA_SHOP_CODE:-MEDUSA}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

@@ -42,10 +42,17 @@ class SyncAdminController(
     @RequirePermission(OrderSyncPermission.SYNC_TRIGGER)
     @PostMapping("/trigger/{platform}")
     fun trigger(@PathVariable platform: SalesPlatform): ResponseDto<Int> {
-        val sync = synchronizers.firstOrNull { it.platform == platform }
-            ?: return ResponseDto.success(0)
-        val pulled = sync.pull()
-        val published = publisher.publishAll(pulled)
-        return ResponseDto.success(published)
+        val matching = synchronizers.filter { it.platform == platform }
+        if (matching.isEmpty()) return ResponseDto.success(0)
+        var totalPublished = 0
+        for (sync in matching) {
+            val pulled = sync.pull()
+            val published = publisher.publishAll(pulled)
+            if (pulled.isNotEmpty() && published == pulled.size) {
+                sync.onBatchPublished(pulled)
+            }
+            totalPublished += published
+        }
+        return ResponseDto.success(totalPublished)
     }
 }

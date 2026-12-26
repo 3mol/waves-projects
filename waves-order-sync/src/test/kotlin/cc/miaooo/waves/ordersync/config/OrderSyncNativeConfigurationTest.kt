@@ -1,5 +1,9 @@
 package cc.miaooo.waves.ordersync.config
 
+import cc.miaooo.waves.ordersync.impl.medusa.MedusaOrderDto
+import cc.miaooo.waves.ordersync.impl.medusa.MedusaOrderItemDto
+import cc.miaooo.waves.ordersync.impl.medusa.MedusaOrderListResponse
+import cc.miaooo.waves.ordersync.impl.medusa.MedusaSyncProperties
 import cc.miaooo.waves.ordersync.impl.mock.MockOrderProperties
 import cc.miaooo.waves.ordersync.report.InventoryReportProperties
 import cc.miaooo.waves.ordersync.security.OrderSyncPermission
@@ -23,6 +27,10 @@ class OrderSyncNativeConfigurationTest {
         assertThat(RuntimeHintsPredicates.reflection().onType(OrderSyncPermission::class.java)).accepts(hints)
         listOf(
             MockOrderProperties::class.java,
+            MedusaSyncProperties::class.java,
+            MedusaOrderListResponse::class.java,
+            MedusaOrderDto::class.java,
+            MedusaOrderItemDto::class.java,
             InventoryReportProperties::class.java,
             InventoryReportProperties.MockProperties::class.java,
             InventoryReportProperties.AmazonProperties::class.java,

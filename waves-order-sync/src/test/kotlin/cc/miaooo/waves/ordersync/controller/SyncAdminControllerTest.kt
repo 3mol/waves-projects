@@ -36,7 +36,12 @@ class SyncAdminControllerTest {
         private val orders: List<PlatformOrder>,
     ) : OrderSynchronizer {
         override val intervalMs: Long = 1000L
+        var committedBatches: Int = 0
+            private set
         override fun pull(): List<PlatformOrder> = orders
+        override fun onBatchPublished(orders: List<PlatformOrder>) {
+            committedBatches++
+        }
     }
 
     private fun order(code: String) = PlatformOrder(
@@ -80,6 +85,21 @@ class SyncAdminControllerTest {
         val response = controller.trigger(SalesPlatform.AMAZON)
 
         assertThat(response.data).isEqualTo(2)
+        assertThat(amazon.committedBatches).isEqualTo(0)
+    }
+
+    @Test
+    @DisplayName("trigger：全部投递成功时回调 onBatchPublished")
+    fun shouldCommitCursorWhenAllOrdersPublished() {
+        val orders = listOf(order("SO-1"), order("SO-2"))
+        val amazon = StubSynchronizer(SalesPlatform.AMAZON, orders)
+        Mockito.`when`(publisher.publishAll(orders)).thenReturn(2)
+        val controller = SyncAdminController(listOf(amazon), publisher, stats)
+
+        val response = controller.trigger(SalesPlatform.AMAZON)
+
+        assertThat(response.data).isEqualTo(2)
+        assertThat(amazon.committedBatches).isEqualTo(1)
     }
 
     @Test

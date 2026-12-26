@@ -481,10 +481,14 @@ services:
       SPRING_DATASOURCE_USERNAME: waves_order_sync_app
       SPRING_DATASOURCE_PASSWORD: waves_order_sync_pwd
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      # 启用 Mock 同步器（默认 false）
-      WAVES_SYNC_MOCK_ENABLED: "true"
+      # 启用 Mock 同步器（默认 true；使用 docker-compose.medusa-sync.yml 切换为 Medusa 真实拉单）
+      WAVES_SYNC_MOCK_ENABLED: "${WAVES_SYNC_MOCK_ENABLED:-true}"
       WAVES_SYNC_MOCK_BATCH_SIZE: "1"
       WAVES_SYNC_MOCK_INTERVAL_MS: "5000"
+      WAVES_SYNC_MEDUSA_ENABLED: "${WAVES_SYNC_MEDUSA_ENABLED:-false}"
+      WAVES_SYNC_MEDUSA_BASE_URL: "${WAVES_SYNC_MEDUSA_BASE_URL:-http://host.docker.internal:9000}"
+      WAVES_SYNC_MEDUSA_API_KEY: "${WAVES_SYNC_MEDUSA_API_KEY:-}"
+      WAVES_SYNC_MEDUSA_SHOP_CODE: "${WAVES_SYNC_MEDUSA_SHOP_CODE:-MEDUSA}"
       WAVES_SYNC_INVENTORY_REPORT_MOCK_ENABLED: "true"
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
@@ -493,6 +497,8 @@ services:
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       kafka:
         condition: service_healthy

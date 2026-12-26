@@ -1,0 +1,8 @@
+src/node_modules
+src/apps/backend/node_modules
+src/apps/storefront/node_modules
+src/apps/backend/.medusa
+src/apps/storefront/.next
+src/.git
+**/*.log
+.DS_Store

@@ -1,0 +1,128 @@
+package cc.miaooo.waves.ordersync.impl.medusa
+
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.hamcrest.Matchers.containsString
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpMethod
+import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
+import org.springframework.test.web.client.MockRestServiceServer
+import org.springframework.test.web.client.match.MockRestRequestMatchers.header
+import org.springframework.test.web.client.match.MockRestRequestMatchers.method
+import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
+import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
+import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
+import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClientResponseException
+import java.math.BigDecimal
+import java.nio.charset.StandardCharsets
+import java.time.Instant
+import java.util.Base64
+
+@Tag("order-sync")
+class MedusaAdminClientTest {
+
+    private fun props(apiKey: String = "sk_test_123"): MedusaSyncProperties = MedusaSyncProperties().apply {
+        this.enabled = true
+        this.baseUrl = "http://localhost:9000"
+        this.apiKey = apiKey
+        this.connectTimeoutMs = 1000L
+        this.readTimeoutMs = 2000L
+    }
+
+    private fun expectedBasicHeader(apiKey: String): String =
+        "Basic " + Base64.getEncoder().encodeToString("$apiKey:".toByteArray(StandardCharsets.UTF_8))
+
+    @Test
+    fun `listOrders sends Basic auth and query params with created_at gte`() {
+        val builder = RestClient.builder().baseUrl("http://localhost:9000")
+        val server = MockRestServiceServer.bindTo(builder).build()
+        val client = RestClientMedusaAdminClient(builder.build(), props("sk_abc"))
+        val since = Instant.parse("2026-12-26T03:00:00Z")
+
+        val body = """
+            {
+              "orders": [
+                {
+                  "id": "order_1",
+                  "display_id": 1,
+                  "status": "pending",
+                  "payment_status": "captured",
+                  "currency_code": "eur",
+                  "created_at": "2026-12-26T03:16:23.626Z",
+                  "items": [
+                    {"id": "item_1", "variant_sku": "SWEATSHIRT-S", "quantity": 2, "unit_price": 10.5}
+                  ]
+                }
+              ],
+              "count": 1,
+              "offset": 0,
+              "limit": 50
+            }
+        """.trimIndent()
+
+        server.expect(requestTo(containsString("/admin/orders?")))
+            .andExpect(requestTo(containsString("order=created_at")))
+            .andExpect(requestTo(containsString("limit=50")))
+            .andExpect(requestTo(containsString("offset=0")))
+            .andExpect(requestTo(containsString("created_at%5Bgte%5D=2026-12-26T03:00:00Z")))
+            .andExpect(method(HttpMethod.GET))
+            .andExpect(header(HttpHeaders.AUTHORIZATION, expectedBasicHeader("sk_abc")))
+            .andRespond(withSuccess(body, MediaType.APPLICATION_JSON))
+
+        val resp = client.listOrders(since, limit = 50, offset = 0)
+        server.verify()
+
+        assertThat(resp.count).isEqualTo(1)
+        assertThat(resp.orders).hasSize(1)
+        val order = resp.orders.first()
+        assertThat(order.id).isEqualTo("order_1")
+        assertThat(order.displayId).isEqualTo(1L)
+        assertThat(order.paymentStatus).isEqualTo("captured")
+        assertThat(order.currencyCode).isEqualTo("eur")
+        assertThat(order.items).hasSize(1)
+        assertThat(order.items.first().variantSku).isEqualTo("SWEATSHIRT-S")
+        assertThat(order.items.first().quantity).isEqualTo(2)
+        assertThat(order.items.first().unitPrice).isEqualByComparingTo(BigDecimal("10.5"))
+    }
+
+    @Test
+    fun `listOrders omits created_at filter when null and handles empty body`() {
+        val builder = RestClient.builder().baseUrl("http://localhost:9000")
+        val server = MockRestServiceServer.bindTo(builder).build()
+        val client = RestClientMedusaAdminClient(builder.build(), props("sk_abc"))
+
+        server.expect(requestTo(containsString("/admin/orders?")))
+            .andExpect(requestTo(org.hamcrest.Matchers.not(containsString("created_at%5Bgte%5D"))))
+            .andExpect(method(HttpMethod.GET))
+            .andRespond(withSuccess("", MediaType.APPLICATION_JSON))
+
+        val resp = client.listOrders(createdAtGte = null, limit = 20, offset = 10)
+        server.verify()
+
+        assertThat(resp.orders).isEmpty()
+    }
+
+    @Test
+    fun `listOrders propagates HTTP error response`() {
+        val builder = RestClient.builder().baseUrl("http://localhost:9000")
+        val server = MockRestServiceServer.bindTo(builder).build()
+        val client = RestClientMedusaAdminClient(builder.build(), props("sk_bad"))
+
+        server.expect(requestTo(containsString("/admin/orders?")))
+            .andRespond(withStatus(HttpStatus.UNAUTHORIZED))
+
+        assertThatThrownBy { client.listOrders(null, 10, 0) }
+            .isInstanceOf(RestClientResponseException::class.java)
+        server.verify()
+    }
+
+    @Test
+    fun `secondary constructor builds client from properties`() {
+        val client = RestClientMedusaAdminClient(props("sk_ctor"))
+        assertThat(client).isNotNull
+    }
+}

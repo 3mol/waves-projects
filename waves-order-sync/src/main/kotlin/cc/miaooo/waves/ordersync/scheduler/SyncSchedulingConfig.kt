@@ -82,6 +82,10 @@ class SyncSchedulingConfig(
             return
         }
         val published = publisher.publishAll(pulled)
+        if (published == pulled.size) {
+            runCatching { sync.onBatchPublished(pulled) }
+                .onFailure { log.warn("sync ${sync.platform} cursor commit failed: ${it.message}") }
+        }
         val failed = pulled.size - published
         val elapsedMs = System.currentTimeMillis() - started.toEpochMilli()
         stats.record(sync.platform, pulled = pulled.size, published = published, failed = failed, elapsedMs = elapsedMs)
