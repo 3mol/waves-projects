@@ -1,6 +1,10 @@
 package cc.miaooo.waves.ordersync.config
 
 import cc.miaooo.waves.common.security.BasePermissionProvider
+import cc.miaooo.waves.ordersync.impl.medusa.MedusaOrderDto
+import cc.miaooo.waves.ordersync.impl.medusa.MedusaOrderItemDto
+import cc.miaooo.waves.ordersync.impl.medusa.MedusaOrderListResponse
+import cc.miaooo.waves.ordersync.impl.medusa.MedusaSyncProperties
 import cc.miaooo.waves.ordersync.impl.mock.MockOrderProperties
 import cc.miaooo.waves.ordersync.report.InventoryReportProperties
 import cc.miaooo.waves.ordersync.security.OrderSyncPermission
@@ -31,6 +35,10 @@ class OrderSyncRuntimeHints : RuntimeHintsRegistrar {
     override fun registerHints(hints: RuntimeHints, classLoader: ClassLoader?) {
         val propertiesTypes = arrayOf(
             MockOrderProperties::class.java,
+            MedusaSyncProperties::class.java,
+            MedusaOrderListResponse::class.java,
+            MedusaOrderDto::class.java,
+            MedusaOrderItemDto::class.java,
             InventoryReportProperties::class.java,
             InventoryReportProperties.MockProperties::class.java,
             InventoryReportProperties.AmazonProperties::class.java,
