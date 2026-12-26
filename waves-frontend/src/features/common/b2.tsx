@@ -111,6 +111,10 @@ const B2_TONES: Record<string, string> = {
   SHARED_POOL: "text-blue-700 bg-blue-50",
   SKIPPED_STALE: "text-amber-700 bg-amber-50",
   SKIPPED_UNSUPPORTED: "text-muted-foreground bg-muted/60 border",
+  PUBLISHING: "text-blue-700 bg-blue-50",
+  PUBLISHED: "text-emerald-700 bg-emerald-50",
+  PUBLISH_FAILED: "text-red-700 bg-red-50",
+  UNPUBLISHED: "text-amber-700 bg-amber-50",
   // 完成 / 在售 / 启用：绿
   COMPLETED: "text-emerald-700 bg-emerald-50",
   FINISHED: "text-emerald-700 bg-emerald-50",
