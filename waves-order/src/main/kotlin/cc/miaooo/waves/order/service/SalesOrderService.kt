@@ -12,6 +12,8 @@ import cc.miaooo.waves.common.enum.SalesStatus
 import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.event.EventPublisher
+import cc.miaooo.waves.common.event.SalesOrderCancelled
+import cc.miaooo.waves.common.event.SalesOrderCancelledPayload
 import cc.miaooo.waves.common.event.SalesOrderReceivableRequested
 import cc.miaooo.waves.common.event.SalesOrderSkuMissing
 import cc.miaooo.waves.common.event.SalesOrderSkuMissingPayload
@@ -32,6 +34,7 @@ import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.time.LocalDateTime
 
 @Service
 @Transactional
@@ -380,7 +383,28 @@ class SalesOrderService protected constructor(
             .forEach { fulfillmentOrderService.cancel(it.fulfillmentOrderCode) }
 
         order.status = SalesOrderStatus.CANCELLED
+        publishOrderCancelled(order)
         return toResponse(order)
+    }
+
+    private fun publishOrderCancelled(order: SalesOrder) {
+        val event = SalesOrderCancelled(
+            aggregateId = "${order.shopCode}:${order.salesOrderCode}",
+            payload = SalesOrderCancelledPayload(
+                salesOrderCode = order.salesOrderCode,
+                platformOrderNo = order.platformOrderNo,
+                salesPlatform = order.salesPlatform,
+                shopCode = order.shopCode,
+                reason = null,
+                cancelledAt = LocalDateTime.now(),
+            ),
+        )
+        if (eventPublisher.isTransactional) {
+            eventPublisher.publish(event)
+        } else {
+            runCatching { eventPublisher.publish(event) }
+                .onFailure { log.warn("发布 SalesOrderCancelled 失败: SO={}, {}", order.salesOrderCode, it.message) }
+        }
     }
 
     fun findByCode(code: String): SalesOrder? = salesOrderRepository.findByCode(code)

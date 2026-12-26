@@ -16,6 +16,8 @@ enum class OrderSyncPermission(
     SYNC_REPLAY("order:sync:replay", "重放外部原始文档", group = "平台同步"),
     INVENTORY_REPORT_READ("order:sync:inventory_report:read", "查看可售库存上报状态与台账", group = "可售库存上报"),
     INVENTORY_REPORT_WRITE("order:sync:inventory_report:write", "管理可售库存上报配置", group = "可售库存上报"),
+    SYNC_WRITEBACK_READ("order:sync:writeback:read", "查看物流与取消单回写台账", group = "平台回写"),
+    SYNC_WRITEBACK_WRITE("order:sync:writeback:write", "重试物流与取消单回写", group = "平台回写"),
 }
 
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
