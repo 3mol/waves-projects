@@ -48,66 +48,52 @@ PR #131 已打通 **Medusa v2 → `waves-order-sync` → Kafka → `waves-order`
 ```mermaid
 flowchart TB
     subgraph External["外部第三方平台"]
-        direction LR
-        MED["Medusa v2 商城<br/>Admin :9000 / Storefront :8000"]
-        AMZ["Amazon SP-API<br/>（占位模块）"]
-        MOCK["Mock 平台<br/>（联调 / Demo / E2E）"]
+        MED["Medusa v2<br/>Admin :9000 / Storefront :8000"]
+        AMZ["Amazon SP-API<br/>（占位）"]
+        MOCK["Mock 平台<br/>（联调 / Demo）"]
     end
 
-    subgraph Hub["waves-order-sync（宿主机 :8090 / 容器 :8080 · 渠道集成中枢）"]
-        direction TB
-        subgraph Adapters["平台插件层（仅依赖 sync-spi）"]
-            direction LR
-            PM["sync-platform-medusa"]
-            PA["sync-platform-amazon"]
-            PK["sync-platform-mock"]
-        end
-
-        SPI["sync-spi 契约层<br/>5 大 SPI 接口 · Raw 文档 · Mapper · 异常分层"]
-
-        subgraph Runtime["宿主运行时层"]
-            direction LR
-            APP["sync-app<br/>调度 · 重放引擎 · REST 管理台 · Outbox/DLT"]
-            PG[("PostgreSQL 16<br/>waves_order_sync<br/>JSONB 文档 + SKU 索引<br/>游标 · 回写台账 · 镜像")]
-        end
-
-        PM --> SPI
-        PA --> SPI
-        PK --> SPI
-        APP --> SPI
-        APP <--> PG
+    subgraph Hub["waves-order-sync（:8090 / 容器 :8080 · 渠道集成中枢）"]
+        PM["sync-platform-medusa"]
+        PA["sync-platform-amazon"]
+        PK["sync-platform-mock"]
+        SPI["sync-spi<br/>5 大 SPI 接口 · Raw 文档 · Mapper · 异常分层"]
+        APP["sync-app<br/>调度 · 重放引擎 · REST · Outbox / DLT"]
+        PG[("PostgreSQL 16 (waves_order_sync)<br/>JSONB 原始文档 · SKU 元数据索引 · 游标 · 台账")]
     end
 
     subgraph Kafka["Kafka 事件总线（100% 异步解耦 · 零 Feign）"]
-        direction LR
-        K_IN["入站拉取总线<br/>PlatformProductSynced<br/>PlatformOrderReceived"]
-        K_OUT["出站回传总线<br/>SellableInventoryReportRequested<br/>SalesPackageHandedOver<br/>SalesOrderCancelled"]
-        K_HEAL["协同与自愈总线<br/>SalesOrderSkuMissing<br/>GoodsListingChanged"]
+        K_IN["入站拉取<br/>PlatformProductSynced<br/>PlatformOrderReceived"]
+        K_OUT["出站回传<br/>SellableInventoryReportRequested<br/>SalesPackageHandedOver<br/>SalesOrderCancelled"]
+        K_HEAL["协同与自愈<br/>SalesOrderSkuMissing<br/>GoodsListingChanged"]
     end
 
     subgraph ERP["Waves ERP 核心业务域"]
-        direction LR
-        G["waves-goods :8081<br/>商品中心（Outbox + DLT）"]
-        O["waves-order :8082<br/>销售订单（Outbox + DLT + ABNORMAL）"]
-        I["waves-inventory :8086<br/>库存中心（Outbox + DLT）"]
+        G["waves-goods :8081<br/>商品中心"]
+        O["waves-order :8082<br/>销售订单（含 ABNORMAL）"]
+        I["waves-inventory :8086<br/>库存中心"]
     end
 
     MED <--> PM
     AMZ <--> PA
     MOCK <--> PK
 
-    APP -->|"① 拉取商品 / ② 拉取订单"| K_IN
+    PM --> SPI
+    PA --> SPI
+    PK --> SPI
+    SPI <--> APP
+    APP <--> PG
+
+    APP -->|"① 拉商品 · ② 拉订单"| K_IN
+    APP <-->|"③ 库存 · ④ 运单 · ⑤ 取消"| K_OUT
+    APP <-->|"缺 SKU 补拉 · 刊登镜像"| K_HEAL
+
     K_IN --> G
     K_IN --> O
-
-    I -->|"③ 可售库存"| K_OUT
-    O -->|"④ 物流跟踪号 / ⑤ 取消单"| K_OUT
-    K_OUT --> APP
-
-    O -.->|"缺 SKU 补拉"| K_HEAL
-    G -.->|"刊登镜像 / 异常单解锁"| K_HEAL
-    K_HEAL -.-> APP
-    K_HEAL -.-> O
+    K_OUT <--> O
+    K_OUT <--> I
+    K_HEAL <--> G
+    K_HEAL <--> O
 
     classDef ext fill:#f1f5f9,stroke:#64748b,color:#0f172a
     classDef adapter fill:#dbeafe,stroke:#2563eb,color:#0f172a
@@ -155,17 +141,15 @@ waves-order-sync/
 
 ```mermaid
 flowchart TB
-    APP["sync-app（唯一可运行入口 · 无 clients/* 依赖）"]
+    APP["sync-app<br/>唯一可运行入口 · 零 clients/* 依赖"]
 
     subgraph Adapters["平台适配器（零 ERP / JPA / Kafka 依赖）"]
-        direction LR
         MED["sync-platform-medusa"]
         MOCK["sync-platform-mock"]
         AMZ["sync-platform-amazon"]
     end
 
     subgraph Infra["Waves 基础设施"]
-        direction LR
         COMMON["waves-common"]
         EVENT["waves-eventing"]
         LOG["waves-logging-starter"]
@@ -221,20 +205,17 @@ flowchart TB
 
 ```mermaid
 classDiagram
-    direction TB
+    direction LR
 
     class PlatformAdapterPort {
         <<interface>>
         +SalesPlatform platform
         +Boolean enabled
-        +String adapterName
         +supports(platform, shopCode) Boolean
     }
 
     class PlatformProductPuller {
         <<interface>>
-        +String shopCode
-        +String adapterKey
         +pullProducts(cursor, limit) ProductPullBatch
         +pullProductsBySkus(skus) List~RawExternalProduct~
     }
@@ -247,8 +228,6 @@ classDiagram
 
     class PlatformOrderPuller {
         <<interface>>
-        +String shopCode
-        +String adapterKey
         +pullOrders(cursor, limit) OrderPullBatch
     }
 
@@ -276,7 +255,6 @@ classDiagram
     class PlatformIntegrationException {
         <<abstract>>
         +String adapterName
-        +String detail
     }
 
     class PlatformRetryableException {
@@ -570,25 +548,33 @@ interface PlatformOrderCancelPusher : PlatformAdapterPort {
 ### 4.2 两阶段留存与重放生命周期
 
 ```mermaid
-flowchart LR
-    subgraph Online["在线拉取路径（Stage 1 + Stage 2）"]
-        direction LR
-        API["第三方 Admin API"] --> PULL["Platform*Puller<br/>拉取 Raw JSON"]
-        subgraph PG_TX["PostgreSQL 本地事务（waves_order_sync 原子提交）"]
-            direction LR
-            DOC["1. Upsert 原始文档 JSONB<br/>计算 SHA-256 + SKU 索引"] --> CUR["2. 推进游标<br/>order_sync_cursor"] --> MAP["3. 纯函数 Mapper<br/>解析规范模型"] --> OUT["4. 写入 outbox_event"]
-        end
-        PULL --> DOC
+flowchart TB
+    subgraph Online["在线拉取（PostgreSQL 单事务原子提交）"]
+        API["第三方 Admin API"]
+        PULL["Platform*Puller<br/>拉取 Raw JSON"]
+        DOC["1. Upsert JSONB 文档<br/>+ SKU 元数据索引"]
+        CUR["2. 推进游标<br/>order_sync_cursor"]
+        MAP["3. 纯函数 Mapper 解析"]
+        OUT["4. 写入 outbox_event"]
+
+        API --> PULL --> DOC --> CUR --> MAP --> OUT
     end
 
-    subgraph Replay["离线重放路径（字段扩展 / 修复 Mapper / 补建 SKU 后）"]
-        direction LR
-        RAPI["Replay API<br/>单条 / 条件批量"] --> READ["重读本地 JSONB 原文"] --> RMAP["最新 Mapper 重解析"] --> ROUT["写 outbox_event<br/>replay_count++"]
+    subgraph Replay["离线重放（改映射 / 补 SKU 后）"]
+        RAPI["Replay API<br/>单条 / 条件批量"]
+        READ["重读本地 JSONB 原文"]
+        RMAP["最新 Mapper 重解析"]
+        ROUT["写入 outbox_event<br/>replay_count++"]
+
+        RAPI --> READ --> RMAP --> ROUT
     end
 
-    OUT -->|"afterCommit"| K["Kafka"]
+    K["Kafka 事件总线"]
+    ERP["waves-order / waves-goods"]
+
+    OUT -->|"afterCommit"| K
     ROUT -->|"afterCommit"| K
-    K --> ERP["waves-order / waves-goods"]
+    K --> ERP
 
     classDef ext fill:#f1f5f9,stroke:#64748b,color:#0f172a
     classDef step fill:#dbeafe,stroke:#2563eb,color:#0f172a
@@ -777,21 +763,21 @@ sequenceDiagram
     participant G as waves-goods
     participant OP as 运营人员
 
-    OS->>O: PlatformOrderReceived（含未匹配 platformSku）
-    Note over O: 落盘为 ABNORMAL（SKU_UNMATCHED）<br/>禁止确认与履约，允许取消同步
+    OS->>O: PlatformOrderReceived（缺 SKU）
+    Note over O: 落盘 ABNORMAL（SKU_UNMATCHED）<br/>禁止确认履约，允许取消
     O->>OS: Outbox: SalesOrderSkuMissing
-    Note over OS: 按 (shopCode, sku) 60s 冷却防抖<br/>按需调用 pullProductsBySkus
-    OS->>G: PlatformProductSynced（含库存元数据已存 PG）
+    Note over OS: 60s 冷却防抖<br/>按需补拉商品存 JSONB
+    OS->>G: PlatformProductSynced
 
-    alt 内部已存在同码 SKU 且开启 auto-bind-sku
-        G->>O: GoodsListingChanged（ON_SALE + relatedSkuCode）
+    alt 存在同码内部 SKU 且开启自动绑定
+        G->>O: GoodsListingChanged（ON_SALE）
     else 尚未建立内部 SKU
-        Note over G: 落为 DRAFT（待关联 SKU）
+        Note over G: 落盘 DRAFT 待关联
         OP->>G: 关联产品 SKU 并上架
-        G->>O: GoodsListingChanged（ON_SALE + relatedSkuCode）
+        G->>O: GoodsListingChanged（ON_SALE）
     end
 
-    Note over O: 批量回填 ABNORMAL 单的 productSku<br/>整单补齐后自动转正为 PENDING（可确认/履约）
+    Note over O: 批量回填 productSku<br/>整单补齐 → 自动转 PENDING
 ```
 
 - **状态与约束（`waves-common` + `waves-order`）**：
@@ -815,62 +801,45 @@ sequenceDiagram
 classDiagram
     direction LR
 
-    class PlatformProductPuller {
-        <<interface>>
-    }
-    class ExternalProductDocumentMapper {
-        <<interface>>
-    }
-    class PlatformOrderPuller {
-        <<interface>>
-    }
-    class ExternalOrderDocumentMapper {
-        <<interface>>
-    }
-    class PlatformTrackingPusher {
-        <<interface>>
-    }
-    class PlatformInventoryPusher {
-        <<interface>>
-    }
-    class PlatformOrderCancelPusher {
-        <<interface>>
-    }
-
     class MedusaProductPuller {
-        +pullProducts(cursor, limit) ProductPullBatch
-        +pullProductsBySkus(skus) List~RawExternalProduct~
-    }
-    class MedusaProductDocumentMapper {
-        +map(shopCode, rawJson) List~ExternalProduct~
+        <<PlatformProductPuller>>
+        +pullProducts()
+        +pullProductsBySkus()
     }
     class MedusaOrderPuller {
-        +pullOrders(cursor, limit) OrderPullBatch
-    }
-    class MedusaOrderDocumentMapper {
-        +map(shopCode, rawJson) OrderMapResult
+        <<PlatformOrderPuller>>
+        +pullOrders()
     }
     class MedusaTrackingPusher {
-        +pushTracking(cmd) TrackingPushReceipt
+        <<PlatformTrackingPusher>>
+        +pushTracking()
     }
     class MedusaInventoryPusher {
-        +pushInventory(cmd) InventoryPushReceipt
+        <<PlatformInventoryPusher>>
+        +pushInventory()
     }
     class MedusaOrderCancelPusher {
-        +pushOrderCancel(cmd) OrderCancelPushReceipt
+        <<PlatformOrderCancelPusher>>
+        +pushOrderCancel()
+    }
+    class MedusaProductDocumentMapper {
+        <<ExternalProductDocumentMapper>>
+        +map()
+    }
+    class MedusaOrderDocumentMapper {
+        <<ExternalOrderDocumentMapper>>
+        +map()
     }
 
     class MedusaAdminClient {
         <<interface>>
-        +listProductsRaw(since, limit, offset) String
-        +listOrdersRaw(since, limit, offset) String
-        +getOrder(orderId) MedusaOrderDetail
-        +createFulfillment(orderId, req) MedusaFulfillment
-        +createShipment(orderId, fulId, req) MedusaShipment
-        +listStockLocations() List~MedusaStockLocation~
-        +findInventoryItemBySku(sku) MedusaInventoryItem
-        +upsertInventoryLevel(itemId, locId, qty) void
-        +cancelOrder(orderId) void
+        +listProductsRaw()
+        +listOrdersRaw()
+        +getOrder()
+        +createFulfillment()
+        +createShipment()
+        +upsertInventoryLevel()
+        +cancelOrder()
     }
 
     class RestClientMedusaAdminClient {
@@ -878,30 +847,12 @@ classDiagram
         -MedusaSyncProperties props
     }
 
-    class MedusaSyncProperties {
-        +Boolean enabled
-        +String baseUrl
-        +String shopCode
-        +String inventoryMode
-        +String locationId
-    }
-
-    PlatformProductPuller <|.. MedusaProductPuller
-    ExternalProductDocumentMapper <|.. MedusaProductDocumentMapper
-    PlatformOrderPuller <|.. MedusaOrderPuller
-    ExternalOrderDocumentMapper <|.. MedusaOrderDocumentMapper
-    PlatformTrackingPusher <|.. MedusaTrackingPusher
-    PlatformInventoryPusher <|.. MedusaInventoryPusher
-    PlatformOrderCancelPusher <|.. MedusaOrderCancelPusher
-
     MedusaProductPuller --> MedusaAdminClient
     MedusaOrderPuller --> MedusaAdminClient
     MedusaTrackingPusher --> MedusaAdminClient
     MedusaInventoryPusher --> MedusaAdminClient
     MedusaOrderCancelPusher --> MedusaAdminClient
-
     MedusaAdminClient <|.. RestClientMedusaAdminClient
-    RestClientMedusaAdminClient --> MedusaSyncProperties
 ```
 
 | 能力 | SPI 接口实现 | Medusa v2 Admin REST API | 关键实现与幂等策略 |
@@ -927,22 +878,11 @@ Medusa 前台可售量 = `stocked_quantity - reserved_quantity`。通过配置�
 
 ```mermaid
 erDiagram
-    order_sync_cursor {
-        bigint id PK
-        varchar adapter_key UK
-        varchar shop_code
-        varchar cursor_timestamp
-        varchar last_order_id
-    }
-
     external_product_document {
         bigint id PK
         varchar shop_code UK
         varchar external_product_id UK
         jsonb raw_payload
-        varchar payload_hash
-        varchar projection_status
-        int replay_count
     }
 
     external_product_sku_index {
@@ -950,27 +890,7 @@ erDiagram
         varchar shop_code UK
         varchar platform_sku UK
         bigint source_document_id FK
-        varchar external_variant_id
         jsonb inventory_sync_meta
-    }
-
-    external_order_document {
-        bigint id PK
-        varchar shop_code UK
-        varchar external_order_id UK
-        jsonb raw_payload
-        varchar payload_hash
-        varchar projection_status
-        varchar mapped_order_code
-        int replay_count
-    }
-
-    local_goods_listing {
-        bigint id PK
-        varchar shop_code UK
-        varchar platform_sku UK
-        varchar related_sku_code
-        varchar sales_status
     }
 
     inventory_report_state {
@@ -978,25 +898,28 @@ erDiagram
         varchar shop_code UK
         varchar platform_sku UK
         bigint last_applied_version
-        int last_reported_qty
     }
 
     inventory_report_record {
         bigint id PK
         varchar report_request_id UK
-        varchar shop_code
-        varchar platform_sku
         bigint report_version
         varchar status
+    }
+
+    external_order_document {
+        bigint id PK
+        varchar shop_code UK
+        varchar external_order_id UK
+        jsonb raw_payload
+        varchar mapped_order_code
     }
 
     fulfillment_writeback_record {
         bigint id PK
         varchar package_code UK
         varchar sales_order_code
-        varchar platform_order_no
         varchar tracking_no
-        varchar external_fulfillment_id
         varchar status
     }
 
@@ -1007,12 +930,14 @@ erDiagram
         varchar status
     }
 
-    external_product_document ||--o{ external_product_sku_index : "派生 SKU 元数据"
-    external_product_sku_index |o--o| inventory_report_state : "热路径直推元数据"
+    external_product_document ||--o{ external_product_sku_index : "派生元数据"
+    external_product_sku_index |o--o| inventory_report_state : "直推库存"
     inventory_report_state ||--o{ inventory_report_record : "上报流水"
-    external_order_document |o--o{ fulfillment_writeback_record : "包裹回写"
+    external_order_document |o--o{ fulfillment_writeback_record : "运单回写"
     external_order_document |o--o| order_cancel_writeback_record : "取消回写"
 ```
+
+*注：独立辅助表 `order_sync_cursor`（增量游标）与 `local_goods_listing`（消费 `GoodsListingChanged` 维护的本地刊登镜像）无外键关联，详见下方 7.1 DDL。*
 
 ### 7.1 `db/migration/waves-order-sync/V3__channel_hub_tables.sql`
 
