@@ -12,6 +12,7 @@ import cc.miaooo.waves.ordersync.spi.PlatformInventoryPusher
 import cc.miaooo.waves.ordersync.spi.PlatformOrderCancelPusher
 import cc.miaooo.waves.ordersync.spi.PlatformOrderPuller
 import cc.miaooo.waves.ordersync.spi.PlatformProductPuller
+import cc.miaooo.waves.ordersync.spi.PlatformProductPusher
 import cc.miaooo.waves.ordersync.spi.PlatformTrackingPusher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -173,6 +174,12 @@ class SyncAdminControllerTest {
         Mockito.`when`(cancelPusher.shopCode).thenReturn("MEDUSA")
         Mockito.`when`(cancelPusher.enabled).thenReturn(true)
 
+        val productPusher = Mockito.mock(PlatformProductPusher::class.java)
+        Mockito.`when`(productPusher.adapterName).thenReturn("medusa-product-pusher")
+        Mockito.`when`(productPusher.platform).thenReturn(SalesPlatform.INDEPENDENT)
+        Mockito.`when`(productPusher.shopCode).thenReturn("MEDUSA")
+        Mockito.`when`(productPusher.enabled).thenReturn(true)
+
         val orderDocSvc = Mockito.mock(OrderDocumentSyncService::class.java)
         val prodDocSvc = Mockito.mock(ProductSyncService::class.java)
         Mockito.`when`(orderDocSvc.syncOnce(orderPuller)).thenReturn(3)
@@ -189,16 +196,18 @@ class SyncAdminControllerTest {
             orderCancelPushers = listOf(cancelPusher),
             orderDocumentSyncService = orderDocSvc,
             productSyncService = prodDocSvc,
+            productPushers = listOf(productPusher),
         )
 
         val caps = controller.capabilities().data!!
-        assertThat(caps).hasSize(6)
+        assertThat(caps).hasSize(7)
         assertThat(caps.map { it.capability }).contains(
             "PULL_PRODUCTS",
             "PULL_ORDERS",
             "PUSH_SELLABLE_STOCK",
             "PUSH_TRACKING",
             "PUSH_ORDER_CANCEL",
+            "PUSH_PRODUCTS",
         )
         assertThat(caps.filter { it.platform == SalesPlatform.INDEPENDENT }.map { it.shopCode })
             .allMatch { it == "MEDUSA" }

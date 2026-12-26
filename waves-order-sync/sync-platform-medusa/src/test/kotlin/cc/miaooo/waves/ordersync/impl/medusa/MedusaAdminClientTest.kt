@@ -230,4 +230,69 @@ class MedusaAdminClientTest {
         assertThat(client.cancelOrder("ord_1")).contains("canceled")
         server.verify()
     }
+
+    @Test
+    fun `product publish metadata and mutation endpoints send expected requests`() {
+        val builder = RestClient.builder().baseUrl("http://localhost:9000")
+        val server = MockRestServiceServer.bindTo(builder).build()
+        val client = RestClientMedusaAdminClient(builder.build(), props("sk_pub"))
+
+        server.expect(requestTo(containsString("/admin/sales-channels?limit=50")))
+            .andExpect(method(HttpMethod.GET))
+            .andExpect(header(HttpHeaders.AUTHORIZATION, expectedBasicHeader("sk_pub")))
+            .andRespond(withSuccess("""{"sales_channels":[{"id":"sc_1","name":"Default","is_disabled":false}]}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo(containsString("/admin/shipping-profiles?limit=50")))
+            .andExpect(method(HttpMethod.GET))
+            .andRespond(withSuccess("""{"shipping_profiles":[{"id":"sp_1","name":"Default Profile","type":"default"}]}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo(containsString("/admin/regions?limit=50")))
+            .andExpect(method(HttpMethod.GET))
+            .andRespond(withSuccess("""{"regions":[{"id":"reg_1","name":"EU","currency_code":"eur"}]}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo(containsString("/admin/product-categories?limit=100")))
+            .andExpect(method(HttpMethod.GET))
+            .andRespond(withSuccess("""{"product_categories":[{"id":"pcat_1","name":"Tees","handle":"tees"}]}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo(containsString("/admin/products/prod_1?fields=")))
+            .andExpect(method(HttpMethod.GET))
+            .andRespond(withSuccess("""{"product":{"id":"prod_1","title":"Tee"}}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo(containsString("/admin/products?handle=my-tee")))
+            .andExpect(method(HttpMethod.GET))
+            .andRespond(withSuccess("""{"products":[{"id":"prod_1","handle":"my-tee"}]}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo("http://localhost:9000/admin/products"))
+            .andExpect(method(HttpMethod.POST))
+            .andRespond(withSuccess("""{"product":{"id":"prod_new"}}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo("http://localhost:9000/admin/products/prod_1"))
+            .andExpect(method(HttpMethod.POST))
+            .andRespond(withSuccess("""{"product":{"id":"prod_1","status":"draft"}}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo("http://localhost:9000/admin/products/prod_1/options"))
+            .andExpect(method(HttpMethod.POST))
+            .andRespond(withSuccess("""{"product":{"id":"prod_1"}}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo("http://localhost:9000/admin/products/prod_1/options/opt_1"))
+            .andExpect(method(HttpMethod.POST))
+            .andRespond(withSuccess("""{"product":{"id":"prod_1"}}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo("http://localhost:9000/admin/products/prod_1/variants/batch"))
+            .andExpect(method(HttpMethod.POST))
+            .andRespond(withSuccess("""{"created":[],"updated":[]}""", MediaType.APPLICATION_JSON))
+
+        assertThat(client.listSalesChannelsRaw()).hasSize(1)
+        assertThat(client.listShippingProfilesRaw()).hasSize(1)
+        assertThat(client.listRegionsRaw()).hasSize(1)
+        assertThat(client.listProductCategoriesRaw()).hasSize(1)
+        assertThat(client.getProductRaw("prod_1")).contains("\"id\":\"prod_1\"").doesNotContain("\"product\"")
+        assertThat(client.findProductsByHandleRaw("my-tee")).hasSize(1)
+        assertThat(client.createProduct(mapOf("title" to "Tee"))).contains("prod_new")
+        assertThat(client.updateProduct("prod_1", mapOf("status" to "draft"))).contains("draft")
+        assertThat(client.createProductOption("prod_1", mapOf("title" to "Color"))).contains("prod_1")
+        assertThat(client.updateProductOption("prod_1", "opt_1", mapOf("values" to listOf("Black")))).contains("prod_1")
+        assertThat(client.batchProductVariants("prod_1", mapOf("create" to emptyList<Any>()))).contains("created")
+        server.verify()
+    }
 }
