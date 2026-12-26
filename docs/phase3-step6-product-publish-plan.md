@@ -22,7 +22,7 @@
 | 4 | **异步解耦原则** | 延续第 5 站红线：**`waves-order-sync` 与 `waves-goods` 之间保持零 Feign**，刊登指令与结果回传 100% 走 Kafka Transactional Outbox；前端经网关 `:8080` 分别调用 `/api/goods/**` 与 `/api/sync/publish-metadata`。 |
 | 5 | **图片上传策略（MVP）** | 采用 **图片 URL 直填 + 前端实时预览与合法性校验**（复用 `Spu.images`，支持拖拽排序与指定 `thumbnail`）；MVP 阶段暂不接入 Medusa `POST /admin/uploads` 本地文件代理上传。 |
 | 6 | **多币种定价规则** | 默认按 **`EUR / USD` 两个 Region** 展示定价列，同时支持从目标 Medusa 店铺动态探测实际开通的 Region 币种；**至少填写 1 个已开通币种且 `>= 0` 即可通过校验**，并提供一键按 SKU 原价/汇率批量填价。 |
-| 7 | **前置校验与失败诊断** | 提供前后端同构的 **18 条集成参数预校验引擎**（阻断发布并明确告知缺失项与「定位修复 →」）；失败原因采用**中文摘要字段 + 结构化步骤时间线日志 + 脱敏原始报错展开**三层展示。 |
+| 7 | **前置校验与失败诊断** | 采用**表单基础校验（Zod + `@Valid`）+ 5 条渠道集成校验**（阻断发布并明确告知缺失项与「去修改」定位）；失败原因采用**中文摘要字段 + 结构化步骤时间线日志 + 脱敏原始报错展开**三层展示。 |
 
 ---
 
@@ -381,7 +381,7 @@ CREATE INDEX IF NOT EXISTS idx_product_publish_spu_shop
 | `waves-goods` | `GET /api/goods/spu-listings` | 按 `shopCode`、`spuCode`、`publishStatus` 分页查询刊登单列表 |
 | `waves-goods` | `GET /api/goods/spu-listings/prepare?spuCode=&shopCode=` | 读取已有草稿/刊登单；不存在则按 `Spu`/`Sku` 自动生成预填草稿 |
 | `waves-goods` | `PUT /api/goods/spu-listings/{id}` | 保存刊登草稿（允许存在未补全参数） |
-| `waves-goods` | `POST /api/goods/spu-listings/{id}/precheck` | 执行 18 条集成参数预校验（可附带前端拉取的远端元数据快照） |
+| `waves-goods` | `POST /api/goods/spu-listings/{id}/precheck` | 执行渠道集成校验（可附带前端拉取的远端元数据快照，返回缺失项与定位锚点） |
 | `waves-goods` | `POST /api/goods/spu-listings/{id}/publish` | 校验通过后置 `PUBLISHING` 并发出 `GoodsPublishRequested` |
 | `waves-goods` | `POST /api/goods/spu-listings/{id}/unpublish` | 发起下架（`UNPUBLISH` → 远端 `status=draft`） |
 | `waves-goods` | `GET /api/goods/spu-listings/{id}/logs` | 查询该刊登单的发布尝试历史与结构化步骤日志 |
@@ -391,9 +391,28 @@ CREATE INDEX IF NOT EXISTS idx_product_publish_spu_shop
 
 ---
 
-## 6. 集成参数预校验引擎（18 条规则）
+## 6. 发布前校验（表单基础校验 + 5 条渠道集成校验）
 
-采用 **前端实时提示 + 后端权威预检（`POST /api/goods/spu-listings/{id}/precheck`）**，返回结构化 `PublishPrecheckResponse`（面向用户的提示只保留业务含义，不暴露内部接口/字段名）：
+拆为两层，不单独封装沉重的「规则引擎」：
+
+### A. 常规表单校验（前端 Zod + 后端 `@Valid`）
+
+标题非空（≤ 200 字）、链接标识 slug 格式（`^[a-z0-9]+(?:-[a-z0-9]+)*$`）、图片 URL 为 `http(s)://`、SPU/勾选 SKU 为启用态且至少选 1 个变体、规格属性完整且变体组合不重复、售价 `>= 0`。
+
+### B. 渠道集成校验（`POST /api/goods/spu-listings/{id}/precheck`）
+
+仅保留真正跨系统的 5 条阻断校验 + 1 条库存提醒：
+
+| # | 规则码 | 级别 | 校验内容 | 页面提示文案 |
+|---|---|---|---|---|
+| 1 | `CHANNEL_READY` | `ERROR` | 目标店铺已启用刊登适配器且 `publish-metadata` 可连通 | 店铺未启用或无法连接 |
+| 2 | `SALES_CHANNEL_REQUIRED` | `ERROR` | 已选至少 1 个有效销售渠道（`sales_channels`） | 未选择销售渠道，前台将无法展示 |
+| 3 | `SHIPPING_PROFILE_REQUIRED` | `ERROR` | 已选有效运费方案（`shipping_profile_id`） | 未选择运费方案，买家结账无法匹配物流 |
+| 4 | `PRICE_CURRENCY_REQUIRED` | `ERROR` | 变体覆盖目标店铺已开通 Region 币种（默认 `EUR / USD`） | USD 和 EUR 至少填一个 |
+| 5 | `PLATFORM_SKU_CONFLICT` | `ERROR` | `platformSku` 在该店铺未被其他 SPU 的 `goods` 占用 | SKU 已被同店铺其他商品占用 |
+| 6 | `SELLABLE_STOCK_ZERO` | `WARNING` | 勾选 SKU 当前 Waves 可售库存为 0（不阻断） | 当前缺货，前台将显示缺货 |
+
+返回结构化 `PublishPrecheckResponse`（面向用户的提示只保留业务含义，不暴露内部接口/字段名）：
 
 ```json
 {
@@ -413,7 +432,7 @@ CREATE INDEX IF NOT EXISTS idx_product_publish_spu_shop
       "jumpAnchor": "field-shipping-profile"
     },
     {
-      "code": "PRICE_CURRENCY_NOT_IN_REGIONS",
+      "code": "PRICE_CURRENCY_REQUIRED",
       "severity": "ERROR",
       "scope": "VARIANT",
       "fieldPath": "variants[3].prices",
@@ -425,30 +444,6 @@ CREATE INDEX IF NOT EXISTS idx_product_publish_spu_shop
   ]
 }
 ```
-
-### 完整 18 条校验规则矩阵
-
-| 分类 | 规则码 | 级别 | 触发条件 | 页面提示文案 |
-|---|---|---|---|---|
-| **渠道连通性** | `CHANNEL_ADAPTER_DISABLED` | `ERROR` | 目标店铺未启用适配器或未配 API Key | 店铺未启用刊登 |
-| **渠道连通性** | `CHANNEL_UNREACHABLE` | `ERROR` | `publish-metadata` 探测失败或超时 | 无法连接目标店铺 |
-| **SPU 基础** | `SPU_DISABLED` | `ERROR` | `Spu.status != 1` | SPU 已停用，请先启用 |
-| **SPU 基础** | `TITLE_REQUIRED` | `ERROR` | `title` 为空或超过 200 字符 | 未填写标题 |
-| **SPU 基础** | `HANDLE_INVALID` | `ERROR` | `handle` 为空或不符合 `^[a-z0-9]+(?:-[a-z0-9]+)*$` | 链接标识格式无效（仅小写字母、数字和 `-`） |
-| **SPU 基础** | `DESCRIPTION_EMPTY` | `WARNING` | `description` 为空 | 未填写描述 |
-| **图片媒体** | `IMAGES_EMPTY` | `WARNING` | 图集与主图均为空 | 未添加图片，前台将显示占位图 |
-| **图片媒体** | `IMAGE_URL_INVALID` | `ERROR` | 任一图片 URL 非合法 `http://` 或 `https://` 地址 | 图片地址无效，需为 `http(s)://` 链接 |
-| **Medusa 集成** | `SALES_CHANNEL_REQUIRED` | `ERROR` | `salesChannelIds` 为空，或所选 ID 已停用 | 未选择销售渠道，前台将无法展示 |
-| **Medusa 集成** | `SHIPPING_PROFILE_REQUIRED` | `ERROR` | `shippingProfileId` 为空或无效 | 未选择运费方案，买家结账无法匹配物流 |
-| **Medusa 集成** | `CATEGORY_INVALID` | `WARNING` | 所选类目 ID 在远端已删除或停用 | 已选类目已失效 |
-| **变体选择** | `VARIANTS_EMPTY` | `ERROR` | 未勾选任何 SKU | 至少选择 1 个 SKU |
-| **变体选择** | `SKU_DISABLED` | `ERROR` | 勾选了停用状态的内部 SKU | 所选 SKU 已停用 |
-| **变体编码** | `PLATFORM_SKU_DUPLICATE` | `ERROR` | 列表内 `platformSku` 重复，或已被同店铺其他 SPU 占用 | SKU 重复，必须唯一 |
-| **规格维度** | `OPTION_VALUE_MISSING` | `ERROR` | 启用规格维度但某变体缺少属性值 | 规格不完整，请补全属性 |
-| **规格维度** | `OPTION_COMBINATION_DUPLICATE` | `ERROR` | 两个变体的规格值组合完全重复 | 规格组合重复 |
-| **定价币种** | `PRICE_INVALID` | `ERROR` | 变体售价非数值或 `< 0` | 售价需大于或等于 0 |
-| **定价币种** | `PRICE_CURRENCY_NOT_IN_REGIONS` | `ERROR` | 未覆盖目标店铺任意已开通 Region 币种（默认 `EUR / USD`） | USD 和 EUR 至少填一个 |
-| **库存提示** | `SELLABLE_STOCK_ZERO` | `WARNING` | 勾选 SKU 当前 Waves 可售库存为 0 | 当前缺货，前台将显示缺货 |
 
 ---
 
@@ -533,7 +528,7 @@ CREATE INDEX IF NOT EXISTS idx_product_publish_spu_shop
 
 | PR | 范围 | 核心交付 | 验收标准 |
 |---|---|---|---|
-| **PR 1** | **契约 + `waves-goods` 刊登领域与校验引擎** | `waves-common` 新增 `GoodsPublishRequested` / `GoodsPublishCompleted` / `SpuPublishStatus` 与 Hints；`waves-goods` Flyway 新增 `spu_channel_listing`、`spu_publish_log`（**存量 `spu`/`sku`/`goods` 零改动**）；实现草稿 CRUD、18 条预校验引擎、发布/下架 API 与 `GoodsPublishCompletedConsumer` | 单测覆盖 18 条阻断/警告规则、成功回调复用 `GoodsService` 触发 `GoodsListingChanged`、失败回调状态与步骤日志落盘，JaCoCo 达标 |
+| **PR 1** | **契约 + `waves-goods` 刊登领域与校验** | `waves-common` 新增 `GoodsPublishRequested` / `GoodsPublishCompleted` / `SpuPublishStatus` 与 Hints；`waves-goods` Flyway 新增 `spu_channel_listing`、`spu_publish_log`（**存量 `spu`/`sku`/`goods` 零改动**）；实现草稿 CRUD、表单基础校验 + 5 条渠道集成校验、发布/下架 API 与 `GoodsPublishCompletedConsumer` | 单测覆盖 5 条阻断校验 + 缺货提醒、成功回调复用 `GoodsService` 触发 `GoodsListingChanged`、失败回调状态与步骤日志落盘，JaCoCo 达标 |
 | **PR 2** | **`waves-order-sync` SPI #6 + `MedusaProductPusher` + 元数据探测** | `sync-spi` 新增 `PlatformProductPusher` 与 `PUSH_PRODUCTS`；`sync-platform-medusa` 实现元数据探测（60s 缓存）、幂等 Create / Batch Update / Unpublish 与 `MedusaErrorTranslator`；`sync-app` 新增 `V6` `product_publish_record`、同事务写 `external_product_document` + `external_product_sku_index`、重试 API 与 `GoodsPublishRequested-dlt` | 单测覆盖幂等不重复建商品、增量更新不删旧变体、4xx 翻译与 5xx 重试、同事务回写索引、零 Feign 依赖隔离与 JaCoCo 达标 |
 | **PR 3** | **`waves-frontend` 双栏可预览工作台 + 实机验收** | 实现 `/goods/spus/$code/publish` 双栏工作台（自动预填、实时交互式预览、缺失参数清单 + 一键定位修复、失败摘要与步骤日志抽屉）与 `/goods/publish` 列表页；SPU 详情页入口与状态展示；Zod `.strict()` + Vitest；Medusa 实机全链路验收 | `typecheck/lint/test/build` 全绿；实机在 Waves 建 SPU+SKU+入库 → 刊登 Medusa → Storefront 自动展示且库存同步 → 下单拉单履约回写跟踪号一次跑通 |
 
