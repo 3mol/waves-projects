@@ -1,10 +1,19 @@
 import {
+  AdapterCapabilityResponseSchema,
+  DocumentProjectionStatusSchema,
+  ExternalOrderDocumentResponseSchema,
+  ExternalProductDocumentResponseSchema,
+  FulfillmentWritebackResponseSchema,
   InventoryReportRecordResponseSchema,
   InventoryReportStateResponseSchema,
   InventoryReportStatusSchema,
   MockPlatformStockResponseSchema,
+  OrderCancelWritebackResponseSchema,
+  PlatformCapabilitySchema,
+  ReplayResultResponseSchema,
   SyncSnapshotSchema,
   SyncStatusMapSchema,
+  WritebackStatusSchema,
 } from "@/lib/schemas/sync"
 import { describe, expect, it } from "vitest"
 
@@ -113,6 +122,136 @@ describe("order-sync 契约校验", () => {
     }
     expect(MockPlatformStockResponseSchema.parse(mockStock)).toEqual(mockStock)
     expect(MockPlatformStockResponseSchema.safeParse({ ...mockStock, extra: 1 }).success).toBe(
+      false,
+    )
+  })
+
+  it("严格校验能力列表、原始文档与重放结果、物流及取消回写台账契约", () => {
+    expect(PlatformCapabilitySchema.options).toEqual([
+      "PULL_PRODUCTS",
+      "PULL_ORDERS",
+      "PUSH_TRACKING",
+      "PUSH_SELLABLE_STOCK",
+      "PUSH_ORDER_CANCEL",
+    ])
+    expect(DocumentProjectionStatusSchema.options).toEqual([
+      "RAW_SAVED",
+      "PUBLISHED",
+      "SKIPPED",
+      "FAILED",
+    ])
+    expect(WritebackStatusSchema.options).toEqual([
+      "FULFILLMENT_CREATED",
+      "SUCCESS",
+      "FAILED",
+      "SKIPPED_UNSUPPORTED",
+    ])
+
+    const cap = {
+      adapterName: "MedusaTrackingPusher",
+      capability: "PUSH_TRACKING",
+      platform: "INDEPENDENT",
+      shopCode: "MEDUSA",
+      enabled: true,
+    }
+    expect(AdapterCapabilityResponseSchema.parse(cap)).toEqual(cap)
+    expect(AdapterCapabilityResponseSchema.safeParse({ ...cap, extra: 1 }).success).toBe(false)
+
+    const orderDoc = {
+      id: 1,
+      shopCode: "MEDUSA",
+      salesPlatform: "INDEPENDENT",
+      adapterName: "MedusaOrderPuller",
+      externalOrderId: "order_1",
+      statusHint: "pending",
+      paymentStatusHint: "captured",
+      rawPayload: '{"id":"order_1"}',
+      payloadHash: "abc123",
+      projectionStatus: "PUBLISHED",
+      mapperVersion: 1,
+      mappedOrderCode: "MEDUSA-order_1",
+      targetEventId: "evt-1",
+      replayCount: 0,
+      lastReplayedAt: null,
+      lastError: null,
+      firstFetchedAt: "2026-12-26T10:00:00",
+      lastFetchedAt: "2026-12-26T10:00:00",
+    }
+    expect(ExternalOrderDocumentResponseSchema.parse(orderDoc)).toEqual(orderDoc)
+    expect(ExternalOrderDocumentResponseSchema.safeParse({ ...orderDoc, extra: 1 }).success).toBe(
+      false,
+    )
+
+    const productDoc = {
+      id: 2,
+      shopCode: "MEDUSA",
+      salesPlatform: "INDEPENDENT",
+      adapterName: "MedusaProductPuller",
+      externalProductId: "prod_1",
+      statusHint: "published",
+      rawPayload: '{"id":"prod_1"}',
+      payloadHash: "def456",
+      projectionStatus: "PUBLISHED",
+      mapperVersion: 1,
+      mappedSkuCount: 3,
+      replayCount: 1,
+      lastReplayedAt: "2026-12-26T11:00:00",
+      lastError: null,
+      firstFetchedAt: "2026-12-26T10:00:00",
+      lastFetchedAt: "2026-12-26T10:30:00",
+    }
+    expect(ExternalProductDocumentResponseSchema.parse(productDoc)).toEqual(productDoc)
+    expect(
+      ExternalProductDocumentResponseSchema.safeParse({ ...productDoc, extra: 1 }).success,
+    ).toBe(false)
+
+    const replayResult = { matched: 3, published: 2, skipped: 1, failed: 0 }
+    expect(ReplayResultResponseSchema.parse(replayResult)).toEqual(replayResult)
+    expect(ReplayResultResponseSchema.safeParse({ ...replayResult, extra: 1 }).success).toBe(false)
+
+    const fulfillmentWb = {
+      id: 3,
+      packageCode: "PKG-1",
+      salesOrderCode: "MEDUSA-order_1",
+      platformOrderNo: "order_1",
+      fulfillmentOrderCode: "FO-1",
+      shipmentCode: "SHP-1",
+      channelCode: "DHL",
+      trackingNo: "TRK-1",
+      shopCode: "MEDUSA",
+      salesPlatform: "INDEPENDENT",
+      status: "SUCCESS",
+      adapterName: "MedusaTrackingPusher",
+      externalFulfillmentId: "ful_1",
+      externalShipmentId: "ful_1",
+      retryCount: 0,
+      lastError: null,
+      lastAttemptedAt: "2026-12-26T12:00:00",
+      createdAt: "2026-12-26T12:00:00",
+      updatedAt: "2026-12-26T12:00:00",
+    }
+    expect(FulfillmentWritebackResponseSchema.parse(fulfillmentWb)).toEqual(fulfillmentWb)
+    expect(
+      FulfillmentWritebackResponseSchema.safeParse({ ...fulfillmentWb, extra: 1 }).success,
+    ).toBe(false)
+
+    const cancelWb = {
+      id: 4,
+      salesOrderCode: "MEDUSA-order_2",
+      platformOrderNo: "order_2",
+      shopCode: "MEDUSA",
+      salesPlatform: "INDEPENDENT",
+      reason: "buyer cancelled",
+      status: "FAILED",
+      adapterName: "MedusaOrderCancelPusher",
+      retryCount: 1,
+      lastError: "already shipped",
+      lastAttemptedAt: "2026-12-26T12:05:00",
+      createdAt: "2026-12-26T12:00:00",
+      updatedAt: "2026-12-26T12:05:00",
+    }
+    expect(OrderCancelWritebackResponseSchema.parse(cancelWb)).toEqual(cancelWb)
+    expect(OrderCancelWritebackResponseSchema.safeParse({ ...cancelWb, extra: 1 }).success).toBe(
       false,
     )
   })
