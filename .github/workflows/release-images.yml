@@ -123,16 +123,32 @@ jobs:
           IS_STABLE: ${{ steps.meta.outputs.is_stable }}
         run: |
           set -euo pipefail
+          push_with_retry() {
+            local ref="$1"
+            local attempt
+            for attempt in 1 2 3 4; do
+              if docker push "$ref"; then
+                return 0
+              fi
+              if [ "$attempt" -lt 4 ]; then
+                echo "Push failed for ${ref} (attempt ${attempt}/4); retrying in $((attempt * 5))s..."
+                sleep $((attempt * 5))
+              fi
+            done
+            echo "Push failed for ${ref} after 4 attempts."
+            return 1
+          }
           docker build \
+            --provenance=false \
             -t "${IMAGE}:${TAG}" \
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=${{ github.sha }}" \
             -f "${SERVICE}/Dockerfile.native" \
             .
-          docker push "${IMAGE}:${TAG}"
+          push_with_retry "${IMAGE}:${TAG}"
           if [ "$IS_STABLE" = "true" ]; then
             docker tag "${IMAGE}:${TAG}" "${IMAGE}:latest"
-            docker push "${IMAGE}:latest"
+            push_with_retry "${IMAGE}:latest"
           fi
 
   release-jvm-and-frontend:
@@ -185,21 +201,37 @@ jobs:
           IS_STABLE: ${{ steps.meta.outputs.is_stable }}
         run: |
           set -euo pipefail
+          push_with_retry() {
+            local ref="$1"
+            local attempt
+            for attempt in 1 2 3 4; do
+              if docker push "$ref"; then
+                return 0
+              fi
+              if [ "$attempt" -lt 4 ]; then
+                echo "Push failed for ${ref} (attempt ${attempt}/4); retrying in $((attempt * 5))s..."
+                sleep $((attempt * 5))
+              fi
+            done
+            echo "Push failed for ${ref} after 4 attempts."
+            return 1
+          }
           push_image() {
             local svc="$1"
             local dockerfile="$2"
             local context="$3"
             local image="ghcr.io/${OWNER}/${svc}"
             docker build \
+              --provenance=false \
               -t "${image}:${TAG}" \
               --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
               --label "org.opencontainers.image.revision=${{ github.sha }}" \
               -f "${dockerfile}" \
               "${context}"
-            docker push "${image}:${TAG}"
+            push_with_retry "${image}:${TAG}"
             if [ "$IS_STABLE" = "true" ]; then
               docker tag "${image}:${TAG}" "${image}:latest"
-              docker push "${image}:latest"
+              push_with_retry "${image}:latest"
             fi
           }
           push_image waves-gateway waves-gateway/Dockerfile .
