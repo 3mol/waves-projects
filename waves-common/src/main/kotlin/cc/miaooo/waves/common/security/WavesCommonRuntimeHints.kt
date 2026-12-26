@@ -2,10 +2,16 @@ package cc.miaooo.waves.common.security
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.enum.PublishAction
 import cc.miaooo.waves.common.enum.SalesOrderAbnormalReason
+import cc.miaooo.waves.common.enum.SpuPublishStatus
 import cc.miaooo.waves.common.event.DomainEvent
 import cc.miaooo.waves.common.event.GoodsListingChanged
 import cc.miaooo.waves.common.event.GoodsListingChangedPayload
+import cc.miaooo.waves.common.event.GoodsPublishCompleted
+import cc.miaooo.waves.common.event.GoodsPublishCompletedPayload
+import cc.miaooo.waves.common.event.GoodsPublishRequested
+import cc.miaooo.waves.common.event.GoodsPublishRequestedPayload
 import cc.miaooo.waves.common.event.HandedOverItemPayload
 import cc.miaooo.waves.common.event.InventoryAvailableChanged
 import cc.miaooo.waves.common.event.InventoryAvailableChangedPayload
@@ -16,6 +22,12 @@ import cc.miaooo.waves.common.event.PlatformOrderPayload
 import cc.miaooo.waves.common.event.PlatformOrderReceived
 import cc.miaooo.waves.common.event.PlatformProductSynced
 import cc.miaooo.waves.common.event.PlatformProductSyncedPayload
+import cc.miaooo.waves.common.event.PublishChannelConfigPayload
+import cc.miaooo.waves.common.event.PublishOptionPayload
+import cc.miaooo.waves.common.event.PublishPricePayload
+import cc.miaooo.waves.common.event.PublishStepLog
+import cc.miaooo.waves.common.event.PublishVariantPayload
+import cc.miaooo.waves.common.event.PublishVariantResultPayload
 import cc.miaooo.waves.common.event.PurchaseCostAdjusted
 import cc.miaooo.waves.common.event.PurchaseCostAdjustedPayload
 import cc.miaooo.waves.common.event.PurchaseInboundSettlementRequested
@@ -88,6 +100,18 @@ class WavesCommonRuntimeHints : RuntimeHintsRegistrar {
             DomainEvent::class.java,
             GoodsListingChanged::class.java,
             GoodsListingChangedPayload::class.java,
+            GoodsPublishRequested::class.java,
+            GoodsPublishRequestedPayload::class.java,
+            GoodsPublishCompleted::class.java,
+            GoodsPublishCompletedPayload::class.java,
+            PublishAction::class.java,
+            SpuPublishStatus::class.java,
+            PublishOptionPayload::class.java,
+            PublishPricePayload::class.java,
+            PublishChannelConfigPayload::class.java,
+            PublishVariantPayload::class.java,
+            PublishVariantResultPayload::class.java,
+            PublishStepLog::class.java,
             InventoryAvailableChanged::class.java,
             InventoryAvailableChangedPayload::class.java,
             InventoryCostChanged::class.java,

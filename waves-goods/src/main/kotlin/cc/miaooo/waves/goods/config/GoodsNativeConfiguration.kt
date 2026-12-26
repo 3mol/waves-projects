@@ -1,6 +1,19 @@
 package cc.miaooo.waves.goods.config
 
 import cc.miaooo.waves.common.security.BasePermissionProvider
+import cc.miaooo.waves.goods.publish.dto.PrecheckChannelSnapshot
+import cc.miaooo.waves.goods.publish.dto.PrecheckSpuListingRequest
+import cc.miaooo.waves.goods.publish.dto.PublishChannelConfigDto
+import cc.miaooo.waves.goods.publish.dto.PublishIssueScope
+import cc.miaooo.waves.goods.publish.dto.PublishIssueSeverity
+import cc.miaooo.waves.goods.publish.dto.PublishOptionDto
+import cc.miaooo.waves.goods.publish.dto.PublishPrecheckResponse
+import cc.miaooo.waves.goods.publish.dto.PublishPriceDto
+import cc.miaooo.waves.goods.publish.dto.PublishValidationIssue
+import cc.miaooo.waves.goods.publish.dto.PublishVariantDto
+import cc.miaooo.waves.goods.publish.dto.SaveSpuListingRequest
+import cc.miaooo.waves.goods.publish.dto.SpuChannelListingResponse
+import cc.miaooo.waves.goods.publish.dto.SpuPublishLogResponse
 import cc.miaooo.waves.goods.security.GoodsPermission
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar
 import org.springframework.aot.hint.RuntimeHints
@@ -29,6 +42,19 @@ class GoodsRuntimeHints : RuntimeHintsRegistrar {
         BindingReflectionHintsRegistrar().registerReflectionHints(
             hints.reflection(),
             GoodsPermission::class.java,
+            PublishOptionDto::class.java,
+            PublishPriceDto::class.java,
+            PublishChannelConfigDto::class.java,
+            PublishVariantDto::class.java,
+            SaveSpuListingRequest::class.java,
+            PrecheckChannelSnapshot::class.java,
+            PrecheckSpuListingRequest::class.java,
+            PublishIssueSeverity::class.java,
+            PublishIssueScope::class.java,
+            PublishValidationIssue::class.java,
+            PublishPrecheckResponse::class.java,
+            SpuChannelListingResponse::class.java,
+            SpuPublishLogResponse::class.java,
         )
     }
 }

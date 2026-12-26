@@ -303,6 +303,68 @@ class GoodsService @Autowired constructor(
         return toResponse(saved)
     }
 
+    /**
+     * SPU 刊登成功回调后幂等 Upsert SKU 级 `goods`（仅写入既有字段，`goods` 表结构零改动），并触发 `GoodsListingChanged`。
+     */
+    fun upsertFromSpuPublish(
+        shopCode: String,
+        salesPlatform: String,
+        platformSku: String,
+        relatedSkuCode: String,
+        externalProductId: String,
+        displayName: String,
+        active: Boolean,
+    ): GoodsResponse {
+        val normShop = shopCode.trim().uppercase()
+        val normPlatformSku = platformSku.trim()
+        val normRelatedSku = relatedSkuCode.trim()
+        val normPlatform = salesPlatform.trim().uppercase()
+        val targetStatus = if (active) SalesStatus.ON_SALE else SalesStatus.DRAFT
+
+        val existing = goodsRepository.findByShopCodeAndPlatformSku(normShop, normPlatformSku)
+        if (existing != null) {
+            val previousRelated = existing.relatedSkuCode
+            existing.relatedSkuCode = normRelatedSku
+            existing.salesId = externalProductId.trim().ifEmpty { existing.salesId }
+            existing.name = displayName.trim().ifEmpty { existing.name }
+            existing.salesPlatform = normPlatform
+            existing.salesStatus = targetStatus
+            val saved = goodsRepository.save(existing)
+            publishListingChanged(saved, previousRelatedSkuCode = previousRelated, changeType = GoodsListingChangeType.STATUS_CHANGED)
+            return toResponse(saved)
+        }
+
+        val goods = Goods().apply {
+            this.shopCode = normShop
+            this.platformSku = normPlatformSku
+            this.relatedSkuCode = normRelatedSku
+            this.salesId = externalProductId.trim().ifEmpty { normPlatformSku }
+            this.name = displayName.trim().ifEmpty { normPlatformSku }
+            this.salesStatus = targetStatus
+            this.salesPlatform = normPlatform
+        }
+        val saved = goodsRepository.save(goods)
+        publishListingChanged(saved, previousRelatedSkuCode = null, changeType = GoodsListingChangeType.CREATED)
+        return toResponse(saved)
+    }
+
+    /**
+     * SPU 下架成功回调后将对应在售 `goods` 置为 `OFF_SALE` 并触发 `GoodsListingChanged`。
+     */
+    fun markOffSaleFromSpuUnpublish(shopCode: String, platformSkus: Collection<String>) {
+        val normShop = shopCode.trim().uppercase()
+        for (rawSku in platformSkus) {
+            val sku = rawSku.trim()
+            if (sku.isEmpty()) continue
+            val existing = goodsRepository.findByShopCodeAndPlatformSku(normShop, sku) ?: continue
+            if (existing.salesStatus == SalesStatus.ON_SALE) {
+                existing.salesStatus = SalesStatus.OFF_SALE
+                val saved = goodsRepository.save(existing)
+                publishListingChanged(saved, previousRelatedSkuCode = null, changeType = GoodsListingChangeType.STATUS_CHANGED)
+            }
+        }
+    }
+
     private fun publishListingChanged(
         goods: Goods,
         previousRelatedSkuCode: String?,
