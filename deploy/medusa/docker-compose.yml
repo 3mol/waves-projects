@@ -34,7 +34,7 @@ services:
       - medusa_network
 
   medusa:
-    image: ${MEDUSA_IMAGE:-ghcr.io/3mol/waves-medusa:latest}
+    image: ${MEDUSA_IMAGE:-ghcr.io/3mol/medusa-dtc-starter:latest}
     container_name: waves-medusa-backend
     restart: unless-stopped
     depends_on:
@@ -68,7 +68,7 @@ services:
       - medusa_network
 
   storefront:
-    image: ${MEDUSA_IMAGE:-ghcr.io/3mol/waves-medusa:latest}
+    image: ${MEDUSA_IMAGE:-ghcr.io/3mol/medusa-dtc-starter:latest}
     container_name: waves-medusa-storefront
     restart: unless-stopped
     depends_on:

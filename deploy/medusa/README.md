@@ -1,6 +1,6 @@
 # Medusa v2 独立 Docker Compose 部署
 
-直接拉取独立仓库 [`3mol/waves-medusa`](https://github.com/3mol/waves-medusa) 通过 GitHub Actions 自动构建发布的 GHCR 预构建镜像（`ghcr.io/3mol/waves-medusa:latest`），**无需 clone 源码、无需 bootstrap 脚本、无需本地构建**，且与 Waves 主栈（`deploy/docker-compose.yml`）容器名、网络、卷与端口完全隔离。
+直接拉取独立仓库 [`3mol/medusa-dtc-starter`](https://github.com/3mol/medusa-dtc-starter) 通过 GitHub Actions 自动构建发布的 GHCR 预构建镜像（`ghcr.io/3mol/medusa-dtc-starter:latest`），**无需 clone 源码、无需 bootstrap 脚本、无需本地构建**，且与 Waves 主栈（`deploy/docker-compose.yml`）容器名、网络、卷与端口完全隔离。
 
 ## 启动与管理
 
@@ -23,7 +23,7 @@ docker compose -f deploy/medusa/docker-compose.yml down
 docker compose -f deploy/medusa/docker-compose.yml down -v
 ```
 
-> 可通过环境变量 `MEDUSA_IMAGE` 指定固定版本（例如 `ghcr.io/3mol/waves-medusa:sha-xxxxxxx`）。
+> 可通过环境变量 `MEDUSA_IMAGE` 指定固定版本（例如 `ghcr.io/3mol/medusa-dtc-starter:sha-xxxxxxx`）。
 
 ## 端口与访问地址
 
