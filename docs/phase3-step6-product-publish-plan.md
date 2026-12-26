@@ -393,7 +393,7 @@ CREATE INDEX IF NOT EXISTS idx_product_publish_spu_shop
 
 ## 6. 集成参数预校验引擎（18 条规则）
 
-采用 **前端实时提示 + 后端权威预检（`POST /api/goods/spu-listings/{id}/precheck`）**，返回结构化 `PublishPrecheckResponse`：
+采用 **前端实时提示 + 后端权威预检（`POST /api/goods/spu-listings/{id}/precheck`）**，返回结构化 `PublishPrecheckResponse`（面向用户的提示只保留业务含义，不暴露内部接口/字段名）：
 
 ```json
 {
@@ -408,9 +408,8 @@ CREATE INDEX IF NOT EXISTS idx_product_publish_spu_shop
       "scope": "CHANNEL_CONFIG",
       "fieldPath": "channelConfig.shippingProfileId",
       "targetCode": "MEDUSA",
-      "title": "未配置 Medusa 运费方案（Shipping Profile）",
-      "message": "Medusa 商品必须绑定有效的 shipping_profile_id，否则买家在结账阶段无法匹配物流方式。",
-      "fixHint": "请在「基础信息与渠道配置 → 运费方案」下拉框中选择 Default Shipping Profile。",
+      "title": "未选择运费方案",
+      "message": "买家结账无法匹配物流",
       "jumpAnchor": "field-shipping-profile"
     },
     {
@@ -419,9 +418,8 @@ CREATE INDEX IF NOT EXISTS idx_product_publish_spu_shop
       "scope": "VARIANT",
       "fieldPath": "variants[3].prices",
       "targetCode": "TEE-WHT-L",
-      "title": "变体 TEE-WHT-L 缺少店铺 Region 对应币种价格",
-      "message": "当前 Medusa 店铺开通 [EUR, USD] 区域，该变体未填写任意已开通币种的售价，前台将无法展示价格与加购。",
-      "fixHint": "请在变体矩阵为 TEE-WHT-L 填写 USD 或 EUR 售价（或点击「一键按 SKU 原价填 USD」）。",
+      "title": "TEE-WHT-L 缺少售价",
+      "message": "USD 和 EUR 至少填一个",
       "jumpAnchor": "variant-row-TEE-WHT-L"
     }
   ]
@@ -430,91 +428,93 @@ CREATE INDEX IF NOT EXISTS idx_product_publish_spu_shop
 
 ### 完整 18 条校验规则矩阵
 
-| 分类 | 规则码 | 级别 | 触发条件与用户说明 |
-|---|---|---|---|
-| **渠道连通性** | `CHANNEL_ADAPTER_DISABLED` | `ERROR` | 目标店铺未启用 `PlatformProductPusher` 或未配置 Secret API Key |
-| **渠道连通性** | `CHANNEL_UNREACHABLE` | `ERROR` | `publish-metadata` 探测失败或超时 |
-| **SPU 基础** | `SPU_DISABLED` | `ERROR` | `Spu.status != 1`，需先启用 SPU |
-| **SPU 基础** | `TITLE_REQUIRED` | `ERROR` | `title` 为空或超过 200 字符 |
-| **SPU 基础** | `HANDLE_INVALID` | `ERROR` | `handle` 为空或不符合 `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
-| **SPU 基础** | `DESCRIPTION_EMPTY` | `WARNING` | `description` 为空（建议补充，不阻断刊登） |
-| **图片媒体** | `IMAGES_EMPTY` | `WARNING` | 图集与主图均为空（不阻断，Storefront 将显示占位图） |
-| **图片媒体** | `IMAGE_URL_INVALID` | `ERROR` | 任一图片 URL 非合法 `http://` 或 `https://` 地址 |
-| **Medusa 集成** | `SALES_CHANNEL_REQUIRED` | `ERROR` | `salesChannelIds` 为空，或所选 ID 不在当前启用的渠道列表中 |
-| **Medusa 集成** | `SHIPPING_PROFILE_REQUIRED` | `ERROR` | `shippingProfileId` 为空或无效（结账无法匹配物流） |
-| **Medusa 集成** | `CATEGORY_INVALID` | `WARNING` | 所选类目 ID 在远端已删除或停用 |
-| **变体选择** | `VARIANTS_EMPTY` | `ERROR` | 未勾选任何 SKU 作为可售变体 |
-| **变体选择** | `SKU_DISABLED` | `ERROR` | 勾选了停用状态的内部 SKU |
-| **变体编码** | `PLATFORM_SKU_DUPLICATE` | `ERROR` | 本次列表内 `platformSku` 重复，或已被同店铺其他 SPU 的 `goods` 占用 |
-| **规格维度** | `OPTION_VALUE_MISSING` | `ERROR` | 启用了规格维度（如 `Color` / `Size`），但某变体缺少对应属性值 |
-| **规格维度** | `OPTION_COMBINATION_DUPLICATE` | `ERROR` | 同商品内任意两个变体的规格值组合完全重复（Medusa 拒绝） |
-| **定价币种** | `PRICE_INVALID` | `ERROR` | 变体售价非数值或 `< 0` |
-| **定价币种** | `PRICE_CURRENCY_NOT_IN_REGIONS` | `ERROR` | 变体价格未覆盖目标店铺任意已开通 Region 币种（默认 `EUR / USD`） |
-| **库存提示** | `SELLABLE_STOCK_ZERO` | `WARNING` | 勾选 SKU 当前 Waves 可售库存为 0（不阻断，上架后显示缺货） |
+| 分类 | 规则码 | 级别 | 触发条件 | 页面提示文案 |
+|---|---|---|---|---|
+| **渠道连通性** | `CHANNEL_ADAPTER_DISABLED` | `ERROR` | 目标店铺未启用适配器或未配 API Key | 店铺未启用刊登 |
+| **渠道连通性** | `CHANNEL_UNREACHABLE` | `ERROR` | `publish-metadata` 探测失败或超时 | 无法连接目标店铺 |
+| **SPU 基础** | `SPU_DISABLED` | `ERROR` | `Spu.status != 1` | SPU 已停用，请先启用 |
+| **SPU 基础** | `TITLE_REQUIRED` | `ERROR` | `title` 为空或超过 200 字符 | 未填写标题 |
+| **SPU 基础** | `HANDLE_INVALID` | `ERROR` | `handle` 为空或不符合 `^[a-z0-9]+(?:-[a-z0-9]+)*$` | 链接标识格式无效（仅小写字母、数字和 `-`） |
+| **SPU 基础** | `DESCRIPTION_EMPTY` | `WARNING` | `description` 为空 | 未填写描述 |
+| **图片媒体** | `IMAGES_EMPTY` | `WARNING` | 图集与主图均为空 | 未添加图片，前台将显示占位图 |
+| **图片媒体** | `IMAGE_URL_INVALID` | `ERROR` | 任一图片 URL 非合法 `http://` 或 `https://` 地址 | 图片地址无效，需为 `http(s)://` 链接 |
+| **Medusa 集成** | `SALES_CHANNEL_REQUIRED` | `ERROR` | `salesChannelIds` 为空，或所选 ID 已停用 | 未选择销售渠道，前台将无法展示 |
+| **Medusa 集成** | `SHIPPING_PROFILE_REQUIRED` | `ERROR` | `shippingProfileId` 为空或无效 | 未选择运费方案，买家结账无法匹配物流 |
+| **Medusa 集成** | `CATEGORY_INVALID` | `WARNING` | 所选类目 ID 在远端已删除或停用 | 已选类目已失效 |
+| **变体选择** | `VARIANTS_EMPTY` | `ERROR` | 未勾选任何 SKU | 至少选择 1 个 SKU |
+| **变体选择** | `SKU_DISABLED` | `ERROR` | 勾选了停用状态的内部 SKU | 所选 SKU 已停用 |
+| **变体编码** | `PLATFORM_SKU_DUPLICATE` | `ERROR` | 列表内 `platformSku` 重复，或已被同店铺其他 SPU 占用 | SKU 重复，必须唯一 |
+| **规格维度** | `OPTION_VALUE_MISSING` | `ERROR` | 启用规格维度但某变体缺少属性值 | 规格不完整，请补全属性 |
+| **规格维度** | `OPTION_COMBINATION_DUPLICATE` | `ERROR` | 两个变体的规格值组合完全重复 | 规格组合重复 |
+| **定价币种** | `PRICE_INVALID` | `ERROR` | 变体售价非数值或 `< 0` | 售价需大于或等于 0 |
+| **定价币种** | `PRICE_CURRENCY_NOT_IN_REGIONS` | `ERROR` | 未覆盖目标店铺任意已开通 Region 币种（默认 `EUR / USD`） | USD 和 EUR 至少填一个 |
+| **库存提示** | `SELLABLE_STOCK_ZERO` | `WARNING` | 勾选 SKU 当前 Waves 可售库存为 0 | 当前缺货，前台将显示缺货 |
 
 ---
 
-## 7. UX 优先且可实时预览的 SPU 刊登工作台设计
+## 7. SPU 刊登工作台设计（简洁双栏）
 
-- **入口 1**：SPU 详情页（`/goods/spus/$code`）顶部操作栏新增 **「刊登到渠道」** 主按钮，底部增加「各店铺刊登状态」区（展示状态徽标、`externalProductId`、失败一行摘要与快捷跳转）。
-- **入口 2**：商品管理侧栏新增 **`/goods/publish`**（渠道刊登中心），支持按店铺、状态筛选与快速定位失败记录。
-- **工作台路由**：`/goods/spus/$code/publish?shopCode=MEDUSA`（顶部吸顶状态栏 + 左右双栏分屏）。
+- **入口 1**：SPU 详情页（`/goods/spus/$code`）操作栏新增 **「刊登」** 按钮，底部显示各店铺刊登状态与失败一行摘要。
+- **入口 2**：商品管理侧栏新增 **`/goods/publish`** 列表页，按店铺、状态筛选。
+- **工作台路由**：`/goods/spus/$code/publish?shopCode=MEDUSA`。
 
-### 双栏布局与核心交互
+### 双栏布局（左 4 分区表单 · 右 3 Tab）
 
 ```text
-+-----------------------------------------------------------------------------------------------+
-| <- 返回 SPU-TEE-001 | 店铺: [ MEDUSA v ]  (o) 已连接 (EUR/USD · Default Sales Channel)        |
-| 状态: [发布失败]  校验: [缺失阻断 2 项 · 提示 1 项]  [保存草稿] [重新校验] [发布到Medusa(禁)] |
-+-----------------------------------------------------+-----------------------------------------+
-| 左栏：结构化刊登表单（各节右上角带校验状态徽标）     | 右栏（吸顶）：[实时商城预览] [校验与日志]|
-|                                                     +-----------------------------------------+
-| 1. 基础信息与 Medusa 渠道配置            [阻断 1]   | (Tab 1 · 可交互 Storefront 预览)        |
-|   商品标题* / 副标题 / Handle*[自动生成] / 描述     |   [桌面 | 移动]   币种切换 [USD | EUR]   |
-|   目标状态 (o) published  ( ) draft                 |   [主图 + 缩略图]   Classic Cotton Tee  |
-|   销售渠道* [x Default Sales Channel]               |                     USD 29.50           |
-|   运费方案* [ 请选择 Shipping Profile v ] <-- 红框  |                     Color: [Blk] [Wht]  |
-|   Medusa类目 [ Shirts x ]                           |                     Size:  [S] [M] [L]  |
-|                                                     |                     SKU: TEE-BLK-M      |
-| 2. 主图与图集（URL直填 · 排序 · 设主图）  [通过]    |                     库存: 现货 42 件    |
-|   [主图] [图2] [图3] [+ 添加URL]（自动标记裂图）    |                     [ Add to Cart ]     |
-|                                                     +-----------------------------------------+
-| 3. 规格维度与变体矩阵（已选 3/4 SKU）    [阻断 1]   | (Tab 2 · 预校验清单 + 失败诊断步骤日志) |
-|   [一键按SKU原价填USD]  [一键按汇率填EUR(x0.92)]    |   [阻断] 缺 shipping_profile_id [定位]  |
-|   [x] TEE-BLK-S | Black | S | USD 29.50 | 库18      |   [阻断] TEE-WHT-L 缺售价       [定位]  |
-|   [x] TEE-BLK-M | Black | M | USD 29.50 | 库42      |   ------------------------------------- |
-|   [x] TEE-WHT-L | White | L | [空] <--红| 库0       |   [失败] 20:52 · HTTP 400 · 1.2s        |
-|                                                     |   根因: SKU TEE-BLK-S 已存在冲突         |
-| 4. 高级选项（重量/尺寸/报关/allow_backorder）       |   [展开步骤日志 (3步)]  [一键原地重试]   |
-+-----------------------------------------------------+-----------------------------------------+
++---------------------------------------------------------------------------------+
+| <- SPU-TEE-001  Classic Cotton Tee  [发布失败] | MEDUSA · 已连接                 |
+|                                               [2 项待完善] [保存草稿] [发布(禁)] |
++----------------------------------------------+----------------------------------+
+| 商品信息                         [完整]       | [预览]  [待处理 (3)]  [记录 (1)] |
+|   标题* / 副标题 / 链接标识* [生成] / 描述    +----------------------------------+
+|                                              | (预览) [桌面|移动] [USD v]        |
+| 商品图片                         [完整]       |   [主图]    Classic Cotton Tee   |
+|   [主图] [白] [灰绿]   [粘贴URL] [添加]       |   [缩略图]  USD 29.50            |
+|                                              |             颜色 [Black] [White] |
+| 规格与价格 3/4   [填入原价] [换算 EUR] [1待补]|             尺码 [S] [M] [L]     |
+|   [x] TEE-BLK-S | Black | S | 29.50 | 27.00  |             SKU: TEE-BLK-M       |
+|   [x] TEE-BLK-M | Black | M | 29.50 | 27.00  |             库存: 42 件          |
+|   [x] TEE-WHT-L | White | L | [—]   | [—]    |             [ 加入购物车 ]       |
+|                                              +----------------------------------+
+| 渠道设置                         [1待补]      | (待处理)                         |
+|   上架方式  (o) 立即上架  ( ) 存为草稿        |   * 未选择运费方案       [去修改] |
+|   销售渠道* [x] Default Sales Channel        |   * TEE-WHT-L 缺少售价   [去修改] |
+|   运费方案* [ 请选择运费方案 v ]              |   * TEE-WHT-L 当前缺货   [去修改] |
+|   商品类目  [Shirts] [Basics]                +----------------------------------+
+|                                              | (记录)                           |
+|                                              |   失败 · 12-26 20:52        1.2s |
+|                                              |   SKU "TEE-BLK-S" 已存在 (400)   |
+|                                              |   [查看详情]                     |
++----------------------------------------------+----------------------------------+
 ```
 
-### 核心 UX 亮点
-1. **自动预填**：打开即带出 SPU 标题/描述/图集、SKU 规格与价格，以及 Medusa 默认销售渠道与默认运费方案。
-2. **可交互商城预览**：支持桌面/移动切换、币种（`EUR` / `USD`）切换，点击 Color / Size 按钮实时联动变体主图、价格、SKU、库存与加购按钮可用态；图片 URL 裂图实时标红提示。
-3. **阻断校验与「定位修复 →」**：存在 `ERROR` 时发布按钮禁用；点击校验清单任意一条「定位修复 →」，左栏自动平滑滚动至对应表单字段或变体行并脉冲高亮。
-4. **二次更新 Diff 提示**：对 `PUBLISHED` 商品再次修改时，提示本次将「更新主信息 / 更新 N 个既有变体 / 新增 M 个变体」，防止误操作。
+### 交互约束
+1. **去掉技术字段与冗长文案**：表单标签使用纯业务中文（如「销售渠道」「运费方案」「链接标识」），不暴露 `sales_channels` / `shipping_profile_id` 等协议字段名，不堆砌解释性副标题。
+2. **自动预填**：打开即带出 SPU 文案/图集、SKU 规格/价格及店铺默认渠道与运费方案。
+3. **直达修复**：顶栏显示简洁状态胶囊（`N 项待完善` / `可发布`），点击切换右侧「待处理」；每条问题点「去修改」即平滑滚动到对应字段或变体行并高亮。
+4. **可交互预览**：右侧「预览」支持桌面/移动切换、币种切换、颜色/尺码点选联动主图、售价、SKU 与库存。
+5. **交互原型**：已同步生成精简版 HTML 原型 `spu-publish-workbench-prototype.html`（侧边对话 Artifact）。
 
 ---
 
-## 8. 失败原因展示、步骤日志与错误翻译器
+## 8. 失败原因与记录展示
 
-采用**「抬头摘要 + 结构化步骤时间线 + 脱敏原始报文」三层渐进展示**：
+按**「一行摘要 → 展开步骤 → 原始返回」**三层展示：
 
-1. **列表页与 SPU 详情页**：红色 `发布失败` 徽标 + 一行中文人话根因摘要（如：`Medusa 拒绝：SKU "TEE-BLK-S" 已被远端商品占用（HTTP 400）`）。
-2. **刊登页右栏 / 失败诊断抽屉**：渲染 `spu_publish_log.step_logs_json` 时间线：
+1. **列表页与 SPU 详情页**：红色 `发布失败` 徽标 + 一句原因（如 `SKU "TEE-BLK-S" 在 Medusa 中已存在（HTTP 400）`）。
+2. **右侧「记录」Tab**：显示时间、状态、耗时与失败原因，默认折叠；点击「查看详情」展开精简步骤与原始 JSON 报错：
    ```json
    [
-     { "step": "PRECHECK", "label": "前置集成参数校验", "status": "SUCCESS", "durationMs": 12, "detail": "18 项规则全部通过" },
-     { "step": "RESOLVE_PRODUCT", "label": "按 handle 查询远端幂等状态", "status": "SUCCESS", "durationMs": 85, "detail": "未命中已有商品，准备新建" },
-     { "step": "CREATE_PRODUCT", "label": "POST /admin/products", "status": "FAILED", "durationMs": 210, "httpStatus": 400, "detail": "Variant SKU 冲突，请调整 platformSku", "rawError": "{\"type\":\"invalid_data\",\"message\":\"Variant with sku: TEE-BLK-S already exists.\"}" }
+     { "label": "参数校验", "status": "SUCCESS", "durationMs": 14, "detail": "通过" },
+     { "label": "查重商品", "status": "SUCCESS", "durationMs": 92, "detail": "未找到同名链接标识" },
+     { "label": "创建商品", "status": "FAILED", "durationMs": 218, "httpStatus": 400, "detail": "SKU 冲突", "rawError": "{\"type\":\"invalid_data\",\"message\":\"Variant with sku: TEE-BLK-S already exists.\"}" }
    ]
    ```
-3. **`MedusaErrorTranslator` 中文翻译与行动建议**：
-   - `already exists`（handle / sku 重复）→ 提示修改 Handle 或 Platform SKU 后重发（永久性失败，不自动重试）；
-   - `shipping_profile` / `sales_channel` 无效 → 提示刷新渠道元数据并重新选择；
-   - `401 / 403` → 提示检查 `MEDUSA_SECRET_API_KEY` 配置与权限；
-   - `429 / 5xx / timeout` → 标记「远端临时异常（可重试）」，展示 **「一键原地重试」** 按钮直接重放。
+3. **`MedusaErrorTranslator`**：将常见英文报错翻译为短句：
+   - `already exists` → `SKU / 链接标识已存在`
+   - `shipping_profile` / `sales_channel` 无效 → `运费方案或销售渠道已失效`
+   - `401 / 403` → `API Key 无效或无权限`
+   - `429 / 5xx / timeout` → `服务暂时不可用`（展示 **「重试」** 按钮）
 
 ---
 
