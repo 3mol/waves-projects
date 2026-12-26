@@ -4,9 +4,6 @@ import cc.miaooo.waves.common.enum.SalesPlatform
 import cc.miaooo.waves.ordersync.OrderSynchronizer
 import cc.miaooo.waves.ordersync.PlatformOrder
 import cc.miaooo.waves.ordersync.PlatformOrderItem
-import cc.miaooo.waves.ordersync.report.InventoryReportCommand
-import cc.miaooo.waves.ordersync.report.InventoryReportReceipt
-import cc.miaooo.waves.ordersync.report.InventoryReporter
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
@@ -77,19 +74,6 @@ class SyncSpiContractTest {
         assertThat(sync.enabled).isTrue()
         assertThat(sync.initialDelayMs).isEqualTo(0L)
         sync.onBatchPublished(emptyList())
-
-        val reporter = object : InventoryReporter {
-            override val platform: SalesPlatform = SalesPlatform.SHOPIFY
-            override val enabled: Boolean = false
-            override fun report(command: InventoryReportCommand): InventoryReportReceipt =
-                InventoryReportReceipt(adapterName, "ext-1", "ok")
-        }
-        val repCmd = InventoryReportCommand("r-1", "SHOP-1", "PSKU-1", "SKU-1", SalesPlatform.SHOPIFY, 9, 2L, true)
-        val repReceipt = reporter.report(repCmd)
-        assertThat(reporter.supports(SalesPlatform.SHOPIFY, "SHOP-1")).isTrue()
-        assertThat(reporter.supports(SalesPlatform.AMAZON, "SHOP-1")).isFalse()
-        assertThat(repCmd.forceReport).isTrue()
-        assertThat(repReceipt.externalRequestId).isEqualTo("ext-1")
 
         val now = Instant.parse("2026-12-26T00:00:00Z")
         val localNow = LocalDateTime.of(2026, 12, 26, 10, 0)

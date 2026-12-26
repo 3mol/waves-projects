@@ -7,8 +7,8 @@ import cc.miaooo.waves.ordersync.PlatformOrderItem
 import cc.miaooo.waves.ordersync.document.OrderDocumentSyncService
 import cc.miaooo.waves.ordersync.document.ProductSyncService
 import cc.miaooo.waves.ordersync.publishing.PlatformOrderPublisher
-import cc.miaooo.waves.ordersync.report.InventoryReporter
 import cc.miaooo.waves.ordersync.scheduler.SyncStats
+import cc.miaooo.waves.ordersync.spi.PlatformInventoryPusher
 import cc.miaooo.waves.ordersync.spi.PlatformOrderPuller
 import cc.miaooo.waves.ordersync.spi.PlatformProductPuller
 import org.assertj.core.api.Assertions.assertThat
@@ -153,10 +153,10 @@ class SyncAdminControllerTest {
         Mockito.`when`(productPuller.shopCode).thenReturn("MEDUSA")
         Mockito.`when`(productPuller.enabled).thenReturn(true)
 
-        val reporter = Mockito.mock(InventoryReporter::class.java)
-        Mockito.`when`(reporter.adapterName).thenReturn("medusa-inv")
-        Mockito.`when`(reporter.platform).thenReturn(SalesPlatform.INDEPENDENT)
-        Mockito.`when`(reporter.enabled).thenReturn(false)
+        val pusher = Mockito.mock(PlatformInventoryPusher::class.java)
+        Mockito.`when`(pusher.adapterName).thenReturn("medusa-inv")
+        Mockito.`when`(pusher.platform).thenReturn(SalesPlatform.INDEPENDENT)
+        Mockito.`when`(pusher.enabled).thenReturn(false)
 
         val orderDocSvc = Mockito.mock(OrderDocumentSyncService::class.java)
         val prodDocSvc = Mockito.mock(ProductSyncService::class.java)
@@ -169,7 +169,7 @@ class SyncAdminControllerTest {
             stats = stats,
             orderPullers = listOf(orderPuller),
             productPullers = listOf(productPuller),
-            inventoryReporters = listOf(reporter),
+            inventoryPushers = listOf(pusher),
             orderDocumentSyncService = orderDocSvc,
             productSyncService = prodDocSvc,
         )
