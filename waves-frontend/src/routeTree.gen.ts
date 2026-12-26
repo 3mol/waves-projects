@@ -56,6 +56,7 @@ import { Route as AuthedInventoryCostLedgerIndexRouteImport } from './routes/_au
 import { Route as AuthedInventoryChannelStockIndexRouteImport } from './routes/_authed/inventory/channel-stock/index'
 import { Route as AuthedGoodsSpusIndexRouteImport } from './routes/_authed/goods/spus/index'
 import { Route as AuthedGoodsSkusIndexRouteImport } from './routes/_authed/goods/skus/index'
+import { Route as AuthedGoodsPublishIndexRouteImport } from './routes/_authed/goods/publish/index'
 import { Route as AuthedGoodsCategoriesIndexRouteImport } from './routes/_authed/goods/categories/index'
 import { Route as AuthedGoodsAttributeGroupsIndexRouteImport } from './routes/_authed/goods/attribute-groups/index'
 import { Route as AuthedGoodsAttributeDefsIndexRouteImport } from './routes/_authed/goods/attribute-defs/index'
@@ -78,6 +79,7 @@ import { Route as AuthedInventoryOutboundOrdersCodeRouteImport } from './routes/
 import { Route as AuthedInventoryInboundOrdersCodeRouteImport } from './routes/_authed/inventory/inbound-orders/$code'
 import { Route as AuthedGoodsSpusCodeRouteImport } from './routes/_authed/goods/spus/$code'
 import { Route as AuthedGoodsSkusCodeRouteImport } from './routes/_authed/goods/skus/$code'
+import { Route as AuthedGoodsSpusCodePublishRouteImport } from './routes/_authed/goods/spus/$code_.publish'
 
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
@@ -339,6 +341,11 @@ const AuthedGoodsSkusIndexRoute = AuthedGoodsSkusIndexRouteImport.update({
   path: '/goods/skus/',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedGoodsPublishIndexRoute = AuthedGoodsPublishIndexRouteImport.update({
+  id: '/goods/publish/',
+  path: '/goods/publish/',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedGoodsCategoriesIndexRoute =
   AuthedGoodsCategoriesIndexRouteImport.update({
     id: '/goods/categories/',
@@ -467,6 +474,12 @@ const AuthedGoodsSkusCodeRoute = AuthedGoodsSkusCodeRouteImport.update({
   path: '/goods/skus/$code',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedGoodsSpusCodePublishRoute =
+  AuthedGoodsSpusCodePublishRouteImport.update({
+    id: '/goods/spus/$code_/publish',
+    path: '/goods/spus/$code/publish',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -505,6 +518,7 @@ export interface FileRoutesByFullPath {
   '/goods/attribute-defs/': typeof AuthedGoodsAttributeDefsIndexRoute
   '/goods/attribute-groups/': typeof AuthedGoodsAttributeGroupsIndexRoute
   '/goods/categories/': typeof AuthedGoodsCategoriesIndexRoute
+  '/goods/publish/': typeof AuthedGoodsPublishIndexRoute
   '/goods/skus/': typeof AuthedGoodsSkusIndexRoute
   '/goods/spus/': typeof AuthedGoodsSpusIndexRoute
   '/inventory/channel-stock/': typeof AuthedInventoryChannelStockIndexRoute
@@ -537,6 +551,7 @@ export interface FileRoutesByFullPath {
   '/transfers/fulfillments/': typeof AuthedTransfersFulfillmentsIndexRoute
   '/transfers/transfer-orders/': typeof AuthedTransfersTransferOrdersIndexRoute
   '/transfers/transfer-plans/': typeof AuthedTransfersTransferPlansIndexRoute
+  '/goods/spus/$code/publish': typeof AuthedGoodsSpusCodePublishRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -575,6 +590,7 @@ export interface FileRoutesByTo {
   '/goods/attribute-defs': typeof AuthedGoodsAttributeDefsIndexRoute
   '/goods/attribute-groups': typeof AuthedGoodsAttributeGroupsIndexRoute
   '/goods/categories': typeof AuthedGoodsCategoriesIndexRoute
+  '/goods/publish': typeof AuthedGoodsPublishIndexRoute
   '/goods/skus': typeof AuthedGoodsSkusIndexRoute
   '/goods/spus': typeof AuthedGoodsSpusIndexRoute
   '/inventory/channel-stock': typeof AuthedInventoryChannelStockIndexRoute
@@ -607,6 +623,7 @@ export interface FileRoutesByTo {
   '/transfers/fulfillments': typeof AuthedTransfersFulfillmentsIndexRoute
   '/transfers/transfer-orders': typeof AuthedTransfersTransferOrdersIndexRoute
   '/transfers/transfer-plans': typeof AuthedTransfersTransferPlansIndexRoute
+  '/goods/spus/$code/publish': typeof AuthedGoodsSpusCodePublishRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -647,6 +664,7 @@ export interface FileRoutesById {
   '/_authed/goods/attribute-defs/': typeof AuthedGoodsAttributeDefsIndexRoute
   '/_authed/goods/attribute-groups/': typeof AuthedGoodsAttributeGroupsIndexRoute
   '/_authed/goods/categories/': typeof AuthedGoodsCategoriesIndexRoute
+  '/_authed/goods/publish/': typeof AuthedGoodsPublishIndexRoute
   '/_authed/goods/skus/': typeof AuthedGoodsSkusIndexRoute
   '/_authed/goods/spus/': typeof AuthedGoodsSpusIndexRoute
   '/_authed/inventory/channel-stock/': typeof AuthedInventoryChannelStockIndexRoute
@@ -679,6 +697,7 @@ export interface FileRoutesById {
   '/_authed/transfers/fulfillments/': typeof AuthedTransfersFulfillmentsIndexRoute
   '/_authed/transfers/transfer-orders/': typeof AuthedTransfersTransferOrdersIndexRoute
   '/_authed/transfers/transfer-plans/': typeof AuthedTransfersTransferPlansIndexRoute
+  '/_authed/goods/spus/$code_/publish': typeof AuthedGoodsSpusCodePublishRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -719,6 +738,7 @@ export interface FileRouteTypes {
     | '/goods/attribute-defs/'
     | '/goods/attribute-groups/'
     | '/goods/categories/'
+    | '/goods/publish/'
     | '/goods/skus/'
     | '/goods/spus/'
     | '/inventory/channel-stock/'
@@ -751,6 +771,7 @@ export interface FileRouteTypes {
     | '/transfers/fulfillments/'
     | '/transfers/transfer-orders/'
     | '/transfers/transfer-plans/'
+    | '/goods/spus/$code/publish'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -789,6 +810,7 @@ export interface FileRouteTypes {
     | '/goods/attribute-defs'
     | '/goods/attribute-groups'
     | '/goods/categories'
+    | '/goods/publish'
     | '/goods/skus'
     | '/goods/spus'
     | '/inventory/channel-stock'
@@ -821,6 +843,7 @@ export interface FileRouteTypes {
     | '/transfers/fulfillments'
     | '/transfers/transfer-orders'
     | '/transfers/transfer-plans'
+    | '/goods/spus/$code/publish'
   id:
     | '__root__'
     | '/'
@@ -860,6 +883,7 @@ export interface FileRouteTypes {
     | '/_authed/goods/attribute-defs/'
     | '/_authed/goods/attribute-groups/'
     | '/_authed/goods/categories/'
+    | '/_authed/goods/publish/'
     | '/_authed/goods/skus/'
     | '/_authed/goods/spus/'
     | '/_authed/inventory/channel-stock/'
@@ -892,6 +916,7 @@ export interface FileRouteTypes {
     | '/_authed/transfers/fulfillments/'
     | '/_authed/transfers/transfer-orders/'
     | '/_authed/transfers/transfer-plans/'
+    | '/_authed/goods/spus/$code_/publish'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1232,6 +1257,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedGoodsSkusIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/goods/publish/': {
+      id: '/_authed/goods/publish/'
+      path: '/goods/publish'
+      fullPath: '/goods/publish/'
+      preLoaderRoute: typeof AuthedGoodsPublishIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/goods/categories/': {
       id: '/_authed/goods/categories/'
       path: '/goods/categories'
@@ -1386,6 +1418,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedGoodsSkusCodeRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/goods/spus/$code_/publish': {
+      id: '/_authed/goods/spus/$code_/publish'
+      path: '/goods/spus/$code/publish'
+      fullPath: '/goods/spus/$code/publish'
+      preLoaderRoute: typeof AuthedGoodsSpusCodePublishRouteImport
+      parentRoute: typeof AuthedRoute
+    }
   }
 }
 
@@ -1423,6 +1462,7 @@ interface AuthedRouteChildren {
   AuthedGoodsAttributeDefsIndexRoute: typeof AuthedGoodsAttributeDefsIndexRoute
   AuthedGoodsAttributeGroupsIndexRoute: typeof AuthedGoodsAttributeGroupsIndexRoute
   AuthedGoodsCategoriesIndexRoute: typeof AuthedGoodsCategoriesIndexRoute
+  AuthedGoodsPublishIndexRoute: typeof AuthedGoodsPublishIndexRoute
   AuthedGoodsSkusIndexRoute: typeof AuthedGoodsSkusIndexRoute
   AuthedGoodsSpusIndexRoute: typeof AuthedGoodsSpusIndexRoute
   AuthedInventoryChannelStockIndexRoute: typeof AuthedInventoryChannelStockIndexRoute
@@ -1455,6 +1495,7 @@ interface AuthedRouteChildren {
   AuthedTransfersFulfillmentsIndexRoute: typeof AuthedTransfersFulfillmentsIndexRoute
   AuthedTransfersTransferOrdersIndexRoute: typeof AuthedTransfersTransferOrdersIndexRoute
   AuthedTransfersTransferPlansIndexRoute: typeof AuthedTransfersTransferPlansIndexRoute
+  AuthedGoodsSpusCodePublishRoute: typeof AuthedGoodsSpusCodePublishRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
@@ -1496,6 +1537,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedGoodsAttributeDefsIndexRoute: AuthedGoodsAttributeDefsIndexRoute,
   AuthedGoodsAttributeGroupsIndexRoute: AuthedGoodsAttributeGroupsIndexRoute,
   AuthedGoodsCategoriesIndexRoute: AuthedGoodsCategoriesIndexRoute,
+  AuthedGoodsPublishIndexRoute: AuthedGoodsPublishIndexRoute,
   AuthedGoodsSkusIndexRoute: AuthedGoodsSkusIndexRoute,
   AuthedGoodsSpusIndexRoute: AuthedGoodsSpusIndexRoute,
   AuthedInventoryChannelStockIndexRoute: AuthedInventoryChannelStockIndexRoute,
@@ -1539,6 +1581,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
     AuthedTransfersTransferOrdersIndexRoute,
   AuthedTransfersTransferPlansIndexRoute:
     AuthedTransfersTransferPlansIndexRoute,
+  AuthedGoodsSpusCodePublishRoute: AuthedGoodsSpusCodePublishRoute,
 }
 
 const AuthedRouteWithChildren =

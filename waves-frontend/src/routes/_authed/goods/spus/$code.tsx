@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import {
   ActionButton,
@@ -24,8 +25,10 @@ import {
   useSpu,
   useSpuOptions,
 } from "@/lib/queries/use-goods"
+import { useSpuListingsBySpu } from "@/lib/queries/use-spu-publish"
 import { AttributeValueTypeLabels, SkuTypeLabels } from "@/lib/schemas/common"
 import type { ResolvedAttributeResponse, SkuSummaryResponse } from "@/lib/schemas/goods"
+import { type SpuChannelListingResponse, SpuPublishStatusLabels } from "@/lib/schemas/spu-publish"
 import { formatDateTime, formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
@@ -49,6 +52,7 @@ function SpuDetailPage() {
   const { data: attributeGroups } = useAttributeGroupOptions()
   const { data: attributeDefs } = useAttributeDefOptions()
   const { data: allSpus } = useSpuOptions()
+  const { data: publishListings, isLoading: listingsLoading } = useSpuListingsBySpu(code)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
@@ -162,8 +166,25 @@ function SpuDetailPage() {
         subtitle={spu.name}
         actions={
           <>
+            <PermissionGate permission="goods:item:write">
+              <Button
+                size="sm"
+                className="rounded-lg"
+                disabled={statusPending}
+                onClick={() =>
+                  navigate({
+                    to: "/goods/spus/$code/publish",
+                    params: { code: spu.spuCode },
+                    search: { shopCode: "MEDUSA" },
+                  })
+                }
+              >
+                刊登
+              </Button>
+            </PermissionGate>
             <Button
               size="sm"
+              variant="outline"
               className="rounded-lg"
               disabled={statusPending}
               onClick={() => setSingleSkuOpen(true)}
@@ -346,6 +367,85 @@ function SpuDetailPage() {
         rowKey={(s) => s.skuCode}
         onRowClick={(s) => navigate({ to: "/goods/skus/$code", params: { code: s.skuCode } })}
         emptyText="该 SPU 暂未创建 SKU"
+      />
+
+      <SectionTitle note={`${publishListings?.length ?? 0} 个店铺`}>渠道刊登状态</SectionTitle>
+      <B2Table<SpuChannelListingResponse>
+        columns={[
+          {
+            key: "shopCode",
+            header: "店铺",
+            cell: (row) => <span className="font-mono text-xs">{row.shopCode}</span>,
+          },
+          {
+            key: "publishStatus",
+            header: "刊登状态",
+            cell: (row) => <B2Badge status={row.publishStatus} labels={SpuPublishStatusLabels} />,
+          },
+          {
+            key: "externalProductId",
+            header: "外部商品 ID",
+            cell: (row) =>
+              row.externalProductId ? (
+                <span className="font-mono text-xs">{row.externalProductId}</span>
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              ),
+          },
+          {
+            key: "lastErrorMessage",
+            header: "失败摘要",
+            cell: (row) =>
+              row.lastErrorMessage ? (
+                <span className="block max-w-72 truncate text-xs text-red-700">
+                  {row.lastErrorMessage}
+                </span>
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              ),
+          },
+          {
+            key: "updatedAt",
+            header: "更新时间",
+            cell: (row) => (
+              <span className="text-muted-foreground text-xs">{formatDateTime(row.updatedAt)}</span>
+            ),
+          },
+          {
+            key: "action",
+            header: "",
+            className: "text-right",
+            cell: (row) => (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 rounded-md text-xs"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  navigate({
+                    to: "/goods/spus/$code/publish",
+                    params: { code: spu.spuCode },
+                    search: { shopCode: row.shopCode },
+                  })
+                }}
+              >
+                进入工作台
+              </Button>
+            ),
+          },
+        ]}
+        data={publishListings ?? []}
+        loading={listingsLoading}
+        rowKey={(row) => String(row.id ?? `${row.spuCode}:${row.shopCode}`)}
+        onRowClick={(row) =>
+          navigate({
+            to: "/goods/spus/$code/publish",
+            params: { code: spu.spuCode },
+            search: { shopCode: row.shopCode },
+          })
+        }
+        emptyText="暂未向任何渠道刊登"
       />
 
       {editOpen && (
