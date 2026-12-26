@@ -1,5 +1,6 @@
 package cc.miaooo.waves.ordersync.config
 
+import cc.miaooo.waves.ordersync.impl.medusa.MedusaInventoryMode
 import cc.miaooo.waves.ordersync.impl.medusa.MedusaOrderDto
 import cc.miaooo.waves.ordersync.impl.medusa.MedusaOrderItemDto
 import cc.miaooo.waves.ordersync.impl.medusa.MedusaOrderListResponse
@@ -29,6 +30,7 @@ class OrderSyncNativeConfigurationTest {
         listOf(
             MockOrderProperties::class.java,
             MedusaSyncProperties::class.java,
+            MedusaInventoryMode::class.java,
             MedusaOrderListResponse::class.java,
             MedusaOrderDto::class.java,
             MedusaOrderItemDto::class.java,

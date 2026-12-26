@@ -159,4 +159,45 @@ class MedusaAdminClientTest {
 
         server.verify()
     }
+
+    @Test
+    fun `inventory admin endpoints send GET and POST requests cleanly`() {
+        val builder = RestClient.builder().baseUrl("http://localhost:9000")
+        val server = MockRestServiceServer.bindTo(builder).build()
+        val client = RestClientMedusaAdminClient(builder.build(), props("sk_inv"))
+
+        server.expect(requestTo(containsString("/admin/stock-locations?")))
+            .andExpect(requestTo(containsString("limit=20")))
+            .andExpect(method(HttpMethod.GET))
+            .andExpect(header(HttpHeaders.AUTHORIZATION, expectedBasicHeader("sk_inv")))
+            .andRespond(withSuccess("""{"stock_locations":[{"id":"sloc_1","name":"Main"}]}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo(containsString("/admin/inventory-items?")))
+            .andExpect(requestTo(containsString("sku=SKU-1")))
+            .andExpect(method(HttpMethod.GET))
+            .andRespond(withSuccess("""{"inventory_items":[{"id":"iitem_1","sku":"SKU-1","location_levels":[]}]}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo("http://localhost:9000/admin/inventory-items/iitem_1/location-levels/sloc_1"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(header(HttpHeaders.AUTHORIZATION, expectedBasicHeader("sk_inv")))
+            .andRespond(withSuccess("""{"inventory_item":{"id":"iitem_1"}}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo("http://localhost:9000/admin/inventory-items/iitem_1/location-levels"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(header(HttpHeaders.AUTHORIZATION, expectedBasicHeader("sk_inv")))
+            .andRespond(withSuccess("""{"inventory_item":{"id":"iitem_1"}}""", MediaType.APPLICATION_JSON))
+
+        val locations = client.listStockLocationsRaw(limit = 20)
+        val items = client.listInventoryItemsBySkuRaw(" SKU-1 ")
+        val updated = client.updateInventoryLocationLevel("iitem_1", "sloc_1", 15)
+        val created = client.createInventoryLocationLevel("iitem_1", "sloc_2", 8)
+        server.verify()
+
+        assertThat(locations).hasSize(1)
+        assertThat(locations.single()).contains("sloc_1")
+        assertThat(items).hasSize(1)
+        assertThat(items.single()).contains("iitem_1")
+        assertThat(updated).contains("iitem_1")
+        assertThat(created).contains("iitem_1")
+    }
 }

@@ -7,11 +7,11 @@ import cc.miaooo.waves.ordersync.document.OrderDocumentSyncService
 import cc.miaooo.waves.ordersync.document.ProductSyncService
 import cc.miaooo.waves.ordersync.document.dto.AdapterCapabilityResponse
 import cc.miaooo.waves.ordersync.publishing.PlatformOrderPublisher
-import cc.miaooo.waves.ordersync.report.InventoryReporter
 import cc.miaooo.waves.ordersync.scheduler.SyncStats
 import cc.miaooo.waves.ordersync.security.OrderSyncPermission
 import cc.miaooo.waves.ordersync.security.RequirePermission
 import cc.miaooo.waves.ordersync.spi.PlatformCapability
+import cc.miaooo.waves.ordersync.spi.PlatformInventoryPusher
 import cc.miaooo.waves.ordersync.spi.PlatformOrderPuller
 import cc.miaooo.waves.ordersync.spi.PlatformProductPuller
 import org.springframework.beans.factory.annotation.Autowired
@@ -29,7 +29,7 @@ class SyncAdminController @Autowired constructor(
     private val stats: SyncStats,
     private val orderPullers: List<PlatformOrderPuller>,
     private val productPullers: List<PlatformProductPuller>,
-    private val inventoryReporters: List<InventoryReporter>,
+    private val inventoryPushers: List<PlatformInventoryPusher>,
     private val orderDocumentSyncService: OrderDocumentSyncService?,
     private val productSyncService: ProductSyncService?,
 ) {
@@ -58,7 +58,7 @@ class SyncAdminController @Autowired constructor(
         synchronizers.forEach {
             list.add(AdapterCapabilityResponse(it.javaClass.simpleName, PlatformCapability.PULL_ORDERS.name, it.platform, null, it.enabled))
         }
-        inventoryReporters.forEach {
+        inventoryPushers.forEach {
             list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PUSH_SELLABLE_STOCK.name, it.platform, null, it.enabled))
         }
         return ResponseDto.success(list)

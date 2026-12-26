@@ -1,6 +1,7 @@
 package cc.miaooo.waves.ordersync.report
 
 import cc.miaooo.waves.common.enum.SalesPlatform
+import cc.miaooo.waves.ordersync.spi.PushInventoryCommand
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -20,8 +21,8 @@ class MockInventoryReporterTest {
         assertThat(reporter.enabled).isTrue()
         assertThat(reporter.supports(SalesPlatform.AMAZON, "AMZ")).isTrue()
 
-        val receipt = reporter.report(
-            InventoryReportCommand("req-1", "wavesshop", "GOOD-SKU", "SKU-1", SalesPlatform.AMAZON, 12, 3L, false),
+        val receipt = reporter.pushInventory(
+            PushInventoryCommand("req-1", "wavesshop", "GOOD-SKU", "SKU-1", SalesPlatform.AMAZON, 12, 3L, false),
         )
         assertThat(receipt.adapterName).isEqualTo("MockInventoryReporter")
         assertThat(receipt.externalRequestId).isEqualTo("MOCK-REP-req-1")
@@ -30,8 +31,8 @@ class MockInventoryReporterTest {
         assertThat(reporter.listStocks("OTHER", null)).isEmpty()
 
         assertThatThrownBy {
-            reporter.report(
-                InventoryReportCommand("req-2", "WAVESSHOP", "BAD-SKU", "SKU-2", SalesPlatform.INDEPENDENT, 5, 1L, false),
+            reporter.pushInventory(
+                PushInventoryCommand("req-2", "WAVESSHOP", "BAD-SKU", "SKU-2", SalesPlatform.INDEPENDENT, 5, 1L, false),
             )
         }.isInstanceOf(IllegalStateException::class.java)
 

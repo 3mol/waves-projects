@@ -5,6 +5,8 @@ import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.enum.InventoryReportStatus
 import cc.miaooo.waves.common.enum.SalesPlatform
 import cc.miaooo.waves.common.event.SellableInventoryReportRequested
+import cc.miaooo.waves.ordersync.document.entity.ExternalProductSkuIndex
+import cc.miaooo.waves.ordersync.document.repository.ExternalProductSkuIndexRepository
 import cc.miaooo.waves.ordersync.report.dto.InventoryReportRecordResponse
 import cc.miaooo.waves.ordersync.report.dto.InventoryReportStateResponse
 import cc.miaooo.waves.ordersync.report.dto.MockPlatformStockResponse
@@ -12,6 +14,9 @@ import cc.miaooo.waves.ordersync.report.entity.InventoryReportRecord
 import cc.miaooo.waves.ordersync.report.entity.InventoryReportState
 import cc.miaooo.waves.ordersync.report.repository.InventoryReportRecordRepository
 import cc.miaooo.waves.ordersync.report.repository.InventoryReportStateRepository
+import cc.miaooo.waves.ordersync.spi.PlatformInventoryPusher
+import cc.miaooo.waves.ordersync.spi.PlatformPermanentException
+import cc.miaooo.waves.ordersync.spi.PushInventoryCommand
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Tags
 import org.slf4j.LoggerFactory
@@ -28,7 +33,8 @@ import java.time.LocalDateTime
 class InventoryReportService(
     private val stateRepository: InventoryReportStateRepository,
     private val recordRepository: InventoryReportRecordRepository,
-    private val reporters: List<InventoryReporter>,
+    private val pushers: List<PlatformInventoryPusher>,
+    private val skuIndexRepository: ExternalProductSkuIndexRepository? = null,
     private val mockInventoryReporter: MockInventoryReporter? = null,
     private val meterRegistry: MeterRegistry? = null,
     private val clock: Clock = Clock.systemDefaultZone(),
@@ -38,13 +44,15 @@ class InventoryReportService(
     constructor(
         stateRepository: InventoryReportStateRepository,
         recordRepository: InventoryReportRecordRepository,
-        reporters: List<InventoryReporter>,
+        pushers: List<PlatformInventoryPusher>,
+        skuIndexRepository: ExternalProductSkuIndexRepository?,
         mockInventoryReporter: MockInventoryReporter?,
         meterRegistry: MeterRegistry?,
     ) : this(
         stateRepository = stateRepository,
         recordRepository = recordRepository,
-        reporters = reporters,
+        pushers = pushers,
+        skuIndexRepository = skuIndexRepository,
         mockInventoryReporter = mockInventoryReporter,
         meterRegistry = meterRegistry,
         clock = Clock.systemDefaultZone(),
@@ -95,10 +103,10 @@ class InventoryReportService(
             return InventoryReportStatus.SKIPPED_STALE
         }
 
-        // 3. 选择平台适配器（优先专属平台适配器，未开启则由启用的 Mock 兜底）
-        val reporter = resolveReporter(platform)
-        if (reporter == null) {
-            val msg = "平台 ${platform.name} 暂无启用的可售库存上报适配器"
+        // 3. 按 (platform, shopCode) 双维度选择适配器（优先真实平台适配器，未匹配则由启用的 Mock 兜底）
+        val pusher = resolvePusher(platform, shopCode)
+        if (pusher == null) {
+            val msg = "平台 ${platform.name}（店铺 $shopCode）暂无启用的可售库存上报适配器"
             recordRepository.save(
                 buildRecord(
                     event = event,
@@ -120,8 +128,9 @@ class InventoryReportService(
             return InventoryReportStatus.SKIPPED_UNSUPPORTED
         }
 
-        // 4. 调用平台适配器上报并更新状态水位
-        val command = InventoryReportCommand(
+        // 4. 直查本地 SKU 库存元数据索引（热路径零额外 HTTP GET），调用适配器并按需回写自愈元数据
+        val skuIndex = skuIndexRepository?.findByShopCodeAndPlatformSku(shopCode, platformSku)
+        val command = PushInventoryCommand(
             reportRequestId = payload.reportRequestId,
             shopCode = shopCode,
             platformSku = platformSku,
@@ -130,10 +139,24 @@ class InventoryReportService(
             sellableQty = payload.sellableQty,
             reportVersion = payload.reportVersion,
             forceReport = payload.forceReport,
+            externalInventoryMetaJson = skuIndex?.inventorySyncMeta,
         )
         val startNanos = System.nanoTime()
         return try {
-            val receipt = reporter.report(command)
+            val receipt = pusher.pushInventory(command)
+            val refreshedMeta = receipt.refreshedInventoryMetaJson
+            if (!refreshedMeta.isNullOrBlank() && skuIndexRepository != null) {
+                val targetIndex = skuIndex ?: ExternalProductSkuIndex().apply {
+                    this.shopCode = shopCode
+                    this.platformSku = platformSku
+                    this.salesPlatform = platform
+                    this.externalProductId = ""
+                    this.externalVariantId = ""
+                }
+                targetIndex.inventorySyncMeta = refreshedMeta
+                skuIndexRepository.save(targetIndex)
+            }
+
             val now = LocalDateTime.now(clock)
             recordRepository.save(
                 buildRecord(
@@ -156,6 +179,32 @@ class InventoryReportService(
 
             recordOutcomeMetrics(platform, InventoryReportStatus.SUCCESS, startNanos)
             InventoryReportStatus.SUCCESS
+        } catch (ex: PlatformPermanentException) {
+            recordRepository.save(
+                buildRecord(
+                    event = event,
+                    shopCode = shopCode,
+                    platformSku = platformSku,
+                    status = InventoryReportStatus.FAILED,
+                    adapterName = ex.adapterName,
+                    externalRequestId = null,
+                    responseMessage = ex.message,
+                ),
+            )
+            state.lastStatus = InventoryReportStatus.FAILED
+            state.lastError = ex.message
+            stateRepository.save(state)
+
+            recordOutcomeMetrics(platform, InventoryReportStatus.FAILED, startNanos)
+            log.warn(
+                "平台可售库存上报发生永久性失败（台账落 FAILED，不重试）: shop={}, platformSku={}, version={}, code={}, err={}",
+                shopCode,
+                platformSku,
+                payload.reportVersion,
+                ex.errorCode,
+                ex.message,
+            )
+            InventoryReportStatus.FAILED
         } catch (ex: Exception) {
             recordOutcomeMetrics(platform, InventoryReportStatus.FAILED, startNanos)
             log.warn(
@@ -224,7 +273,7 @@ class InventoryReportService(
         shopCode: String?,
         platformSku: String?,
     ): List<MockPlatformStockResponse> {
-        val mock = mockInventoryReporter ?: reporters.filterIsInstance<MockInventoryReporter>().firstOrNull()
+        val mock = mockInventoryReporter ?: pushers.filterIsInstance<MockInventoryReporter>().firstOrNull()
         return mock?.listStocks(shopCode, platformSku).orEmpty().map { entry ->
             MockPlatformStockResponse(
                 shopCode = entry.shopCode,
@@ -239,12 +288,12 @@ class InventoryReportService(
         }
     }
 
-    private fun resolveReporter(platform: SalesPlatform): InventoryReporter? {
-        val specific = reporters.firstOrNull {
-            it.enabled && it.platform == platform && it !is MockInventoryReporter
+    private fun resolvePusher(platform: SalesPlatform, shopCode: String): PlatformInventoryPusher? {
+        val specific = pushers.firstOrNull {
+            it.enabled && it !is MockInventoryReporter && it.supports(platform, shopCode)
         }
         if (specific != null) return specific
-        return reporters.firstOrNull { it.enabled && it.supports(platform) }
+        return pushers.firstOrNull { it.enabled && it.supports(platform, shopCode) }
     }
 
     private fun buildRecord(
