@@ -1,0 +1,204 @@
+{{- $root := . -}}
+{{- $secretName := include "waves.secretName" . -}}
+{{- $redisAuth := include "waves.redisAuthEnabled" . -}}
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $probeCfg := index $root.Values.global.probes $svc.runtime -}}
+{{- $probePath := $root.Values.global.probes.path -}}
+{{- $svcPort := $svc.service.port | default 8080 -}}
+{{- $hasPersistence := and $svc.persistence $svc.persistence.enabled -}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "waves.componentLabels" (dict "root" $root "name" $name "component" "backend") | nindent 4 }}
+spec:
+  type: {{ $svc.service.type | default "ClusterIP" }}
+  ports:
+    - name: http
+      port: {{ $svcPort }}
+      targetPort: http
+      {{- if and (eq ($svc.service.type | default "ClusterIP") "NodePort") $svc.service.nodePort }}
+      nodePort: {{ $svc.service.nodePort }}
+      {{- end }}
+  selector:
+    {{- include "waves.selectorLabels" (dict "root" $root "name" $name) | nindent 4 }}
+{{- if $hasPersistence }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ printf "%s-data" $name }}
+  labels:
+    {{- include "waves.componentLabels" (dict "root" $root "name" $name "component" "backend") | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- $sc := include "waves.storageClass" (dict "root" $root "storageClassName" $svc.persistence.storageClassName) -}}
+  {{- if $sc }}
+  storageClassName: {{ $sc | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $svc.persistence.size | quote }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "waves.componentLabels" (dict "root" $root "name" $name "component" "backend") | nindent 4 }}
+spec:
+  replicas: {{ $svc.replicas | default 1 }}
+  {{- if $svc.strategyType }}
+  strategy:
+    type: {{ $svc.strategyType }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "waves.selectorLabels" (dict "root" $root "name" $name) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "waves.componentLabels" (dict "root" $root "name" $name "component" "backend") | nindent 8 }}
+      annotations:
+        checksum/common-config: {{ include (print $root.Template.BasePath "/configmap-common.yaml") $root | sha256sum }}
+        {{- if not $root.Values.secrets.existingSecret }}
+        checksum/secret: {{ include (print $root.Template.BasePath "/secret.yaml") $root | sha256sum }}
+        {{- end }}
+        {{- if $root.Values.observability.prometheusAnnotations.enabled }}
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/actuator/prometheus"
+        prometheus.io/port: {{ $svcPort | quote }}
+        {{- end }}
+    spec:
+      terminationGracePeriodSeconds: {{ $root.Values.global.shutdown.terminationGracePeriodSeconds }}
+      {{- with $root.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if and $root.Values.global.initContainers.enabled $svc.waitFor }}
+      initContainers:
+        - name: wait-for-deps
+          image: {{ $root.Values.global.initContainers.image | quote }}
+          imagePullPolicy: {{ $root.Values.global.initContainers.pullPolicy | quote }}
+          command:
+            - sh
+            - -c
+            - |
+              {{- include "waves.waitCommand" (dict "root" $root "targets" $svc.waitFor) | nindent 14 }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "waves.image" (dict "root" $root "repository" $svc.image.repository "tag" $svc.image.tag) | quote }}
+          imagePullPolicy: {{ $root.Values.global.image.pullPolicy | quote }}
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: waves-common-config
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: {{ $svc.profile | quote }}
+            {{- if eq $svc.runtime "native" }}
+            {{- if $svc.nativeOpts }}
+            - name: NATIVE_OPTS
+              value: {{ $svc.nativeOpts | quote }}
+            {{- end }}
+            {{- else }}
+            {{- if $svc.javaOpts }}
+            - name: JAVA_OPTS
+              value: {{ $svc.javaOpts | quote }}
+            {{- end }}
+            {{- end }}
+            - name: WAVES_AUTH_INTERNAL_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: WAVES_AUTH_INTERNAL_SECRET
+            {{- if eq $name "waves-auth" }}
+            - name: WAVES_AUTH_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: WAVES_AUTH_BOOTSTRAP_ADMIN_PASSWORD
+            - name: WAVES_AUTH_BOOTSTRAP_OPERATOR_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: WAVES_AUTH_BOOTSTRAP_OPERATOR_PASSWORD
+            - name: WAVES_AUTH_BOOTSTRAP_VIEWER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: WAVES_AUTH_BOOTSTRAP_VIEWER_PASSWORD
+            {{- end }}
+            {{- if $svc.authEnforce }}
+            - name: WAVES_AUTH_ENFORCE
+              value: "true"
+            - name: WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT
+              value: "true"
+            - name: WAVES_AUTH_AUTH_SERVICE_URL
+              value: "http://waves-auth:8080"
+            {{- end }}
+            {{- if $svc.dbName }}
+            - name: SPRING_DATASOURCE_URL
+              value: {{ include "waves.pgJdbcUrl" (dict "root" $root "dbName" $svc.dbName) | quote }}
+            - name: SPRING_DATASOURCE_USERNAME
+              value: {{ $svc.dbUser | quote }}
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: {{ include "waves.dbPasswordKey" $name }}
+            {{- end }}
+            {{- if and $svc.usesRedis $redisAuth }}
+            - name: SPRING_DATA_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: REDIS_PASSWORD
+            {{- end }}
+            {{- range $k, $v := $svc.extraEnv }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: {{ $probePath | quote }}
+              port: http
+            periodSeconds: {{ $probeCfg.startup.periodSeconds }}
+            timeoutSeconds: {{ $probeCfg.startup.timeoutSeconds }}
+            failureThreshold: {{ $probeCfg.startup.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: {{ $probePath | quote }}
+              port: http
+            periodSeconds: {{ $probeCfg.readiness.periodSeconds }}
+            timeoutSeconds: {{ $probeCfg.readiness.timeoutSeconds }}
+            failureThreshold: {{ $probeCfg.readiness.failureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: {{ $probePath | quote }}
+              port: http
+            periodSeconds: {{ $probeCfg.liveness.periodSeconds }}
+            timeoutSeconds: {{ $probeCfg.liveness.timeoutSeconds }}
+            failureThreshold: {{ $probeCfg.liveness.failureThreshold }}
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+          {{- if $hasPersistence }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ $svc.persistence.mountPath | quote }}
+          {{- end }}
+      {{- if $hasPersistence }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ printf "%s-data" $name }}
+      {{- end }}
+{{ end }}
+{{ end }}

@@ -1,0 +1,15 @@
+apiVersion: v2
+name: waves
+description: Helm chart for deploying the Waves e-commerce microservices platform on Kubernetes (tuned for k3s amd64).
+type: application
+version: 1.0.0
+appVersion: "v1.0.0"
+home: https://github.com/3mol/waves-projects
+sources:
+  - https://github.com/3mol/waves-projects
+keywords:
+  - waves
+  - microservices
+  - spring-boot
+  - graalvm-native
+  - k3s

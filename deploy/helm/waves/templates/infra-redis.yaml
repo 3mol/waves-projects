@@ -1,0 +1,114 @@
+{{- if .Values.infra.redis.enabled }}
+{{- $redis := .Values.infra.redis -}}
+{{- $sc := include "waves.storageClass" (dict "root" . "storageClassName" $redis.persistence.storageClassName) -}}
+{{- $secretName := include "waves.secretName" . -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: waves-redis
+  labels:
+    {{- include "waves.componentLabels" (dict "root" . "name" "waves-redis" "component" "cache") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+  selector:
+    {{- include "waves.selectorLabels" (dict "root" . "name" "waves-redis") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: waves-redis
+  labels:
+    {{- include "waves.componentLabels" (dict "root" . "name" "waves-redis" "component" "cache") | nindent 4 }}
+spec:
+  serviceName: waves-redis
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "waves.selectorLabels" (dict "root" . "name" "waves-redis") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "waves.componentLabels" (dict "root" . "name" "waves-redis" "component" "cache") | nindent 8 }}
+    spec:
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: redis
+          image: {{ $redis.image | quote }}
+          imagePullPolicy: {{ $redis.pullPolicy | quote }}
+          {{- if $redis.auth.enabled }}
+          command:
+            - sh
+            - -c
+            - 'exec redis-server --appendonly yes --requirepass "$REDIS_PASSWORD"'
+          {{- else }}
+          args:
+            - "--appendonly"
+            - "yes"
+          {{- end }}
+          ports:
+            - name: redis
+              containerPort: 6379
+          env:
+            - name: TZ
+              value: {{ .Values.global.timezone | quote }}
+            {{- if $redis.auth.enabled }}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: REDIS_PASSWORD
+            {{- end }}
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                {{- if $redis.auth.enabled }}
+                - 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -q PONG'
+                {{- else }}
+                - 'redis-cli ping | grep -q PONG'
+                {{- end }}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                {{- if $redis.auth.enabled }}
+                - 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -q PONG'
+                {{- else }}
+                - 'redis-cli ping | grep -q PONG'
+                {{- end }}
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            {{- toYaml $redis.resources | nindent 12 }}
+          volumeMounts:
+            - name: redis-data
+              mountPath: /data
+      {{- if not $redis.persistence.enabled }}
+      volumes:
+        - name: redis-data
+          emptyDir: {}
+      {{- end }}
+  {{- if $redis.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: redis-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if $sc }}
+        storageClassName: {{ $sc | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $redis.persistence.size | quote }}
+  {{- end }}
+{{- end }}

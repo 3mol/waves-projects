@@ -1,0 +1,19 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: waves-chart
+  namespace: waves
+spec:
+  interval: 2m
+  url: oci://ghcr.io/3mol/charts/waves
+  ref:
+    # 自动追踪 1.x 补丁与次版本更新，阻断跨大版本破坏性变更。
+    # 可按需调整为 "~1.0.0"（仅补丁）或 "*"（总是拉取最新正式版）。
+    semver: ">=1.0.0 <2.0.0"
+  # 消费 OCI 格式 Helm Chart 必须指定 layerSelector，确保解压保留 .tgz Chart 内容
+  layerSelector:
+    mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+    operation: copy
+  # 若 GHCR Chart 包为 Private，取消下方注释并提前创建 ghcr-auth Secret
+  # secretRef:
+  #   name: ghcr-auth

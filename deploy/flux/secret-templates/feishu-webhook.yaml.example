@@ -1,0 +1,12 @@
+# 复制并替换占位值，或直接执行命令（推荐，避免密钥落盘入库）：
+#   kubectl create secret generic feishu-webhook \
+#     -n waves \
+#     --from-literal=address='https://open.feishu.cn/open-apis/bot/v2/hook/YOUR-BOT-TOKEN'
+apiVersion: v1
+kind: Secret
+metadata:
+  name: feishu-webhook
+  namespace: waves
+type: Opaque
+stringData:
+  address: "https://open.feishu.cn/open-apis/bot/v2/hook/YOUR-BOT-TOKEN"

@@ -1,0 +1,26 @@
+# 若集群运行的是旧版 Flux（v2.6–v2.9），将 apiVersion 改为 notification.toolkit.fluxcd.io/v1beta3
+# 且将 spec.eventMetadata.summary 改为 spec.summary
+apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Alert
+metadata:
+  name: waves-feishu
+  namespace: waves
+spec:
+  providerRef:
+    name: feishu
+  # info 同时推送升级成功与失败/回滚事件；如只想收告警可改为 error
+  eventSeverity: info
+  eventMetadata:
+    cluster: "k3s"
+    app: "waves"
+    summary: "Waves 自动更新与部署通知"
+  eventSources:
+    - kind: HelmRelease
+      name: waves
+    - kind: OCIRepository
+      name: waves-chart
+  # 过滤过程噪音，保留新版本发现、安装/升级成功、失败与回滚等高信噪比事件
+  exclusionList:
+    - "^reconciliation in progress"
+    - "^Helm (install|upgrade) has started"
+    - "^stored artifact for digest.*no change"

@@ -1,0 +1,13 @@
+# 若集群运行的是旧版 Flux（v2.6–v2.9），将 apiVersion 改为 notification.toolkit.fluxcd.io/v1beta3
+apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Provider
+metadata:
+  name: feishu
+  namespace: waves
+spec:
+  # Flux 原生支持飞书/Lark 群机器人（会渲染为 Lark 交互式卡片）
+  # 注意：该 Provider 仅使用 Secret 中的 address（Webhook URL），不支持飞书「签名校验」，
+  # 飞书机器人安全设置请选择「自定义关键词」（填入 waves）或「IP 白名单」。
+  type: lark
+  secretRef:
+    name: feishu-webhook

@@ -1,0 +1,619 @@
+# Waves Helm Chart 默认配置（面向单机/测试 k3s amd64）
+#
+# 说明：
+# - 默认内置轻量 PostgreSQL 16、Redis 7、Kafka (KRaft) StatefulSet（依赖 k3s 默认 local-path StorageClass）。
+# - 业务服务与中间件 Service 名称固定为 waves-*（与网关路由及 OpenFeign 默认地址对齐），
+#   多环境请通过独立 Namespace 隔离（如 -n waves --create-namespace）。
+# - 切换外部中间件请参考 values-external.yaml。
+
+global:
+  timezone: "Asia/Shanghai"
+  image:
+    registry: "ghcr.io"
+    owner: "3mol"
+    # 留空默认使用 Chart.appVersion（CI 发布时自动写入对应 git tag）
+    tag: ""
+    pullPolicy: "IfNotPresent"
+  # 私有 GHCR 包请提前创建 docker-registry Secret 并填入此处
+  imagePullSecrets: []
+  # 留空使用集群默认 StorageClass（k3s 默认为 local-path）
+  storageClassName: ""
+  logging:
+    structuredFormat: "logstash"
+  shutdown:
+    mode: "graceful"
+    timeoutPerPhase: "20s"
+    terminationGracePeriodSeconds: 30
+  initContainers:
+    enabled: true
+    image: "busybox:1.36"
+    pullPolicy: "IfNotPresent"
+  # v1.0.0 Native 镜像 AOT 构建期未显式开启 probes 分组，统一探测 /actuator/health 以防 404
+  probes:
+    path: "/actuator/health"
+    native:
+      startup:
+        periodSeconds: 3
+        failureThreshold: 20
+        timeoutSeconds: 3
+      readiness:
+        periodSeconds: 10
+        failureThreshold: 3
+        timeoutSeconds: 3
+      liveness:
+        periodSeconds: 15
+        failureThreshold: 3
+        timeoutSeconds: 3
+    jvm:
+      startup:
+        periodSeconds: 5
+        failureThreshold: 30
+        timeoutSeconds: 5
+      readiness:
+        periodSeconds: 10
+        failureThreshold: 3
+        timeoutSeconds: 5
+      liveness:
+        periodSeconds: 15
+        failureThreshold: 3
+        timeoutSeconds: 5
+
+observability:
+  otlp:
+    # k3s 默认不内置 Tempo，关闭导出避免连接拒绝日志刷屏
+    enabled: false
+    endpoint: "http://waves-tempo:4318/v1/traces"
+  prometheusAnnotations:
+    enabled: true
+
+auth:
+  # HTTP NodePort 访问必须为 false；启用 HTTPS Ingress 时可改为 true
+  cookieSecure: false
+
+secrets:
+  # 非空时跳过渲染 Chart 内置 Secret，改为引用集群中已存在的同名 Secret
+  existingSecret: ""
+  # 生产环境务必覆盖为随机 32+ 字节密钥
+  authInternalSecret: "waves-dev-internal-secret-change-in-prod-32bytes"
+  bootstrapPasswords:
+    admin: "Admin@123456"
+    operator: "Operator@123456"
+    viewer: "Viewer@123456"
+  postgresqlAdminPassword: "waves-pwd"
+  redisPassword: ""
+  # 全部 12 个持久化微服务数据库密码（与 db/init/02-create-users.sql 默认值对齐）
+  dbPasswords:
+    waves-auth: "waves_auth_pwd"
+    waves-base: "waves_base_pwd"
+    waves-goods: "waves_goods_pwd"
+    waves-inventory: "waves_inventory_pwd"
+    waves-logistics: "waves_logistics_pwd"
+    waves-transfer: "waves_transfer_pwd"
+    waves-order: "waves_order_pwd"
+    waves-settlement: "waves_settlement_pwd"
+    waves-purchase: "waves_purchase_pwd"
+    waves-order-sync: "waves_order_sync_pwd"
+    waves-stats: "waves_stats_pwd"
+    waves-task: "waves_task_pwd"
+
+infra:
+  postgresql:
+    enabled: true
+    image: "postgres:16-alpine"
+    pullPolicy: "IfNotPresent"
+    adminUser: "waves"
+    adminDatabase: "waves"
+    maxConnections: 300
+    persistence:
+      enabled: true
+      size: "5Gi"
+      storageClassName: ""
+    resources:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "1000m"
+        memory: "1Gi"
+
+  redis:
+    enabled: true
+    image: "redis:7-alpine"
+    pullPolicy: "IfNotPresent"
+    auth:
+      enabled: false
+    persistence:
+      enabled: true
+      size: "1Gi"
+      storageClassName: ""
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "64Mi"
+      limits:
+        cpu: "250m"
+        memory: "256Mi"
+
+  kafka:
+    enabled: true
+    image: "confluentinc/cp-kafka:7.7.0"
+    pullPolicy: "IfNotPresent"
+    clusterId: "MkU3OEVGRkIyMzVERTNGNDk="
+    heapOpts: "-Xms256m -Xmx512m"
+    persistence:
+      enabled: true
+      size: "5Gi"
+      storageClassName: ""
+    resources:
+      requests:
+        cpu: "150m"
+        memory: "384Mi"
+      limits:
+        cpu: "1000m"
+        memory: "1Gi"
+
+# 当对应 infra.*.enabled=false 时生效
+external:
+  postgresql:
+    host: ""
+    port: 5432
+    params: ""
+  redis:
+    host: ""
+    port: 6379
+    authEnabled: false
+  kafka:
+    bootstrapServers: ""
+
+# 13 个后端服务（11 Native + 2 JVM）
+# 注意：waves-task（本地文件）、waves-order-sync（定时拉单）、waves-inventory（渠道库存对账定时任务）
+# 在未引入对象存储与分布式锁前请保持 replicas: 1。
+services:
+  waves-auth:
+    enabled: true
+    runtime: native
+    replicas: 1
+    image:
+      repository: "waves-auth"
+      tag: ""
+    profile: "db"
+    nativeOpts: "-Xmx128m"
+    dbName: "waves_auth"
+    dbUser: "waves_auth_app"
+    usesRedis: true
+    usesKafka: false
+    authEnforce: false
+    waitFor:
+      - postgresql
+      - redis
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "96Mi"
+      limits:
+        cpu: "500m"
+        memory: "256Mi"
+    service:
+      type: "ClusterIP"
+      port: 8080
+      nodePort: null
+    extraEnv: {}
+
+  waves-base:
+    enabled: true
+    runtime: native
+    replicas: 1
+    image:
+      repository: "waves-base"
+      tag: ""
+    profile: "db"
+    nativeOpts: "-Xmx128m"
+    dbName: "waves_base"
+    dbUser: "waves_base_app"
+    usesRedis: false
+    usesKafka: false
+    authEnforce: true
+    waitFor:
+      - postgresql
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "96Mi"
+      limits:
+        cpu: "500m"
+        memory: "256Mi"
+    service:
+      type: "ClusterIP"
+      port: 8080
+      nodePort: null
+    extraEnv: {}
+
+  waves-goods:
+    enabled: true
+    runtime: native
+    replicas: 1
+    image:
+      repository: "waves-goods"
+      tag: ""
+    profile: "db"
+    nativeOpts: "-Xmx128m"
+    dbName: "waves_goods"
+    dbUser: "waves_goods_app"
+    usesRedis: false
+    usesKafka: true
+    authEnforce: true
+    waitFor:
+      - postgresql
+      - kafka
+      - waves-base
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "96Mi"
+      limits:
+        cpu: "500m"
+        memory: "256Mi"
+    service:
+      type: "ClusterIP"
+      port: 8080
+      nodePort: null
+    extraEnv:
+      WAVES_BASE_VALIDATION_ENABLED: "true"
+
+  waves-inventory:
+    enabled: true
+    runtime: native
+    replicas: 1
+    image:
+      repository: "waves-inventory"
+      tag: ""
+    profile: "db"
+    nativeOpts: "-Xmx160m"
+    dbName: "waves_inventory"
+    dbUser: "waves_inventory_app"
+    usesRedis: false
+    usesKafka: true
+    authEnforce: true
+    waitFor:
+      - postgresql
+      - kafka
+      - waves-base
+      - waves-goods
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "128Mi"
+      limits:
+        cpu: "500m"
+        memory: "320Mi"
+    service:
+      type: "ClusterIP"
+      port: 8080
+      nodePort: null
+    extraEnv:
+      WAVES_BASE_VALIDATION_ENABLED: "true"
+
+  waves-logistics:
+    enabled: true
+    runtime: native
+    replicas: 1
+    image:
+      repository: "waves-logistics"
+      tag: ""
+    profile: "db"
+    nativeOpts: "-Xmx128m"
+    dbName: "waves_logistics"
+    dbUser: "waves_logistics_app"
+    usesRedis: false
+    usesKafka: true
+    authEnforce: true
+    waitFor:
+      - postgresql
+      - kafka
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "96Mi"
+      limits:
+        cpu: "500m"
+        memory: "256Mi"
+    service:
+      type: "ClusterIP"
+      port: 8080
+      nodePort: null
+    extraEnv: {}
+
+  waves-transfer:
+    enabled: true
+    runtime: native
+    replicas: 1
+    image:
+      repository: "waves-transfer"
+      tag: ""
+    profile: "db"
+    nativeOpts: "-Xmx128m"
+    dbName: "waves_transfer"
+    dbUser: "waves_transfer_app"
+    usesRedis: false
+    usesKafka: true
+    authEnforce: true
+    waitFor:
+      - postgresql
+      - kafka
+      - waves-inventory
+      - waves-logistics
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "96Mi"
+      limits:
+        cpu: "500m"
+        memory: "256Mi"
+    service:
+      type: "ClusterIP"
+      port: 8080
+      nodePort: null
+    extraEnv: {}
+
+  waves-order:
+    enabled: true
+    runtime: native
+    replicas: 1
+    image:
+      repository: "waves-order"
+      tag: ""
+    profile: "db"
+    nativeOpts: "-Xmx128m"
+    dbName: "waves_order"
+    dbUser: "waves_order_app"
+    usesRedis: false
+    usesKafka: true
+    authEnforce: true
+    waitFor:
+      - postgresql
+      - kafka
+      - waves-goods
+      - waves-inventory
+      - waves-logistics
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "96Mi"
+      limits:
+        cpu: "500m"
+        memory: "256Mi"
+    service:
+      type: "ClusterIP"
+      port: 8080
+      nodePort: null
+    extraEnv: {}
+
+  waves-settlement:
+    enabled: true
+    runtime: native
+    replicas: 1
+    image:
+      repository: "waves-settlement"
+      tag: ""
+    profile: "db"
+    nativeOpts: "-Xmx128m"
+    dbName: "waves_settlement"
+    dbUser: "waves_settlement_app"
+    usesRedis: false
+    usesKafka: true
+    authEnforce: true
+    waitFor:
+      - postgresql
+      - kafka
+      - waves-base
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "96Mi"
+      limits:
+        cpu: "500m"
+        memory: "256Mi"
+    service:
+      type: "ClusterIP"
+      port: 8080
+      nodePort: null
+    extraEnv:
+      WAVES_BASE_VALIDATION_ENABLED: "true"
+
+  waves-purchase:
+    enabled: true
+    runtime: native
+    replicas: 1
+    image:
+      repository: "waves-purchase"
+      tag: ""
+    profile: "db"
+    nativeOpts: "-Xmx128m"
+    dbName: "waves_purchase"
+    dbUser: "waves_purchase_app"
+    usesRedis: false
+    usesKafka: true
+    authEnforce: true
+    waitFor:
+      - postgresql
+      - kafka
+      - waves-base
+      - waves-goods
+      - waves-inventory
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "96Mi"
+      limits:
+        cpu: "500m"
+        memory: "256Mi"
+    service:
+      type: "ClusterIP"
+      port: 8080
+      nodePort: null
+    extraEnv:
+      WAVES_BASE_VALIDATION_ENABLED: "true"
+
+  waves-order-sync:
+    enabled: true
+    runtime: native
+    replicas: 1
+    image:
+      repository: "waves-order-sync"
+      tag: ""
+    profile: "db"
+    nativeOpts: "-Xmx128m"
+    dbName: "waves_order_sync"
+    dbUser: "waves_order_sync_app"
+    usesRedis: false
+    usesKafka: true
+    authEnforce: true
+    waitFor:
+      - postgresql
+      - kafka
+      - waves-goods
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "96Mi"
+      limits:
+        cpu: "500m"
+        memory: "256Mi"
+    service:
+      type: "ClusterIP"
+      port: 8080
+      nodePort: null
+    extraEnv:
+      WAVES_SYNC_MOCK_ENABLED: "false"
+      WAVES_SYNC_MOCK_BATCH_SIZE: "1"
+      WAVES_SYNC_MOCK_INTERVAL_MS: "5000"
+      WAVES_SYNC_INVENTORY_REPORT_MOCK_ENABLED: "true"
+      WAVES_SYNC_MEDUSA_ENABLED: "false"
+
+  waves-stats:
+    enabled: true
+    runtime: native
+    replicas: 1
+    image:
+      repository: "waves-stats"
+      tag: ""
+    profile: "db"
+    nativeOpts: "-Xmx128m"
+    dbName: "waves_stats"
+    dbUser: "waves_stats_app"
+    usesRedis: true
+    usesKafka: true
+    authEnforce: true
+    waitFor:
+      - postgresql
+      - kafka
+      - redis
+    resources:
+      requests:
+        cpu: "50m"
+        memory: "96Mi"
+      limits:
+        cpu: "500m"
+        memory: "256Mi"
+    service:
+      type: "ClusterIP"
+      port: 8080
+      nodePort: null
+    extraEnv: {}
+
+  waves-task:
+    enabled: true
+    runtime: jvm
+    replicas: 1
+    strategyType: "Recreate"
+    image:
+      repository: "waves-task"
+      tag: ""
+    profile: "db"
+    javaOpts: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -Duser.timezone=Asia/Shanghai"
+    dbName: "waves_task"
+    dbUser: "waves_task_app"
+    usesRedis: false
+    usesKafka: false
+    authEnforce: true
+    waitFor:
+      - postgresql
+      - waves-goods
+    persistence:
+      enabled: true
+      size: "1Gi"
+      storageClassName: ""
+      mountPath: "/app/data"
+    resources:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "1000m"
+        memory: "512Mi"
+    service:
+      type: "ClusterIP"
+      port: 8080
+      nodePort: null
+    extraEnv:
+      WAVES_TASK_SAVE_INVOKER_BASE_URL: "http://waves-gateway:8080"
+      WAVES_TASK_STORAGE_LOCAL_DIR: "/app/data/task-files"
+
+  waves-gateway:
+    enabled: true
+    runtime: jvm
+    replicas: 1
+    image:
+      repository: "waves-gateway"
+      tag: ""
+    profile: "docker"
+    javaOpts: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -Duser.timezone=Asia/Shanghai"
+    dbName: ""
+    dbUser: ""
+    usesRedis: true
+    usesKafka: false
+    authEnforce: false
+    waitFor:
+      - redis
+      - waves-auth
+    resources:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "1000m"
+        memory: "512Mi"
+    service:
+      # 如需直连 API 网关，可改为 NodePort 并指定 nodePort
+      type: "ClusterIP"
+      port: 8080
+      nodePort: null
+    extraEnv: {}
+
+frontend:
+  enabled: true
+  replicas: 1
+  image:
+    repository: "waves-frontend"
+    tag: ""
+  service:
+    type: "NodePort"
+    port: 80
+    nodePort: 30080
+  waitForGateway: true
+  clientMaxBodySize: "50m"
+  resources:
+    requests:
+      cpu: "20m"
+      memory: "32Mi"
+    limits:
+      cpu: "200m"
+      memory: "128Mi"
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: "waves.local"
+  tls: []
