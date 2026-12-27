@@ -1,6 +1,9 @@
 package cc.miaooo.waves.ordersync.report
 
 import cc.miaooo.waves.common.enum.SalesPlatform
+import cc.miaooo.waves.ordersync.spi.InventoryPushReceipt
+import cc.miaooo.waves.ordersync.spi.PlatformInventoryPusher
+import cc.miaooo.waves.ordersync.spi.PushInventoryCommand
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -22,7 +25,7 @@ data class MockPlatformStockEntry(
 class MockInventoryReporter(
     private val properties: MockInventoryReportProperties,
     private val clock: Clock = Clock.systemDefaultZone(),
-) : InventoryReporter {
+) : PlatformInventoryPusher {
 
     @Autowired
     constructor(properties: MockInventoryReportProperties) : this(properties, Clock.systemDefaultZone())
@@ -37,11 +40,11 @@ class MockInventoryReporter(
     override val adapterName: String = "MockInventoryReporter"
 
     /**
-     * Mock 上报适配器在开启后作为通用平台兜底：无真实平台适配器启用时接管全部平台。
+     * Mock 上报适配器在开启后作为通用平台兜底：无真实平台适配器启用时接管全部平台/店铺。
      */
-    override fun supports(platform: SalesPlatform): Boolean = enabled
+    override fun supports(platform: SalesPlatform, shopCode: String): Boolean = enabled
 
-    override fun report(command: InventoryReportCommand): InventoryReportReceipt {
+    override fun pushInventory(command: PushInventoryCommand): InventoryPushReceipt {
         val normShop = command.shopCode.trim().uppercase()
         val normPlatformSku = command.platformSku.trim()
         val compositeKey = "$normShop:$normPlatformSku"
@@ -68,7 +71,7 @@ class MockInventoryReporter(
             externalRequestId = externalRequestId,
             updatedAt = now,
         )
-        return InventoryReportReceipt(
+        return InventoryPushReceipt(
             adapterName = adapterName,
             externalRequestId = externalRequestId,
             message = "Mock 平台已应用可售数量 ${command.sellableQty}（v${command.reportVersion}）",

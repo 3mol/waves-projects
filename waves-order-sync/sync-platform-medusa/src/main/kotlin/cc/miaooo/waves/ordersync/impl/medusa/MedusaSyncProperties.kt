@@ -3,6 +3,11 @@ package cc.miaooo.waves.ordersync.impl.medusa
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.stereotype.Component
 
+enum class MedusaInventoryMode {
+    DIRECT_STOCKED,
+    ALIGN_AVAILABLE,
+}
+
 @Component
 @ConfigurationProperties(prefix = "waves.sync.medusa")
 class MedusaSyncProperties {
@@ -16,6 +21,8 @@ class MedusaSyncProperties {
     var productSyncEnabled: Boolean = true
     var productIntervalMs: Long = 60_000L
     var productInitialDelayMs: Long = 10_000L
+    var inventoryPushEnabled: Boolean = true
+    var inventoryMode: MedusaInventoryMode = MedusaInventoryMode.DIRECT_STOCKED
     var locationId: String = ""
     var pageSize: Int = 50
     var maxPagesPerTick: Int = 10
