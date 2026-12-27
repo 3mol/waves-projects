@@ -238,11 +238,24 @@ jobs:
           push_image waves-task waves-task/Dockerfile .
           push_image waves-frontend waves-frontend/Dockerfile waves-frontend
 
+  sync-acr:
+    name: Sync Waves Images to ACR (optional)
+    needs:
+      - release-native
+      - release-jvm-and-frontend
+    uses: ./.github/workflows/sync-images-acr.yml
+    with:
+      tag: ${{ github.event_name == 'workflow_dispatch' && (inputs.tag || 'manual') || github.ref_name }}
+      sync_latest: true
+      skip_if_unconfigured: true
+    secrets: inherit
+
   release-helm-chart:
     name: Helm Chart (GHCR OCI)
     needs:
       - release-native
       - release-jvm-and-frontend
+      - sync-acr
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
