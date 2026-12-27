@@ -4,9 +4,14 @@ import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.event.DomainEvent
 import cc.miaooo.waves.common.enum.SalesOrderAbnormalReason
+import cc.miaooo.waves.common.event.HandedOverItemPayload
 import cc.miaooo.waves.common.event.PlatformOrderReceived
 import cc.miaooo.waves.common.event.PlatformProductSynced
+import cc.miaooo.waves.common.event.SalesOrderCancelled
+import cc.miaooo.waves.common.event.SalesOrderCancelledPayload
 import cc.miaooo.waves.common.event.SalesOrderSkuMissing
+import cc.miaooo.waves.common.event.SalesPackageHandedOver
+import cc.miaooo.waves.common.event.SalesPackageHandedOverPayload
 import cc.miaooo.waves.common.event.PurchaseCostAdjusted
 import cc.miaooo.waves.common.event.TransferOrderConfirmed
 import org.assertj.core.api.Assertions.assertThat
@@ -34,7 +39,12 @@ class WavesCommonRuntimeHintsTest {
             DomainEvent::class.java,
             PlatformOrderReceived::class.java,
             PlatformProductSynced::class.java,
+            SalesOrderCancelled::class.java,
+            SalesOrderCancelledPayload::class.java,
             SalesOrderSkuMissing::class.java,
+            SalesPackageHandedOver::class.java,
+            SalesPackageHandedOverPayload::class.java,
+            HandedOverItemPayload::class.java,
             SalesOrderAbnormalReason::class.java,
             TransferOrderConfirmed::class.java,
             PurchaseCostAdjusted::class.java,

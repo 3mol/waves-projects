@@ -209,5 +209,7 @@ class BusinessException(
         // order-sync 渠道集成中枢域
         const val SYNC_DOCUMENT_NOT_FOUND = 9401
         const val SYNC_ADAPTER_NOT_FOUND = 9402
+        const val SYNC_WRITEBACK_NOT_FOUND = 9403
+        const val SYNC_WRITEBACK_STATUS_INVALID = 9404
     }
 }

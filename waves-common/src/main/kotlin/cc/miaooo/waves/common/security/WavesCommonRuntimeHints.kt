@@ -6,6 +6,7 @@ import cc.miaooo.waves.common.enum.SalesOrderAbnormalReason
 import cc.miaooo.waves.common.event.DomainEvent
 import cc.miaooo.waves.common.event.GoodsListingChanged
 import cc.miaooo.waves.common.event.GoodsListingChangedPayload
+import cc.miaooo.waves.common.event.HandedOverItemPayload
 import cc.miaooo.waves.common.event.InventoryAvailableChanged
 import cc.miaooo.waves.common.event.InventoryAvailableChangedPayload
 import cc.miaooo.waves.common.event.InventoryCostChanged
@@ -19,9 +20,13 @@ import cc.miaooo.waves.common.event.PurchaseCostAdjusted
 import cc.miaooo.waves.common.event.PurchaseCostAdjustedPayload
 import cc.miaooo.waves.common.event.PurchaseInboundSettlementRequested
 import cc.miaooo.waves.common.event.PurchaseReturnSettlementRequested
+import cc.miaooo.waves.common.event.SalesOrderCancelled
+import cc.miaooo.waves.common.event.SalesOrderCancelledPayload
 import cc.miaooo.waves.common.event.SalesOrderReceivableRequested
 import cc.miaooo.waves.common.event.SalesOrderSkuMissing
 import cc.miaooo.waves.common.event.SalesOrderSkuMissingPayload
+import cc.miaooo.waves.common.event.SalesPackageHandedOver
+import cc.miaooo.waves.common.event.SalesPackageHandedOverPayload
 import cc.miaooo.waves.common.event.SellableInventoryReportRequested
 import cc.miaooo.waves.common.event.SellableInventoryReportRequestedPayload
 import cc.miaooo.waves.common.event.SettlementAdjustmentRequested
@@ -97,9 +102,14 @@ class WavesCommonRuntimeHints : RuntimeHintsRegistrar {
             PurchaseInboundSettlementRequested::class.java,
             PurchaseReturnSettlementRequested::class.java,
             SalesOrderAbnormalReason::class.java,
+            SalesOrderCancelled::class.java,
+            SalesOrderCancelledPayload::class.java,
             SalesOrderReceivableRequested::class.java,
             SalesOrderSkuMissing::class.java,
             SalesOrderSkuMissingPayload::class.java,
+            SalesPackageHandedOver::class.java,
+            SalesPackageHandedOverPayload::class.java,
+            HandedOverItemPayload::class.java,
             SellableInventoryReportRequested::class.java,
             SellableInventoryReportRequestedPayload::class.java,
             SettlementAdjustmentRequested::class.java,

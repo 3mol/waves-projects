@@ -23,6 +23,9 @@ class MedusaSyncProperties {
     var productInitialDelayMs: Long = 10_000L
     var inventoryPushEnabled: Boolean = true
     var inventoryMode: MedusaInventoryMode = MedusaInventoryMode.DIRECT_STOCKED
+    var trackingPushEnabled: Boolean = true
+    var trackingUrlTemplate: String = ""
+    var cancelPushEnabled: Boolean = true
     var locationId: String = ""
     var pageSize: Int = 50
     var maxPagesPerTick: Int = 10
