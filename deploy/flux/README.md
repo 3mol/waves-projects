@@ -36,7 +36,9 @@ flux install --components=source-controller,helm-controller,notification-control
 flux check
 ```
 
-> **版本提示**：本目录使用 Flux v2.10+ 正式 GA 的 `notification.toolkit.fluxcd.io/v1`。若集群安装的是旧版 Flux（v2.6–v2.9），请将 [notification-provider.yaml](./notification-provider.yaml) 与 [notification-alert.yaml](./notification-alert.yaml) 的 `apiVersion` 改为 `notification.toolkit.fluxcd.io/v1beta3`，并将 `Alert.spec.eventMetadata.summary` 改为 `Alert.spec.summary`。
+> **版本提示**：
+> - 本目录使用 Flux v2.10+ 正式 GA 的 `notification.toolkit.fluxcd.io/v1`。若集群运行的是 Flux v2.6–v2.9，请将 [notification-provider.yaml](./notification-provider.yaml) 与 [notification-alert.yaml](./notification-alert.yaml) 的 `apiVersion` 改为 `notification.toolkit.fluxcd.io/v1beta3`，并将 `Alert.spec.eventMetadata.summary` 改为 `Alert.spec.summary`。
+> - 若集群为较老的 **Kubernetes `v1.28`**（如旧版 kubeadm），请固定安装 **Flux `v2.3.0`**（`curl -s https://fluxcd.io/install.sh | sudo FLUX_VERSION=2.3.0 bash` 与 `flux install --version=v2.3.0 ...`），并额外将 [ocirepository.yaml](./ocirepository.yaml) 的 `apiVersion` 改为 `source.toolkit.fluxcd.io/v1beta2`、`Provider`/`Alert` 改为 `notification.toolkit.fluxcd.io/v1beta3`（`Alert.spec.summary`）。
 
 ### 2. 创建飞书群自定义机器人
 
