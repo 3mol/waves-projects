@@ -2,6 +2,7 @@ package cc.miaooo.waves.common.security
 
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
+import cc.miaooo.waves.common.enum.SalesOrderAbnormalReason
 import cc.miaooo.waves.common.event.DomainEvent
 import cc.miaooo.waves.common.event.GoodsListingChanged
 import cc.miaooo.waves.common.event.GoodsListingChangedPayload
@@ -12,11 +13,15 @@ import cc.miaooo.waves.common.event.InventoryCostChangedPayload
 import cc.miaooo.waves.common.event.PlatformOrderItemPayload
 import cc.miaooo.waves.common.event.PlatformOrderPayload
 import cc.miaooo.waves.common.event.PlatformOrderReceived
+import cc.miaooo.waves.common.event.PlatformProductSynced
+import cc.miaooo.waves.common.event.PlatformProductSyncedPayload
 import cc.miaooo.waves.common.event.PurchaseCostAdjusted
 import cc.miaooo.waves.common.event.PurchaseCostAdjustedPayload
 import cc.miaooo.waves.common.event.PurchaseInboundSettlementRequested
 import cc.miaooo.waves.common.event.PurchaseReturnSettlementRequested
 import cc.miaooo.waves.common.event.SalesOrderReceivableRequested
+import cc.miaooo.waves.common.event.SalesOrderSkuMissing
+import cc.miaooo.waves.common.event.SalesOrderSkuMissingPayload
 import cc.miaooo.waves.common.event.SellableInventoryReportRequested
 import cc.miaooo.waves.common.event.SellableInventoryReportRequestedPayload
 import cc.miaooo.waves.common.event.SettlementAdjustmentRequested
@@ -85,11 +90,16 @@ class WavesCommonRuntimeHints : RuntimeHintsRegistrar {
             PlatformOrderReceived::class.java,
             PlatformOrderPayload::class.java,
             PlatformOrderItemPayload::class.java,
+            PlatformProductSynced::class.java,
+            PlatformProductSyncedPayload::class.java,
             PurchaseCostAdjusted::class.java,
             PurchaseCostAdjustedPayload::class.java,
             PurchaseInboundSettlementRequested::class.java,
             PurchaseReturnSettlementRequested::class.java,
+            SalesOrderAbnormalReason::class.java,
             SalesOrderReceivableRequested::class.java,
+            SalesOrderSkuMissing::class.java,
+            SalesOrderSkuMissingPayload::class.java,
             SellableInventoryReportRequested::class.java,
             SellableInventoryReportRequestedPayload::class.java,
             SettlementAdjustmentRequested::class.java,

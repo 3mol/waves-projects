@@ -1,5 +1,6 @@
 package cc.miaooo.waves.order.dto
 
+import cc.miaooo.waves.common.enum.SalesOrderAbnormalReason
 import cc.miaooo.waves.common.enum.SalesOrderStatus
 import cc.miaooo.waves.common.enum.SalesPlatform
 import jakarta.validation.Valid
@@ -44,6 +45,8 @@ data class SalesOrderResponse(
     val shopCode: String,
     val salesPlatform: SalesPlatform,
     val status: SalesOrderStatus,
+    val abnormalReason: SalesOrderAbnormalReason? = null,
+    val abnormalDetail: String? = null,
     val totalAmount: BigDecimal,
     val items: List<SalesOrderItemResponse>
 )

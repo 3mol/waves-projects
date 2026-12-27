@@ -1,6 +1,7 @@
 package cc.miaooo.waves.order.entity
 
 import cc.miaooo.waves.common.entity.BaseEntity
+import cc.miaooo.waves.common.enum.SalesOrderAbnormalReason
 import cc.miaooo.waves.common.enum.SalesOrderStatus
 import cc.miaooo.waves.common.enum.SalesPlatform
 import jakarta.persistence.CascadeType
@@ -43,6 +44,13 @@ class SalesOrder : BaseEntity() {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 32)
     var status: SalesOrderStatus = SalesOrderStatus.PENDING
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "abnormal_reason", length = 64)
+    var abnormalReason: SalesOrderAbnormalReason? = null
+
+    @Column(name = "abnormal_detail", columnDefinition = "TEXT")
+    var abnormalDetail: String? = null
 
     @Column(name = "total_amount", nullable = false, precision = 18, scale = 4)
     var totalAmount: BigDecimal = BigDecimal.ZERO

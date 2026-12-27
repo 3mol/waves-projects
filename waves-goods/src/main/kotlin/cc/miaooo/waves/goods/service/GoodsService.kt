@@ -8,6 +8,7 @@ import cc.miaooo.waves.common.event.DomainEvent
 import cc.miaooo.waves.common.event.EventPublisher
 import cc.miaooo.waves.common.event.GoodsListingChanged
 import cc.miaooo.waves.common.event.GoodsListingChangedPayload
+import cc.miaooo.waves.common.event.PlatformProductSyncedPayload
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.AttributeRequest
 import cc.miaooo.waves.goods.dto.AttributeTripleResponse
@@ -246,6 +247,59 @@ class GoodsService @Autowired constructor(
         goods.shopCode = targetShopCode
         val saved = goodsRepository.save(goods)
         publishListingChanged(saved, previousRelatedSkuCode = null, changeType = GoodsListingChangeType.SHOP_BOUND)
+        return toResponse(saved)
+    }
+
+    /**
+     * 消费 `PlatformProductSynced` 幂等 Upsert 平台商品刊登：
+     * - 更新已有刊登时仅同步名称、外部 ID 与外部下架联动，**绝不覆写运营已绑定的 `relatedSkuCode`**；
+     * - 新增刊登时仅在 `autoBindSku=true` 且内部存在同码 SKU 时自动绑定并按外部状态上架，
+     *   否则以 `DRAFT` 落库，严守 `GOODS_ON_SALE_REQUIRES_SKU`。
+     */
+    fun upsertFromPlatformProduct(
+        payload: PlatformProductSyncedPayload,
+        autoBindSku: Boolean = false,
+    ): GoodsResponse {
+        val shopCode = payload.shopCode.trim().uppercase()
+        val platformSku = payload.platformSku.trim()
+        val salesPlatform = payload.salesPlatform.name
+        val displayName = listOfNotNull(
+            payload.title.trim().takeIf { it.isNotEmpty() },
+            payload.variantTitle?.trim()?.takeIf { it.isNotEmpty() },
+        ).joinToString(" - ").ifEmpty { platformSku }
+        val extStatus = payload.externalStatus.trim().lowercase()
+        val externalActive = extStatus in setOf("published", "on_sale", "active")
+
+        val existing = goodsRepository.findByShopCodeAndPlatformSku(shopCode, platformSku)
+        if (existing != null) {
+            existing.name = displayName
+            existing.salesId = payload.externalProductId.trim().ifEmpty { existing.salesId }
+            val previousStatus = existing.salesStatus
+            if (!externalActive && previousStatus == SalesStatus.ON_SALE) {
+                existing.salesStatus = SalesStatus.OFF_SALE
+            }
+            val saved = goodsRepository.save(existing)
+            if (previousStatus != saved.salesStatus) {
+                publishListingChanged(saved, previousRelatedSkuCode = null, changeType = GoodsListingChangeType.STATUS_CHANGED)
+            }
+            return toResponse(saved)
+        }
+
+        val matchedSku = if (autoBindSku) skuService.findBySkuCode(platformSku)?.skuCode else null
+        val targetStatus = if (matchedSku != null && externalActive) SalesStatus.ON_SALE else SalesStatus.DRAFT
+        val goods = Goods().apply {
+            this.shopCode = shopCode
+            this.platformSku = platformSku
+            this.relatedSkuCode = matchedSku
+            this.salesId = payload.externalProductId.trim().ifEmpty { platformSku }
+            this.name = displayName
+            this.salesStatus = targetStatus
+            this.salesPlatform = salesPlatform
+        }
+        val saved = goodsRepository.save(goods)
+        if (saved.salesStatus == SalesStatus.ON_SALE || !saved.relatedSkuCode.isNullOrBlank()) {
+            publishListingChanged(saved, previousRelatedSkuCode = null, changeType = GoodsListingChangeType.CREATED)
+        }
         return toResponse(saved)
     }
 

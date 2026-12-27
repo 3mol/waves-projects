@@ -125,4 +125,38 @@ class MedusaAdminClientTest {
         val client = RestClientMedusaAdminClient(props("sk_ctor"))
         assertThat(client).isNotNull
     }
+
+    @Test
+    fun `listOrdersRaw listProductsRaw and listProductsBySkusRaw preserve raw json and exact sku match`() {
+        val builder = RestClient.builder().baseUrl("http://localhost:9000")
+        val server = MockRestServiceServer.bindTo(builder).build()
+        val client = RestClientMedusaAdminClient(builder.build(), props("sk_raw"))
+
+        val ordersBody = """{"orders":[{"id":"order_r1","display_id":7,"status":"pending","extra_field":"keep_me"}]}"""
+        val productsBody = """{"products":[{"id":"prod_1","title":"Tee","variants":[{"id":"v1","sku":"TEE-S"}]},{"id":"prod_2","title":"Other","variants":[{"id":"v2","sku":"TEE-XL"}]}]}"""
+
+        server.expect(requestTo(containsString("/admin/orders?")))
+            .andExpect(method(HttpMethod.GET))
+            .andRespond(withSuccess(ordersBody, MediaType.APPLICATION_JSON))
+        server.expect(requestTo(containsString("/admin/products?")))
+            .andExpect(requestTo(containsString("updated_at%5Bgte%5D=2026-12-26T02:00:00Z")))
+            .andRespond(withSuccess(productsBody, MediaType.APPLICATION_JSON))
+        server.expect(requestTo(containsString("/admin/products?")))
+            .andExpect(requestTo(containsString("q=TEE-S")))
+            .andRespond(withSuccess(productsBody, MediaType.APPLICATION_JSON))
+
+        val rawOrders = client.listOrdersRaw(null, 10, 0)
+        assertThat(rawOrders).hasSize(1)
+        assertThat(rawOrders.single()).contains("extra_field").contains("keep_me")
+
+        val rawProducts = client.listProductsRaw(Instant.parse("2026-12-26T02:00:00Z"), 10, 0)
+        assertThat(rawProducts).hasSize(2)
+
+        val matched = client.listProductsBySkusRaw(setOf("TEE-S"))
+        assertThat(matched).hasSize(1)
+        assertThat(matched.single()).contains("prod_1")
+        assertThat(client.listProductsBySkusRaw(emptySet())).isEmpty()
+
+        server.verify()
+    }
 }

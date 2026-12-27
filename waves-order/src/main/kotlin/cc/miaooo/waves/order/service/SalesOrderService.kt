@@ -5,6 +5,7 @@ import cc.miaooo.waves.common.dto.StatusStatsResponse
 import cc.miaooo.waves.common.dto.toResponse
 import cc.miaooo.waves.common.dto.unwrapOrThrow
 import cc.miaooo.waves.common.enum.CounterpartyType
+import cc.miaooo.waves.common.enum.SalesOrderAbnormalReason
 import cc.miaooo.waves.common.enum.SalesOrderStatus
 import cc.miaooo.waves.common.enum.SalesPlatform
 import cc.miaooo.waves.common.enum.SalesStatus
@@ -12,6 +13,8 @@ import cc.miaooo.waves.common.enum.SettlementDirection
 import cc.miaooo.waves.common.enum.SettlementSourceType
 import cc.miaooo.waves.common.event.EventPublisher
 import cc.miaooo.waves.common.event.SalesOrderReceivableRequested
+import cc.miaooo.waves.common.event.SalesOrderSkuMissing
+import cc.miaooo.waves.common.event.SalesOrderSkuMissingPayload
 import cc.miaooo.waves.common.event.SettlementItemPayload
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.client.GoodsFeignClient
@@ -109,7 +112,179 @@ class SalesOrderService protected constructor(
     fun createIfAbsent(request: CreateSalesOrderRequest): SalesOrderResponse {
         // 快路径：绝大多数重投递在此返回，不再触发 Feign 校验
         findByCode(request.salesOrderCode)?.let { return toResponse(it) }
-        return toResponse(salesOrderRepository.saveIfAbsent(buildOrder(request)))
+        val normalizedShopCode = request.shopCode.trim().uppercase()
+        val resolution = resolvePlatformSkusLenient(
+            shopCode = normalizedShopCode,
+            platformSkus = request.items.map { it.platformSku }.toSet(),
+            salesPlatform = request.salesPlatform,
+        )
+        val hasMissing = resolution.missingSkus.isNotEmpty()
+        val order = SalesOrder().apply {
+            salesOrderCode = request.salesOrderCode
+            platformOrderNo = request.platformOrderNo
+            shopCode = normalizedShopCode
+            salesPlatform = request.salesPlatform
+            status = if (hasMissing) SalesOrderStatus.ABNORMAL else SalesOrderStatus.PENDING
+            abnormalReason = if (hasMissing) SalesOrderAbnormalReason.SKU_UNMATCHED else null
+            abnormalDetail = if (hasMissing) {
+                "未匹配平台SKU: ${resolution.missingSkus.sorted().joinToString(", ")}"
+            } else {
+                null
+            }
+            items = request.items.map {
+                SalesOrderItem(
+                    platformSku = it.platformSku,
+                    productSku = resolution.resolved[it.platformSku] ?: "",
+                    quantity = it.quantity,
+                    unitPrice = it.unitPrice,
+                )
+            }.toMutableList()
+            totalAmount = request.items.fold(BigDecimal.ZERO) { acc, i ->
+                acc + i.unitPrice.multiply(BigDecimal(i.quantity))
+            }
+        }
+        val saved = salesOrderRepository.saveIfAbsent(order)
+        if (saved === order && hasMissing) {
+            publishSkuMissing(saved, resolution.missingSkus.sorted())
+        }
+        return toResponse(saved)
+    }
+
+    /**
+     * 消费 `GoodsListingChanged`（ON_SALE 且已关联 `relatedSkuCode`），
+     * 批量回填本店 `ABNORMAL(SKU_UNMATCHED)` 订单并整单补齐后自动转正为 `PENDING`。
+     */
+    fun handleGoodsListingAvailable(
+        shopCode: String,
+        platformSku: String,
+        relatedSkuCode: String,
+    ): Int {
+        val normalizedShop = shopCode.trim().uppercase()
+        val normalizedPlatformSku = platformSku.trim()
+        val normalizedProductSku = relatedSkuCode.trim()
+        if (normalizedShop.isEmpty() || normalizedPlatformSku.isEmpty() || normalizedProductSku.isEmpty()) {
+            return 0
+        }
+        val abnormalOrders = salesOrderRepository.findByShopCodeAndStatus(normalizedShop, SalesOrderStatus.ABNORMAL)
+            .filter { it.abnormalReason == SalesOrderAbnormalReason.SKU_UNMATCHED }
+        var unlockedCount = 0
+        for (order in abnormalOrders) {
+            var changed = false
+            for (item in order.items) {
+                if (item.platformSku == normalizedPlatformSku && item.productSku.isBlank()) {
+                    item.productSku = normalizedProductSku
+                    changed = true
+                }
+            }
+            if (!changed) continue
+            val remainingMissing = order.items.filter { it.productSku.isBlank() }.map { it.platformSku }.distinct().sorted()
+            if (remainingMissing.isEmpty()) {
+                order.status = SalesOrderStatus.PENDING
+                order.abnormalReason = null
+                order.abnormalDetail = null
+                unlockedCount++
+            } else {
+                order.abnormalDetail = "未匹配平台SKU: ${remainingMissing.joinToString(", ")}"
+            }
+            salesOrderRepository.save(order)
+        }
+        return unlockedCount
+    }
+
+    /**
+     * 手工兜底：重新向 goods 服务校验 `ABNORMAL(SKU_UNMATCHED)` 订单商品并尝试转正为 `PENDING`。
+     */
+    fun retryMatch(code: String): SalesOrderResponse {
+        val order = findByCode(code)
+            ?: throw BusinessException(BusinessException.SALES_ORDER_NOT_FOUND, "销售订单不存在: $code")
+        if (order.status != SalesOrderStatus.ABNORMAL) {
+            throw BusinessException(
+                BusinessException.SALES_ORDER_STATUS_INVALID,
+                "仅ABNORMAL状态订单可重新匹配商品，当前状态: ${order.status}",
+            )
+        }
+        val missingInput = order.items.filter { it.productSku.isBlank() }.map { it.platformSku }.toSet()
+        val resolution = resolvePlatformSkusLenient(order.shopCode, missingInput, order.salesPlatform)
+        for (item in order.items) {
+            if (item.productSku.isBlank()) {
+                resolution.resolved[item.platformSku]?.let { item.productSku = it }
+            }
+        }
+        val remaining = order.items.filter { it.productSku.isBlank() }.map { it.platformSku }.distinct().sorted()
+        if (remaining.isEmpty()) {
+            order.status = SalesOrderStatus.PENDING
+            order.abnormalReason = null
+            order.abnormalDetail = null
+        } else {
+            order.abnormalReason = SalesOrderAbnormalReason.SKU_UNMATCHED
+            order.abnormalDetail = "未匹配平台SKU: ${remaining.joinToString(", ")}"
+        }
+        return toResponse(salesOrderRepository.save(order))
+    }
+
+    private data class SkuResolution(
+        val resolved: Map<String, String>,
+        val missingSkus: Set<String>,
+    )
+
+    private fun resolvePlatformSkusLenient(
+        shopCode: String,
+        platformSkus: Set<String>,
+        salesPlatform: SalesPlatform,
+    ): SkuResolution {
+        if (platformSkus.isEmpty()) return SkuResolution(emptyMap(), emptySet())
+        return try {
+            val shopGoods = goodsFeignClient.listGoodsByShop(shopCode, SalesStatus.ON_SALE).unwrapOrThrow()
+                .filter { it.salesStatus == SalesStatus.ON_SALE }
+                .associateBy { it.platformSku }
+            val resolved = mutableMapOf<String, String>()
+            val missing = mutableSetOf<String>()
+            for (sku in platformSkus) {
+                val g = shopGoods[sku]
+                if (g == null || g.relatedSkuCode.isNullOrBlank()) {
+                    missing.add(sku)
+                    continue
+                }
+                if (g.shopCode.isNotBlank() && !g.shopCode.equals(shopCode, ignoreCase = true)) {
+                    throw BusinessException(
+                        BusinessException.SALES_ORDER_SHOP_MISMATCH,
+                        "平台SKU与订单店铺($shopCode)不匹配: $sku",
+                    )
+                }
+                if (g.salesPlatform.isNotBlank() && !g.salesPlatform.equals(salesPlatform.name, ignoreCase = true)) {
+                    throw BusinessException(
+                        BusinessException.SALES_ORDER_PLATFORM_MISMATCH,
+                        "平台SKU与订单销售平台(${salesPlatform.name})不匹配: $sku",
+                    )
+                }
+                resolved[sku] = g.relatedSkuCode!!
+            }
+            SkuResolution(resolved, missing)
+        } catch (e: FeignException) {
+            throw BusinessException(
+                BusinessException.GOODS_UNAVAILABLE,
+                "调用 goods 服务校验平台SKU失败: ${e.message}",
+            )
+        }
+    }
+
+    private fun publishSkuMissing(order: SalesOrder, missingSkus: List<String>) {
+        val event = SalesOrderSkuMissing(
+            aggregateId = "${order.shopCode}:${order.salesOrderCode}",
+            payload = SalesOrderSkuMissingPayload(
+                salesOrderCode = order.salesOrderCode,
+                platformOrderNo = order.platformOrderNo,
+                salesPlatform = order.salesPlatform,
+                shopCode = order.shopCode,
+                missingPlatformSkus = missingSkus,
+            ),
+        )
+        if (eventPublisher.isTransactional) {
+            eventPublisher.publish(event)
+        } else {
+            runCatching { eventPublisher.publish(event) }
+                .onFailure { log.warn("发布 SalesOrderSkuMissing 失败: SO={}, {}", order.salesOrderCode, it.message) }
+        }
     }
 
     private fun buildOrder(request: CreateSalesOrderRequest): SalesOrder {
@@ -330,6 +505,8 @@ class SalesOrderService protected constructor(
             shopCode = order.shopCode,
             salesPlatform = order.salesPlatform,
             status = order.status,
+            abnormalReason = order.abnormalReason,
+            abnormalDetail = order.abnormalDetail,
             totalAmount = order.totalAmount,
             items = order.items.map {
                 SalesOrderItemResponse(
