@@ -187,6 +187,20 @@ def run_scenarios() -> None:
 
     with_threshold({"waves-j": 50, "waves-k": 50}, lambda: in_temp_root(lambda tmp: s10()))
 
+    # ---- 场景 11：两级子模块（如 waves-order-sync/sync-app）正常扫描与门禁判定 ----
+    def s11():
+        make_csv(os.getcwd(), "waves-order-sync/sync-app", 8, 92)
+        make_csv(os.getcwd(), "waves-order-sync/sync-spi", 20, 80)
+        code, out, err = run_main()
+        check("nested-module-exit1", code == 1)
+        check("nested-module-pass-row", "| `waves-order-sync/sync-app` |" in out and "✅ 达标 (≥91%)" in out)
+        check("nested-module-fail-stderr", "waves-order-sync/sync-spi" in err and "85%" in err)
+
+    with_threshold(
+        {"waves-order-sync/sync-app": 91, "waves-order-sync/sync-spi": 85},
+        lambda: in_temp_root(lambda tmp: s11()),
+    )
+
 
 def run_pure_function() -> None:
     check("meets-zero-total-false", js.meets_threshold(0, 0, 0) is False)

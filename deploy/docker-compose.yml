@@ -502,8 +502,6 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-      waves-goods:
-        condition: service_healthy
       waves-postgres:
         condition: service_healthy
     restart: unless-stopped

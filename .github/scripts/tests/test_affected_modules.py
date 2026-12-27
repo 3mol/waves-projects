@@ -124,6 +124,34 @@ def run_scenarios() -> None:
     affected, full, frontend = affected_of("deploy/docker-compose.yml", "deploy/docker-compose.e2e.yml")
     check("compose-files-ignored", not full and not frontend and affected == set())
 
+    # ---- 场景 10：waves-order-sync 多模块差异扩散与 migration 别名 ----
+    affected, full, frontend = affected_of("waves-order-sync/sync-spi/src/main/kotlin/Foo.kt")
+    check(
+        "order-sync-spi-spreads",
+        not full and not frontend
+        and affected == {
+            "waves-order-sync/sync-spi",
+            "waves-order-sync/sync-platform-medusa",
+            "waves-order-sync/sync-platform-mock",
+            "waves-order-sync/sync-platform-amazon",
+            "waves-order-sync/sync-app",
+        },
+        f"affected={sorted(affected)}",
+    )
+    affected, full, frontend = affected_of("waves-order-sync/sync-platform-medusa/src/main/kotlin/Bar.kt")
+    check(
+        "order-sync-medusa-only-app",
+        not full and not frontend
+        and affected == {"waves-order-sync/sync-platform-medusa", "waves-order-sync/sync-app"},
+        f"affected={sorted(affected)}",
+    )
+    affected, full, frontend = affected_of("db/migration/waves-order-sync/V3__local_goods_listing.sql")
+    check(
+        "order-sync-migration-alias",
+        not full and not frontend and affected == {"waves-order-sync/sync-app"},
+        f"affected={sorted(affected)}",
+    )
+
 
 def run_catalog_validation() -> None:
     # 现状清单必须通过启动校验（清单漂移在 CI 当场红灯）。

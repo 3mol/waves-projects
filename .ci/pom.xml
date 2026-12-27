@@ -31,7 +31,11 @@
         <module>../waves-goods</module>
         <module>../waves-logistics</module>
         <module>../waves-order</module>
-        <module>../waves-order-sync</module>
+        <module>../waves-order-sync/sync-spi</module>
+        <module>../waves-order-sync/sync-platform-medusa</module>
+        <module>../waves-order-sync/sync-platform-mock</module>
+        <module>../waves-order-sync/sync-platform-amazon</module>
+        <module>../waves-order-sync/sync-app</module>
         <module>../waves-purchase</module>
         <module>../waves-settlement</module>
         <module>../waves-stats</module>
