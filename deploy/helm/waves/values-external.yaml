@@ -1,0 +1,40 @@
+# 外部中间件覆盖配置示例（关闭内置 PostgreSQL / Redis / Kafka）
+#
+# 使用方式：
+#   1. 先在外部 PostgreSQL 创建 12 个数据库及受限账号（参考 db/init/01-create-databases.sql、02-create-users.sql）
+#   2. 在目标 Namespace 预建包含全部键的 Secret（键名见 templates/secret.yaml）：
+#        WAVES_AUTH_INTERNAL_SECRET
+#        WAVES_AUTH_BOOTSTRAP_ADMIN_PASSWORD
+#        WAVES_AUTH_BOOTSTRAP_OPERATOR_PASSWORD
+#        WAVES_AUTH_BOOTSTRAP_VIEWER_PASSWORD
+#        REDIS_PASSWORD（仅 external.redis.authEnabled=true 时必需）
+#        DB_PASS_WAVES_AUTH / DB_PASS_WAVES_BASE / DB_PASS_WAVES_GOODS /
+#        DB_PASS_WAVES_INVENTORY / DB_PASS_WAVES_LOGISTICS / DB_PASS_WAVES_TRANSFER /
+#        DB_PASS_WAVES_ORDER / DB_PASS_WAVES_SETTLEMENT / DB_PASS_WAVES_PURCHASE /
+#        DB_PASS_WAVES_ORDER_SYNC / DB_PASS_WAVES_STATS / DB_PASS_WAVES_TASK
+#   3. 安装或升级：
+#        helm upgrade --install waves oci://ghcr.io/3mol/charts/waves \
+#          --version 1.0.0 -n waves --create-namespace -f values-external.yaml
+
+secrets:
+  existingSecret: "waves-external-secrets"
+
+infra:
+  postgresql:
+    enabled: false
+  redis:
+    enabled: false
+  kafka:
+    enabled: false
+
+external:
+  postgresql:
+    host: "pg.internal.example.com"
+    port: 5432
+    params: "sslmode=require"
+  redis:
+    host: "redis.internal.example.com"
+    port: 6379
+    authEnabled: true
+  kafka:
+    bootstrapServers: "kafka-0.internal.example.com:9092,kafka-1.internal.example.com:9092"

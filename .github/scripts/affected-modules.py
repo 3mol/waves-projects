@@ -120,7 +120,7 @@ OWN_GROUP_ID = "cc.miaooo"
 # 注意：.github/ 下只有 workflows/ 属于全局配置；.github/scripts/ 是差分检测
 # 逻辑自身（本脚本、jacoco-summary.py），改动必须触发全量验证，不能被忽略。
 IGNORE_RE = re.compile(
-    r"^(docs/|deploy/observability/|deploy/docker-compose[^/]*\.ya?ml$)"
+    r"^(docs/|deploy/observability/|deploy/helm/|deploy/flux/|deploy/docker-compose[^/]*\.ya?ml$)"
     r"|\.md$|^\.(git|docker)ignore$|CLAUDE\.md$|LICENSE"
 )
 

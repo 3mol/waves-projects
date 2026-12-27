@@ -22,4 +22,4 @@ ENV TZ=Asia/Shanghai \
     JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -Duser.timezone=Asia/Shanghai" \
     WAVES_TASK_STORAGE_LOCAL_DIR=/app/data/task-files
 EXPOSE 8080
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar /app/app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

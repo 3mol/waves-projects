@@ -1,0 +1,134 @@
+{{- if .Values.infra.kafka.enabled }}
+{{- $kafka := .Values.infra.kafka -}}
+{{- $sc := include "waves.storageClass" (dict "root" . "storageClassName" $kafka.persistence.storageClassName) -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: waves-kafka
+  labels:
+    {{- include "waves.componentLabels" (dict "root" . "name" "waves-kafka" "component" "messaging") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: plaintext
+      port: 9092
+      targetPort: plaintext
+  selector:
+    {{- include "waves.selectorLabels" (dict "root" . "name" "waves-kafka") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: waves-kafka
+  labels:
+    {{- include "waves.componentLabels" (dict "root" . "name" "waves-kafka" "component" "messaging") | nindent 4 }}
+spec:
+  serviceName: waves-kafka
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "waves.selectorLabels" (dict "root" . "name" "waves-kafka") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "waves.componentLabels" (dict "root" . "name" "waves-kafka" "component" "messaging") | nindent 8 }}
+    spec:
+      terminationGracePeriodSeconds: 30
+      {{- if $kafka.persistence.enabled }}
+      # confluentinc/cp-kafka 以非 root（UID 1000）运行；k3s local-path 基于 hostPath 不会自动应用 fsGroup，
+      # 因此通过 initContainer 显式修正挂载卷属主，避免启动时报 Permission denied。
+      initContainers:
+        - name: fix-permissions
+          image: {{ .Values.global.initContainers.image | quote }}
+          imagePullPolicy: {{ .Values.global.initContainers.pullPolicy | quote }}
+          command: ["sh", "-c", "mkdir -p /var/lib/kafka/data/kraft-logs && chown -R 1000:1000 /var/lib/kafka/data"]
+          volumeMounts:
+            - name: kafka-data
+              mountPath: /var/lib/kafka/data
+      {{- end }}
+      containers:
+        - name: kafka
+          image: {{ $kafka.image | quote }}
+          imagePullPolicy: {{ $kafka.pullPolicy | quote }}
+          ports:
+            - name: plaintext
+              containerPort: 9092
+            - name: controller
+              containerPort: 29093
+          env:
+            - name: TZ
+              value: {{ .Values.global.timezone | quote }}
+            - name: KAFKA_NODE_ID
+              value: "1"
+            - name: KAFKA_PROCESS_ROLES
+              value: "broker,controller"
+            # 单节点 KRaft 使用 localhost 避免 Service Endpoints 未就绪导致的自连接死锁
+            - name: KAFKA_CONTROLLER_QUORUM_VOTERS
+              value: "1@localhost:29093"
+            - name: KAFKA_LISTENERS
+              value: "PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:29093"
+            - name: KAFKA_ADVERTISED_LISTENERS
+              value: "PLAINTEXT://waves-kafka:9092"
+            - name: KAFKA_CONTROLLER_LISTENER_NAMES
+              value: "CONTROLLER"
+            - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+              value: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"
+            - name: KAFKA_INTER_BROKER_LISTENER_NAME
+              value: "PLAINTEXT"
+            - name: KAFKA_LOG_DIRS
+              value: "/var/lib/kafka/data/kraft-logs"
+            - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+              value: "1"
+            - name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS
+              value: "0"
+            - name: CLUSTER_ID
+              value: {{ $kafka.clusterId | quote }}
+            - name: KAFKA_HEAP_OPTS
+              value: {{ $kafka.heapOpts | quote }}
+          # 仅启动期调用 API 版本检查确保 Broker 完全就绪；运行期改用轻量 TCP 探针避免反复 fork JVM
+          startupProbe:
+            exec:
+              command: ["sh", "-c", "kafka-broker-api-versions --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+            periodSeconds: 5
+            timeoutSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: plaintext
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: plaintext
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            {{- toYaml $kafka.resources | nindent 12 }}
+          volumeMounts:
+            - name: kafka-data
+              mountPath: /var/lib/kafka/data
+      {{- if not $kafka.persistence.enabled }}
+      volumes:
+        - name: kafka-data
+          emptyDir: {}
+      {{- end }}
+  {{- if $kafka.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: kafka-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if $sc }}
+        storageClassName: {{ $sc | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $kafka.persistence.size | quote }}
+  {{- end }}
+{{- end }}

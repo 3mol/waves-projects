@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: waves-common-config
+  labels:
+    {{- include "waves.labels" . | nindent 4 }}
+data:
+  TZ: {{ .Values.global.timezone | quote }}
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: {{ .Values.global.logging.structuredFormat | quote }}
+  SERVER_SHUTDOWN: {{ .Values.global.shutdown.mode | quote }}
+  SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: {{ .Values.global.shutdown.timeoutPerPhase | quote }}
+  MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: {{ .Values.observability.otlp.enabled | quote }}
+  MANAGEMENT_OTLP_TRACING_ENDPOINT: {{ .Values.observability.otlp.endpoint | quote }}
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: {{ include "waves.kafkaBootstrapServers" . | quote }}
+  SPRING_DATA_REDIS_HOST: {{ include "waves.redisHost" . | quote }}
+  SPRING_DATA_REDIS_PORT: {{ include "waves.redisPort" . | quote }}
+  WAVES_AUTH_COOKIE_SECURE: {{ .Values.auth.cookieSecure | quote }}

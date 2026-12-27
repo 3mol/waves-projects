@@ -1,0 +1,32 @@
+Waves ({{ .Chart.AppVersion }}) has been deployed to namespace "{{ .Release.Namespace }}"!
+
+1. Access URL:
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+   http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+{{- else if and .Values.frontend.enabled (eq .Values.frontend.service.type "NodePort") }}
+   export NODE_IP=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+   export NODE_PORT=$(kubectl get svc waves-frontend -n {{ .Release.Namespace }} -o jsonpath='{.spec.ports[0].nodePort}')
+   echo "http://${NODE_IP}:${NODE_PORT}"
+{{- else if .Values.frontend.enabled }}
+   kubectl port-forward svc/waves-frontend 8080:{{ .Values.frontend.service.port }} -n {{ .Release.Namespace }}
+   echo "http://localhost:8080"
+{{- end }}
+
+2. Check rollout status:
+   kubectl get pods,svc,pvc -n {{ .Release.Namespace }}
+   kubectl rollout status deploy/waves-gateway -n {{ .Release.Namespace }}
+
+3. Default bootstrap accounts (first startup only, override via secrets.bootstrapPasswords):
+   - admin    / {{ if .Values.secrets.existingSecret }}(from Secret {{ .Values.secrets.existingSecret }}){{ else }}{{ .Values.secrets.bootstrapPasswords.admin }}{{ end }}
+   - operator / {{ if .Values.secrets.existingSecret }}(from Secret {{ .Values.secrets.existingSecret }}){{ else }}{{ .Values.secrets.bootstrapPasswords.operator }}{{ end }}
+   - viewer   / {{ if .Values.secrets.existingSecret }}(from Secret {{ .Values.secrets.existingSecret }}){{ else }}{{ .Values.secrets.bootstrapPasswords.viewer }}{{ end }}
+
+4. Important reminders:
+   - Keep replicas=1 for waves-task (local PVC storage), waves-order-sync (polling scheduler),
+     and waves-inventory (scheduled channel stock reconciliation) until S3 and distributed locking are added.
+   - This chart uses fixed Service names (waves-*) to match gateway/OpenFeign defaults.
+     Isolate multiple environments using separate Kubernetes namespaces.
+   - For production, override secrets.authInternalSecret, dbPasswords, and bootstrapPasswords
+     (or provide secrets.existingSecret).

@@ -1,0 +1,44 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: waves
+  namespace: waves
+spec:
+  interval: 5m
+  releaseName: waves
+  targetNamespace: waves
+  chartRef:
+    kind: OCIRepository
+    name: waves-chart
+  driftDetection:
+    mode: enabled
+  install:
+    timeout: 10m
+    remediation:
+      retries: 3
+  upgrade:
+    timeout: 10m
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+      strategy: rollback
+      remediateLastFailure: true
+  rollback:
+    timeout: 5m
+    cleanupOnFail: true
+  # 预留可选 ConfigMap，方便运维在不改 Git 清单的情况下覆写 Chart values
+  # （例如 imagePullSecrets、外部数据库地址、NodePort、Mock/Medusa 同步开关等）
+  valuesFrom:
+    - kind: ConfigMap
+      name: waves-values-override
+      valuesKey: values.yaml
+      optional: true
+  values: {}
+    # 示例：直接在此处覆写（或放入 waves-values-override ConfigMap）
+    # global:
+    #   imagePullSecrets:
+    #     - name: ghcr-auth
+    # services:
+    #   waves-order-sync:
+    #     extraEnv:
+    #       WAVES_SYNC_MOCK_ENABLED: "true"

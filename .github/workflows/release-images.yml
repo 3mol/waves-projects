@@ -237,3 +237,193 @@ jobs:
           push_image waves-gateway waves-gateway/Dockerfile .
           push_image waves-task waves-task/Dockerfile .
           push_image waves-frontend waves-frontend/Dockerfile waves-frontend
+
+  release-helm-chart:
+    name: Helm Chart (GHCR OCI)
+    needs:
+      - release-native
+      - release-jvm-and-frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: "v3.17.3"
+
+      - name: Resolve owner, image tag, and SemVer chart version
+        id: meta
+        run: |
+          set -euo pipefail
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag || 'manual' }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          STRIPPED="${TAG#v}"
+          if echo "$STRIPPED" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            CHART_VERSION="$STRIPPED"
+          else
+            SAFE_TAG=$(echo "$STRIPPED" | tr -c '0-9A-Za-z.-' '-' | sed 's/^-*//;s/-*$//')
+            CHART_VERSION="0.0.0-${SAFE_TAG:-manual}"
+          fi
+          echo "owner=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "chart_version=${CHART_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Lint and template-check Helm chart
+        run: |
+          set -euo pipefail
+          helm lint deploy/helm/waves --strict
+          helm template waves deploy/helm/waves -n waves \
+            --set "global.image.owner=${{ steps.meta.outputs.owner }}" \
+            --set "global.image.tag=${{ steps.meta.outputs.tag }}" > /dev/null
+          helm template waves deploy/helm/waves -n waves \
+            -f deploy/helm/waves/values-external.yaml \
+            --set "global.image.owner=${{ steps.meta.outputs.owner }}" \
+            --set "global.image.tag=${{ steps.meta.outputs.tag }}" > /dev/null
+
+      - name: Log in to GHCR (Helm OCI)
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io \
+            --username "${{ github.actor }}" \
+            --password-stdin
+
+      - name: Package and push Helm chart to GHCR OCI
+        env:
+          OWNER: ${{ steps.meta.outputs.owner }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/helm-dist
+          helm package deploy/helm/waves \
+            --version "${CHART_VERSION}" \
+            --app-version "${TAG}" \
+            --destination /tmp/helm-dist
+          PKG="/tmp/helm-dist/waves-${CHART_VERSION}.tgz"
+          OCI_REPO="oci://ghcr.io/${OWNER}/charts"
+          for attempt in 1 2 3 4; do
+            if helm push "${PKG}" "${OCI_REPO}"; then
+              break
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Helm push failed after 4 attempts."
+              exit 1
+            fi
+            echo "Helm push failed (attempt ${attempt}/4); retrying in $((attempt * 5))s..."
+            sleep $((attempt * 5))
+          done
+          {
+            echo "### Helm Chart Published"
+            echo ""
+            echo "- Chart: \`${OCI_REPO}/waves:${CHART_VERSION}\` (\`appVersion=${TAG}\`)"
+            echo ""
+            echo "\`\`\`bash"
+            echo "helm upgrade --install waves ${OCI_REPO}/waves --version ${CHART_VERSION} -n waves --create-namespace"
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Notify Feishu (optional)
+        continue-on-error: true
+        env:
+          FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+          FEISHU_WEBHOOK_SECRET: ${{ secrets.FEISHU_WEBHOOK_SECRET }}
+          OWNER: ${{ steps.meta.outputs.owner }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FEISHU_WEBHOOK_URL}" ]; then
+            echo "FEISHU_WEBHOOK_URL is not configured; skipping Feishu notification."
+            exit 0
+          fi
+          python3 - <<'PYEOF'
+          import base64
+          import hashlib
+          import hmac
+          import json
+          import os
+          import time
+          import urllib.request
+
+          url = os.environ["FEISHU_WEBHOOK_URL"]
+          secret = os.environ.get("FEISHU_WEBHOOK_SECRET", "")
+          owner = os.environ["OWNER"]
+          tag = os.environ["TAG"]
+          chart_version = os.environ["CHART_VERSION"]
+          repo = os.environ["REPO"]
+          actor = os.environ["ACTOR"]
+          sha = os.environ["SHA"][:7]
+          run_url = os.environ["RUN_URL"]
+          chart_ref = f"oci://ghcr.io/{owner}/charts/waves:{chart_version}"
+
+          payload = {
+              "msg_type": "interactive",
+              "card": {
+                  "config": {"wide_screen_mode": True},
+                  "header": {
+                      "template": "green",
+                      "title": {
+                          "tag": "plain_text",
+                          "content": f"[waves] 发布完成 {tag}",
+                      },
+                  },
+                  "elements": [
+                      {
+                          "tag": "div",
+                          "text": {
+                              "tag": "lark_md",
+                              "content": (
+                                  f"**仓库**：{repo}\n"
+                                  f"**镜像标签**：`{tag}`（提交 `{sha}`）\n"
+                                  f"**Helm Chart**：`{chart_ref}`\n"
+                                  f"**触发人**：{actor}\n"
+                                  "Flux CD 将在轮询窗口内自动拉取并升级至 k3s。"
+                              ),
+                          },
+                      },
+                      {
+                          "tag": "action",
+                          "actions": [
+                              {
+                                  "tag": "button",
+                                  "text": {"tag": "plain_text", "content": "查看 GitHub Actions"},
+                                  "type": "primary",
+                                  "url": run_url,
+                              }
+                          ],
+                      },
+                  ],
+              },
+          }
+
+          if secret:
+              ts = str(int(time.time()))
+              string_to_sign = f"{ts}\n{secret}".encode("utf-8")
+              sign = base64.b64encode(
+                  hmac.new(string_to_sign, digestmod=hashlib.sha256).digest()
+              ).decode("utf-8")
+              payload["timestamp"] = ts
+              payload["sign"] = sign
+
+          req = urllib.request.Request(
+              url,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=15) as resp:
+              body = resp.read().decode("utf-8")
+              print(f"Feishu response HTTP {resp.status}: {body}")
+              parsed = json.loads(body)
+              if parsed.get("code", parsed.get("StatusCode", -1)) != 0:
+                  raise SystemExit(f"Feishu returned non-zero code: {body}")
+          PYEOF

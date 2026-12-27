@@ -1,0 +1,133 @@
+{{- if .Values.frontend.enabled }}
+{{- $fe := .Values.frontend -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: waves-frontend-nginx
+  labels:
+    {{- include "waves.componentLabels" (dict "root" . "name" "waves-frontend" "component" "frontend") | nindent 4 }}
+data:
+  # 覆盖镜像内默认的 waves-frontend/nginx.conf（其中 resolver 127.0.0.11 仅适用于 Docker 网络）。
+  # K8s Service ClusterIP 稳定，直接反代到同 Namespace 的 waves-gateway:8080 即可。
+  default.conf: |
+    server {
+        listen 80;
+        server_name _;
+
+        root /usr/share/nginx/html;
+        index index.html;
+
+        client_max_body_size {{ $fe.clientMaxBodySize | default "50m" }};
+
+        location /api/ {
+            proxy_pass http://waves-gateway:8080;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_request_buffering off;
+            proxy_read_timeout 300s;
+            proxy_send_timeout 300s;
+        }
+
+        location / {
+            add_header Cache-Control "no-cache, no-store, must-revalidate";
+            add_header Pragma "no-cache";
+            try_files $uri $uri/ /index.html;
+        }
+
+        location /assets/ {
+            expires 1y;
+            add_header Cache-Control "public, immutable";
+        }
+    }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: waves-frontend
+  labels:
+    {{- include "waves.componentLabels" (dict "root" . "name" "waves-frontend" "component" "frontend") | nindent 4 }}
+spec:
+  type: {{ $fe.service.type | default "NodePort" }}
+  ports:
+    - name: http
+      port: {{ $fe.service.port | default 80 }}
+      targetPort: http
+      {{- if and (eq ($fe.service.type | default "NodePort") "NodePort") $fe.service.nodePort }}
+      nodePort: {{ $fe.service.nodePort }}
+      {{- end }}
+  selector:
+    {{- include "waves.selectorLabels" (dict "root" . "name" "waves-frontend") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: waves-frontend
+  labels:
+    {{- include "waves.componentLabels" (dict "root" . "name" "waves-frontend" "component" "frontend") | nindent 4 }}
+spec:
+  replicas: {{ $fe.replicas | default 1 }}
+  selector:
+    matchLabels:
+      {{- include "waves.selectorLabels" (dict "root" . "name" "waves-frontend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "waves.componentLabels" (dict "root" . "name" "waves-frontend" "component" "frontend") | nindent 8 }}
+      annotations:
+        checksum/nginx-config: {{ printf "%s" ($fe.clientMaxBodySize | default "50m") | sha256sum }}
+    spec:
+      terminationGracePeriodSeconds: 15
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if and .Values.global.initContainers.enabled $fe.waitForGateway }}
+      initContainers:
+        - name: wait-for-gateway
+          image: {{ .Values.global.initContainers.image | quote }}
+          imagePullPolicy: {{ .Values.global.initContainers.pullPolicy | quote }}
+          command:
+            - sh
+            - -c
+            - |
+              {{- include "waves.waitCommand" (dict "root" . "targets" (list "waves-gateway")) | nindent 14 }}
+      {{- end }}
+      containers:
+        - name: waves-frontend
+          image: {{ include "waves.image" (dict "root" . "repository" $fe.image.repository "tag" $fe.image.tag) | quote }}
+          imagePullPolicy: {{ .Values.global.image.pullPolicy | quote }}
+          ports:
+            - name: http
+              containerPort: 80
+          env:
+            - name: TZ
+              value: {{ .Values.global.timezone | quote }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            {{- toYaml $fe.resources | nindent 12 }}
+          volumeMounts:
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+              readOnly: true
+      volumes:
+        - name: nginx-config
+          configMap:
+            name: waves-frontend-nginx
+{{- end }}
