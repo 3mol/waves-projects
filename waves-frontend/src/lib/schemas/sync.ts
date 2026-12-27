@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { SalesPlatformSchema, pageSchema } from "./common"
+import { PublishActionSchema, PublishStepLogSchema } from "./spu-publish"
 
 export type SalesPlatform = z.infer<typeof SalesPlatformSchema>
 
@@ -106,6 +107,7 @@ export const PlatformCapabilitySchema = z.enum([
   "PUSH_TRACKING",
   "PUSH_SELLABLE_STOCK",
   "PUSH_ORDER_CANCEL",
+  "PUSH_PRODUCTS",
 ])
 export type PlatformCapability = z.infer<typeof PlatformCapabilitySchema>
 export const PlatformCapabilityLabels: Record<PlatformCapability, string> = {
@@ -114,6 +116,7 @@ export const PlatformCapabilityLabels: Record<PlatformCapability, string> = {
   PUSH_TRACKING: "回写运单号",
   PUSH_SELLABLE_STOCK: "上报可售库存",
   PUSH_ORDER_CANCEL: "同步取消订单",
+  PUSH_PRODUCTS: "商品刊登",
 }
 
 export const AdapterCapabilityResponseSchema = z
@@ -258,3 +261,103 @@ export const OrderCancelWritebackResponseSchema = z
   .strict()
 export type OrderCancelWritebackResponse = z.infer<typeof OrderCancelWritebackResponseSchema>
 export const OrderCancelWritebackPageSchema = pageSchema(OrderCancelWritebackResponseSchema)
+
+// ---- 商品刊登元数据探测与回写台账（阶段 3 第 6 站） ----
+
+export const ChannelSalesChannelOptionSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    disabled: z.boolean(),
+  })
+  .strict()
+export type ChannelSalesChannelOption = z.infer<typeof ChannelSalesChannelOptionSchema>
+
+export const ChannelShippingProfileOptionSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    type: z.string().nullable(),
+  })
+  .strict()
+export type ChannelShippingProfileOption = z.infer<typeof ChannelShippingProfileOptionSchema>
+
+export const ChannelRegionOptionSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    currencyCode: z.string(),
+    countries: z.array(z.string()),
+  })
+  .strict()
+export type ChannelRegionOption = z.infer<typeof ChannelRegionOptionSchema>
+
+export const ChannelStockLocationOptionSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+  })
+  .strict()
+export type ChannelStockLocationOption = z.infer<typeof ChannelStockLocationOptionSchema>
+
+export const ChannelCategoryOptionSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    handle: z.string().nullable(),
+    active: z.boolean(),
+    parentCategoryId: z.string().nullable(),
+  })
+  .strict()
+export type ChannelCategoryOption = z.infer<typeof ChannelCategoryOptionSchema>
+
+export const PublishMetadataResponseSchema = z
+  .object({
+    shopCode: z.string(),
+    salesPlatform: SalesPlatformSchema.nullable(),
+    adapterName: z.string(),
+    adapterEnabled: z.boolean(),
+    reachable: z.boolean(),
+    errorMessage: z.string().nullable(),
+    salesChannels: z.array(ChannelSalesChannelOptionSchema),
+    shippingProfiles: z.array(ChannelShippingProfileOptionSchema),
+    regions: z.array(ChannelRegionOptionSchema),
+    supportedCurrencies: z.array(z.string()),
+    stockLocations: z.array(ChannelStockLocationOptionSchema),
+    categories: z.array(ChannelCategoryOptionSchema),
+    fetchedAt: z.string(),
+  })
+  .strict()
+export type PublishMetadataResponse = z.infer<typeof PublishMetadataResponseSchema>
+
+export const ProductPublishRecordStatusSchema = z.enum(["SUCCESS", "FAILED", "SKIPPED_UNSUPPORTED"])
+export type ProductPublishRecordStatus = z.infer<typeof ProductPublishRecordStatusSchema>
+export const ProductPublishRecordStatusLabels: Record<ProductPublishRecordStatus, string> = {
+  SUCCESS: "刊登成功",
+  FAILED: "刊登失败",
+  SKIPPED_UNSUPPORTED: "未启用适配器",
+}
+
+export const ProductPublishRecordResponseSchema = z
+  .object({
+    id: z.number().nullable(),
+    publishRequestId: z.string(),
+    listingId: z.number(),
+    spuCode: z.string(),
+    shopCode: z.string(),
+    salesPlatform: SalesPlatformSchema,
+    action: PublishActionSchema,
+    status: ProductPublishRecordStatusSchema,
+    adapterName: z.string(),
+    externalProductId: z.string().nullable(),
+    errorCode: z.string().nullable(),
+    lastError: z.string().nullable(),
+    stepLogs: z.array(PublishStepLogSchema),
+    retryCount: z.number(),
+    lastAttemptedAt: z.string().nullable(),
+    createdAt: z.string().nullable(),
+    updatedAt: z.string().nullable(),
+  })
+  .strict()
+export type ProductPublishRecordResponse = z.infer<typeof ProductPublishRecordResponseSchema>
+export const ProductPublishRecordPageSchema = pageSchema(ProductPublishRecordResponseSchema)

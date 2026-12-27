@@ -22,6 +22,12 @@ import {
   OrderCancelWritebackPageSchema,
   type OrderCancelWritebackResponse,
   OrderCancelWritebackResponseSchema,
+  ProductPublishRecordPageSchema,
+  type ProductPublishRecordResponse,
+  ProductPublishRecordResponseSchema,
+  type ProductPublishRecordStatus,
+  type PublishMetadataResponse,
+  PublishMetadataResponseSchema,
   type ReplayResultResponse,
   ReplayResultResponseSchema,
   type SalesPlatform,
@@ -201,5 +207,36 @@ export function listMockPlatformStocks(filters?: {
   return apiGet(
     `/sync/inventory-reports/mock-platform-stock${suffix}`,
     z.array(MockPlatformStockResponseSchema),
+  )
+}
+
+export function getPublishMetadata(
+  shopCode: string,
+  salesPlatform?: SalesPlatform,
+  refresh = false,
+): Promise<PublishMetadataResponse> {
+  const qs = new URLSearchParams({ shopCode: shopCode.trim(), refresh: String(refresh) })
+  if (salesPlatform) qs.set("salesPlatform", salesPlatform)
+  return apiGet(`/sync/publish-metadata?${qs.toString()}`, PublishMetadataResponseSchema)
+}
+
+export function listProductPublishes(
+  page = 0,
+  size = 20,
+  filters?: { shopCode?: string; spuCode?: string; status?: ProductPublishRecordStatus },
+): Promise<Page<ProductPublishRecordResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (filters?.shopCode?.trim()) qs.set("shopCode", filters.shopCode.trim())
+  if (filters?.spuCode?.trim()) qs.set("spuCode", filters.spuCode.trim())
+  if (filters?.status) qs.set("status", filters.status)
+  return apiGet(`/sync/product-publishes?${qs.toString()}`, ProductPublishRecordPageSchema)
+}
+
+export function retryProductPublish(
+  publishRequestId: string,
+): Promise<ProductPublishRecordResponse> {
+  return apiPost(
+    `/sync/product-publishes/${encodeURIComponent(publishRequestId)}/retry`,
+    ProductPublishRecordResponseSchema,
   )
 }

@@ -10,6 +10,8 @@ import {
   MockPlatformStockResponseSchema,
   OrderCancelWritebackResponseSchema,
   PlatformCapabilitySchema,
+  ProductPublishRecordResponseSchema,
+  PublishMetadataResponseSchema,
   ReplayResultResponseSchema,
   SyncSnapshotSchema,
   SyncStatusMapSchema,
@@ -133,6 +135,7 @@ describe("order-sync 契约校验", () => {
       "PUSH_TRACKING",
       "PUSH_SELLABLE_STOCK",
       "PUSH_ORDER_CANCEL",
+      "PUSH_PRODUCTS",
     ])
     expect(DocumentProjectionStatusSchema.options).toEqual([
       "RAW_SAVED",
@@ -252,6 +255,60 @@ describe("order-sync 契约校验", () => {
     }
     expect(OrderCancelWritebackResponseSchema.parse(cancelWb)).toEqual(cancelWb)
     expect(OrderCancelWritebackResponseSchema.safeParse({ ...cancelWb, extra: 1 }).success).toBe(
+      false,
+    )
+
+    const meta = {
+      shopCode: "MEDUSA",
+      salesPlatform: "INDEPENDENT",
+      adapterName: "MedusaProductPusher",
+      adapterEnabled: true,
+      reachable: true,
+      errorMessage: null,
+      salesChannels: [{ id: "sc_1", name: "Default", disabled: false }],
+      shippingProfiles: [{ id: "sp_1", name: "Standard", type: "default" }],
+      regions: [{ id: "reg_1", name: "EU", currencyCode: "eur", countries: ["DE"] }],
+      supportedCurrencies: ["eur", "usd"],
+      stockLocations: [{ id: "sloc_1", name: "Main" }],
+      categories: [
+        { id: "pcat_1", name: "Tees", handle: "tees", active: true, parentCategoryId: null },
+      ],
+      fetchedAt: "2026-12-26T12:00:00Z",
+    }
+    expect(PublishMetadataResponseSchema.parse(meta)).toEqual(meta)
+    expect(PublishMetadataResponseSchema.safeParse({ ...meta, extra: 1 }).success).toBe(false)
+
+    const pubRecord = {
+      id: 7,
+      publishRequestId: "PUB-1",
+      listingId: 1,
+      spuCode: "SPU-1",
+      shopCode: "MEDUSA",
+      salesPlatform: "INDEPENDENT",
+      action: "CREATE_OR_UPDATE",
+      status: "FAILED",
+      adapterName: "MedusaProductPusher",
+      externalProductId: null,
+      errorCode: "SKU_CONFLICT",
+      lastError: "SKU 已存在",
+      stepLogs: [
+        {
+          step: "create_product",
+          label: "创建商品",
+          status: "FAILED",
+          durationMs: 88,
+          httpStatus: 400,
+          detail: "SKU 冲突",
+          rawError: '{"message":"already exists"}',
+        },
+      ],
+      retryCount: 0,
+      lastAttemptedAt: "2026-12-26T12:10:00",
+      createdAt: "2026-12-26T12:10:00",
+      updatedAt: "2026-12-26T12:10:00",
+    }
+    expect(ProductPublishRecordResponseSchema.parse(pubRecord)).toEqual(pubRecord)
+    expect(ProductPublishRecordResponseSchema.safeParse({ ...pubRecord, extra: 1 }).success).toBe(
       false,
     )
   })

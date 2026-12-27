@@ -1,6 +1,7 @@
 import {
   type BatchReplayPayload,
   type ExternalDocumentFilters,
+  getPublishMetadata,
   getSyncStatus,
   listExternalOrders,
   listExternalProducts,
@@ -9,6 +10,7 @@ import {
   listInventoryReportStates,
   listMockPlatformStocks,
   listOrderCancels,
+  listProductPublishes,
   listSyncCapabilities,
   replayExternalOrder,
   replayExternalOrdersBatch,
@@ -16,11 +18,17 @@ import {
   replayExternalProductsBatch,
   retryFulfillmentWriteback,
   retryOrderCancel,
+  retryProductPublish,
   triggerPlatformSync,
   triggerProductSync,
 } from "@/lib/api/sync"
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
-import type { InventoryReportStatus, SalesPlatform, WritebackStatus } from "@/lib/schemas/sync"
+import type {
+  InventoryReportStatus,
+  ProductPublishRecordStatus,
+  SalesPlatform,
+  WritebackStatus,
+} from "@/lib/schemas/sync"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 export function useSyncStatus(autoRefresh = true) {
@@ -256,5 +264,44 @@ export function useMockPlatformStocks(
     ],
     queryFn: () => listMockPlatformStocks(filters),
     enabled,
+  })
+}
+
+export function usePublishMetadata(
+  shopCode: string | undefined,
+  salesPlatform?: SalesPlatform,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["order-sync", "publish-metadata", shopCode ?? "", salesPlatform ?? ""],
+    queryFn: () => getPublishMetadata(shopCode as string, salesPlatform, false),
+    enabled: enabled && Boolean(shopCode?.trim()),
+    staleTime: 30_000,
+  })
+}
+
+export function useProductPublishes(
+  page: number,
+  size: number,
+  filters: { shopCode?: string; spuCode?: string; status?: ProductPublishRecordStatus },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["order-sync", "product-publishes", { page, size, ...filters }],
+    queryFn: () => listProductPublishes(page, size, filters),
+    enabled,
+  })
+}
+
+export function useRetryProductPublish() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (publishRequestId: string) => retryProductPublish(publishRequestId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["order-sync", "product-publishes"] }),
+        queryClient.invalidateQueries({ queryKey: ["spu-listing"] }),
+      ])
+    },
   })
 }
