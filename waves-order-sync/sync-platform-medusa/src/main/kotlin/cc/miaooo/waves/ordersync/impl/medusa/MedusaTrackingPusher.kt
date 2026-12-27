@@ -38,6 +38,9 @@ class MedusaTrackingPusher(
 
     override val adapterName: String = "MedusaTrackingPusher"
 
+    override val shopCode: String
+        get() = props.shopCode.trim().uppercase()
+
     override fun supports(platform: SalesPlatform, shopCode: String): Boolean =
         this.platform == platform && shopCode.trim().equals(props.shopCode.trim(), ignoreCase = true)
 

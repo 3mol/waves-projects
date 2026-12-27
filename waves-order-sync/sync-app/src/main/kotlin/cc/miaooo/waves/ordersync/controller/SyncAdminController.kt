@@ -63,13 +63,13 @@ class SyncAdminController @Autowired constructor(
             list.add(AdapterCapabilityResponse(it.javaClass.simpleName, PlatformCapability.PULL_ORDERS.name, it.platform, null, it.enabled))
         }
         inventoryPushers.forEach {
-            list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PUSH_SELLABLE_STOCK.name, it.platform, null, it.enabled))
+            list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PUSH_SELLABLE_STOCK.name, it.platform, it.shopCode, it.enabled))
         }
         trackingPushers.forEach {
-            list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PUSH_TRACKING.name, it.platform, null, it.enabled))
+            list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PUSH_TRACKING.name, it.platform, it.shopCode, it.enabled))
         }
         orderCancelPushers.forEach {
-            list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PUSH_ORDER_CANCEL.name, it.platform, null, it.enabled))
+            list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PUSH_ORDER_CANCEL.name, it.platform, it.shopCode, it.enabled))
         }
         return ResponseDto.success(list)
     }

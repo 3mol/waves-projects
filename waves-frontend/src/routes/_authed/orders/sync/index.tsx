@@ -3,43 +3,88 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { B2Badge, B2ErrorCard, B2PageHeader, B2Table, SectionTitle } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
+import { type RawPayloadDocumentView, RawPayloadSheet } from "@/features/sync/raw-payload-sheet"
 import {
+  useExternalOrders,
+  useExternalProducts,
+  useFulfillmentWritebacks,
   useInventoryReportRecords,
   useInventoryReportStates,
   useMockPlatformStocks,
+  useOrderCancels,
+  useReplayExternalOrder,
+  useReplayExternalOrdersBatch,
+  useReplayExternalProduct,
+  useReplayExternalProductsBatch,
+  useRetryFulfillmentWriteback,
+  useRetryOrderCancel,
+  useSyncCapabilities,
   useSyncStatus,
   useTriggerPlatformSync,
+  useTriggerProductSync,
 } from "@/lib/queries/use-sync"
 import { SalesPlatformLabels } from "@/lib/schemas/common"
 import {
+  type AdapterCapabilityResponse,
+  type DocumentProjectionStatus,
+  DocumentProjectionStatusLabels,
+  type ExternalOrderDocumentResponse,
+  type ExternalProductDocumentResponse,
+  type FulfillmentWritebackResponse,
   type InventoryReportRecordResponse,
   type InventoryReportStateResponse,
   type InventoryReportStatus,
   InventoryReportStatusLabels,
   type MockPlatformStockResponse,
+  type OrderCancelWritebackResponse,
+  PlatformCapabilityLabels,
   SYNC_PLATFORMS,
   type SalesPlatform,
   type SyncSnapshot,
+  type WritebackStatus,
+  WritebackStatusLabels,
 } from "@/lib/schemas/sync"
 import { paginationSearchSchema } from "@/lib/search"
 import { cn, formatDateTime } from "@/lib/utils"
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
-import { Loader2Icon, PlayIcon, RefreshCwIcon, SearchIcon } from "lucide-react"
+import {
+  Code2Icon,
+  Loader2Icon,
+  PlayIcon,
+  RefreshCwIcon,
+  RotateCcwIcon,
+  SearchIcon,
+} from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 
 const orderSyncSearchSchema = paginationSearchSchema.extend({
-  tab: z.enum(["orders", "inventory-reports"]).optional(),
+  tab: z
+    .enum(["orders", "products", "inventory-reports", "fulfillment-writebacks", "order-cancels"])
+    .optional(),
   shopCode: z.string().optional(),
   platformSku: z.string().optional(),
   status: z.string().optional(),
+  externalId: z.string().optional(),
+  packageCode: z.string().optional(),
+  salesOrderCode: z.string().optional(),
 })
 
 export const Route = createFileRoute("/_authed/orders/sync/")({
   validateSearch: orderSyncSearchSchema,
   component: OrderSyncPage,
 })
+
+type SyncTab = NonNullable<z.infer<typeof orderSyncSearchSchema>["tab"]>
+
+const TABS: { key: SyncTab; label: string }[] = [
+  { key: "orders", label: "订单同步与原始文档" },
+  { key: "products", label: "商品同步与原始文档" },
+  { key: "inventory-reports", label: "可售库存上报台账" },
+  { key: "fulfillment-writebacks", label: "物流跟踪号回写" },
+  { key: "order-cancels", label: "取消订单回写" },
+]
 
 interface TriggerLogEntry {
   id: string
@@ -76,34 +121,81 @@ function formatDateTimeWithSeconds(iso: string | null | undefined): string {
   })
 }
 
+function parseDocStatus(raw?: string): DocumentProjectionStatus | undefined {
+  if (raw === "RAW_SAVED" || raw === "PUBLISHED" || raw === "SKIPPED" || raw === "FAILED") {
+    return raw
+  }
+  return undefined
+}
+
+function parseWritebackStatus(raw?: string): WritebackStatus | undefined {
+  if (
+    raw === "FULFILLMENT_CREATED" ||
+    raw === "SUCCESS" ||
+    raw === "FAILED" ||
+    raw === "SKIPPED_UNSUPPORTED"
+  ) {
+    return raw
+  }
+  return undefined
+}
+
 function OrderSyncPage() {
   const search = Route.useSearch()
   const navigate = useNavigate()
-  const activeTab = search.tab ?? "orders"
+  const activeTab: SyncTab = search.tab ?? "orders"
 
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [triggerLogs, setTriggerLogs] = useState<TriggerLogEntry[]>([])
-
   const [shopInput, setShopInput] = useState(search.shopCode ?? "")
   const [platformSkuInput, setPlatformSkuInput] = useState(search.platformSku ?? "")
   const [statusInput, setStatusInput] = useState(search.status ?? "")
+  const [externalIdInput, setExternalIdInput] = useState(search.externalId ?? "")
+  const [packageCodeInput, setPackageCodeInput] = useState(search.packageCode ?? "")
+  const [salesOrderCodeInput, setSalesOrderCodeInput] = useState(search.salesOrderCode ?? "")
+
+  const [listPage, setListPage] = useState(0)
+  const [listSize, setListSize] = useState(10)
   const [statePage, setStatePage] = useState(0)
   const [stateSize, setStateSize] = useState(10)
+  const [previewDoc, setPreviewDoc] = useState<{
+    kind: "order" | "product"
+    view: RawPayloadDocumentView
+  } | null>(null)
 
+  const capabilitiesQuery = useSyncCapabilities()
   const statusQuery = useSyncStatus(autoRefresh && activeTab === "orders")
   const triggerMutation = useTriggerPlatformSync()
+  const triggerProductsMutation = useTriggerProductSync()
   const triggeringPlatform = triggerMutation.isPending ? triggerMutation.variables : undefined
+
+  const docStatus = parseDocStatus(search.status)
+  const wbStatus = parseWritebackStatus(search.status)
+
+  const externalOrdersQuery = useExternalOrders(
+    listPage,
+    listSize,
+    { shopCode: search.shopCode, status: docStatus, externalId: search.externalId },
+    activeTab === "orders",
+  )
+  const replayOrderMutation = useReplayExternalOrder()
+  const replayOrdersBatchMutation = useReplayExternalOrdersBatch()
+
+  const externalProductsQuery = useExternalProducts(
+    listPage,
+    listSize,
+    { shopCode: search.shopCode, status: docStatus, externalId: search.externalId },
+    activeTab === "products",
+  )
+  const replayProductMutation = useReplayExternalProduct()
+  const replayProductsBatchMutation = useReplayExternalProductsBatch()
 
   const reportStatesQuery = useInventoryReportStates(
     statePage,
     stateSize,
-    {
-      shopCode: search.shopCode,
-      platformSku: search.platformSku,
-    },
+    { shopCode: search.shopCode, platformSku: search.platformSku },
     activeTab === "inventory-reports",
   )
-
   const parsedRecordStatus =
     search.status === "SUCCESS" ||
     search.status === "FAILED" ||
@@ -111,23 +203,39 @@ function OrderSyncPage() {
     search.status === "SKIPPED_UNSUPPORTED"
       ? (search.status as InventoryReportStatus)
       : undefined
-
   const reportRecordsQuery = useInventoryReportRecords(
-    {
-      shopCode: search.shopCode,
-      platformSku: search.platformSku,
-      status: parsedRecordStatus,
-    },
+    { shopCode: search.shopCode, platformSku: search.platformSku, status: parsedRecordStatus },
+    activeTab === "inventory-reports",
+  )
+  const mockStockQuery = useMockPlatformStocks(
+    { shopCode: search.shopCode, platformSku: search.platformSku },
     activeTab === "inventory-reports",
   )
 
-  const mockStockQuery = useMockPlatformStocks(
+  const fulfillmentWbQuery = useFulfillmentWritebacks(
+    listPage,
+    listSize,
     {
       shopCode: search.shopCode,
-      platformSku: search.platformSku,
+      status: wbStatus,
+      packageCode: search.packageCode,
+      salesOrderCode: search.salesOrderCode,
     },
-    activeTab === "inventory-reports",
+    activeTab === "fulfillment-writebacks",
   )
+  const retryFulfillmentMutation = useRetryFulfillmentWriteback()
+
+  const orderCancelsQuery = useOrderCancels(
+    listPage,
+    listSize,
+    {
+      shopCode: search.shopCode,
+      status: wbStatus,
+      salesOrderCode: search.salesOrderCode,
+    },
+    activeTab === "order-cancels",
+  )
+  const retryCancelMutation = useRetryOrderCancel()
 
   const statusMap = statusQuery.data ?? {}
   const orderedPlatforms = [...SYNC_PLATFORMS].sort((a, b) => {
@@ -138,22 +246,26 @@ function OrderSyncPage() {
   })
 
   function updateSearch(patch: Partial<z.infer<typeof orderSyncSearchSchema>>) {
+    setListPage(0)
     setStatePage(0)
     void navigate({
       to: ".",
-      search: (prev) => ({
-        ...prev,
-        ...patch,
-        page: undefined,
-      }),
+      search: (prev) => ({ ...prev, ...patch, page: undefined }),
     })
   }
 
   function refreshCurrentTab() {
+    void capabilitiesQuery.refetch()
     if (activeTab === "orders") {
-      void statusQuery.refetch()
-    } else {
+      void Promise.all([statusQuery.refetch(), externalOrdersQuery.refetch()])
+    } else if (activeTab === "products") {
+      void externalProductsQuery.refetch()
+    } else if (activeTab === "inventory-reports") {
       void Promise.all([reportStatesQuery.refetch(), mockStockQuery.refetch()])
+    } else if (activeTab === "fulfillment-writebacks") {
+      void fulfillmentWbQuery.refetch()
+    } else {
+      void orderCancelsQuery.refetch()
     }
   }
 
@@ -201,10 +313,103 @@ function OrderSyncPage() {
     }
   }
 
+  async function handleTriggerProducts() {
+    try {
+      const count = await triggerProductsMutation.mutateAsync()
+      toast.success(`已触发外部商品拉取，本轮投影发布 ${count} 条 SKU`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "触发商品拉取失败")
+    }
+  }
+
+  async function handleReplayOrder(id: number) {
+    try {
+      const res = await replayOrderMutation.mutateAsync({ id, forceReplay: true })
+      toast.success(`已重放订单 ${res.externalOrderId}（状态：${res.projectionStatus}）`)
+      if (previewDoc?.kind === "order" && previewDoc.view.id === id) {
+        setPreviewDoc({ kind: "order", view: orderDocToView(res) })
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "订单重放失败")
+    }
+  }
+
+  async function handleReplayOrdersBatch() {
+    try {
+      const res = await replayOrdersBatchMutation.mutateAsync({
+        shopCode: search.shopCode,
+        status: docStatus,
+        externalId: search.externalId,
+        forceReplay: true,
+        limit: 200,
+      })
+      toast.success(
+        `批量重放完成：命中 ${res.matched}，成功 ${res.published}，跳过 ${res.skipped}，失败 ${res.failed}`,
+      )
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "批量重放失败")
+    }
+  }
+
+  async function handleReplayProduct(id: number) {
+    try {
+      const res = await replayProductMutation.mutateAsync({ id, forceReplay: true })
+      toast.success(`已重放商品 ${res.externalProductId}（SKU 数：${res.mappedSkuCount}）`)
+      if (previewDoc?.kind === "product" && previewDoc.view.id === id) {
+        setPreviewDoc({ kind: "product", view: productDocToView(res) })
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "商品重放失败")
+    }
+  }
+
+  async function handleReplayProductsBatch() {
+    try {
+      const res = await replayProductsBatchMutation.mutateAsync({
+        shopCode: search.shopCode,
+        status: docStatus,
+        externalId: search.externalId,
+        forceReplay: true,
+        limit: 200,
+      })
+      toast.success(
+        `批量重放完成：命中 ${res.matched}，成功 ${res.published}，跳过 ${res.skipped}，失败 ${res.failed}`,
+      )
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "批量重放失败")
+    }
+  }
+
+  async function handleRetryFulfillment(packageCode: string) {
+    try {
+      const res = await retryFulfillmentMutation.mutateAsync(packageCode)
+      toast.success(`已重试物流回写 ${packageCode}：${WritebackStatusLabels[res.status]}`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "物流回写重试失败")
+    }
+  }
+
+  async function handleRetryCancel(salesOrderCode: string) {
+    try {
+      const res = await retryCancelMutation.mutateAsync(salesOrderCode)
+      toast.success(`已重试取消回写 ${salesOrderCode}：${WritebackStatusLabels[res.status]}`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "取消回写重试失败")
+    }
+  }
+
+  const isFetchingAny =
+    statusQuery.isFetching ||
+    reportStatesQuery.isFetching ||
+    externalOrdersQuery.isFetching ||
+    externalProductsQuery.isFetching ||
+    fulfillmentWbQuery.isFetching ||
+    orderCancelsQuery.isFetching
+
   return (
     <div className="space-y-5">
       <B2PageHeader
-        title="平台双向同步控制台"
+        title="渠道集成中枢控制台"
         actions={
           <>
             {activeTab === "orders" && (
@@ -227,15 +432,10 @@ function OrderSyncPage() {
               size="sm"
               variant="outline"
               className="rounded-lg"
-              disabled={statusQuery.isFetching || reportStatesQuery.isFetching}
+              disabled={isFetchingAny}
               onClick={refreshCurrentTab}
             >
-              <RefreshCwIcon
-                className={cn(
-                  "mr-1.5 size-3.5",
-                  (statusQuery.isFetching || reportStatesQuery.isFetching) && "animate-spin",
-                )}
-              />
+              <RefreshCwIcon className={cn("mr-1.5 size-3.5", isFetchingAny && "animate-spin")} />
               刷新状态
             </Button>
             <Button size="sm" variant="outline" className="rounded-lg" asChild>
@@ -248,37 +448,33 @@ function OrderSyncPage() {
         }
       />
 
-      {/* 双 Tab 切换 */}
-      <div className="border-b2-line flex items-center gap-2 border-b pb-3">
-        <button
-          type="button"
-          onClick={() => updateSearch({ tab: "orders" })}
-          className={cn(
-            "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
-            activeTab === "orders"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground",
-          )}
-        >
-          订单拉取同步
-        </button>
-        <button
-          type="button"
-          onClick={() => updateSearch({ tab: "inventory-reports" })}
-          className={cn(
-            "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
-            activeTab === "inventory-reports"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground",
-          )}
-        >
-          可售库存上报台账
-        </button>
+      {/* 适配器 5 能力状态条 */}
+      {capabilitiesQuery.data && capabilitiesQuery.data.length > 0 && (
+        <CapabilitiesStrip capabilities={capabilitiesQuery.data} />
+      )}
+
+      {/* 5 Tab 切换 */}
+      <div className="border-b2-line flex flex-wrap items-center gap-2 border-b pb-3">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => updateSearch({ tab: t.key, status: undefined })}
+            className={cn(
+              "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+              activeTab === t.key
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      {/* Tab 1 · 订单拉取同步 */}
+      {/* Tab 1 · 订单同步与原始文档 */}
       {activeTab === "orders" && (
-        <>
+        <div className="space-y-5">
           {statusQuery.isLoading ? (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {Array.from({ length: 3 }).map((_, i) => (
@@ -312,6 +508,136 @@ function OrderSyncPage() {
               ))}
             </div>
           )}
+
+          <div>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <SectionTitle note="外部拉取的原始 JSONB 报文全量留存，支持预览与单条/批量离线重放至 ERP">
+                外部原始订单文档
+              </SectionTitle>
+              <PermissionGate permission="order:sync:replay">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={replayOrdersBatchMutation.isPending}
+                  onClick={handleReplayOrdersBatch}
+                >
+                  <RotateCcwIcon className="mr-1.5 size-3.5" />
+                  批量重放当前筛选
+                </Button>
+              </PermissionGate>
+            </div>
+            <DocumentFilterForm
+              shopInput={shopInput}
+              externalIdInput={externalIdInput}
+              statusInput={statusInput}
+              externalPlaceholder="外部订单 ID"
+              onShopChange={setShopInput}
+              onExternalIdChange={setExternalIdInput}
+              onStatusChange={setStatusInput}
+              onSubmit={() =>
+                updateSearch({
+                  shopCode: shopInput.trim().toUpperCase() || undefined,
+                  externalId: externalIdInput.trim() || undefined,
+                  status: statusInput || undefined,
+                })
+              }
+            />
+            <B2Table<ExternalOrderDocumentResponse>
+              columns={[
+                {
+                  key: "externalOrderId",
+                  header: "外部订单 ID",
+                  cell: (r) => <span className="font-mono text-xs">{r.externalOrderId}</span>,
+                },
+                {
+                  key: "shopCode",
+                  header: "店铺 / 平台",
+                  cell: (r) => (
+                    <span className="font-mono text-xs">
+                      {r.shopCode} / {SalesPlatformLabels[r.salesPlatform]}
+                    </span>
+                  ),
+                },
+                {
+                  key: "mappedOrderCode",
+                  header: "ERP 订单",
+                  cell: (r) =>
+                    r.mappedOrderCode ? (
+                      <DocRef type="sales-order" code={r.mappedOrderCode} />
+                    ) : (
+                      <span className="text-muted-foreground text-xs">—</span>
+                    ),
+                },
+                {
+                  key: "projectionStatus",
+                  header: "投影状态",
+                  cell: (r) => (
+                    <B2Badge status={r.projectionStatus} labels={DocumentProjectionStatusLabels} />
+                  ),
+                },
+                {
+                  key: "replayCount",
+                  header: "重放",
+                  className: "text-right",
+                  cell: (r) => <span className="font-mono text-xs">{r.replayCount}</span>,
+                },
+                {
+                  key: "lastFetchedAt",
+                  header: "最近拉取",
+                  cell: (r) => (
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {formatDateTime(r.lastFetchedAt)}
+                    </span>
+                  ),
+                },
+                {
+                  key: "actions",
+                  header: "操作",
+                  cell: (r) => (
+                    <div className="flex items-center gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setPreviewDoc({ kind: "order", view: orderDocToView(r) })}
+                      >
+                        <Code2Icon className="mr-1 size-3.5" />
+                        JSON
+                      </Button>
+                      <PermissionGate permission="order:sync:replay">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={r.id === null || replayOrderMutation.isPending}
+                          onClick={() => r.id !== null && void handleReplayOrder(r.id)}
+                        >
+                          重放
+                        </Button>
+                      </PermissionGate>
+                    </div>
+                  ),
+                },
+              ]}
+              data={externalOrdersQuery.data?.content ?? []}
+              loading={externalOrdersQuery.isLoading}
+              error={externalOrdersQuery.error as Error | null}
+              pagination={
+                externalOrdersQuery.data
+                  ? {
+                      page: listPage,
+                      size: listSize,
+                      total: externalOrdersQuery.data.total,
+                      onPageChange: setListPage,
+                      onSizeChange: (nextSize) => {
+                        setListPage(0)
+                        setListSize(nextSize)
+                      },
+                    }
+                  : undefined
+              }
+              rowKey={(r) => `${r.shopCode}:${r.externalOrderId}`}
+              emptyText="暂无外部原始订单文档（启用真实平台拉单后在此留存）"
+            />
+          </div>
 
           <div>
             <SectionTitle note="当前会话内手动触发记录；投递至 Kafka 后由订单服务异步消费生成销售订单">
@@ -368,10 +694,157 @@ function OrderSyncPage() {
               emptyText="点击上方平台卡片中的「触发一轮拉单」可立即拉取并投递订单"
             />
           </div>
-        </>
+        </div>
       )}
 
-      {/* Tab 2 · 可售库存上报 */}
+      {/* Tab 2 · 商品同步与原始文档 */}
+      {activeTab === "products" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SectionTitle note="同步商品原始报文同时提取 inventory_sync_meta JSONB，供库存上报热路径零 GET 直推">
+              外部原始商品文档
+            </SectionTitle>
+            <div className="flex items-center gap-2">
+              <PermissionGate permission="order:sync:trigger">
+                <Button
+                  size="sm"
+                  disabled={triggerProductsMutation.isPending}
+                  onClick={handleTriggerProducts}
+                >
+                  {triggerProductsMutation.isPending ? (
+                    <Loader2Icon className="mr-1.5 size-3.5 animate-spin" />
+                  ) : (
+                    <PlayIcon className="mr-1.5 size-3.5" />
+                  )}
+                  手动拉取商品
+                </Button>
+              </PermissionGate>
+              <PermissionGate permission="order:sync:replay">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={replayProductsBatchMutation.isPending}
+                  onClick={handleReplayProductsBatch}
+                >
+                  <RotateCcwIcon className="mr-1.5 size-3.5" />
+                  批量重放当前筛选
+                </Button>
+              </PermissionGate>
+            </div>
+          </div>
+
+          <DocumentFilterForm
+            shopInput={shopInput}
+            externalIdInput={externalIdInput}
+            statusInput={statusInput}
+            externalPlaceholder="外部商品 ID"
+            onShopChange={setShopInput}
+            onExternalIdChange={setExternalIdInput}
+            onStatusChange={setStatusInput}
+            onSubmit={() =>
+              updateSearch({
+                shopCode: shopInput.trim().toUpperCase() || undefined,
+                externalId: externalIdInput.trim() || undefined,
+                status: statusInput || undefined,
+              })
+            }
+          />
+
+          <B2Table<ExternalProductDocumentResponse>
+            columns={[
+              {
+                key: "externalProductId",
+                header: "外部商品 ID",
+                cell: (r) => <span className="font-mono text-xs">{r.externalProductId}</span>,
+              },
+              {
+                key: "shopCode",
+                header: "店铺 / 平台",
+                cell: (r) => (
+                  <span className="font-mono text-xs">
+                    {r.shopCode} / {SalesPlatformLabels[r.salesPlatform]}
+                  </span>
+                ),
+              },
+              {
+                key: "mappedSkuCount",
+                header: "变体 SKU 数",
+                className: "text-right",
+                cell: (r) => <span className="font-mono text-xs">{r.mappedSkuCount}</span>,
+              },
+              {
+                key: "projectionStatus",
+                header: "投影状态",
+                cell: (r) => (
+                  <B2Badge status={r.projectionStatus} labels={DocumentProjectionStatusLabels} />
+                ),
+              },
+              {
+                key: "replayCount",
+                header: "重放",
+                className: "text-right",
+                cell: (r) => <span className="font-mono text-xs">{r.replayCount}</span>,
+              },
+              {
+                key: "lastFetchedAt",
+                header: "最近拉取",
+                cell: (r) => (
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {formatDateTime(r.lastFetchedAt)}
+                  </span>
+                ),
+              },
+              {
+                key: "actions",
+                header: "操作",
+                cell: (r) => (
+                  <div className="flex items-center gap-1">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setPreviewDoc({ kind: "product", view: productDocToView(r) })}
+                    >
+                      <Code2Icon className="mr-1 size-3.5" />
+                      JSON
+                    </Button>
+                    <PermissionGate permission="order:sync:replay">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={r.id === null || replayProductMutation.isPending}
+                        onClick={() => r.id !== null && void handleReplayProduct(r.id)}
+                      >
+                        重放
+                      </Button>
+                    </PermissionGate>
+                  </div>
+                ),
+              },
+            ]}
+            data={externalProductsQuery.data?.content ?? []}
+            loading={externalProductsQuery.isLoading}
+            error={externalProductsQuery.error as Error | null}
+            pagination={
+              externalProductsQuery.data
+                ? {
+                    page: listPage,
+                    size: listSize,
+                    total: externalProductsQuery.data.total,
+                    onPageChange: setListPage,
+                    onSizeChange: (nextSize) => {
+                      setListPage(0)
+                      setListSize(nextSize)
+                    },
+                  }
+                : undefined
+            }
+            rowKey={(r) => `${r.shopCode}:${r.externalProductId}`}
+            emptyText="暂无外部原始商品文档"
+          />
+        </div>
+      )}
+
+      {/* Tab 3 · 可售库存上报 */}
       {activeTab === "inventory-reports" && (
         <div className="space-y-5">
           <form
@@ -633,7 +1106,431 @@ function OrderSyncPage() {
           </div>
         </div>
       )}
+
+      {/* Tab 4 · 物流跟踪号回写 */}
+      {activeTab === "fulfillment-writebacks" && (
+        <div className="space-y-4">
+          <SectionTitle note="包裹交接后经 Kafka 异步回写外部平台（两步协议 + 双重幂等断点续传）">
+            物流跟踪号回写台账
+          </SectionTitle>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              updateSearch({
+                shopCode: shopInput.trim().toUpperCase() || undefined,
+                packageCode: packageCodeInput.trim() || undefined,
+                salesOrderCode: salesOrderCodeInput.trim() || undefined,
+                status: statusInput || undefined,
+              })
+            }}
+          >
+            <Input
+              className="w-36"
+              value={shopInput}
+              onChange={(e) => setShopInput(e.target.value)}
+              placeholder="店铺编码"
+            />
+            <Input
+              className="w-44"
+              value={salesOrderCodeInput}
+              onChange={(e) => setSalesOrderCodeInput(e.target.value)}
+              placeholder="Waves 销售订单号"
+            />
+            <Input
+              className="w-40"
+              value={packageCodeInput}
+              onChange={(e) => setPackageCodeInput(e.target.value)}
+              placeholder="包裹编码"
+            />
+            <select
+              className="h-9 rounded-md border bg-background px-3 text-sm"
+              value={statusInput}
+              onChange={(e) => setStatusInput(e.target.value)}
+            >
+              <option value="">全部状态</option>
+              <option value="SUCCESS">回写成功</option>
+              <option value="FULFILLMENT_CREATED">待回写运单</option>
+              <option value="FAILED">回写失败</option>
+              <option value="SKIPPED_UNSUPPORTED">未启用适配器</option>
+            </select>
+            <Button type="submit" size="sm" variant="outline">
+              <SearchIcon className="mr-1.5 size-3.5" />
+              筛选
+            </Button>
+          </form>
+
+          <B2Table<FulfillmentWritebackResponse>
+            columns={[
+              {
+                key: "salesOrderCode",
+                header: "Waves 订单号",
+                cell: (r) => <DocRef type="sales-order" code={r.salesOrderCode} />,
+              },
+              {
+                key: "platformOrderNo",
+                header: "平台单号 / 店铺",
+                cell: (r) => (
+                  <span className="font-mono text-xs">
+                    {r.platformOrderNo} ({r.shopCode})
+                  </span>
+                ),
+              },
+              {
+                key: "packageCode",
+                header: "包裹 / 运单号",
+                cell: (r) => (
+                  <div className="font-mono text-xs">
+                    <div>{r.packageCode}</div>
+                    <div className="text-muted-foreground">{r.trackingNo}</div>
+                  </div>
+                ),
+              },
+              {
+                key: "externalFulfillmentId",
+                header: "外部 Fulfillment ID",
+                cell: (r) => (
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {r.externalFulfillmentId ?? "—"}
+                  </span>
+                ),
+              },
+              {
+                key: "status",
+                header: "状态",
+                cell: (r) => <B2Badge status={r.status} labels={WritebackStatusLabels} />,
+              },
+              {
+                key: "lastError",
+                header: "重试 / 错误说明",
+                cell: (r) => (
+                  <div
+                    className="max-w-xs truncate text-xs text-muted-foreground"
+                    title={r.lastError ?? ""}
+                  >
+                    {r.retryCount > 0 ? `[${r.retryCount}] ` : ""}
+                    {r.lastError ?? "—"}
+                  </div>
+                ),
+              },
+              {
+                key: "actions",
+                header: "操作",
+                cell: (r) =>
+                  r.status !== "SUCCESS" ? (
+                    <PermissionGate permission="order:sync:writeback:write">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={retryFulfillmentMutation.isPending}
+                        onClick={() => void handleRetryFulfillment(r.packageCode)}
+                      >
+                        重试
+                      </Button>
+                    </PermissionGate>
+                  ) : (
+                    <span className="text-muted-foreground text-xs">—</span>
+                  ),
+              },
+            ]}
+            data={fulfillmentWbQuery.data?.content ?? []}
+            loading={fulfillmentWbQuery.isLoading}
+            error={fulfillmentWbQuery.error as Error | null}
+            pagination={
+              fulfillmentWbQuery.data
+                ? {
+                    page: listPage,
+                    size: listSize,
+                    total: fulfillmentWbQuery.data.total,
+                    onPageChange: setListPage,
+                    onSizeChange: (nextSize) => {
+                      setListPage(0)
+                      setListSize(nextSize)
+                    },
+                  }
+                : undefined
+            }
+            rowKey={(r) => r.packageCode}
+            emptyText="暂无物流跟踪号回写记录"
+          />
+        </div>
+      )}
+
+      {/* Tab 5 · 取消订单回写 */}
+      {activeTab === "order-cancels" && (
+        <div className="space-y-4">
+          <SectionTitle note="Waves 取消未发货销售订单后经 Kafka 异步同步取消外部平台订单">
+            取消订单回写台账
+          </SectionTitle>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              updateSearch({
+                shopCode: shopInput.trim().toUpperCase() || undefined,
+                salesOrderCode: salesOrderCodeInput.trim() || undefined,
+                status: statusInput || undefined,
+              })
+            }}
+          >
+            <Input
+              className="w-36"
+              value={shopInput}
+              onChange={(e) => setShopInput(e.target.value)}
+              placeholder="店铺编码"
+            />
+            <Input
+              className="w-44"
+              value={salesOrderCodeInput}
+              onChange={(e) => setSalesOrderCodeInput(e.target.value)}
+              placeholder="Waves 销售订单号"
+            />
+            <select
+              className="h-9 rounded-md border bg-background px-3 text-sm"
+              value={statusInput}
+              onChange={(e) => setStatusInput(e.target.value)}
+            >
+              <option value="">全部状态</option>
+              <option value="SUCCESS">回写成功</option>
+              <option value="FAILED">回写失败</option>
+              <option value="SKIPPED_UNSUPPORTED">未启用适配器</option>
+            </select>
+            <Button type="submit" size="sm" variant="outline">
+              <SearchIcon className="mr-1.5 size-3.5" />
+              筛选
+            </Button>
+          </form>
+
+          <B2Table<OrderCancelWritebackResponse>
+            columns={[
+              {
+                key: "salesOrderCode",
+                header: "Waves 订单号",
+                cell: (r) => <DocRef type="sales-order" code={r.salesOrderCode} />,
+              },
+              {
+                key: "platformOrderNo",
+                header: "平台单号 / 店铺",
+                cell: (r) => (
+                  <span className="font-mono text-xs">
+                    {r.platformOrderNo} ({r.shopCode})
+                  </span>
+                ),
+              },
+              {
+                key: "reason",
+                header: "取消原因",
+                cell: (r) => (
+                  <span className="text-xs text-muted-foreground">{r.reason ?? "—"}</span>
+                ),
+              },
+              {
+                key: "status",
+                header: "状态",
+                cell: (r) => <B2Badge status={r.status} labels={WritebackStatusLabels} />,
+              },
+              {
+                key: "lastError",
+                header: "重试 / 错误说明",
+                cell: (r) => (
+                  <div
+                    className="max-w-xs truncate text-xs text-muted-foreground"
+                    title={r.lastError ?? ""}
+                  >
+                    {r.retryCount > 0 ? `[${r.retryCount}] ` : ""}
+                    {r.lastError ?? "—"}
+                  </div>
+                ),
+              },
+              {
+                key: "actions",
+                header: "操作",
+                cell: (r) =>
+                  r.status !== "SUCCESS" ? (
+                    <PermissionGate permission="order:sync:writeback:write">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={retryCancelMutation.isPending}
+                        onClick={() => void handleRetryCancel(r.salesOrderCode)}
+                      >
+                        重试
+                      </Button>
+                    </PermissionGate>
+                  ) : (
+                    <span className="text-muted-foreground text-xs">—</span>
+                  ),
+              },
+            ]}
+            data={orderCancelsQuery.data?.content ?? []}
+            loading={orderCancelsQuery.isLoading}
+            error={orderCancelsQuery.error as Error | null}
+            pagination={
+              orderCancelsQuery.data
+                ? {
+                    page: listPage,
+                    size: listSize,
+                    total: orderCancelsQuery.data.total,
+                    onPageChange: setListPage,
+                    onSizeChange: (nextSize) => {
+                      setListPage(0)
+                      setListSize(nextSize)
+                    },
+                  }
+                : undefined
+            }
+            rowKey={(r) => r.salesOrderCode}
+            emptyText="暂无取消订单回写记录"
+          />
+        </div>
+      )}
+
+      <RawPayloadSheet
+        doc={previewDoc?.view ?? null}
+        open={previewDoc !== null}
+        onOpenChange={(open) => {
+          if (!open) setPreviewDoc(null)
+        }}
+        replaying={replayOrderMutation.isPending || replayProductMutation.isPending}
+        onReplay={(doc) => {
+          if (doc.id === null) return
+          if (previewDoc?.kind === "order") {
+            void handleReplayOrder(doc.id)
+          } else {
+            void handleReplayProduct(doc.id)
+          }
+        }}
+      />
     </div>
+  )
+}
+
+function orderDocToView(doc: ExternalOrderDocumentResponse): RawPayloadDocumentView {
+  return {
+    id: doc.id,
+    title: "外部订单原始报文",
+    externalId: doc.externalOrderId,
+    shopCode: doc.shopCode,
+    salesPlatform: doc.salesPlatform,
+    adapterName: doc.adapterName,
+    projectionStatus: doc.projectionStatus,
+    payloadHash: doc.payloadHash,
+    mapperVersion: doc.mapperVersion,
+    replayCount: doc.replayCount,
+    lastReplayedAt: doc.lastReplayedAt,
+    lastError: doc.lastError,
+    rawPayload: doc.rawPayload,
+    firstFetchedAt: doc.firstFetchedAt,
+    lastFetchedAt: doc.lastFetchedAt,
+  }
+}
+
+function productDocToView(doc: ExternalProductDocumentResponse): RawPayloadDocumentView {
+  return {
+    id: doc.id,
+    title: "外部商品原始报文",
+    externalId: doc.externalProductId,
+    shopCode: doc.shopCode,
+    salesPlatform: doc.salesPlatform,
+    adapterName: doc.adapterName,
+    projectionStatus: doc.projectionStatus,
+    payloadHash: doc.payloadHash,
+    mapperVersion: doc.mapperVersion,
+    replayCount: doc.replayCount,
+    lastReplayedAt: doc.lastReplayedAt,
+    lastError: doc.lastError,
+    rawPayload: doc.rawPayload,
+    firstFetchedAt: doc.firstFetchedAt,
+    lastFetchedAt: doc.lastFetchedAt,
+  }
+}
+
+function CapabilitiesStrip({ capabilities }: { capabilities: AdapterCapabilityResponse[] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/20 px-3 py-2.5">
+      <span className="text-muted-foreground mr-1 text-xs font-medium">适配器能力：</span>
+      {capabilities.map((cap) => (
+        <span
+          key={`${cap.adapterName}:${cap.capability}`}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs",
+            cap.enabled
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : "border-border bg-background text-muted-foreground",
+          )}
+        >
+          <span
+            className={cn(
+              "size-1.5 rounded-full",
+              cap.enabled ? "bg-emerald-500" : "bg-muted-foreground/40",
+            )}
+          />
+          <span>{PlatformCapabilityLabels[cap.capability]}</span>
+          <span className="font-mono opacity-80">
+            {cap.adapterName}
+            {cap.shopCode ? ` (${cap.shopCode})` : ""}
+          </span>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function DocumentFilterForm({
+  shopInput,
+  externalIdInput,
+  statusInput,
+  externalPlaceholder,
+  onShopChange,
+  onExternalIdChange,
+  onStatusChange,
+  onSubmit,
+}: {
+  shopInput: string
+  externalIdInput: string
+  statusInput: string
+  externalPlaceholder: string
+  onShopChange: (v: string) => void
+  onExternalIdChange: (v: string) => void
+  onStatusChange: (v: string) => void
+  onSubmit: () => void
+}) {
+  return (
+    <form
+      className="mb-3 flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSubmit()
+      }}
+    >
+      <Input
+        className="w-36"
+        value={shopInput}
+        onChange={(e) => onShopChange(e.target.value)}
+        placeholder="店铺编码"
+      />
+      <Input
+        className="w-48"
+        value={externalIdInput}
+        onChange={(e) => onExternalIdChange(e.target.value)}
+        placeholder={externalPlaceholder}
+      />
+      <select
+        className="h-9 rounded-md border bg-background px-3 text-sm"
+        value={statusInput}
+        onChange={(e) => onStatusChange(e.target.value)}
+      >
+        <option value="">全部投影状态</option>
+        <option value="PUBLISHED">已投影发布</option>
+        <option value="RAW_SAVED">仅留存</option>
+        <option value="SKIPPED">已跳过</option>
+        <option value="FAILED">映射失败</option>
+      </select>
+      <Button type="submit" size="sm" variant="outline">
+        <SearchIcon className="mr-1.5 size-3.5" />
+        筛选
+      </Button>
+    </form>
   )
 }
 
