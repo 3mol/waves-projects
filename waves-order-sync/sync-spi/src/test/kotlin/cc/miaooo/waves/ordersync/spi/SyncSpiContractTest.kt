@@ -1,6 +1,11 @@
 package cc.miaooo.waves.ordersync.spi
 
 import cc.miaooo.waves.common.enum.SalesPlatform
+import cc.miaooo.waves.common.event.PublishChannelConfigPayload
+import cc.miaooo.waves.common.event.PublishOptionPayload
+import cc.miaooo.waves.common.event.PublishPricePayload
+import cc.miaooo.waves.common.event.PublishStepLog
+import cc.miaooo.waves.common.event.PublishVariantPayload
 import cc.miaooo.waves.ordersync.OrderSynchronizer
 import cc.miaooo.waves.ordersync.PlatformOrder
 import cc.miaooo.waves.ordersync.PlatformOrderItem
@@ -40,6 +45,7 @@ class SyncSpiContractTest {
             PlatformCapability.PUSH_TRACKING,
             PlatformCapability.PUSH_SELLABLE_STOCK,
             PlatformCapability.PUSH_ORDER_CANCEL,
+            PlatformCapability.PUSH_PRODUCTS,
         )
     }
 
@@ -174,5 +180,92 @@ class SyncSpiContractTest {
         assertThat(cursorRec.lastOrderId).isEqualTo("ord_1")
         assertThat(listing.platformSku).isEqualTo("PSKU-1")
         assertThat(legacyOrder.items).hasSize(1)
+
+        val sc = ChannelSalesChannelOption("sc_1", "Default", disabled = false)
+        val sp = ChannelShippingProfileOption("sp_1", "Default Profile", "default")
+        val rg = ChannelRegionOption("reg_1", "EU", "eur", listOf("DE", "FR"))
+        val sl = ChannelStockLocationOption("sloc_1", "Main")
+        val cat = ChannelCategoryOption("pcat_1", "Tees", "tees", active = true, parentCategoryId = null)
+        val meta = ChannelPublishMetadata(
+            shopCode = "MEDUSA",
+            salesPlatform = SalesPlatform.INDEPENDENT,
+            adapterName = "dummy-pusher",
+            reachable = true,
+            errorMessage = null,
+            salesChannels = listOf(sc),
+            shippingProfiles = listOf(sp),
+            regions = listOf(rg),
+            supportedCurrencies = listOf("eur", "usd"),
+            stockLocations = listOf(sl),
+            categories = listOf(cat),
+            fetchedAt = now,
+        )
+        val pushCmd = PushProductCommand(
+            publishRequestId = "PUB-1",
+            listingId = 10L,
+            spuCode = "SPU-1",
+            shopCode = "MEDUSA",
+            salesPlatform = SalesPlatform.INDEPENDENT,
+            targetStatus = "published",
+            existingExternalProductId = "prod_1",
+            title = "Tee",
+            subtitle = "Cotton",
+            handle = "waves-medusa-spu-1",
+            description = "Nice tee",
+            thumbnailUrl = "https://img.example/1.png",
+            imageUrls = listOf("https://img.example/1.png"),
+            options = listOf(PublishOptionPayload("Size", listOf("S"))),
+            channelConfig = PublishChannelConfigPayload(salesChannelIds = listOf("sc_1"), shippingProfileId = "sp_1"),
+            variants = listOf(
+                PublishVariantPayload(
+                    skuCode = "SKU-1",
+                    platformSku = "SKU-1",
+                    variantTitle = "S",
+                    options = mapOf("Size" to "S"),
+                    prices = listOf(PublishPricePayload("usd", BigDecimal("19.99"))),
+                ),
+            ),
+        )
+        val unpubCmd = UnpublishProductCommand("UNPUB-1", 10L, "SPU-1", "MEDUSA", SalesPlatform.INDEPENDENT, "prod_1", "waves-medusa-spu-1")
+        val mapping = PublishedVariantMapping("SKU-1", "SKU-1", "var_1", "S", """{"inventory_item_id":"iitem_1"}""")
+        val receipt = ProductPushReceipt(
+            adapterName = "dummy-pusher",
+            externalProductId = "prod_1",
+            externalStatus = "published",
+            externalUpdatedAt = now,
+            variantMappings = listOf(mapping),
+            rawProductJson = "{}",
+            stepLogs = listOf(PublishStepLog("create", "创建", "SUCCESS", 12L)),
+        )
+        val pusher = object : PlatformProductPusher {
+            override val platform: SalesPlatform = SalesPlatform.INDEPENDENT
+            override val enabled: Boolean = true
+            override fun fetchPublishMetadata(shopCode: String, forceRefresh: Boolean): ChannelPublishMetadata = meta
+            override fun pushProduct(command: PushProductCommand): ProductPushReceipt = receipt
+            override fun unpublishProduct(command: UnpublishProductCommand): ProductPushReceipt = receipt
+        }
+        val root = IllegalStateException("sku conflict")
+        val pushEx = PlatformProductPushException("dummy-pusher", "SKU_CONFLICT", "SKU 已存在", false, receipt.stepLogs, root)
+        assertThat(pusher.fetchPublishMetadata("MEDUSA").reachable).isTrue()
+        assertThat(pusher.pushProduct(pushCmd).externalProductId).isEqualTo("prod_1")
+        assertThat(pusher.unpublishProduct(unpubCmd).externalStatus).isEqualTo("published")
+        assertThat(meta.salesChannels).containsExactly(sc)
+        assertThat(meta.shippingProfiles).containsExactly(sp)
+        assertThat(meta.regions).containsExactly(rg)
+        assertThat(meta.supportedCurrencies).containsExactly("eur", "usd")
+        assertThat(meta.stockLocations).containsExactly(sl)
+        assertThat(meta.categories).containsExactly(cat)
+        assertThat(meta.fetchedAt).isEqualTo(now)
+        assertThat(meta.errorMessage).isNull()
+        assertThat(mapping.skuCode).isEqualTo("SKU-1")
+        assertThat(mapping.platformSku).isEqualTo("SKU-1")
+        assertThat(mapping.externalVariantId).isEqualTo("var_1")
+        assertThat(mapping.variantTitle).isEqualTo("S")
+        assertThat(mapping.inventoryMetaJson).contains("iitem_1")
+        assertThat(pushEx.errorCode).isEqualTo("SKU_CONFLICT")
+        assertThat(pushEx.errorSummary).isEqualTo("SKU 已存在")
+        assertThat(pushEx.retryable).isFalse()
+        assertThat(pushEx.stepLogs).hasSize(1)
+        assertThat(pushEx.cause).isSameAs(root)
     }
 }

@@ -21,6 +21,8 @@ class MedusaSyncProperties {
     var productSyncEnabled: Boolean = true
     var productIntervalMs: Long = 60_000L
     var productInitialDelayMs: Long = 10_000L
+    var productPushEnabled: Boolean = true
+    var metadataCacheSeconds: Long = 60L
     var inventoryPushEnabled: Boolean = true
     var inventoryMode: MedusaInventoryMode = MedusaInventoryMode.DIRECT_STOCKED
     var trackingPushEnabled: Boolean = true

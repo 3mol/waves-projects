@@ -26,6 +26,17 @@ interface MedusaAdminClient {
     fun createOrderFulfillment(orderId: String, body: Map<String, Any?>): String
     fun createOrderShipment(orderId: String, fulfillmentId: String, body: Map<String, Any?>): String
     fun cancelOrder(orderId: String): String
+    fun listSalesChannelsRaw(limit: Int = 50): List<String>
+    fun listShippingProfilesRaw(limit: Int = 50): List<String>
+    fun listRegionsRaw(limit: Int = 50): List<String>
+    fun listProductCategoriesRaw(limit: Int = 100): List<String>
+    fun getProductRaw(productId: String, fields: String = RestClientMedusaAdminClient.PUBLISH_PRODUCT_FIELDS): String
+    fun findProductsByHandleRaw(handle: String): List<String>
+    fun createProduct(body: Map<String, Any?>): String
+    fun updateProduct(productId: String, body: Map<String, Any?>): String
+    fun createProductOption(productId: String, body: Map<String, Any?>): String
+    fun updateProductOption(productId: String, optionId: String, body: Map<String, Any?>): String
+    fun batchProductVariants(productId: String, body: Map<String, Any?>): String
 }
 
 /**
@@ -235,6 +246,154 @@ class RestClientMedusaAdminClient(
         .body(String::class.java)
         .orEmpty()
 
+    override fun listSalesChannelsRaw(limit: Int): List<String> {
+        val rawBody = restClient.get()
+            .uri { uriBuilder ->
+                uriBuilder
+                    .path("/admin/sales-channels")
+                    .queryParam("limit", limit)
+                    .build()
+            }
+            .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+            .retrieve()
+            .body(String::class.java)
+            .orEmpty()
+        return extractArrayNodes(rawBody, "sales_channels")
+    }
+
+    override fun listShippingProfilesRaw(limit: Int): List<String> {
+        val rawBody = restClient.get()
+            .uri { uriBuilder ->
+                uriBuilder
+                    .path("/admin/shipping-profiles")
+                    .queryParam("limit", limit)
+                    .build()
+            }
+            .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+            .retrieve()
+            .body(String::class.java)
+            .orEmpty()
+        return extractArrayNodes(rawBody, "shipping_profiles")
+    }
+
+    override fun listRegionsRaw(limit: Int): List<String> {
+        val rawBody = restClient.get()
+            .uri { uriBuilder ->
+                uriBuilder
+                    .path("/admin/regions")
+                    .queryParam("limit", limit)
+                    .build()
+            }
+            .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+            .retrieve()
+            .body(String::class.java)
+            .orEmpty()
+        return extractArrayNodes(rawBody, "regions")
+    }
+
+    override fun listProductCategoriesRaw(limit: Int): List<String> {
+        val rawBody = restClient.get()
+            .uri { uriBuilder ->
+                uriBuilder
+                    .path("/admin/product-categories")
+                    .queryParam("limit", limit)
+                    .build()
+            }
+            .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+            .retrieve()
+            .body(String::class.java)
+            .orEmpty()
+        return extractArrayNodes(rawBody, "product_categories")
+    }
+
+    override fun getProductRaw(productId: String, fields: String): String {
+        val rawBody = restClient.get()
+            .uri { uriBuilder ->
+                uriBuilder
+                    .path("/admin/products/{productId}")
+                    .queryParam("fields", fields)
+                    .build(productId)
+            }
+            .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+            .retrieve()
+            .body(String::class.java)
+            .orEmpty()
+        if (rawBody.isBlank()) return ""
+        val root = objectMapper.readTree(rawBody)
+        val productNode = root.path("product")
+        return if (productNode.isObject) {
+            objectMapper.writeValueAsString(productNode)
+        } else {
+            rawBody
+        }
+    }
+
+    override fun findProductsByHandleRaw(handle: String): List<String> {
+        val rawBody = restClient.get()
+            .uri { uriBuilder ->
+                uriBuilder
+                    .path("/admin/products")
+                    .queryParam("handle", handle.trim())
+                    .queryParam("fields", PUBLISH_PRODUCT_FIELDS)
+                    .queryParam("limit", 10)
+                    .build()
+            }
+            .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+            .retrieve()
+            .body(String::class.java)
+            .orEmpty()
+        return extractArrayNodes(rawBody, "products")
+    }
+
+    override fun createProduct(body: Map<String, Any?>): String = restClient.post()
+        .uri("/admin/products")
+        .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(body)
+        .retrieve()
+        .body(String::class.java)
+        .orEmpty()
+
+    override fun updateProduct(productId: String, body: Map<String, Any?>): String = restClient.post()
+        .uri("/admin/products/{productId}", productId)
+        .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(body)
+        .retrieve()
+        .body(String::class.java)
+        .orEmpty()
+
+    override fun createProductOption(productId: String, body: Map<String, Any?>): String = restClient.post()
+        .uri("/admin/products/{productId}/options", productId)
+        .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(body)
+        .retrieve()
+        .body(String::class.java)
+        .orEmpty()
+
+    override fun updateProductOption(
+        productId: String,
+        optionId: String,
+        body: Map<String, Any?>,
+    ): String = restClient.post()
+        .uri("/admin/products/{productId}/options/{optionId}", productId, optionId)
+        .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(body)
+        .retrieve()
+        .body(String::class.java)
+        .orEmpty()
+
+    override fun batchProductVariants(productId: String, body: Map<String, Any?>): String = restClient.post()
+        .uri("/admin/products/{productId}/variants/batch", productId)
+        .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(body)
+        .retrieve()
+        .body(String::class.java)
+        .orEmpty()
+
     private fun extractArrayNodes(rawBody: String, field: String): List<String> {
         if (rawBody.isBlank()) return emptyList()
         val root = objectMapper.readTree(rawBody)
@@ -253,6 +412,8 @@ class RestClientMedusaAdminClient(
         const val ORDER_FIELDS = "id,display_id,status,payment_status,currency_code,created_at,updated_at,*items"
         const val PRODUCT_FIELDS =
             "id,title,status,updated_at,*variants,*variants.prices,*variants.inventory_items,*variants.inventory_items.inventory,*variants.inventory_items.inventory.location_levels"
+        const val PUBLISH_PRODUCT_FIELDS =
+            "id,title,handle,status,updated_at,*options,*options.values,*variants,*variants.options,*variants.prices,*variants.inventory_items,*variants.inventory_items.inventory,*variants.inventory_items.inventory.location_levels"
         const val INVENTORY_ITEM_FIELDS = "id,sku,*location_levels"
 
         private fun buildRestClient(props: MedusaSyncProperties): RestClient {

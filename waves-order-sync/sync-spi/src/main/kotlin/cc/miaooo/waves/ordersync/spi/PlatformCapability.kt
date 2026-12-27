@@ -6,4 +6,5 @@ enum class PlatformCapability {
     PUSH_TRACKING,
     PUSH_SELLABLE_STOCK,
     PUSH_ORDER_CANCEL,
+    PUSH_PRODUCTS,
 }
