@@ -1,7 +1,5 @@
 # Medusa v2 独立 Docker Compose 部署
 
-> **Kubernetes / k3s 部署**：请参见 [`deploy/medusa/k8s/README.md`](./k8s/README.md)（独立 `medusa` Namespace、同 Pod 共享 `/shared`、NodePort `31800`/`31900` 与跨 Namespace 对接 `waves-order-sync`）。
-
 直接拉取独立仓库 [`3mol/medusa-dtc-starter`](https://github.com/3mol/medusa-dtc-starter) 通过 GitHub Actions 自动构建发布的 GHCR 预构建镜像（`ghcr.io/3mol/medusa-dtc-starter:latest`），**无需 clone 源码、无需 bootstrap 脚本、无需本地构建**，且与 Waves 主栈（`deploy/docker-compose.yml`）容器名、网络、卷与端口完全隔离。
 
 ## 启动与管理

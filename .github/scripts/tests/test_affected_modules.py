@@ -99,7 +99,7 @@ def run_scenarios() -> None:
     check("root-file-forces-full", full and frontend and affected == set(am.MODULES))
 
     # ---- 场景 6：忽略路径 → 全部跳过 ----
-    affected, full, frontend = affected_of("docs/design.md", "README.md", "deploy/observability/grafana/dashboards/x.json", "deploy/observability/loki/loki-config.yml", "deploy/helm/waves/values.yaml", "deploy/flux/helmrelease.yaml", "deploy/medusa/k8s/medusa.yaml")
+    affected, full, frontend = affected_of("docs/design.md", "README.md", "deploy/observability/grafana/dashboards/x.json", "deploy/observability/loki/loki-config.yml", "deploy/helm/waves/values.yaml", "deploy/flux/helmrelease.yaml", "deploy/medusa/docker-compose.yml")
     check("ignored-paths-skip-all", not full and not frontend and affected == set())
 
     # ---- 场景 7：仅前端 → 只触发 frontend ----
