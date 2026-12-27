@@ -161,3 +161,25 @@ flux reconcile helmrelease waves -n waves
   - `FEISHU_WEBHOOK_URL`：飞书群机器人 Webhook 地址（未配置时自动跳过，不影响发布）；
   - `FEISHU_WEBHOOK_SECRET`：可选，若机器人开启了「签名校验」，填写签名密钥后 CI 会自动计算 HMAC-SHA256 `timestamp` 与 `sign`。
 - 发布卡片标题包含 `waves` 关键词，同时兼容飞书「自定义关键词」校验。
+
+---
+
+## 七、可选：同步 Waves 镜像到阿里云 ACR
+
+若集群节点拉取 `ghcr.io` 较慢或需减少代理流量，可将 14 个 Waves 业务/前端镜像同步至阿里云 ACR（基础设施镜像与 Helm Chart 保持默认不变）：
+
+1. 在阿里云 ACR 命名空间中开启「自动创建仓库」，并在 GitHub 仓库 **Settings → Secrets and variables → Actions** 中配置以下 4 个 Secret：
+   - `ACR_REGISTRY`：例如 `<ACR_REGISTRY>`
+   - `ACR_NAMESPACE`：例如 `<ACR_NAMESPACE>`
+   - `ACR_USERNAME`：ACR 访问凭证用户名
+   - `ACR_PASSWORD`：ACR 固定密码
+2. **同步历史版本（无需重编译）**：在 GitHub Actions 中手动触发 [`.github/workflows/sync-images-acr.yml`](../../.github/workflows/sync-images-acr.yml) 并填入目标 `tag`（如 `v1.0.1`）。
+3. **新版本自动同步**：[`release-images.yml`](../../.github/workflows/release-images.yml) 会在推送 GHCR 镜像后、发布 OCI Helm Chart 前自动调用 `sync-images-acr.yml`（未配置上述 4 个 Secret 时自动跳过，不影响默认发布流程）。
+4. **集群侧仅替换 Waves 镜像源**：在 `HelmRelease.spec.values`（或 `waves-values-override` ConfigMap）中覆写 `global.image.registry` 与 `global.image.owner` 即可，PostgreSQL / Redis / Kafka / busybox 保持 Chart 默认值：
+   ```yaml
+   values:
+     global:
+       image:
+         registry: "<ACR_REGISTRY>"
+         owner: "<ACR_NAMESPACE>"
+   ```

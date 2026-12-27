@@ -1,0 +1,189 @@
+name: Sync Waves Images (GHCR -> ACR)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "GHCR image tag to sync to Aliyun ACR (e.g. v1.0.1)"
+        required: true
+        type: string
+        default: "v1.0.1"
+      sync_latest:
+        description: "Also tag :latest in ACR when tag matches vX.Y.Z"
+        required: false
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      sync_latest:
+        type: boolean
+        required: false
+        default: true
+      skip_if_unconfigured:
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  sync-acr:
+    name: Sync 14 Waves Images to ACR
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check ACR secrets
+        id: check
+        env:
+          ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
+          ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
+          ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+          SKIP_IF_UNCONFIGURED: ${{ inputs.skip_if_unconfigured == true && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ -z "${ACR_REGISTRY}" ]  && missing+=("ACR_REGISTRY")
+          [ -z "${ACR_NAMESPACE}" ] && missing+=("ACR_NAMESPACE")
+          [ -z "${ACR_USERNAME}" ]  && missing+=("ACR_USERNAME")
+          [ -z "${ACR_PASSWORD}" ]  && missing+=("ACR_PASSWORD")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            if [ "${SKIP_IF_UNCONFIGURED}" = "true" ]; then
+              echo "ACR secrets not fully configured (${missing[*]}); skipping ACR sync."
+              echo "enabled=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::Missing required GitHub Secrets for ACR sync: ${missing[*]}"
+            exit 1
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install skopeo
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          if ! command -v skopeo >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq skopeo
+          fi
+          skopeo --version
+
+      - name: Log in to GHCR and ACR
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
+          ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+        run: |
+          set -euo pipefail
+          printf '%s' "${GHCR_TOKEN}" | skopeo login ghcr.io \
+            --username "${GHCR_USERNAME}" \
+            --password-stdin
+          printf '%s' "${ACR_PASSWORD}" | skopeo login "${ACR_REGISTRY}" \
+            --username "${ACR_USERNAME}" \
+            --password-stdin
+
+      - name: Copy 14 Waves images from GHCR to ACR
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          OWNER_RAW: ${{ github.repository_owner }}
+          TAG: ${{ inputs.tag }}
+          SYNC_LATEST: ${{ inputs.sync_latest == true && 'true' || 'false' }}
+          ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
+          ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAG}" ]; then
+            echo "::error::Image tag must not be empty."
+            exit 1
+          fi
+          OWNER=$(echo "${OWNER_RAW}" | tr '[:upper:]' '[:lower:]')
+          IS_STABLE=false
+          if echo "${TAG}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            IS_STABLE=true
+          fi
+
+          SERVICES=(
+            waves-auth
+            waves-base
+            waves-goods
+            waves-inventory
+            waves-logistics
+            waves-order
+            waves-order-sync
+            waves-purchase
+            waves-settlement
+            waves-stats
+            waves-transfer
+            waves-gateway
+            waves-task
+            waves-frontend
+          )
+
+          copy_with_retry() {
+            local src="$1"
+            local dst="$2"
+            local attempt
+            for attempt in 1 2 3 4; do
+              if skopeo copy \
+                --override-os linux \
+                --override-arch amd64 \
+                --format v2s2 \
+                --retry-times 2 \
+                "docker://${src}" \
+                "docker://${dst}"; then
+                return 0
+              fi
+              if [ "${attempt}" -lt 4 ]; then
+                echo "Copy failed for ${src} -> ${dst} (attempt ${attempt}/4); retrying in $((attempt * 5))s..."
+                sleep $((attempt * 5))
+              fi
+            done
+            echo "::error::Copy failed for ${src} -> ${dst} after 4 attempts."
+            return 1
+          }
+
+          {
+            echo "### Waves Images Synced to ACR"
+            echo ""
+            echo "- Target: \`${ACR_REGISTRY}/${ACR_NAMESPACE}\`"
+            echo "- Tag: \`${TAG}\` (sync_latest=\`${SYNC_LATEST}\`, is_stable=\`${IS_STABLE}\`)"
+            echo ""
+            echo "| Service | Target Image | Latest Retagged |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          count=0
+          for svc in "${SERVICES[@]}"; do
+            src="ghcr.io/${OWNER}/${svc}:${TAG}"
+            dst="${ACR_REGISTRY}/${ACR_NAMESPACE}/${svc}:${TAG}"
+            count=$((count + 1))
+            echo "=== [${count}/${#SERVICES[@]}] Syncing ${src} -> ${dst} ==="
+            copy_with_retry "${src}" "${dst}"
+            latest_status="no"
+            if [ "${SYNC_LATEST}" = "true" ] && [ "${IS_STABLE}" = "true" ]; then
+              latest_dst="${ACR_REGISTRY}/${ACR_NAMESPACE}/${svc}:latest"
+              echo "=== Retagging ${dst} -> ${latest_dst} ==="
+              copy_with_retry "${dst}" "${latest_dst}"
+              latest_status="yes"
+            fi
+            echo "| \`${svc}\` | \`${dst}\` | ${latest_status} |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Synced **${count}/${#SERVICES[@]}** Waves images." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Log out of registries
+        if: always() && steps.check.outputs.enabled == 'true'
+        env:
+          ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
+        run: |
+          skopeo logout ghcr.io || true
+          skopeo logout "${ACR_REGISTRY}" || true
