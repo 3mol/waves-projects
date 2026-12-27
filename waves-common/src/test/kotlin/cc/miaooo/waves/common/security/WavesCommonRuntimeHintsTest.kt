@@ -3,10 +3,22 @@ package cc.miaooo.waves.common.security
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.event.DomainEvent
+import cc.miaooo.waves.common.enum.PublishAction
 import cc.miaooo.waves.common.enum.SalesOrderAbnormalReason
+import cc.miaooo.waves.common.enum.SpuPublishStatus
+import cc.miaooo.waves.common.event.GoodsPublishCompleted
+import cc.miaooo.waves.common.event.GoodsPublishCompletedPayload
+import cc.miaooo.waves.common.event.GoodsPublishRequested
+import cc.miaooo.waves.common.event.GoodsPublishRequestedPayload
 import cc.miaooo.waves.common.event.HandedOverItemPayload
 import cc.miaooo.waves.common.event.PlatformOrderReceived
 import cc.miaooo.waves.common.event.PlatformProductSynced
+import cc.miaooo.waves.common.event.PublishChannelConfigPayload
+import cc.miaooo.waves.common.event.PublishOptionPayload
+import cc.miaooo.waves.common.event.PublishPricePayload
+import cc.miaooo.waves.common.event.PublishStepLog
+import cc.miaooo.waves.common.event.PublishVariantPayload
+import cc.miaooo.waves.common.event.PublishVariantResultPayload
 import cc.miaooo.waves.common.event.SalesOrderCancelled
 import cc.miaooo.waves.common.event.SalesOrderCancelledPayload
 import cc.miaooo.waves.common.event.SalesOrderSkuMissing
@@ -39,6 +51,18 @@ class WavesCommonRuntimeHintsTest {
             DomainEvent::class.java,
             PlatformOrderReceived::class.java,
             PlatformProductSynced::class.java,
+            GoodsPublishRequested::class.java,
+            GoodsPublishRequestedPayload::class.java,
+            GoodsPublishCompleted::class.java,
+            GoodsPublishCompletedPayload::class.java,
+            PublishAction::class.java,
+            SpuPublishStatus::class.java,
+            PublishOptionPayload::class.java,
+            PublishPricePayload::class.java,
+            PublishChannelConfigPayload::class.java,
+            PublishVariantPayload::class.java,
+            PublishVariantResultPayload::class.java,
+            PublishStepLog::class.java,
             SalesOrderCancelled::class.java,
             SalesOrderCancelledPayload::class.java,
             SalesOrderSkuMissing::class.java,
