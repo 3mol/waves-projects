@@ -2,7 +2,7 @@ package cc.miaooo.waves.ordersync.impl.medusa
 
 import cc.miaooo.waves.common.enum.SalesPlatform
 import cc.miaooo.waves.ordersync.spi.ExternalProduct
-import cc.miaooo.waves.ordersync.spi.PlatformProductPuller
+import cc.miaooo.waves.ordersync.spi.MultiShopProductPuller
 import cc.miaooo.waves.ordersync.spi.ProductPullBatch
 import cc.miaooo.waves.ordersync.spi.RawExternalProduct
 import cc.miaooo.waves.ordersync.spi.SyncCursor
@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -26,23 +27,42 @@ class MedusaProductPuller(
     private val props: MedusaSyncProperties,
     private val client: MedusaAdminClient,
     private val objectMapper: ObjectMapper = jacksonObjectMapper(),
-) : PlatformProductPuller {
+    private val configResolver: MedusaShopConfigResolver = MedusaShopConfigResolver(props),
+) : MultiShopProductPuller {
+
+    @Autowired
+    constructor(
+        props: MedusaSyncProperties,
+        client: MedusaAdminClient,
+        configResolver: MedusaShopConfigResolver,
+    ) : this(props, client, jacksonObjectMapper(), configResolver)
 
     private val log = LoggerFactory.getLogger(javaClass)
 
     override val platform: SalesPlatform = SalesPlatform.INDEPENDENT
-    override val enabled: Boolean get() = props.enabled && props.productSyncEnabled
+    override val enabled: Boolean get() = configResolver.isAdapterEnabled(props.productSyncEnabled)
     override val adapterName: String = "MedusaProductPuller"
     override val shopCode: String get() = props.shopCode.trim().uppercase()
-    override val adapterKey: String get() = "medusa:products:$shopCode"
+    override val adapterKey: String get() = adapterKeyFor(shopCode)
     override val mapperVersion: Int = 1
 
-    override fun supports(platform: SalesPlatform, shopCode: String): Boolean =
-        this.platform == platform && shopCode.trim().equals(this.shopCode, ignoreCase = true)
+    override fun activeShopCodes(): List<String> = configResolver.activeShopCodes(props.productSyncEnabled)
 
-    override fun pullProducts(cursor: SyncCursor?, limit: Int): ProductPullBatch {
-        if (props.apiKey.isBlank()) {
-            log.warn("medusa product sync enabled but apiKey is blank — skipping tick")
+    override fun adapterKeyFor(shopCode: String): String = "medusa:products:${shopCode.trim().uppercase()}"
+
+    override fun supports(platform: SalesPlatform, shopCode: String): Boolean =
+        configResolver.supports(platform, shopCode)
+
+    override fun isEnabledFor(platform: SalesPlatform, shopCode: String): Boolean =
+        configResolver.isEnabledFor(platform, shopCode, props.productSyncEnabled)
+
+    override fun pullProducts(cursor: SyncCursor?, limit: Int): ProductPullBatch =
+        pullProducts(this.shopCode, cursor, limit)
+
+    override fun pullProducts(shopCode: String, cursor: SyncCursor?, limit: Int): ProductPullBatch {
+        val conn = configResolver.resolveConnection(shopCode)
+        if (conn == null) {
+            log.warn("medusa product sync skipped because no active apiKey configured for shop={}", shopCode)
             return ProductPullBatch(emptyList(), cursor, hasMore = false)
         }
         val querySince = cursor?.timestamp?.minusSeconds(props.lookbackSeconds.coerceAtLeast(0L))
@@ -51,37 +71,52 @@ class MedusaProductPuller(
 
         val fetchedById = LinkedHashMap<String, RawExternalProduct>()
         var hasMore = false
-        for (pageIdx in 0 until maxPages) {
-            val offset = pageIdx * pageSize
-            val rawList = try {
-                client.listProductsRaw(querySince, pageSize, offset)
-            } catch (ex: Exception) {
-                log.warn("fetch medusa products failed (offset={}, since={}): {}", offset, querySince, ex.message)
-                return ProductPullBatch(emptyList(), cursor, hasMore = false)
+        MedusaConnectionContext.withConnection(conn.baseUrl, conn.apiKey) {
+            for (pageIdx in 0 until maxPages) {
+                val offset = pageIdx * pageSize
+                val rawList = try {
+                    client.listProductsRaw(querySince, pageSize, offset)
+                } catch (ex: Exception) {
+                    log.warn(
+                        "fetch medusa products failed (shop={}, offset={}, since={}): {}",
+                        conn.shopCode, offset, querySince, ex.message,
+                    )
+                    return@withConnection ProductPullBatch(emptyList(), cursor, hasMore = false)
+                }
+                for (raw in rawList) {
+                    val parsed = parseRawProduct(raw) ?: continue
+                    fetchedById.putIfAbsent(parsed.externalProductId, parsed)
+                }
+                if (rawList.size < pageSize) {
+                    hasMore = false
+                    break
+                }
+                hasMore = pageIdx == maxPages - 1
             }
-            for (raw in rawList) {
-                val parsed = parseRawProduct(raw) ?: continue
-                fetchedById.putIfAbsent(parsed.externalProductId, parsed)
-            }
-            if (rawList.size < pageSize) {
-                hasMore = false
-                break
-            }
-            hasMore = pageIdx == maxPages - 1
-        }
+            null
+        }?.let { return it }
 
         val documents = fetchedById.values.toList()
         val maxCursor = computeMaxCursor(cursor, documents)
         return ProductPullBatch(documents = documents, nextCursor = maxCursor, hasMore = hasMore)
     }
 
-    override fun pullProductsBySkus(skus: Set<String>): List<RawExternalProduct> {
-        if (props.apiKey.isBlank() || skus.isEmpty()) return emptyList()
-        return try {
-            client.listProductsBySkusRaw(skus).mapNotNull(::parseRawProduct)
-        } catch (ex: Exception) {
-            log.warn("on-demand fetch medusa products by skus failed (skus={}): {}", skus, ex.message)
-            emptyList()
+    override fun pullProductsBySkus(skus: Set<String>): List<RawExternalProduct> =
+        pullProductsBySkus(this.shopCode, skus)
+
+    override fun pullProductsBySkus(shopCode: String, skus: Set<String>): List<RawExternalProduct> {
+        if (skus.isEmpty()) return emptyList()
+        val conn = configResolver.resolveConnection(shopCode) ?: return emptyList()
+        return MedusaConnectionContext.withConnection(conn.baseUrl, conn.apiKey) {
+            try {
+                client.listProductsBySkusRaw(skus).mapNotNull(::parseRawProduct)
+            } catch (ex: Exception) {
+                log.warn(
+                    "on-demand fetch medusa products by skus failed (shop={}, skus={}): {}",
+                    conn.shopCode, skus, ex.message,
+                )
+                emptyList()
+            }
         }
     }
 

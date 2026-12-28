@@ -125,4 +125,46 @@ class MedusaOrderPullerTest {
         assertThat(puller.mapDocument("MEDUSA", orderJson("")))
             .isInstanceOf(OrderMapResult.Skipped::class.java)
     }
+
+    @Test
+    fun `pullOrders uses dynamic shop credentials from ShopSecretConfigProvider`() {
+        val disabledProps = MedusaSyncProperties().apply {
+            enabled = false
+            baseUrl = "http://default:9000"
+            apiKey = ""
+        }
+        val secretProvider = object : cc.miaooo.waves.ordersync.spi.ShopSecretConfigProvider {
+            override fun listAll(): List<cc.miaooo.waves.common.secret.ShopSecretSnapshot> = listOf(
+                cc.miaooo.waves.common.secret.ShopSecretSnapshot(
+                    shopCode = "MEDUSA-EU",
+                    shopName = "Medusa EU",
+                    salesPlatform = SalesPlatform.INDEPENDENT,
+                    status = 1,
+                    secretConfig = cc.miaooo.waves.common.secret.ShopSecretConfig(
+                        authorized = true,
+                        secret = cc.miaooo.waves.common.secret.MedusaPlatformSecret("sk_dyn_eu", "http://eu:9000"),
+                    ),
+                ),
+            )
+        }
+        val resolver = MedusaShopConfigResolver(disabledProps, secretProvider)
+        val mapper = MedusaOrderMapper(Clock.fixed(Instant.parse("2026-12-26T04:00:00Z"), ZoneOffset.UTC))
+        val dynPuller = MedusaOrderPuller(disabledProps, client, mapper, configResolver = resolver)
+
+        assertThat(dynPuller.enabled).isTrue()
+        assertThat(dynPuller.activeShopCodes()).containsExactly("MEDUSA-EU")
+        assertThat(dynPuller.adapterKeyFor("medusa-eu")).isEqualTo("medusa:orders:MEDUSA-EU")
+        assertThat(dynPuller.isEnabledFor(SalesPlatform.INDEPENDENT, "MEDUSA-EU")).isTrue()
+        assertThat(dynPuller.isEnabledFor(SalesPlatform.INDEPENDENT, "WAVESSHOP")).isFalse()
+
+        `when`(client.listOrdersRaw(null, 2, 0)).thenAnswer {
+            val ctx = MedusaConnectionContext.get()
+            assertThat(ctx?.baseUrl).isEqualTo("http://eu:9000")
+            assertThat(ctx?.apiKey).isEqualTo("sk_dyn_eu")
+            listOf(orderJson("order_eu_1"))
+        }
+        val batch = dynPuller.pullOrders("MEDUSA-EU", null, 2)
+        assertThat(batch.documents.map { it.externalOrderId }).containsExactly("order_eu_1")
+        assertThat(MedusaConnectionContext.get()).isNull()
+    }
 }

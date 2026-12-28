@@ -244,4 +244,44 @@ class MedusaInventoryPusherTest {
         assertThatThrownBy { pusher.pushInventory(cmd(qty = 4, metaJson = meta)) }
             .isInstanceOf(PlatformPermanentException::class.java)
     }
+
+    @Test
+    fun `pushInventory resolves dynamic shop credentials and applies connection context`() {
+        val client = Mockito.mock(MedusaAdminClient::class.java)
+        val disabledProps = props(enabled = false, apiKey = "", shopCode = "MEDUSA")
+        val secretProvider = object : cc.miaooo.waves.ordersync.spi.ShopSecretConfigProvider {
+            override fun listAll(): List<cc.miaooo.waves.common.secret.ShopSecretSnapshot> = listOf(
+                cc.miaooo.waves.common.secret.ShopSecretSnapshot(
+                    shopCode = "MEDUSA-SHOP2",
+                    shopName = "Medusa 2",
+                    salesPlatform = SalesPlatform.INDEPENDENT,
+                    status = 1,
+                    secretConfig = cc.miaooo.waves.common.secret.ShopSecretConfig(
+                        authorized = true,
+                        secret = cc.miaooo.waves.common.secret.MedusaPlatformSecret("sk_inv_shop2", "http://shop2:9000"),
+                    ),
+                ),
+            )
+        }
+        val pusher = MedusaInventoryPusher(disabledProps, client, MedusaShopConfigResolver(disabledProps, secretProvider))
+        Mockito.`when`(client.updateInventoryLocationLevel("iitem_2", "sloc_2", 9)).thenAnswer {
+            assertThat(MedusaConnectionContext.get()?.apiKey).isEqualTo("sk_inv_shop2")
+            assertThat(MedusaConnectionContext.get()?.baseUrl).isEqualTo("http://shop2:9000")
+            "{}"
+        }
+
+        assertThat(pusher.isEnabledFor(SalesPlatform.INDEPENDENT, "MEDUSA-SHOP2")).isTrue()
+        assertThat(pusher.isEnabledFor(SalesPlatform.INDEPENDENT, "MEDUSA")).isFalse()
+
+        val receipt = pusher.pushInventory(
+            cmd(
+                shopCode = "MEDUSA-SHOP2",
+                qty = 9,
+                version = 7L,
+                metaJson = """{"inventory_item_id":"iitem_2","location_id":"sloc_2","has_location_level":true}""",
+            ),
+        )
+        assertThat(receipt.externalRequestId).isEqualTo("MEDUSA-INV-iitem_2-sloc_2-v7")
+        assertThat(MedusaConnectionContext.get()).isNull()
+    }
 }

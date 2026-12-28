@@ -1,6 +1,7 @@
 package cc.miaooo.waves.ordersync.impl.medusa
 
 import cc.miaooo.waves.common.enum.SalesPlatform
+import cc.miaooo.waves.ordersync.spi.MultiShopAdapterPort
 import cc.miaooo.waves.ordersync.spi.PlatformPermanentException
 import cc.miaooo.waves.ordersync.spi.PlatformTrackingPusher
 import cc.miaooo.waves.ordersync.spi.PushTrackingCommand
@@ -23,35 +24,47 @@ class MedusaTrackingPusher(
     private val props: MedusaSyncProperties,
     private val client: MedusaAdminClient,
     private val objectMapper: ObjectMapper = jacksonObjectMapper(),
-) : PlatformTrackingPusher {
+    private val configResolver: MedusaShopConfigResolver = MedusaShopConfigResolver(props),
+) : PlatformTrackingPusher, MultiShopAdapterPort {
 
     @Autowired
     constructor(
         props: MedusaSyncProperties,
         client: MedusaAdminClient,
-    ) : this(props, client, jacksonObjectMapper())
+        configResolver: MedusaShopConfigResolver,
+    ) : this(props, client, jacksonObjectMapper(), configResolver)
 
     override val platform: SalesPlatform = SalesPlatform.INDEPENDENT
 
     override val enabled: Boolean
-        get() = props.enabled && props.trackingPushEnabled
+        get() = configResolver.isAdapterEnabled(props.trackingPushEnabled)
 
     override val adapterName: String = "MedusaTrackingPusher"
 
     override val shopCode: String
         get() = props.shopCode.trim().uppercase()
 
+    override fun activeShopCodes(): List<String> = configResolver.activeShopCodes(props.trackingPushEnabled)
+
     override fun supports(platform: SalesPlatform, shopCode: String): Boolean =
-        this.platform == platform && shopCode.trim().equals(props.shopCode.trim(), ignoreCase = true)
+        configResolver.supports(platform, shopCode)
+
+    override fun isEnabledFor(platform: SalesPlatform, shopCode: String): Boolean =
+        configResolver.isEnabledFor(platform, shopCode, props.trackingPushEnabled)
 
     override fun pushTracking(command: PushTrackingCommand): TrackingPushReceipt {
-        if (props.apiKey.isBlank()) {
-            throw PlatformPermanentException(
+        val conn = configResolver.resolveConnection(command.shopCode)
+            ?: throw PlatformPermanentException(
                 adapterName = adapterName,
                 errorCode = "MEDUSA_API_KEY_BLANK",
-                message = "Medusa apiKey 未配置，无法回写物流单号",
+                message = "Medusa apiKey 未配置或店铺未授权，无法回写物流单号: shop=${command.shopCode}",
             )
+        return MedusaConnectionContext.withConnection(conn.baseUrl, conn.apiKey) {
+            pushTrackingWithContext(command)
         }
+    }
+
+    private fun pushTrackingWithContext(command: PushTrackingCommand): TrackingPushReceipt {
         val orderId = command.platformOrderNo.trim()
         val rawOrder = callMedusa(adapterName, "查询订单详情") {
             client.getOrderRaw(orderId, ORDER_DETAIL_FIELDS)

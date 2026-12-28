@@ -28,6 +28,7 @@ import cc.miaooo.waves.ordersync.spi.PlatformProductPusher
 import cc.miaooo.waves.ordersync.spi.ProductPushReceipt
 import cc.miaooo.waves.ordersync.spi.PushProductCommand
 import cc.miaooo.waves.ordersync.spi.UnpublishProductCommand
+import cc.miaooo.waves.ordersync.spi.isEnabledForShop
 import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
@@ -98,14 +99,14 @@ class ProductPublishService(
                 fetchedAt = clock.instant(),
             )
         }
-        if (!pusher.enabled) {
+        if (!pusher.isEnabledForShop(pusher.platform, normalizedShop)) {
             return PublishMetadataResponse(
                 shopCode = normalizedShop,
                 salesPlatform = pusher.platform,
                 adapterName = pusher.adapterName,
                 adapterEnabled = false,
                 reachable = false,
-                errorMessage = "店铺 $normalizedShop 的商品刊登适配器未启用",
+                errorMessage = "店铺 $normalizedShop 的商品刊登适配器未启用或未授权",
                 fetchedAt = clock.instant(),
             )
         }
@@ -187,7 +188,7 @@ class ProductPublishService(
         record.lastAttemptedAt = now
 
         val pusher = productPushers.firstOrNull {
-            it.enabled && it.supports(record.salesPlatform, record.shopCode)
+            it.isEnabledForShop(record.salesPlatform, record.shopCode)
         }
         if (pusher == null) {
             val msg = "平台 ${record.salesPlatform.name}（店铺 ${record.shopCode}）暂无启用的商品刊登适配器"

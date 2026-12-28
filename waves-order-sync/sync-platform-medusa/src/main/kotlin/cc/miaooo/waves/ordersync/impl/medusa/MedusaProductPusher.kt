@@ -10,6 +10,7 @@ import cc.miaooo.waves.ordersync.spi.ChannelRegionOption
 import cc.miaooo.waves.ordersync.spi.ChannelSalesChannelOption
 import cc.miaooo.waves.ordersync.spi.ChannelShippingProfileOption
 import cc.miaooo.waves.ordersync.spi.ChannelStockLocationOption
+import cc.miaooo.waves.ordersync.spi.MultiShopAdapterPort
 import cc.miaooo.waves.ordersync.spi.PlatformProductPushException
 import cc.miaooo.waves.ordersync.spi.PlatformProductPusher
 import cc.miaooo.waves.ordersync.spi.ProductPushReceipt
@@ -40,14 +41,20 @@ class MedusaProductPusher(
     private val client: MedusaAdminClient,
     private val objectMapper: ObjectMapper = jacksonObjectMapper(),
     private val clock: Clock = Clock.systemUTC(),
-) : PlatformProductPusher {
+    private val configResolver: MedusaShopConfigResolver = MedusaShopConfigResolver(props),
+) : PlatformProductPusher, MultiShopAdapterPort {
 
     @Autowired
-    constructor(props: MedusaSyncProperties, client: MedusaAdminClient) : this(
+    constructor(
+        props: MedusaSyncProperties,
+        client: MedusaAdminClient,
+        configResolver: MedusaShopConfigResolver,
+    ) : this(
         props = props,
         client = client,
         objectMapper = jacksonObjectMapper(),
         clock = Clock.systemUTC(),
+        configResolver = configResolver,
     )
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -55,22 +62,28 @@ class MedusaProductPusher(
     private data class CachedMetadata(
         val metadata: ChannelPublishMetadata,
         val expiresAt: Instant,
+        val connectionFingerprint: String,
     )
 
     private val metadataCache = ConcurrentHashMap<String, CachedMetadata>()
 
     override val platform: SalesPlatform = SalesPlatform.INDEPENDENT
-    override val enabled: Boolean get() = props.enabled && props.productPushEnabled
+    override val enabled: Boolean get() = configResolver.isAdapterEnabled(props.productPushEnabled)
     override val adapterName: String = "MedusaProductPusher"
     override val shopCode: String get() = props.shopCode.trim().uppercase()
 
+    override fun activeShopCodes(): List<String> = configResolver.activeShopCodes(props.productPushEnabled)
+
     override fun supports(platform: SalesPlatform, shopCode: String): Boolean =
-        this.platform == platform && shopCode.trim().equals(this.shopCode, ignoreCase = true)
+        configResolver.supports(platform, shopCode)
+
+    override fun isEnabledFor(platform: SalesPlatform, shopCode: String): Boolean =
+        configResolver.isEnabledFor(platform, shopCode, props.productPushEnabled)
 
     override fun fetchPublishMetadata(shopCode: String, forceRefresh: Boolean): ChannelPublishMetadata {
         val normalizedShop = shopCode.trim().uppercase().ifEmpty { this.shopCode }
         val now = clock.instant()
-        if (!enabled) {
+        if (!isEnabledFor(platform, normalizedShop)) {
             return ChannelPublishMetadata(
                 shopCode = normalizedShop,
                 salesPlatform = platform,
@@ -80,7 +93,8 @@ class MedusaProductPusher(
                 fetchedAt = now,
             )
         }
-        if (props.apiKey.isBlank()) {
+        val conn = configResolver.resolveConnection(normalizedShop)
+        if (conn == null) {
             return ChannelPublishMetadata(
                 shopCode = normalizedShop,
                 salesPlatform = platform,
@@ -90,59 +104,64 @@ class MedusaProductPusher(
                 fetchedAt = now,
             )
         }
+        val fingerprint = "${conn.baseUrl}|${conn.apiKey.hashCode()}"
         if (!forceRefresh) {
             val cached = metadataCache[normalizedShop]
-            if (cached != null && now.isBefore(cached.expiresAt)) {
+            if (cached != null && cached.connectionFingerprint == fingerprint && now.isBefore(cached.expiresAt)) {
                 return cached.metadata
             }
         }
-        return try {
-            val salesChannels = client.listSalesChannelsRaw().mapNotNull(::parseSalesChannel)
-            val shippingProfiles = client.listShippingProfilesRaw().mapNotNull(::parseShippingProfile)
-            val regions = client.listRegionsRaw().mapNotNull(::parseRegion)
-            val stockLocations = client.listStockLocationsRaw().mapNotNull(::parseStockLocation)
-            val categories = client.listProductCategoriesRaw().mapNotNull(::parseCategory)
-            val supportedCurrencies = regions
-                .map { it.currencyCode.lowercase() }
-                .filter { it.isNotEmpty() }
-                .distinct()
-                .ifEmpty { DEFAULT_CURRENCIES }
+        return MedusaConnectionContext.withConnection(conn.baseUrl, conn.apiKey) {
+            try {
+                val salesChannels = client.listSalesChannelsRaw().mapNotNull(::parseSalesChannel)
+                val shippingProfiles = client.listShippingProfilesRaw().mapNotNull(::parseShippingProfile)
+                val regions = client.listRegionsRaw().mapNotNull(::parseRegion)
+                val stockLocations = client.listStockLocationsRaw().mapNotNull(::parseStockLocation)
+                val categories = client.listProductCategoriesRaw().mapNotNull(::parseCategory)
+                val supportedCurrencies = regions
+                    .map { it.currencyCode.lowercase() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .ifEmpty { DEFAULT_CURRENCIES }
 
-            val metadata = ChannelPublishMetadata(
-                shopCode = normalizedShop,
-                salesPlatform = platform,
-                adapterName = adapterName,
-                reachable = true,
-                salesChannels = salesChannels,
-                shippingProfiles = shippingProfiles,
-                regions = regions,
-                supportedCurrencies = supportedCurrencies,
-                stockLocations = stockLocations,
-                categories = categories,
-                fetchedAt = now,
-            )
-            val ttlSeconds = props.metadataCacheSeconds.coerceAtLeast(0L)
-            if (ttlSeconds > 0L) {
-                metadataCache[normalizedShop] = CachedMetadata(metadata, now.plusSeconds(ttlSeconds))
+                val metadata = ChannelPublishMetadata(
+                    shopCode = normalizedShop,
+                    salesPlatform = platform,
+                    adapterName = adapterName,
+                    reachable = true,
+                    salesChannels = salesChannels,
+                    shippingProfiles = shippingProfiles,
+                    regions = regions,
+                    supportedCurrencies = supportedCurrencies,
+                    stockLocations = stockLocations,
+                    categories = categories,
+                    fetchedAt = now,
+                )
+                val ttlSeconds = props.metadataCacheSeconds.coerceAtLeast(0L)
+                if (ttlSeconds > 0L) {
+                    metadataCache[normalizedShop] = CachedMetadata(metadata, now.plusSeconds(ttlSeconds), fingerprint)
+                }
+                metadata
+            } catch (ex: Exception) {
+                val translated = MedusaErrorTranslator.translate(ex, objectMapper)
+                log.warn("fetch medusa publish metadata failed (shop={}): {}", normalizedShop, translated.errorSummary)
+                ChannelPublishMetadata(
+                    shopCode = normalizedShop,
+                    salesPlatform = platform,
+                    adapterName = adapterName,
+                    reachable = false,
+                    errorMessage = translated.errorSummary,
+                    fetchedAt = now,
+                )
             }
-            metadata
-        } catch (ex: Exception) {
-            val translated = MedusaErrorTranslator.translate(ex, objectMapper)
-            log.warn("fetch medusa publish metadata failed (shop={}): {}", normalizedShop, translated.errorSummary)
-            ChannelPublishMetadata(
-                shopCode = normalizedShop,
-                salesPlatform = platform,
-                adapterName = adapterName,
-                reachable = false,
-                errorMessage = translated.errorSummary,
-                fetchedAt = now,
-            )
         }
     }
 
     override fun pushProduct(command: PushProductCommand): ProductPushReceipt {
         val stepLogs = mutableListOf<PublishStepLog>()
-        if (props.apiKey.isBlank()) {
+        val normalizedShop = command.shopCode.trim().uppercase().ifEmpty { shopCode }
+        val conn = configResolver.resolveConnection(normalizedShop)
+        if (conn == null) {
             val msg = "Medusa API Key 未配置"
             stepLogs.add(
                 PublishStepLog(
@@ -160,8 +179,16 @@ class MedusaProductPusher(
                 stepLogs = stepLogs,
             )
         }
+        return MedusaConnectionContext.withConnection(conn.baseUrl, conn.apiKey) {
+            pushProductWithContext(command, normalizedShop, stepLogs)
+        }
+    }
 
-        val normalizedShop = command.shopCode.trim().uppercase().ifEmpty { shopCode }
+    private fun pushProductWithContext(
+        command: PushProductCommand,
+        normalizedShop: String,
+        stepLogs: MutableList<PublishStepLog>,
+    ): ProductPushReceipt {
         val normalizedOptions = normalizeOptions(command.options, command.variants)
 
         val remoteProductNode = executeStep(
@@ -238,11 +265,23 @@ class MedusaProductPusher(
 
     override fun unpublishProduct(command: UnpublishProductCommand): ProductPushReceipt {
         val stepLogs = mutableListOf<PublishStepLog>()
-        if (props.apiKey.isBlank()) {
+        val normalizedShop = command.shopCode.trim().uppercase().ifEmpty { shopCode }
+        val conn = configResolver.resolveConnection(normalizedShop)
+        if (conn == null) {
             val msg = "Medusa API Key 未配置"
             stepLogs.add(PublishStepLog("check_config", "检查配置", "FAILED", detail = msg))
             throw PlatformProductPushException(adapterName, "CONFIG_INVALID", msg, retryable = false, stepLogs = stepLogs)
         }
+        return MedusaConnectionContext.withConnection(conn.baseUrl, conn.apiKey) {
+            unpublishProductWithContext(command, normalizedShop, stepLogs)
+        }
+    }
+
+    private fun unpublishProductWithContext(
+        command: UnpublishProductCommand,
+        normalizedShop: String,
+        stepLogs: MutableList<PublishStepLog>,
+    ): ProductPushReceipt {
 
         val remoteProductNode = executeStep(
             stepLogs = stepLogs,
@@ -286,7 +325,6 @@ class MedusaProductPusher(
             (raw to node) to "当前状态：${node.path("status").asText("draft")}"
         }
 
-        val normalizedShop = command.shopCode.trim().uppercase().ifEmpty { shopCode }
         val defaultLocationId = resolveDefaultLocationId(snapshotNode, normalizedShop)
         return ProductPushReceipt(
             adapterName = adapterName,

@@ -9,6 +9,7 @@ import cc.miaooo.waves.ordersync.spi.PlatformIntegrationException
 import cc.miaooo.waves.ordersync.spi.PlatformOrderCancelPusher
 import cc.miaooo.waves.ordersync.spi.PlatformPermanentException
 import cc.miaooo.waves.ordersync.spi.PushOrderCancelCommand
+import cc.miaooo.waves.ordersync.spi.isEnabledForShop
 import cc.miaooo.waves.ordersync.writeback.dto.OrderCancelWritebackResponse
 import cc.miaooo.waves.ordersync.writeback.entity.OrderCancelWritebackRecord
 import cc.miaooo.waves.ordersync.writeback.repository.OrderCancelWritebackRecordRepository
@@ -89,7 +90,7 @@ class OrderCancelWritebackService(
         throwOnRetryable: Boolean,
     ): WritebackStatus {
         record.lastAttemptedAt = LocalDateTime.now(clock)
-        val pusher = cancelPushers.firstOrNull { it.enabled && it.supports(record.salesPlatform, record.shopCode) }
+        val pusher = cancelPushers.firstOrNull { it.isEnabledForShop(record.salesPlatform, record.shopCode) }
         if (pusher == null) {
             val msg = "平台 ${record.salesPlatform.name}（店铺 ${record.shopCode}）暂无启用的取消订单回写适配器"
             record.status = WritebackStatus.SKIPPED_UNSUPPORTED

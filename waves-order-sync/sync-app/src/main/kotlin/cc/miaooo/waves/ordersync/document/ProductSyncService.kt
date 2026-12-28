@@ -15,10 +15,12 @@ import cc.miaooo.waves.ordersync.document.entity.ExternalProductSkuIndex
 import cc.miaooo.waves.ordersync.document.repository.ExternalProductDocumentRepository
 import cc.miaooo.waves.ordersync.document.repository.ExternalProductSkuIndexRepository
 import cc.miaooo.waves.ordersync.spi.CursorRecord
+import cc.miaooo.waves.ordersync.spi.MultiShopProductPuller
 import cc.miaooo.waves.ordersync.spi.PlatformProductPuller
 import cc.miaooo.waves.ordersync.spi.RawExternalProduct
 import cc.miaooo.waves.ordersync.spi.SyncCursor
 import cc.miaooo.waves.ordersync.spi.SyncCursorStore
+import cc.miaooo.waves.ordersync.spi.isEnabledForShop
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.PageRequest
@@ -67,18 +69,27 @@ class ProductSyncService(
     private val log = LoggerFactory.getLogger(javaClass)
     private val skuCooldownMap = ConcurrentHashMap<String, Instant>()
 
-    fun syncOnce(puller: PlatformProductPuller, limit: Int = 50): Int {
-        val existingCursor = cursorStore.findByAdapterKey(puller.adapterKey)
+    fun syncOnce(puller: PlatformProductPuller, limit: Int = 50): Int =
+        syncOnceForShop(puller, puller.shopCode, limit)
+
+    fun syncOnceForShop(puller: PlatformProductPuller, shopCode: String, limit: Int = 50): Int {
+        val normalizedShop = shopCode.trim().uppercase()
+        val adapterKey = if (puller is MultiShopProductPuller) puller.adapterKeyFor(normalizedShop) else puller.adapterKey
+        val existingCursor = cursorStore.findByAdapterKey(adapterKey)
         val cursor = SyncCursor(
             timestamp = existingCursor?.cursorTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() },
             lastId = existingCursor?.lastOrderId,
         )
-        val batch = puller.pullProducts(cursor, limit)
+        val batch = if (puller is MultiShopProductPuller) {
+            puller.pullProducts(normalizedShop, cursor, limit)
+        } else {
+            puller.pullProducts(cursor, limit)
+        }
         if (batch.documents.isEmpty()) {
             return 0
         }
 
-        val published = ingestDocuments(puller, batch.documents)
+        val published = ingestDocuments(puller, normalizedShop, batch.documents)
 
         val next = batch.nextCursor
         if (next?.timestamp != null) {
@@ -86,9 +97,9 @@ class ProductSyncService(
             if (existingTs == null || !next.timestamp!!.isBefore(existingTs)) {
                 cursorStore.save(
                     CursorRecord(
-                        adapterKey = puller.adapterKey,
+                        adapterKey = adapterKey,
                         salesPlatform = puller.platform,
-                        shopCode = puller.shopCode,
+                        shopCode = normalizedShop,
                         cursorTimestamp = next.timestamp.toString(),
                         lastOrderId = next.lastId,
                     ),
@@ -103,7 +114,7 @@ class ProductSyncService(
      */
     fun pullOnDemandBySkus(shopCode: String, salesPlatform: SalesPlatform, skus: Collection<String>): Int {
         val normalizedShop = shopCode.trim().uppercase()
-        val puller = productPullers.firstOrNull { it.enabled && it.supports(salesPlatform, normalizedShop) }
+        val puller = productPullers.firstOrNull { it.isEnabledForShop(salesPlatform, normalizedShop) }
             ?: run {
                 log.debug("no enabled product puller for on-demand sku sync: platform={}, shop={}", salesPlatform, normalizedShop)
                 return 0
@@ -132,11 +143,15 @@ class ProductSyncService(
         if (allowedSkus.isEmpty()) {
             return 0
         }
-        val rawDocs = puller.pullProductsBySkus(allowedSkus)
+        val rawDocs = if (puller is MultiShopProductPuller) {
+            puller.pullProductsBySkus(normalizedShop, allowedSkus)
+        } else {
+            puller.pullProductsBySkus(allowedSkus)
+        }
         if (rawDocs.isEmpty()) {
             return 0
         }
-        return ingestDocuments(puller, rawDocs)
+        return ingestDocuments(puller, normalizedShop, rawDocs)
     }
 
     fun replayById(id: Long, forceReplay: Boolean = true): ExternalProductDocumentResponse {
@@ -211,12 +226,16 @@ class ProductSyncService(
         documentRepository.findById(id)?.let(::toResponse)
             ?: throw BusinessException(BusinessException.SYNC_DOCUMENT_NOT_FOUND, "外部商品原始文档不存在: $id")
 
-    private fun ingestDocuments(puller: PlatformProductPuller, documents: List<RawExternalProduct>): Int {
+    private fun ingestDocuments(
+        puller: PlatformProductPuller,
+        shopCode: String,
+        documents: List<RawExternalProduct>,
+    ): Int {
         val now = LocalDateTime.now(clock)
         var published = 0
+        val shop = shopCode.trim().uppercase()
         for (raw in documents) {
             val hash = PayloadHashUtils.sha256Hex(raw.rawPayloadJson)
-            val shop = puller.shopCode.trim().uppercase()
             val existing = documentRepository.findByShopCodeAndExternalProductId(shop, raw.externalProductId)
             val unchangedPublished = existing != null &&
                 existing.payloadHash == hash &&

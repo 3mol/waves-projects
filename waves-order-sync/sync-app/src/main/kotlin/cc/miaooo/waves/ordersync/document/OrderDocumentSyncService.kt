@@ -14,6 +14,7 @@ import cc.miaooo.waves.ordersync.document.dto.ReplayResultResponse
 import cc.miaooo.waves.ordersync.document.entity.ExternalOrderDocument
 import cc.miaooo.waves.ordersync.document.repository.ExternalOrderDocumentRepository
 import cc.miaooo.waves.ordersync.spi.CursorRecord
+import cc.miaooo.waves.ordersync.spi.MultiShopOrderPuller
 import cc.miaooo.waves.ordersync.spi.OrderMapResult
 import cc.miaooo.waves.ordersync.spi.PlatformOrderPuller
 import cc.miaooo.waves.ordersync.spi.SyncCursor
@@ -51,13 +52,22 @@ class OrderDocumentSyncService(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun syncOnce(puller: PlatformOrderPuller, limit: Int = 50): Int {
-        val existingCursor = cursorStore.findByAdapterKey(puller.adapterKey)
+    fun syncOnce(puller: PlatformOrderPuller, limit: Int = 50): Int =
+        syncOnceForShop(puller, puller.shopCode, limit)
+
+    fun syncOnceForShop(puller: PlatformOrderPuller, shopCode: String, limit: Int = 50): Int {
+        val normalizedShop = shopCode.trim().uppercase()
+        val adapterKey = if (puller is MultiShopOrderPuller) puller.adapterKeyFor(normalizedShop) else puller.adapterKey
+        val existingCursor = cursorStore.findByAdapterKey(adapterKey)
         val cursor = SyncCursor(
             timestamp = existingCursor?.cursorTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() },
             lastId = existingCursor?.lastOrderId,
         )
-        val batch = puller.pullOrders(cursor, limit)
+        val batch = if (puller is MultiShopOrderPuller) {
+            puller.pullOrders(normalizedShop, cursor, limit)
+        } else {
+            puller.pullOrders(cursor, limit)
+        }
         if (batch.documents.isEmpty()) {
             return 0
         }
@@ -66,14 +76,13 @@ class OrderDocumentSyncService(
         var published = 0
         for (raw in batch.documents) {
             val hash = PayloadHashUtils.sha256Hex(raw.rawPayloadJson)
-            val shop = puller.shopCode.trim().uppercase()
-            val existing = documentRepository.findByShopCodeAndExternalOrderId(shop, raw.externalOrderId)
+            val existing = documentRepository.findByShopCodeAndExternalOrderId(normalizedShop, raw.externalOrderId)
             val unchangedPublished = existing != null &&
                 existing.payloadHash == hash &&
                 existing.projectionStatus == DocumentProjectionStatus.PUBLISHED
 
             val doc = existing ?: ExternalOrderDocument().apply {
-                this.shopCode = shop
+                this.shopCode = normalizedShop
                 this.salesPlatform = puller.platform
                 this.externalOrderId = raw.externalOrderId
                 this.firstFetchedAt = now
@@ -104,9 +113,9 @@ class OrderDocumentSyncService(
             if (existingTs == null || !next.timestamp!!.isBefore(existingTs)) {
                 cursorStore.save(
                     CursorRecord(
-                        adapterKey = puller.adapterKey,
+                        adapterKey = adapterKey,
                         salesPlatform = puller.platform,
-                        shopCode = puller.shopCode,
+                        shopCode = normalizedShop,
                         cursorTimestamp = next.timestamp.toString(),
                         lastOrderId = next.lastId,
                     ),

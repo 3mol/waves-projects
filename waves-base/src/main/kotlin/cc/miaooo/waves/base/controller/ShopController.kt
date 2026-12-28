@@ -9,6 +9,7 @@ import cc.miaooo.waves.base.service.ShopService
 import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.enum.SalesPlatform
+import cc.miaooo.waves.common.secret.ShopSecretConfig
 import jakarta.validation.Valid
 import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.GetMapping
@@ -63,5 +64,14 @@ class ShopController(
         @Valid @RequestBody request: UpdateShopRequest,
     ): ResponseDto<ShopResponse> {
         return ResponseDto.success(shopService.update(shopCode, request))
+    }
+
+    @RequirePermission(BaseDomainPermission.SHOP_WRITE)
+    @PutMapping("/{shopCode}/secret-config")
+    fun updateSecretConfig(
+        @PathVariable shopCode: String,
+        @RequestBody request: ShopSecretConfig,
+    ): ResponseDto<ShopResponse> {
+        return ResponseDto.success(shopService.updateSecretConfig(shopCode, request))
     }
 }

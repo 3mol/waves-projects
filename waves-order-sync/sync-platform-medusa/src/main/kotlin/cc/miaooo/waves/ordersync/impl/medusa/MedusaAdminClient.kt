@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.time.Instant
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 
 interface MedusaAdminClient {
     fun listOrders(createdAtGte: Instant?, limit: Int, offset: Int): MedusaOrderListResponse
@@ -53,8 +54,13 @@ class RestClientMedusaAdminClient(
     @Autowired
     constructor(props: MedusaSyncProperties) : this(buildRestClient(props), props, jacksonObjectMapper())
 
+    private val defaultBaseUrl: String
+        get() = props.baseUrl.trimEnd('/')
+
+    private val restClientByBaseUrl = ConcurrentHashMap<String, RestClient>()
+
     override fun listOrders(createdAtGte: Instant?, limit: Int, offset: Int): MedusaOrderListResponse =
-        restClient.get()
+        activeRestClient().get()
             .uri { uriBuilder ->
                 uriBuilder
                     .path("/admin/orders")
@@ -73,7 +79,7 @@ class RestClientMedusaAdminClient(
             ?: MedusaOrderListResponse()
 
     override fun listOrdersRaw(createdAtGte: Instant?, limit: Int, offset: Int): List<String> {
-        val rawBody = restClient.get()
+        val rawBody = activeRestClient().get()
             .uri { uriBuilder ->
                 uriBuilder
                     .path("/admin/orders")
@@ -94,7 +100,7 @@ class RestClientMedusaAdminClient(
     }
 
     override fun listProductsRaw(updatedAtGte: Instant?, limit: Int, offset: Int): List<String> {
-        val rawBody = restClient.get()
+        val rawBody = activeRestClient().get()
             .uri { uriBuilder ->
                 uriBuilder
                     .path("/admin/products")
@@ -119,7 +125,7 @@ class RestClientMedusaAdminClient(
         if (normalized.isEmpty()) return emptyList()
         val dedupById = LinkedHashMap<String, String>()
         for (sku in normalized) {
-            val rawBody = restClient.get()
+            val rawBody = activeRestClient().get()
                 .uri { uriBuilder ->
                     uriBuilder
                         .path("/admin/products")
@@ -149,7 +155,7 @@ class RestClientMedusaAdminClient(
     }
 
     override fun listStockLocationsRaw(limit: Int): List<String> {
-        val rawBody = restClient.get()
+        val rawBody = activeRestClient().get()
             .uri { uriBuilder ->
                 uriBuilder
                     .path("/admin/stock-locations")
@@ -164,7 +170,7 @@ class RestClientMedusaAdminClient(
     }
 
     override fun listInventoryItemsBySkuRaw(sku: String): List<String> {
-        val rawBody = restClient.get()
+        val rawBody = activeRestClient().get()
             .uri { uriBuilder ->
                 uriBuilder
                     .path("/admin/inventory-items")
@@ -183,7 +189,7 @@ class RestClientMedusaAdminClient(
         inventoryItemId: String,
         locationId: String,
         stockedQuantity: Int,
-    ): String = restClient.post()
+    ): String = activeRestClient().post()
         .uri("/admin/inventory-items/{inventoryItemId}/location-levels/{locationId}", inventoryItemId, locationId)
         .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .contentType(MediaType.APPLICATION_JSON)
@@ -196,7 +202,7 @@ class RestClientMedusaAdminClient(
         inventoryItemId: String,
         locationId: String,
         stockedQuantity: Int,
-    ): String = restClient.post()
+    ): String = activeRestClient().post()
         .uri("/admin/inventory-items/{inventoryItemId}/location-levels", inventoryItemId)
         .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .contentType(MediaType.APPLICATION_JSON)
@@ -205,7 +211,7 @@ class RestClientMedusaAdminClient(
         .body(String::class.java)
         .orEmpty()
 
-    override fun getOrderRaw(orderId: String, fields: String): String = restClient.get()
+    override fun getOrderRaw(orderId: String, fields: String): String = activeRestClient().get()
         .uri { uriBuilder ->
             uriBuilder
                 .path("/admin/orders/{orderId}")
@@ -217,7 +223,7 @@ class RestClientMedusaAdminClient(
         .body(String::class.java)
         .orEmpty()
 
-    override fun createOrderFulfillment(orderId: String, body: Map<String, Any?>): String = restClient.post()
+    override fun createOrderFulfillment(orderId: String, body: Map<String, Any?>): String = activeRestClient().post()
         .uri("/admin/orders/{orderId}/fulfillments", orderId)
         .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .contentType(MediaType.APPLICATION_JSON)
@@ -230,7 +236,7 @@ class RestClientMedusaAdminClient(
         orderId: String,
         fulfillmentId: String,
         body: Map<String, Any?>,
-    ): String = restClient.post()
+    ): String = activeRestClient().post()
         .uri("/admin/orders/{orderId}/fulfillments/{fulfillmentId}/shipments", orderId, fulfillmentId)
         .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .contentType(MediaType.APPLICATION_JSON)
@@ -239,7 +245,7 @@ class RestClientMedusaAdminClient(
         .body(String::class.java)
         .orEmpty()
 
-    override fun cancelOrder(orderId: String): String = restClient.post()
+    override fun cancelOrder(orderId: String): String = activeRestClient().post()
         .uri("/admin/orders/{orderId}/cancel", orderId)
         .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .retrieve()
@@ -247,7 +253,7 @@ class RestClientMedusaAdminClient(
         .orEmpty()
 
     override fun listSalesChannelsRaw(limit: Int): List<String> {
-        val rawBody = restClient.get()
+        val rawBody = activeRestClient().get()
             .uri { uriBuilder ->
                 uriBuilder
                     .path("/admin/sales-channels")
@@ -262,7 +268,7 @@ class RestClientMedusaAdminClient(
     }
 
     override fun listShippingProfilesRaw(limit: Int): List<String> {
-        val rawBody = restClient.get()
+        val rawBody = activeRestClient().get()
             .uri { uriBuilder ->
                 uriBuilder
                     .path("/admin/shipping-profiles")
@@ -277,7 +283,7 @@ class RestClientMedusaAdminClient(
     }
 
     override fun listRegionsRaw(limit: Int): List<String> {
-        val rawBody = restClient.get()
+        val rawBody = activeRestClient().get()
             .uri { uriBuilder ->
                 uriBuilder
                     .path("/admin/regions")
@@ -292,7 +298,7 @@ class RestClientMedusaAdminClient(
     }
 
     override fun listProductCategoriesRaw(limit: Int): List<String> {
-        val rawBody = restClient.get()
+        val rawBody = activeRestClient().get()
             .uri { uriBuilder ->
                 uriBuilder
                     .path("/admin/product-categories")
@@ -307,7 +313,7 @@ class RestClientMedusaAdminClient(
     }
 
     override fun getProductRaw(productId: String, fields: String): String {
-        val rawBody = restClient.get()
+        val rawBody = activeRestClient().get()
             .uri { uriBuilder ->
                 uriBuilder
                     .path("/admin/products/{productId}")
@@ -329,7 +335,7 @@ class RestClientMedusaAdminClient(
     }
 
     override fun findProductsByHandleRaw(handle: String): List<String> {
-        val rawBody = restClient.get()
+        val rawBody = activeRestClient().get()
             .uri { uriBuilder ->
                 uriBuilder
                     .path("/admin/products")
@@ -345,7 +351,7 @@ class RestClientMedusaAdminClient(
         return extractArrayNodes(rawBody, "products")
     }
 
-    override fun createProduct(body: Map<String, Any?>): String = restClient.post()
+    override fun createProduct(body: Map<String, Any?>): String = activeRestClient().post()
         .uri("/admin/products")
         .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .contentType(MediaType.APPLICATION_JSON)
@@ -354,7 +360,7 @@ class RestClientMedusaAdminClient(
         .body(String::class.java)
         .orEmpty()
 
-    override fun updateProduct(productId: String, body: Map<String, Any?>): String = restClient.post()
+    override fun updateProduct(productId: String, body: Map<String, Any?>): String = activeRestClient().post()
         .uri("/admin/products/{productId}", productId)
         .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .contentType(MediaType.APPLICATION_JSON)
@@ -363,7 +369,7 @@ class RestClientMedusaAdminClient(
         .body(String::class.java)
         .orEmpty()
 
-    override fun createProductOption(productId: String, body: Map<String, Any?>): String = restClient.post()
+    override fun createProductOption(productId: String, body: Map<String, Any?>): String = activeRestClient().post()
         .uri("/admin/products/{productId}/options", productId)
         .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .contentType(MediaType.APPLICATION_JSON)
@@ -376,7 +382,7 @@ class RestClientMedusaAdminClient(
         productId: String,
         optionId: String,
         body: Map<String, Any?>,
-    ): String = restClient.post()
+    ): String = activeRestClient().post()
         .uri("/admin/products/{productId}/options/{optionId}", productId, optionId)
         .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .contentType(MediaType.APPLICATION_JSON)
@@ -385,7 +391,7 @@ class RestClientMedusaAdminClient(
         .body(String::class.java)
         .orEmpty()
 
-    override fun batchProductVariants(productId: String, body: Map<String, Any?>): String = restClient.post()
+    override fun batchProductVariants(productId: String, body: Map<String, Any?>): String = activeRestClient().post()
         .uri("/admin/products/{productId}/variants/batch", productId)
         .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .contentType(MediaType.APPLICATION_JSON)
@@ -402,9 +408,20 @@ class RestClientMedusaAdminClient(
         return arr.map { objectMapper.writeValueAsString(it) }
     }
 
+    private fun activeRestClient(): RestClient {
+        val overrideBaseUrl = MedusaConnectionContext.get()?.baseUrl?.trimEnd('/')
+        if (overrideBaseUrl.isNullOrEmpty() || overrideBaseUrl == defaultBaseUrl) {
+            return restClient
+        }
+        return restClientByBaseUrl.computeIfAbsent(overrideBaseUrl) { baseUrl ->
+            buildRestClient(baseUrl, props)
+        }
+    }
+
     private fun basicAuthHeader(): String {
+        val effectiveApiKey = MedusaConnectionContext.get()?.apiKey?.takeIf { it.isNotBlank() } ?: props.apiKey
         val authValue = Base64.getEncoder()
-            .encodeToString("${props.apiKey.trim()}:".toByteArray(StandardCharsets.UTF_8))
+            .encodeToString("${effectiveApiKey.trim()}:".toByteArray(StandardCharsets.UTF_8))
         return "Basic $authValue"
     }
 
@@ -416,13 +433,16 @@ class RestClientMedusaAdminClient(
             "id,title,handle,status,updated_at,*options,*options.values,*variants,*variants.options,*variants.prices,*variants.inventory_items,*variants.inventory_items.inventory,*variants.inventory_items.inventory.location_levels"
         const val INVENTORY_ITEM_FIELDS = "id,sku,*location_levels"
 
-        private fun buildRestClient(props: MedusaSyncProperties): RestClient {
+        private fun buildRestClient(props: MedusaSyncProperties): RestClient =
+            buildRestClient(props.baseUrl.trimEnd('/'), props)
+
+        private fun buildRestClient(baseUrl: String, props: MedusaSyncProperties): RestClient {
             val requestFactory = SimpleClientHttpRequestFactory().apply {
                 setConnectTimeout(Duration.ofMillis(props.connectTimeoutMs.coerceAtLeast(100L)))
                 setReadTimeout(Duration.ofMillis(props.readTimeoutMs.coerceAtLeast(100L)))
             }
             return RestClient.builder()
-                .baseUrl(props.baseUrl.trimEnd('/'))
+                .baseUrl(baseUrl.trimEnd('/'))
                 .requestFactory(requestFactory)
                 .build()
         }

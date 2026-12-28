@@ -8,6 +8,8 @@ import cc.miaooo.waves.base.client.dto.ShopClientResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.common.enum.ExchangeRateSource
 import cc.miaooo.waves.common.enum.SalesPlatform
+import cc.miaooo.waves.common.secret.MedusaPlatformSecret
+import cc.miaooo.waves.common.secret.ShopSecretConfig
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -90,6 +92,21 @@ class BaseClientContractTest {
         )
         val decodedShop = json.readValue(json.writeValueAsString(shop), ShopClientResponse::class.java)
         assertEquals(shop, decodedShop)
+
+        val medusaShop = ShopClientResponse(
+            id = 11L,
+            shopCode = "MEDUSA",
+            shopName = "Medusa Store",
+            salesPlatform = SalesPlatform.INDEPENDENT,
+            countryCode = "US",
+            status = 1,
+            secretConfig = ShopSecretConfig(
+                authorized = true,
+                secret = MedusaPlatformSecret(secretApiKey = "sk_a****9z", baseUrl = "http://localhost:9000"),
+            ),
+        )
+        val decodedMedusaShop = json.readValue(json.writeValueAsString(medusaShop), ShopClientResponse::class.java)
+        assertEquals(medusaShop, decodedMedusaShop)
     }
 
     @Test

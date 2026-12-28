@@ -569,6 +569,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_base
       SPRING_DATASOURCE_USERNAME: waves_base_app
       SPRING_DATASOURCE_PASSWORD: waves_base_pwd
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       WAVES_AUTH_ENFORCE: "true"
       WAVES_AUTH_REQUIRE_ANNOTATION_BY_DEFAULT: "true"
       WAVES_AUTH_AUTH_SERVICE_URL: http://waves-auth:8080
@@ -577,6 +578,8 @@ services:
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${WAVES_OTLP_EXPORT_ENABLED:-true}
       MANAGEMENT_OTLP_TRACING_ENDPOINT: http://waves-tempo:4318/v1/traces
     depends_on:
+      kafka:
+        condition: service_healthy
       waves-postgres:
         condition: service_healthy
     restart: unless-stopped

@@ -4,8 +4,11 @@ import cc.miaooo.waves.ordersync.OrderSynchronizer
 import cc.miaooo.waves.ordersync.document.OrderDocumentSyncService
 import cc.miaooo.waves.ordersync.document.ProductSyncService
 import cc.miaooo.waves.ordersync.publishing.PlatformOrderPublisher
+import cc.miaooo.waves.ordersync.spi.MultiShopOrderPuller
+import cc.miaooo.waves.ordersync.spi.MultiShopProductPuller
 import cc.miaooo.waves.ordersync.spi.PlatformOrderPuller
 import cc.miaooo.waves.ordersync.spi.PlatformProductPuller
+import cc.miaooo.waves.ordersync.spi.resolveActiveShopCodes
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
@@ -57,8 +60,8 @@ class SyncSchedulingConfig @Autowired constructor(
         }
 
         if (orderDocumentSyncService != null) {
-            orderPullers.filter { it.enabled }.forEach { puller ->
-                log.info("register order puller: adapter={}, shop={}", puller.adapterName, puller.shopCode)
+            orderPullers.forEach { puller ->
+                log.info("register dynamic order puller: adapter={}, defaultShop={}", puller.adapterName, puller.shopCode)
                 registrar.addTriggerTask(
                     { runOrderPullerTick(puller, orderDocumentSyncService) },
                     intervalTrigger({ orderPullInitialDelayMs }, { orderPullIntervalMs }),
@@ -67,8 +70,8 @@ class SyncSchedulingConfig @Autowired constructor(
         }
 
         if (productSyncService != null) {
-            productPullers.filter { it.enabled }.forEach { puller ->
-                log.info("register product puller: adapter={}, shop={}", puller.adapterName, puller.shopCode)
+            productPullers.forEach { puller ->
+                log.info("register dynamic product puller: adapter={}, defaultShop={}", puller.adapterName, puller.shopCode)
                 registrar.addTriggerTask(
                     { runProductPullerTick(puller, productSyncService) },
                     intervalTrigger({ productPullInitialDelayMs }, { productPullIntervalMs }),
@@ -111,21 +114,53 @@ class SyncSchedulingConfig @Autowired constructor(
     }
 
     private fun runOrderPullerTick(puller: PlatformOrderPuller, service: OrderDocumentSyncService) {
+        val activeShops = puller.resolveActiveShopCodes()
+        if (activeShops.isEmpty()) {
+            return
+        }
         val started = Instant.now()
-        val published = runCatching { service.syncOnce(puller) }
-            .onFailure { log.warn("order puller {} failed: {}", puller.adapterName, it.message) }
-            .getOrDefault(0)
+        var totalPublished = 0
+        if (puller is MultiShopOrderPuller) {
+            for (shop in activeShops) {
+                totalPublished += runCatching { service.syncOnceForShop(puller, shop) }
+                    .onFailure { log.warn("order puller {} failed for shop={}: {}", puller.adapterName, shop, it.message) }
+                    .getOrDefault(0)
+            }
+        } else {
+            totalPublished += runCatching { service.syncOnce(puller) }
+                .onFailure { log.warn("order puller {} failed: {}", puller.adapterName, it.message) }
+                .getOrDefault(0)
+        }
         val elapsedMs = System.currentTimeMillis() - started.toEpochMilli()
-        stats.record(puller.platform, pulled = published, published = published, failed = 0, elapsedMs = elapsedMs)
-        log.info("order puller tick: adapter={}, published={}, elapsedMs={}", puller.adapterName, published, elapsedMs)
+        stats.record(puller.platform, pulled = totalPublished, published = totalPublished, failed = 0, elapsedMs = elapsedMs)
+        log.info(
+            "order puller tick: adapter={}, shops={}, published={}, elapsedMs={}",
+            puller.adapterName, activeShops, totalPublished, elapsedMs,
+        )
     }
 
     private fun runProductPullerTick(puller: PlatformProductPuller, service: ProductSyncService) {
+        val activeShops = puller.resolveActiveShopCodes()
+        if (activeShops.isEmpty()) {
+            return
+        }
         val started = Instant.now()
-        val published = runCatching { service.syncOnce(puller) }
-            .onFailure { log.warn("product puller {} failed: {}", puller.adapterName, it.message) }
-            .getOrDefault(0)
+        var totalPublished = 0
+        if (puller is MultiShopProductPuller) {
+            for (shop in activeShops) {
+                totalPublished += runCatching { service.syncOnceForShop(puller, shop) }
+                    .onFailure { log.warn("product puller {} failed for shop={}: {}", puller.adapterName, shop, it.message) }
+                    .getOrDefault(0)
+            }
+        } else {
+            totalPublished += runCatching { service.syncOnce(puller) }
+                .onFailure { log.warn("product puller {} failed: {}", puller.adapterName, it.message) }
+                .getOrDefault(0)
+        }
         val elapsedMs = System.currentTimeMillis() - started.toEpochMilli()
-        log.info("product puller tick: adapter={}, publishedSkus={}, elapsedMs={}", puller.adapterName, published, elapsedMs)
+        log.info(
+            "product puller tick: adapter={}, shops={}, publishedSkus={}, elapsedMs={}",
+            puller.adapterName, activeShops, totalPublished, elapsedMs,
+        )
     }
 }

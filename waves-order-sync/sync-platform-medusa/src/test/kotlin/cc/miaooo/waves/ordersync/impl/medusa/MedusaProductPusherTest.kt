@@ -415,4 +415,52 @@ class MedusaProductPusherTest {
         assertThat(masked).doesNotContain("c2tfYWJjOg==").contains("Basic ***").endsWith("...")
         assertThat(MedusaErrorTranslator.sanitizeRaw("   ")).isNull()
     }
+
+    @Test
+    fun `fetchPublishMetadata invalidates cache when dynamic credentials change`() {
+        val client = Mockito.mock(MedusaAdminClient::class.java)
+        var currentKey = "sk_first_key"
+        val secretProvider = object : cc.miaooo.waves.ordersync.spi.ShopSecretConfigProvider {
+            override fun listAll(): List<cc.miaooo.waves.common.secret.ShopSecretSnapshot> = listOf(
+                cc.miaooo.waves.common.secret.ShopSecretSnapshot(
+                    shopCode = "MEDUSA-DYN",
+                    shopName = "Medusa Dyn",
+                    salesPlatform = SalesPlatform.INDEPENDENT,
+                    status = 1,
+                    secretConfig = cc.miaooo.waves.common.secret.ShopSecretConfig(
+                        authorized = true,
+                        secret = cc.miaooo.waves.common.secret.MedusaPlatformSecret(currentKey, "http://dyn:9000"),
+                    ),
+                ),
+            )
+        }
+        val disabledProps = props(enabled = false, apiKey = "", cacheSeconds = 300L)
+        val pusher = MedusaProductPusher(
+            props = disabledProps,
+            client = client,
+            clock = Clock.fixed(Instant.parse("2026-12-26T08:00:00Z"), ZoneOffset.UTC),
+            configResolver = MedusaShopConfigResolver(disabledProps, secretProvider),
+        )
+        val seenKeys = mutableListOf<String?>()
+        Mockito.`when`(client.listSalesChannelsRaw()).thenAnswer {
+            seenKeys.add(MedusaConnectionContext.get()?.apiKey)
+            listOf("""{"id":"sc_1","name":"Default"}""")
+        }
+        Mockito.`when`(client.listShippingProfilesRaw()).thenReturn(emptyList())
+        Mockito.`when`(client.listRegionsRaw()).thenReturn(emptyList())
+        Mockito.`when`(client.listStockLocationsRaw()).thenReturn(emptyList())
+        Mockito.`when`(client.listProductCategoriesRaw()).thenReturn(emptyList())
+
+        val first = pusher.fetchPublishMetadata("MEDUSA-DYN")
+        assertThat(first.reachable).isTrue()
+        // Same key hits cache
+        pusher.fetchPublishMetadata("MEDUSA-DYN")
+        assertThat(seenKeys).containsExactly("sk_first_key")
+
+        // Credential rotation invalidates cache immediately
+        currentKey = "sk_rotated_key"
+        val rotated = pusher.fetchPublishMetadata("MEDUSA-DYN")
+        assertThat(rotated.reachable).isTrue()
+        assertThat(seenKeys).containsExactly("sk_first_key", "sk_rotated_key")
+    }
 }

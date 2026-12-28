@@ -1,5 +1,9 @@
 package cc.miaooo.waves.base.config
 
+import cc.miaooo.waves.base.dto.CreateShopRequest
+import cc.miaooo.waves.base.dto.ShopResponse
+import cc.miaooo.waves.base.dto.UpdateShopRequest
+import cc.miaooo.waves.base.entity.Shop
 import cc.miaooo.waves.base.security.BaseDomainPermission
 import cc.miaooo.waves.common.security.BasePermissionProvider
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar
@@ -29,6 +33,10 @@ class BaseRuntimeHints : RuntimeHintsRegistrar {
         BindingReflectionHintsRegistrar().registerReflectionHints(
             hints.reflection(),
             BaseDomainPermission::class.java,
+            Shop::class.java,
+            CreateShopRequest::class.java,
+            UpdateShopRequest::class.java,
+            ShopResponse::class.java,
         )
     }
 }

@@ -6,6 +6,9 @@ import cc.miaooo.waves.common.event.PublishOptionPayload
 import cc.miaooo.waves.common.event.PublishPricePayload
 import cc.miaooo.waves.common.event.PublishStepLog
 import cc.miaooo.waves.common.event.PublishVariantPayload
+import cc.miaooo.waves.common.secret.MedusaPlatformSecret
+import cc.miaooo.waves.common.secret.ShopSecretConfig
+import cc.miaooo.waves.common.secret.ShopSecretSnapshot
 import cc.miaooo.waves.ordersync.OrderSynchronizer
 import cc.miaooo.waves.ordersync.PlatformOrder
 import cc.miaooo.waves.ordersync.PlatformOrderItem
@@ -267,5 +270,63 @@ class SyncSpiContractTest {
         assertThat(pushEx.retryable).isFalse()
         assertThat(pushEx.stepLogs).hasSize(1)
         assertThat(pushEx.cause).isSameAs(root)
+    }
+
+    @Test
+    fun `shop secret config provider and multi shop adapter helpers work`() {
+        assertThat(EmptyShopSecretConfigProvider.listAll()).isEmpty()
+        assertThat(EmptyShopSecretConfigProvider.findByShopCode("MEDUSA")).isNull()
+        EmptyShopSecretConfigProvider.refreshNow()
+
+        val authorizedMedusa = ShopSecretSnapshot(
+            shopCode = "MEDUSA-1",
+            shopName = "Medusa 1",
+            salesPlatform = SalesPlatform.INDEPENDENT,
+            status = 1,
+            secretConfig = ShopSecretConfig(true, MedusaPlatformSecret("sk_123456")),
+        )
+        val disabledMedusa = ShopSecretSnapshot(
+            shopCode = "MEDUSA-2",
+            shopName = "Medusa 2",
+            salesPlatform = SalesPlatform.INDEPENDENT,
+            status = 0,
+            secretConfig = ShopSecretConfig(true, MedusaPlatformSecret("sk_999999")),
+        )
+        val unauthorizedMedusa = ShopSecretSnapshot(
+            shopCode = "MEDUSA-3",
+            shopName = "Medusa 3",
+            salesPlatform = SalesPlatform.INDEPENDENT,
+            status = 1,
+            secretConfig = ShopSecretConfig(false, MedusaPlatformSecret("sk_888888")),
+        )
+        val provider = object : ShopSecretConfigProvider {
+            override fun listAll(): List<ShopSecretSnapshot> = listOf(authorizedMedusa, disabledMedusa, unauthorizedMedusa)
+        }
+        assertThat(provider.findByShopCode("medusa-1")).isEqualTo(authorizedMedusa)
+        assertThat(provider.findByShopCode("   ")).isNull()
+        assertThat(provider.listAuthorized(SalesPlatform.INDEPENDENT)).containsExactly(authorizedMedusa)
+        assertThat(provider.listAuthorized(SalesPlatform.AMAZON)).isEmpty()
+
+        val singleAdapter = object : PlatformAdapterPort {
+            override val platform: SalesPlatform = SalesPlatform.INDEPENDENT
+            override val enabled: Boolean = true
+            override val shopCode: String = "SINGLE"
+            override fun supports(platform: SalesPlatform, shopCode: String): Boolean =
+                this.platform == platform && shopCode == "SINGLE"
+        }
+        assertThat(singleAdapter.isEnabledForShop(SalesPlatform.INDEPENDENT, "SINGLE")).isTrue()
+        assertThat(singleAdapter.isEnabledForShop(SalesPlatform.INDEPENDENT, "OTHER")).isFalse()
+        assertThat(singleAdapter.resolveActiveShopCodes()).containsExactly("SINGLE")
+
+        val multiAdapter = object : MultiShopAdapterPort {
+            override val platform: SalesPlatform = SalesPlatform.INDEPENDENT
+            override val enabled: Boolean = true
+            override fun activeShopCodes(): List<String> = listOf("SHOP-A", "SHOP-B")
+            override fun isEnabledFor(platform: SalesPlatform, shopCode: String): Boolean =
+                platform == SalesPlatform.INDEPENDENT && shopCode in activeShopCodes()
+        }
+        assertThat(multiAdapter.isEnabledForShop(SalesPlatform.INDEPENDENT, "SHOP-B")).isTrue()
+        assertThat(multiAdapter.isEnabledForShop(SalesPlatform.INDEPENDENT, "SHOP-C")).isFalse()
+        assertThat(multiAdapter.resolveActiveShopCodes()).containsExactly("SHOP-A", "SHOP-B")
     }
 }
