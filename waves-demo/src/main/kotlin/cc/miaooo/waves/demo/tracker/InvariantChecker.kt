@@ -35,14 +35,25 @@ class InvariantChecker(
     private val eventLogger: DemoEventLogger,
     private val metrics: DemoMetrics,
 ) {
-    private val opsServices = listOf(
+    private val dltOpsServices = listOf(
         "waves-order",
+        "waves-goods",
         "waves-inventory",
+        "waves-settlement",
+        "waves-transfer",
+        "waves-order-sync",
+        "waves-stats",
+    )
+
+    private val outboxOpsServices = listOf(
+        "waves-base",
+        "waves-goods",
+        "waves-inventory",
+        "waves-order",
+        "waves-order-sync",
+        "waves-purchase",
         "waves-logistics",
         "waves-transfer",
-        "waves-settlement",
-        "waves-purchase",
-        "waves-order-sync",
     )
 
     private val violations = ArrayDeque<InvariantViolation>(200)
@@ -128,15 +139,27 @@ class InvariantChecker(
         var totalDead = 0L
         val byService = LinkedHashMap<String, Map<String, Long>>()
 
-        opsServices.forEach { svc ->
-            val dlt = runCatching {
-                http.getJson("checker", props.adminUsername, runId, "/api/ops/$svc/dlt?status=OPEN&page=0&size=1")
-                    .path("total").asLong(0L)
-            }.getOrDefault(0L)
-            val dead = runCatching {
-                http.getJson("checker", props.adminUsername, runId, "/api/ops/$svc/outbox?status=DEAD&page=0&size=1")
-                    .path("total").asLong(0L)
-            }.getOrDefault(0L)
+        val allServices = linkedSetOf<String>().apply {
+            addAll(dltOpsServices)
+            addAll(outboxOpsServices)
+        }
+        allServices.forEach { svc ->
+            val dlt = if (svc in dltOpsServices) {
+                runCatching {
+                    http.getJson("checker", props.adminUsername, runId, "/api/ops/$svc/dlt?status=OPEN&page=0&size=1")
+                        .path("total").asLong(0L)
+                }.getOrDefault(0L)
+            } else {
+                0L
+            }
+            val dead = if (svc in outboxOpsServices) {
+                runCatching {
+                    http.getJson("checker", props.adminUsername, runId, "/api/ops/$svc/outbox?status=DEAD&page=0&size=1")
+                        .path("total").asLong(0L)
+                }.getOrDefault(0L)
+            } else {
+                0L
+            }
             totalDlt += dlt
             totalDead += dead
             if (dlt > 0L || dead > 0L) {
