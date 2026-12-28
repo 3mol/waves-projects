@@ -86,13 +86,14 @@ class EventOpsControllerWebTest {
         val dltReplay = mock(DltReplayService::class.java)
 
         val now = Instant.now()
+        val secretPayload = """{"payload":{"secretConfig":{"secret":{"type":"MEDUSA","secretApiKey":"sk_live_secret_value_9999"}}}}"""
         val deadOutbox = OutboxRecord(
             id = 11L,
             eventId = "evt-outbox-11",
             topic = "SalesOrderReceivableRequested",
             eventKey = "SO-11",
             eventType = "cc.miaooo.waves.common.event.SalesOrderReceivableRequested",
-            payloadJson = "{}",
+            payloadJson = secretPayload,
             traceparent = null,
             status = OutboxStatus.DEAD,
             retryCount = 10,
@@ -120,7 +121,7 @@ class EventOpsControllerWebTest {
             eventId = "evt-dlt-21",
             eventKey = "PORD-21",
             eventType = "cc.miaooo.waves.common.event.PlatformOrderReceived",
-            payloadJson = "{}",
+            payloadJson = secretPayload,
             traceparent = null,
             exceptionClass = "BusinessException",
             exceptionMessage = "missing sku",
@@ -185,45 +186,55 @@ class EventOpsControllerWebTest {
                         .header(AuthHeaders.HEADER_AUTH_CONTEXT, operatorCtx),
                 ).andExpect(status().isForbidden())
 
-                // ADMIN 查 Outbox + 重试
-                mockMvc.perform(
+                // ADMIN 查 Outbox + 重试（验证响应体已脱敏）
+                val outboxListBody = mockMvc.perform(
                     get("/api/ops/waves-order/outbox")
                         .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx),
                 )
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(200))
                     .andExpect(jsonPath("$.data.content[0].id").value(11))
+                    .andReturn().response.contentAsString
+                assertThat(outboxListBody).doesNotContain("sk_live_secret_value_9999").contains("sk_l****9999")
 
-                mockMvc.perform(
+                val outboxRetryBody = mockMvc.perform(
                     post("/api/ops/waves-order/outbox/11/retry")
                         .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx),
                 )
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(200))
                     .andExpect(jsonPath("$.data.status").value("PENDING"))
+                    .andReturn().response.contentAsString
+                assertThat(outboxRetryBody).doesNotContain("sk_live_secret_value_9999").contains("sk_l****9999")
                 verify(outboxRelay).signalDispatch()
 
-                // ADMIN 查 DLT + 重放 + 批量 + 忽略
-                mockMvc.perform(
+                // ADMIN 查 DLT + 重放 + 批量 + 忽略（验证响应体已脱敏）
+                val dltListBody = mockMvc.perform(
                     get("/api/ops/waves-order/dlt")
                         .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx),
                 )
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.total").value(1))
+                    .andReturn().response.contentAsString
+                assertThat(dltListBody).doesNotContain("sk_live_secret_value_9999").contains("sk_l****9999")
 
-                mockMvc.perform(
+                val dltDetailBody = mockMvc.perform(
                     get("/api/ops/waves-order/dlt/21")
                         .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx),
                 )
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.originalTopic").value("PlatformOrderReceived"))
+                    .andReturn().response.contentAsString
+                assertThat(dltDetailBody).doesNotContain("sk_live_secret_value_9999").contains("sk_l****9999")
 
-                mockMvc.perform(
+                val dltReplayBody = mockMvc.perform(
                     post("/api/ops/waves-order/dlt/21/replay")
                         .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx),
                 )
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("REPLAYED"))
+                    .andReturn().response.contentAsString
+                assertThat(dltReplayBody).doesNotContain("sk_live_secret_value_9999").contains("sk_l****9999")
 
                 mockMvc.perform(
                     post("/api/ops/waves-order/dlt/replay-batch")
@@ -234,7 +245,7 @@ class EventOpsControllerWebTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.succeeded").value(1))
 
-                mockMvc.perform(
+                val dltIgnoreBody = mockMvc.perform(
                     post("/api/ops/waves-order/dlt/21/ignore")
                         .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -242,6 +253,8 @@ class EventOpsControllerWebTest {
                 )
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("IGNORED"))
+                    .andReturn().response.contentAsString
+                assertThat(dltIgnoreBody).doesNotContain("sk_live_secret_value_9999").contains("sk_l****9999")
             }
     }
 }

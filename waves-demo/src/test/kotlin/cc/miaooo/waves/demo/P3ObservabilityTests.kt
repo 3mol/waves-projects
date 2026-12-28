@@ -117,7 +117,19 @@ class P3ObservabilityTests {
         Mockito.verify(http, Mockito.never())
             .getJson(eqStr("checker"), eqStr("admin"), eqStr("r1"), eqStr("/api/inventory/cost/audits/verify-chain"))
         assertThat(checker.latestOpsHealth.dltOpenCount).isEqualTo(14L)
-        assertThat(checker.latestOpsHealth.outboxDeadCount).isEqualTo(14L)
+        assertThat(checker.latestOpsHealth.outboxDeadCount).isEqualTo(16L)
+        Mockito.verify(http).getJson(
+            eqStr("checker"),
+            eqStr("admin"),
+            eqStr("r1"),
+            eqStr("/api/ops/waves-base/outbox?status=DEAD&page=0&size=1"),
+        )
+        Mockito.verify(http, Mockito.never()).getJson(
+            eqStr("checker"),
+            eqStr("admin"),
+            eqStr("r1"),
+            eqStr("/api/ops/waves-base/dlt?status=OPEN&page=0&size=1"),
+        )
     }
 
     @Test

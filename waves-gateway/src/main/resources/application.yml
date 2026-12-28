@@ -306,6 +306,13 @@ spring:
             - 'Path=/api/ops/waves-settlement/**'
           filters:
             - 'RewritePath=/api/ops/waves-settlement/(?<segment>.*), /api/ops/waves-settlement/${segment}'
+        # ops-base-service
+        - id: ops-base-service
+          uri: http://localhost:8084
+          predicates:
+            - 'Path=/api/ops/waves-base/**'
+          filters:
+            - 'RewritePath=/api/ops/waves-base/(?<segment>.*), /api/ops/waves-base/${segment}'
         # ops-goods-service
         - id: ops-goods-service
           uri: http://localhost:8081

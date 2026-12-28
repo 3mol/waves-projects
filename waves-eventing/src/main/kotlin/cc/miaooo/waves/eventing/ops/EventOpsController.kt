@@ -46,8 +46,10 @@ class EventOpsController(
         @RequestParam(required = false) topic: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
-    ): ResponseDto<PageResponse<OutboxRecord>> =
-        ResponseDto.success(requireOutboxStore().list(status, topic, page, size))
+    ): ResponseDto<PageResponse<OutboxRecord>> {
+        val result = requireOutboxStore().list(status, topic, page, size)
+        return ResponseDto.success(result.copy(content = result.content.map(::redact)))
+    }
 
     @PostMapping("/outbox/{id}/retry")
     fun retryOutbox(@PathVariable id: Long): ResponseDto<OutboxRecord> {
@@ -58,7 +60,7 @@ class EventOpsController(
             throw BusinessException(400, "仅 DEAD 状态 Outbox 记录允许人工重试，当前状态: ${existing.status}")
         }
         outboxRelay?.signalDispatch()
-        return ResponseDto.success(store.findById(id) ?: existing)
+        return ResponseDto.success(redact(store.findById(id) ?: existing))
     }
 
     @GetMapping("/dlt")
@@ -67,19 +69,21 @@ class EventOpsController(
         @RequestParam(required = false) topic: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
-    ): ResponseDto<PageResponse<DeadLetterRecord>> =
-        ResponseDto.success(requireDltStore().list(status, topic, page, size))
+    ): ResponseDto<PageResponse<DeadLetterRecord>> {
+        val result = requireDltStore().list(status, topic, page, size)
+        return ResponseDto.success(result.copy(content = result.content.map(::redact)))
+    }
 
     @GetMapping("/dlt/{id}")
     fun getDlt(@PathVariable id: Long): ResponseDto<DeadLetterRecord> {
         val record = requireDltStore().findById(id)
             ?: throw BusinessException(404, "死信记录不存在: $id")
-        return ResponseDto.success(record)
+        return ResponseDto.success(redact(record))
     }
 
     @PostMapping("/dlt/{id}/replay")
     fun replayDlt(@PathVariable id: Long): ResponseDto<DeadLetterRecord> =
-        ResponseDto.success(requireDltReplayService().replay(id))
+        ResponseDto.success(redact(requireDltReplayService().replay(id)))
 
     @PostMapping("/dlt/replay-batch")
     fun replayDltBatch(@RequestBody request: DltReplayBatchRequest): ResponseDto<DltReplayBatchResult> =
@@ -90,7 +94,13 @@ class EventOpsController(
         @PathVariable id: Long,
         @RequestBody(required = false) request: DltIgnoreRequest?,
     ): ResponseDto<DeadLetterRecord> =
-        ResponseDto.success(requireDltReplayService().ignore(id, request?.note))
+        ResponseDto.success(redact(requireDltReplayService().ignore(id, request?.note)))
+
+    private fun redact(record: OutboxRecord): OutboxRecord =
+        record.copy(payloadJson = EventPayloadRedactor.redact(record.payloadJson))
+
+    private fun redact(record: DeadLetterRecord): DeadLetterRecord =
+        record.copy(payloadJson = EventPayloadRedactor.redact(record.payloadJson))
 
     private fun requireOutboxStore(): OutboxStore =
         outboxStore ?: throw BusinessException(404, "当前服务未启用 Outbox")

@@ -9,7 +9,7 @@ export const DLT_OPS_SERVICES = [
   {
     code: "waves-goods",
     label: "商品服务",
-    topics: ["PlatformProductSynced"],
+    topics: ["PlatformProductSynced", "GoodsPublishCompleted"],
   },
   {
     code: "waves-inventory",
@@ -58,6 +58,8 @@ export const DLT_OPS_SERVICES = [
       "SalesOrderCancelled",
       "GoodsListingChanged",
       "SalesOrderSkuMissing",
+      "GoodsPublishRequested",
+      "ShopSecretConfigChanged",
     ],
   },
   {
@@ -79,9 +81,14 @@ export const DLT_OPS_SERVICES = [
 
 export const OUTBOX_OPS_SERVICES = [
   {
+    code: "waves-base",
+    label: "基础数据服务",
+    topics: ["ShopSecretConfigChanged"],
+  },
+  {
     code: "waves-goods",
     label: "商品服务",
-    topics: ["GoodsListingChanged"],
+    topics: ["GoodsListingChanged", "GoodsPublishRequested"],
   },
   {
     code: "waves-inventory",
@@ -105,7 +112,7 @@ export const OUTBOX_OPS_SERVICES = [
   {
     code: "waves-order-sync",
     label: "订单同步服务",
-    topics: ["PlatformOrderReceived", "PlatformProductSynced"],
+    topics: ["PlatformOrderReceived", "PlatformProductSynced", "GoodsPublishCompleted"],
   },
   {
     code: "waves-purchase",
