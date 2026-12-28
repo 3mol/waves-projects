@@ -7,9 +7,7 @@ import cc.miaooo.waves.ordersync.secret.entity.LocalShopSecretConfig
 import cc.miaooo.waves.ordersync.secret.repository.LocalShopSecretConfigRepository
 import cc.miaooo.waves.ordersync.spi.ShopSecretConfigProvider
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
@@ -24,12 +22,10 @@ import java.util.concurrent.ConcurrentHashMap
  */
 @Service
 @Transactional
-class LocalShopSecretConfigService @Autowired constructor(
+class LocalShopSecretConfigService(
     private val repository: LocalShopSecretConfigRepository,
     private val objectMapper: ObjectMapper,
 ) : ShopSecretConfigProvider {
-
-    constructor(repository: LocalShopSecretConfigRepository) : this(repository, jacksonObjectMapper())
 
     private val log = LoggerFactory.getLogger(javaClass)
     private val cache = ConcurrentHashMap<String, ShopSecretSnapshot>()

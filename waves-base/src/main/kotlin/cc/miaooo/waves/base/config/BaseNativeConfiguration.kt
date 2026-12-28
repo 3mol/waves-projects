@@ -5,8 +5,10 @@ import cc.miaooo.waves.base.dto.ShopResponse
 import cc.miaooo.waves.base.dto.UpdateShopRequest
 import cc.miaooo.waves.base.entity.Shop
 import cc.miaooo.waves.base.security.BaseDomainPermission
+import cc.miaooo.waves.base.service.ShopService
 import cc.miaooo.waves.common.security.BasePermissionProvider
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar
+import org.springframework.aot.hint.MemberCategory
 import org.springframework.aot.hint.RuntimeHints
 import org.springframework.aot.hint.RuntimeHintsRegistrar
 import org.springframework.context.annotation.Bean
@@ -37,6 +39,12 @@ class BaseRuntimeHints : RuntimeHintsRegistrar {
             CreateShopRequest::class.java,
             UpdateShopRequest::class.java,
             ShopResponse::class.java,
+        )
+        // ShopService 存在多构造函数，显式注册构造函数反射元数据避免 Native 下 kotlin-reflect 失败。
+        hints.reflection().registerType(
+            ShopService::class.java,
+            MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+            MemberCategory.INTROSPECT_DECLARED_CONSTRUCTORS,
         )
     }
 }
