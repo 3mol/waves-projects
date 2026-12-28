@@ -211,10 +211,11 @@ services:
     dbName: "waves_base"
     dbUser: "waves_base_app"
     usesRedis: false
-    usesKafka: false
+    usesKafka: true
     authEnforce: true
     waitFor:
       - postgresql
+      - kafka
     resources:
       requests:
         cpu: "50m"

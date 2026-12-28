@@ -20,6 +20,7 @@ import {
   ShopPageSchema,
   type ShopResponse,
   ShopResponseSchema,
+  type ShopSecretConfig,
   type UpdateDictItemRequest,
   type UpdateDictTypeRequest,
   type UpdateExchangeRateRequest,
@@ -128,6 +129,17 @@ export function createShop(body: CreateShopRequest): Promise<ShopResponse> {
 
 export function updateShop(shopCode: string, body: UpdateShopRequest): Promise<ShopResponse> {
   return apiPut(`/base/shops/${encodeURIComponent(shopCode)}`, ShopResponseSchema, body)
+}
+
+export function updateShopSecretConfig(
+  shopCode: string,
+  body: ShopSecretConfig,
+): Promise<ShopResponse> {
+  return apiPut(
+    `/base/shops/${encodeURIComponent(shopCode)}/secret-config`,
+    ShopResponseSchema,
+    body,
+  )
 }
 
 export function listExchangeRates(

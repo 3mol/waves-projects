@@ -17,6 +17,7 @@ import cc.miaooo.waves.ordersync.report.repository.InventoryReportStateRepositor
 import cc.miaooo.waves.ordersync.spi.PlatformInventoryPusher
 import cc.miaooo.waves.ordersync.spi.PlatformPermanentException
 import cc.miaooo.waves.ordersync.spi.PushInventoryCommand
+import cc.miaooo.waves.ordersync.spi.isEnabledForShop
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Tags
 import org.slf4j.LoggerFactory
@@ -290,10 +291,10 @@ class InventoryReportService(
 
     private fun resolvePusher(platform: SalesPlatform, shopCode: String): PlatformInventoryPusher? {
         val specific = pushers.firstOrNull {
-            it.enabled && it !is MockInventoryReporter && it.supports(platform, shopCode)
+            it !is MockInventoryReporter && it.isEnabledForShop(platform, shopCode)
         }
         if (specific != null) return specific
-        return pushers.firstOrNull { it.enabled && it.supports(platform, shopCode) }
+        return pushers.firstOrNull { it.isEnabledForShop(platform, shopCode) }
     }
 
     private fun buildRecord(

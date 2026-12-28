@@ -2,6 +2,7 @@ package cc.miaooo.waves.ordersync.impl.medusa
 
 import cc.miaooo.waves.common.enum.SalesPlatform
 import cc.miaooo.waves.ordersync.spi.InventoryPushReceipt
+import cc.miaooo.waves.ordersync.spi.MultiShopAdapterPort
 import cc.miaooo.waves.ordersync.spi.PlatformInventoryPusher
 import cc.miaooo.waves.ordersync.spi.PlatformPermanentException
 import cc.miaooo.waves.ordersync.spi.PushInventoryCommand
@@ -26,80 +27,88 @@ class MedusaInventoryPusher(
     private val props: MedusaSyncProperties,
     private val client: MedusaAdminClient,
     private val objectMapper: ObjectMapper = jacksonObjectMapper(),
-) : PlatformInventoryPusher {
+    private val configResolver: MedusaShopConfigResolver = MedusaShopConfigResolver(props),
+) : PlatformInventoryPusher, MultiShopAdapterPort {
 
     @Autowired
     constructor(
         props: MedusaSyncProperties,
         client: MedusaAdminClient,
-    ) : this(props, client, jacksonObjectMapper())
+        configResolver: MedusaShopConfigResolver,
+    ) : this(props, client, jacksonObjectMapper(), configResolver)
 
     private val log = LoggerFactory.getLogger(javaClass)
 
     override val platform: SalesPlatform = SalesPlatform.INDEPENDENT
 
     override val enabled: Boolean
-        get() = props.enabled && props.inventoryPushEnabled
+        get() = configResolver.isAdapterEnabled(props.inventoryPushEnabled)
 
     override val adapterName: String = "MedusaInventoryPusher"
 
     override val shopCode: String
         get() = props.shopCode.trim().uppercase()
 
+    override fun activeShopCodes(): List<String> = configResolver.activeShopCodes(props.inventoryPushEnabled)
+
     override fun supports(platform: SalesPlatform, shopCode: String): Boolean =
-        this.platform == platform && shopCode.trim().equals(props.shopCode.trim(), ignoreCase = true)
+        configResolver.supports(platform, shopCode)
+
+    override fun isEnabledFor(platform: SalesPlatform, shopCode: String): Boolean =
+        configResolver.isEnabledFor(platform, shopCode, props.inventoryPushEnabled)
 
     override fun pushInventory(command: PushInventoryCommand): InventoryPushReceipt {
-        if (props.apiKey.isBlank()) {
-            throw PlatformPermanentException(
+        val conn = configResolver.resolveConnection(command.shopCode)
+            ?: throw PlatformPermanentException(
                 adapterName = adapterName,
                 errorCode = "MEDUSA_API_KEY_BLANK",
-                message = "Medusa apiKey 未配置，无法上报库存",
+                message = "Medusa apiKey 未配置或店铺未授权，无法上报库存: shop=${command.shopCode}",
             )
-        }
-        val baseQty = command.sellableQty.coerceAtLeast(0)
-        val meta = parseLocalMeta(command.externalInventoryMetaJson)
+        return MedusaConnectionContext.withConnection(conn.baseUrl, conn.apiKey) {
+            val baseQty = command.sellableQty.coerceAtLeast(0)
+            val meta = parseLocalMeta(command.externalInventoryMetaJson)
 
-        // 热路径：DIRECT_STOCKED 且本地元数据包含 inventory_item_id + location_id
-        if (props.inventoryMode == MedusaInventoryMode.DIRECT_STOCKED && meta.isComplete()) {
-            try {
-                if (meta.hasLocationLevel) {
-                    callMedusa("更新库存位置水平") {
-                        client.updateInventoryLocationLevel(meta.inventoryItemId, meta.locationId, baseQty)
+            // 热路径：DIRECT_STOCKED 且本地元数据包含 inventory_item_id + location_id
+            if (props.inventoryMode == MedusaInventoryMode.DIRECT_STOCKED && meta.isComplete()) {
+                try {
+                    if (meta.hasLocationLevel) {
+                        callMedusa("更新库存位置水平") {
+                            client.updateInventoryLocationLevel(meta.inventoryItemId, meta.locationId, baseQty)
+                        }
+                        return@withConnection InventoryPushReceipt(
+                            adapterName = adapterName,
+                            externalRequestId = "MEDUSA-INV-${meta.inventoryItemId}-${meta.locationId}-v${command.reportVersion}",
+                            message = "Medusa 热路径已更新 stocked_quantity=$baseQty（v${command.reportVersion}）",
+                            refreshedInventoryMetaJson = null,
+                        )
+                    } else {
+                        callMedusa("创建库存位置水平") {
+                            client.createInventoryLocationLevel(meta.inventoryItemId, meta.locationId, baseQty)
+                        }
+                        return@withConnection InventoryPushReceipt(
+                            adapterName = adapterName,
+                            externalRequestId = "MEDUSA-INV-${meta.inventoryItemId}-${meta.locationId}-v${command.reportVersion}",
+                            message = "Medusa 热路径已创建 location_level stocked_quantity=$baseQty（v${command.reportVersion}）",
+                            refreshedInventoryMetaJson = buildMetaJson(meta.inventoryItemId, meta.locationId, hasLevel = true),
+                        )
                     }
-                    return InventoryPushReceipt(
-                        adapterName = adapterName,
-                        externalRequestId = "MEDUSA-INV-${meta.inventoryItemId}-${meta.locationId}-v${command.reportVersion}",
-                        message = "Medusa 热路径已更新 stocked_quantity=$baseQty（v${command.reportVersion}）",
-                        refreshedInventoryMetaJson = null,
-                    )
-                } else {
-                    callMedusa("创建库存位置水平") {
-                        client.createInventoryLocationLevel(meta.inventoryItemId, meta.locationId, baseQty)
+                } catch (ex: PlatformPermanentException) {
+                    if (ex.errorCode == "HTTP_404") {
+                        log.warn(
+                            "Medusa 热路径库存上报返回 404，触发冷路径回源自愈: sku={}, itemId={}, locId={}",
+                            command.platformSku,
+                            meta.inventoryItemId,
+                            meta.locationId,
+                        )
+                    } else {
+                        throw ex
                     }
-                    return InventoryPushReceipt(
-                        adapterName = adapterName,
-                        externalRequestId = "MEDUSA-INV-${meta.inventoryItemId}-${meta.locationId}-v${command.reportVersion}",
-                        message = "Medusa 热路径已创建 location_level stocked_quantity=$baseQty（v${command.reportVersion}）",
-                        refreshedInventoryMetaJson = buildMetaJson(meta.inventoryItemId, meta.locationId, hasLevel = true),
-                    )
-                }
-            } catch (ex: PlatformPermanentException) {
-                if (ex.errorCode == "HTTP_404") {
-                    log.warn(
-                        "Medusa 热路径库存上报返回 404，触发冷路径回源自愈: sku={}, itemId={}, locId={}",
-                        command.platformSku,
-                        meta.inventoryItemId,
-                        meta.locationId,
-                    )
-                } else {
-                    throw ex
                 }
             }
-        }
 
-        // 冷路径自愈：回源查询 inventory_items & stock-locations 并回写索引
-        return pushViaColdPath(command, baseQty)
+            // 冷路径自愈：回源查询 inventory_items & stock-locations 并回写索引
+            pushViaColdPath(command, baseQty)
+        }
     }
 
     private fun pushViaColdPath(command: PushInventoryCommand, baseQty: Int): InventoryPushReceipt {

@@ -25,7 +25,17 @@ import cc.miaooo.waves.common.event.SalesOrderSkuMissing
 import cc.miaooo.waves.common.event.SalesPackageHandedOver
 import cc.miaooo.waves.common.event.SalesPackageHandedOverPayload
 import cc.miaooo.waves.common.event.PurchaseCostAdjusted
+import cc.miaooo.waves.common.event.ShopSecretConfigChanged
+import cc.miaooo.waves.common.event.ShopSecretConfigChangedPayload
 import cc.miaooo.waves.common.event.TransferOrderConfirmed
+import cc.miaooo.waves.common.secret.AmazonPlatformSecret
+import cc.miaooo.waves.common.secret.EbayPlatformSecret
+import cc.miaooo.waves.common.secret.MedusaPlatformSecret
+import cc.miaooo.waves.common.secret.PlatformSecret
+import cc.miaooo.waves.common.secret.ShopSecretConfig
+import cc.miaooo.waves.common.secret.ShopSecretSnapshot
+import cc.miaooo.waves.common.secret.ShopifyPlatformSecret
+import cc.miaooo.waves.common.secret.WalmartPlatformSecret
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.aot.hint.MemberCategory
@@ -72,11 +82,34 @@ class WavesCommonRuntimeHintsTest {
             SalesOrderAbnormalReason::class.java,
             TransferOrderConfirmed::class.java,
             PurchaseCostAdjusted::class.java,
+            ShopSecretConfig::class.java,
+            PlatformSecret::class.java,
+            MedusaPlatformSecret::class.java,
+            AmazonPlatformSecret::class.java,
+            ShopifyPlatformSecret::class.java,
+            EbayPlatformSecret::class.java,
+            WalmartPlatformSecret::class.java,
+            ShopSecretSnapshot::class.java,
+            ShopSecretConfigChanged::class.java,
+            ShopSecretConfigChangedPayload::class.java,
         ).forEach { cls ->
             assertThat(RuntimeHintsPredicates.reflection().onType(cls)).accepts(hints)
         }
 
-        listOf(WavesAuthProperties::class.java, PermissionReportProperties::class.java).forEach { cls ->
+        listOf(
+            WavesAuthProperties::class.java,
+            PermissionReportProperties::class.java,
+            ShopSecretConfig::class.java,
+            PlatformSecret::class.java,
+            MedusaPlatformSecret::class.java,
+            AmazonPlatformSecret::class.java,
+            ShopifyPlatformSecret::class.java,
+            EbayPlatformSecret::class.java,
+            WalmartPlatformSecret::class.java,
+            ShopSecretSnapshot::class.java,
+            ShopSecretConfigChanged::class.java,
+            ShopSecretConfigChangedPayload::class.java,
+        ).forEach { cls ->
             assertThat(
                 RuntimeHintsPredicates.reflection().onType(cls)
                     .withMemberCategories(

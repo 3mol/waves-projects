@@ -1,5 +1,9 @@
 package cc.miaooo.waves.base.config
 
+import cc.miaooo.waves.base.dto.CreateShopRequest
+import cc.miaooo.waves.base.dto.ShopResponse
+import cc.miaooo.waves.base.dto.UpdateShopRequest
+import cc.miaooo.waves.base.entity.Shop
 import cc.miaooo.waves.base.security.BaseDomainPermission
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -18,5 +22,13 @@ class BaseNativeConfigurationTest {
         BaseRuntimeHints().registerHints(hints, javaClass.classLoader)
 
         assertThat(RuntimeHintsPredicates.reflection().onType(BaseDomainPermission::class.java)).accepts(hints)
+        listOf(
+            Shop::class.java,
+            CreateShopRequest::class.java,
+            UpdateShopRequest::class.java,
+            ShopResponse::class.java,
+        ).forEach { cls ->
+            assertThat(RuntimeHintsPredicates.reflection().onType(cls)).accepts(hints)
+        }
     }
 }

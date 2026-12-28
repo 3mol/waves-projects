@@ -209,4 +209,91 @@ class SyncSchedulingConfigTest {
         assertThat(snap.published).isEqualTo(0)
         assertThat(snap.failed).isEqualTo(2)
     }
+
+    @Test
+    @DisplayName("runOrderPullerTick / runProductPullerTick：动态响应授权开关启停多店铺拉取")
+    fun shouldDynamicallyStartAndStopMultiShopPullers() {
+        val activeShops = mutableListOf<String>()
+        val orderPuller = object : cc.miaooo.waves.ordersync.spi.MultiShopOrderPuller {
+            override val platform: SalesPlatform = SalesPlatform.INDEPENDENT
+            override val enabled: Boolean get() = activeShops.isNotEmpty()
+            override val shopCode: String = "MEDUSA"
+            override val adapterKey: String = "medusa:orders:MEDUSA"
+            override val mapperVersion: Int = 1
+            override fun activeShopCodes(): List<String> = activeShops.toList()
+            override fun isEnabledFor(platform: SalesPlatform, shopCode: String): Boolean =
+                this.platform == platform && shopCode in activeShops
+            override fun adapterKeyFor(shopCode: String): String = "medusa:orders:$shopCode"
+            override fun pullOrders(cursor: cc.miaooo.waves.ordersync.spi.SyncCursor?, limit: Int) =
+                cc.miaooo.waves.ordersync.spi.OrderPullBatch(emptyList())
+            override fun pullOrders(shopCode: String, cursor: cc.miaooo.waves.ordersync.spi.SyncCursor?, limit: Int) =
+                cc.miaooo.waves.ordersync.spi.OrderPullBatch(emptyList())
+            override fun mapDocument(shopCode: String, rawPayloadJson: String) =
+                cc.miaooo.waves.ordersync.spi.OrderMapResult.Skipped("stub")
+        }
+        val productPuller = object : cc.miaooo.waves.ordersync.spi.MultiShopProductPuller {
+            override val platform: SalesPlatform = SalesPlatform.INDEPENDENT
+            override val enabled: Boolean get() = activeShops.isNotEmpty()
+            override val shopCode: String = "MEDUSA"
+            override val adapterKey: String = "medusa:products:MEDUSA"
+            override val mapperVersion: Int = 1
+            override fun activeShopCodes(): List<String> = activeShops.toList()
+            override fun isEnabledFor(platform: SalesPlatform, shopCode: String): Boolean =
+                this.platform == platform && shopCode in activeShops
+            override fun adapterKeyFor(shopCode: String): String = "medusa:products:$shopCode"
+            override fun pullProducts(cursor: cc.miaooo.waves.ordersync.spi.SyncCursor?, limit: Int) =
+                cc.miaooo.waves.ordersync.spi.ProductPullBatch(emptyList())
+            override fun pullProducts(shopCode: String, cursor: cc.miaooo.waves.ordersync.spi.SyncCursor?, limit: Int) =
+                cc.miaooo.waves.ordersync.spi.ProductPullBatch(emptyList())
+            override fun pullProductsBySkus(shopCode: String, skus: Set<String>) = emptyList<cc.miaooo.waves.ordersync.spi.RawExternalProduct>()
+            override fun mapDocument(shopCode: String, rawPayloadJson: String) = emptyList<cc.miaooo.waves.ordersync.spi.ExternalProduct>()
+        }
+
+        val orderDocSvc = org.mockito.Mockito.mock(cc.miaooo.waves.ordersync.document.OrderDocumentSyncService::class.java)
+        val prodDocSvc = org.mockito.Mockito.mock(cc.miaooo.waves.ordersync.document.ProductSyncService::class.java)
+        `when`(orderDocSvc.syncOnceForShop(orderPuller, "MEDUSA-1")).thenReturn(2)
+        `when`(orderDocSvc.syncOnceForShop(orderPuller, "MEDUSA-2")).thenReturn(1)
+        `when`(prodDocSvc.syncOnceForShop(productPuller, "MEDUSA-1")).thenReturn(5)
+
+        val config = SyncSchedulingConfig(
+            synchronizers = emptyList(),
+            publisher = publisher,
+            stats = stats,
+            orderPullers = listOf(orderPuller),
+            orderDocumentSyncService = orderDocSvc,
+            productPullers = listOf(productPuller),
+            productSyncService = prodDocSvc,
+        )
+        val registrar = ScheduledTaskRegistrar().apply { setTaskScheduler(taskScheduler) }
+        config.configureTasks(registrar)
+        registrar.afterPropertiesSet()
+
+        val runnableCaptor = ArgumentCaptor.forClass(Runnable::class.java)
+        val triggerCaptor = ArgumentCaptor.forClass(Trigger::class.java)
+        verify(taskScheduler, org.mockito.Mockito.times(2))
+            .schedule(runnableCaptor.capture() ?: Runnable {}, triggerCaptor.capture() ?: Trigger { Instant.EPOCH })
+        val (orderTick, productTick) = runnableCaptor.allValues
+
+        // 1. 授权关闭时静默跳过
+        orderTick.run()
+        productTick.run()
+        verifyNoInteractions(orderDocSvc, prodDocSvc)
+
+        // 2. 收到 Kafka 开启两家店铺授权后立即拉取两家
+        activeShops.addAll(listOf("MEDUSA-1", "MEDUSA-2"))
+        orderTick.run()
+        productTick.run()
+        verify(orderDocSvc).syncOnceForShop(orderPuller, "MEDUSA-1")
+        verify(orderDocSvc).syncOnceForShop(orderPuller, "MEDUSA-2")
+        verify(prodDocSvc).syncOnceForShop(productPuller, "MEDUSA-1")
+        verify(prodDocSvc).syncOnceForShop(productPuller, "MEDUSA-2")
+        assertThat(stats.snapshot().getValue(SalesPlatform.INDEPENDENT).published).isEqualTo(3)
+
+        // 3. 关闭授权后立即停止调用
+        activeShops.clear()
+        org.mockito.Mockito.reset(orderDocSvc, prodDocSvc)
+        orderTick.run()
+        productTick.run()
+        verifyNoInteractions(orderDocSvc, prodDocSvc)
+    }
 }

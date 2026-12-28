@@ -54,8 +54,15 @@ docker compose -f deploy/medusa/docker-compose.yml exec medusa \
 
 1. 登录 http://localhost:9000/app
 2. 进入 **Settings -> Secret API Keys** 创建一个 Secret API Key（格式 `sk_...`）
-3. 在 Waves 基础数据中确保存在店铺 `MEDUSA`（平台 `INDEPENDENT`）
-4. 使用覆盖编排切换 `waves-order-sync` 为 Medusa 真实适配（默认同时开启拉商品、拉订单、库存热路径直推、物流跟踪号两步回写与订单取消回写）：
+3. 在 Waves 前端进入 **基础数据 -> 店铺管理（`/base/shops`）**，创建或编辑店铺 `MEDUSA`（平台 `INDEPENDENT`）
+4. 在店铺「授权配置」（`SecretConfig`）中：
+   - 打开 **授权开关**
+   - 凭证类型选择 **Medusa**（支持表单模式直接填写 `Secret API Key`，或切换 JSON 模式粘贴 `{"type":"MEDUSA","secretApiKey":"sk_..."}`）
+   - 保存后，`waves-base` 会通过 Kafka（`ShopSecretConfigChanged`）实时同步至 `waves-order-sync` 并立即生效；**关闭授权开关后同步立即停止，无需修改配置文件或重启服务**。
+
+### 可选：环境变量静态兜底（`deploy/docker-compose.medusa-sync.yml`）
+
+若未在店铺管理中配置 `MedusaPlatformSecret`，仍可通过覆盖编排沿用静态环境变量配置：
 
 ```bash
 MEDUSA_SECRET_API_KEY="sk_..." \

@@ -11,6 +11,7 @@ import {
   updateDictItem,
   updateDictType,
   updateShop,
+  updateShopSecretConfig,
   validateDictCodes,
 } from "@/lib/api/base"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -113,6 +114,10 @@ describe("base 店铺主数据 API 封装", () => {
       countryCode: "US",
       status: 1,
       platformConfigJson: null,
+      secretConfig: {
+        authorized: true,
+        secret: { type: "MEDUSA", secretApiKey: "sk_a****9z", baseUrl: null },
+      },
     }
 
     const listMock = stubFetchOk({ content: [shopPayload], total: 1, page: 0, size: 20 })
@@ -143,5 +148,13 @@ describe("base 店铺主数据 API 封装", () => {
     })
     expect(String(updateMock.mock.calls[0]?.[0])).toBe("/api/base/shops/AMZ-US-01")
     expect(updateMock.mock.calls[0]?.[1]?.method).toBe("PUT")
+
+    const secretMock = stubFetchOk(shopPayload)
+    await updateShopSecretConfig("MEDUSA", {
+      authorized: true,
+      secret: { type: "MEDUSA", secretApiKey: "sk_live_123456", baseUrl: null },
+    })
+    expect(String(secretMock.mock.calls[0]?.[0])).toBe("/api/base/shops/MEDUSA/secret-config")
+    expect(secretMock.mock.calls[0]?.[1]?.method).toBe("PUT")
   })
 })

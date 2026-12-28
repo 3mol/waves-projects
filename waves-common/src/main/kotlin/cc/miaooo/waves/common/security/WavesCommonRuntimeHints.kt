@@ -47,6 +47,8 @@ import cc.miaooo.waves.common.event.ShipmentBoxPayload
 import cc.miaooo.waves.common.event.ShipmentCompleted
 import cc.miaooo.waves.common.event.ShipmentCompletedPayload
 import cc.miaooo.waves.common.event.ShipmentFreightSettlementRequested
+import cc.miaooo.waves.common.event.ShopSecretConfigChanged
+import cc.miaooo.waves.common.event.ShopSecretConfigChangedPayload
 import cc.miaooo.waves.common.event.TransferCompleted
 import cc.miaooo.waves.common.event.TransferCompletedPayload
 import cc.miaooo.waves.common.event.TransferFulfillmentBoxSnapshot
@@ -73,6 +75,14 @@ import cc.miaooo.waves.common.event.TransferOrderConfirmed
 import cc.miaooo.waves.common.event.TransferOrderConfirmedPayload
 import cc.miaooo.waves.common.event.TransferPlanCancelled
 import cc.miaooo.waves.common.event.TransferPlanCancelledPayload
+import cc.miaooo.waves.common.secret.AmazonPlatformSecret
+import cc.miaooo.waves.common.secret.EbayPlatformSecret
+import cc.miaooo.waves.common.secret.MedusaPlatformSecret
+import cc.miaooo.waves.common.secret.PlatformSecret
+import cc.miaooo.waves.common.secret.ShopSecretConfig
+import cc.miaooo.waves.common.secret.ShopSecretSnapshot
+import cc.miaooo.waves.common.secret.ShopifyPlatformSecret
+import cc.miaooo.waves.common.secret.WalmartPlatformSecret
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar
 import org.springframework.aot.hint.MemberCategory
 import org.springframework.aot.hint.RuntimeHints
@@ -168,8 +178,32 @@ class WavesCommonRuntimeHints : RuntimeHintsRegistrar {
             TransferOrderConfirmedPayload::class.java,
             TransferPlanCancelled::class.java,
             TransferPlanCancelledPayload::class.java,
+            // 店铺多态凭证配置与内部快照（REST / Jackson @JsonSubTypes 多态序列化）
+            ShopSecretConfig::class.java,
+            PlatformSecret::class.java,
+            MedusaPlatformSecret::class.java,
+            AmazonPlatformSecret::class.java,
+            ShopifyPlatformSecret::class.java,
+            EbayPlatformSecret::class.java,
+            WalmartPlatformSecret::class.java,
+            ShopSecretSnapshot::class.java,
+            ShopSecretConfigChanged::class.java,
+            ShopSecretConfigChangedPayload::class.java,
         )
-        listOf(WavesAuthProperties::class.java, PermissionReportProperties::class.java).forEach { cls ->
+        listOf(
+            WavesAuthProperties::class.java,
+            PermissionReportProperties::class.java,
+            ShopSecretConfig::class.java,
+            PlatformSecret::class.java,
+            MedusaPlatformSecret::class.java,
+            AmazonPlatformSecret::class.java,
+            ShopifyPlatformSecret::class.java,
+            EbayPlatformSecret::class.java,
+            WalmartPlatformSecret::class.java,
+            ShopSecretSnapshot::class.java,
+            ShopSecretConfigChanged::class.java,
+            ShopSecretConfigChangedPayload::class.java,
+        ).forEach { cls ->
             hints.reflection().registerType(
                 cls,
                 MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,

@@ -2,6 +2,7 @@ package cc.miaooo.waves.base.client.dto
 
 import cc.miaooo.waves.common.enum.ExchangeRateSource
 import cc.miaooo.waves.common.enum.SalesPlatform
+import cc.miaooo.waves.common.secret.ShopSecretConfig
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -23,6 +24,7 @@ data class ShopClientResponse(
     val salesPlatform: SalesPlatform,
     val countryCode: String? = null,
     val status: Int,
+    val secretConfig: ShopSecretConfig? = null,
 )
 
 /** 汇率主数据记录，字段与 waves-base 的 ExchangeRateResponse 对齐。 */

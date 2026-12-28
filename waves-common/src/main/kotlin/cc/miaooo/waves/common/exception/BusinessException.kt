@@ -195,6 +195,7 @@ class BusinessException(
         const val SHOP_CODE_DUPLICATE = 9107
         const val EXCHANGE_RATE_NOT_FOUND = 9108
         const val EXCHANGE_RATE_INVALID = 9109
+        const val SHOP_SECRET_CONFIG_INVALID = 9110
 
         // stats 统计域（阶段 3 第 4 站）
         const val STATS_INVALID_DATE_RANGE = 9201

@@ -71,6 +71,88 @@ export const DictValidationResponseSchema = z
   .strict()
 export type DictValidationResponse = z.infer<typeof DictValidationResponseSchema>
 
+export const SecretTypeSchema = z.enum(["MEDUSA", "AMAZON", "SHOPIFY", "EBAY", "WALMART"])
+export type SecretType = z.infer<typeof SecretTypeSchema>
+
+export const SecretTypeLabels: Record<SecretType, string> = {
+  MEDUSA: "Medusa",
+  AMAZON: "Amazon SP-API",
+  SHOPIFY: "Shopify",
+  EBAY: "eBay",
+  WALMART: "Walmart",
+}
+
+export const PLATFORM_SECRET_TYPES: Record<z.infer<typeof SalesPlatformSchema>, SecretType[]> = {
+  INDEPENDENT: ["MEDUSA"],
+  AMAZON: ["AMAZON"],
+  SHOPIFY: ["SHOPIFY"],
+  EBAY: ["EBAY"],
+  WALMART: ["WALMART"],
+}
+
+export const MedusaPlatformSecretSchema = z
+  .object({
+    type: z.literal("MEDUSA"),
+    secretApiKey: z.string(),
+    baseUrl: z.string().nullable().optional(),
+  })
+  .strict()
+
+export const AmazonPlatformSecretSchema = z
+  .object({
+    type: z.literal("AMAZON"),
+    clientId: z.string(),
+    clientSecret: z.string(),
+    refreshToken: z.string(),
+    sellerId: z.string().nullable().optional(),
+    marketplaceId: z.string().nullable().optional(),
+  })
+  .strict()
+
+export const ShopifyPlatformSecretSchema = z
+  .object({
+    type: z.literal("SHOPIFY"),
+    accessToken: z.string(),
+    apiSecretKey: z.string(),
+    storeDomain: z.string().nullable().optional(),
+  })
+  .strict()
+
+export const EbayPlatformSecretSchema = z
+  .object({
+    type: z.literal("EBAY"),
+    appId: z.string(),
+    certId: z.string(),
+    devId: z.string().nullable().optional(),
+    refreshToken: z.string(),
+  })
+  .strict()
+
+export const WalmartPlatformSecretSchema = z
+  .object({
+    type: z.literal("WALMART"),
+    clientId: z.string(),
+    clientSecret: z.string(),
+  })
+  .strict()
+
+export const PlatformSecretSchema = z.discriminatedUnion("type", [
+  MedusaPlatformSecretSchema,
+  AmazonPlatformSecretSchema,
+  ShopifyPlatformSecretSchema,
+  EbayPlatformSecretSchema,
+  WalmartPlatformSecretSchema,
+])
+export type PlatformSecret = z.infer<typeof PlatformSecretSchema>
+
+export const ShopSecretConfigSchema = z
+  .object({
+    authorized: z.boolean(),
+    secret: PlatformSecretSchema.nullable(),
+  })
+  .strict()
+export type ShopSecretConfig = z.infer<typeof ShopSecretConfigSchema>
+
 export const ShopResponseSchema = z
   .object({
     id: z.number().nullable(),
@@ -80,6 +162,7 @@ export const ShopResponseSchema = z
     countryCode: z.string().nullable(),
     status: z.number(),
     platformConfigJson: z.string().nullable(),
+    secretConfig: ShopSecretConfigSchema,
   })
   .strict()
 export type ShopResponse = z.infer<typeof ShopResponseSchema>
@@ -92,6 +175,7 @@ export type CreateShopRequest = {
   salesPlatform: z.infer<typeof SalesPlatformSchema>
   countryCode?: string | null
   platformConfigJson?: string | null
+  secretConfig?: ShopSecretConfig | null
 }
 
 export type UpdateShopRequest = {
@@ -100,6 +184,7 @@ export type UpdateShopRequest = {
   countryCode?: string | null
   status: number
   platformConfigJson?: string | null
+  secretConfig?: ShopSecretConfig | null
 }
 
 // 阶段 3 第 3 站：汇率主数据

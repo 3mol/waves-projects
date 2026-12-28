@@ -295,4 +295,50 @@ class MedusaAdminClientTest {
         assertThat(client.batchProductVariants("prod_1", mapOf("create" to emptyList<Any>()))).contains("created")
         server.verify()
     }
+
+    @Test
+    fun `MedusaConnectionContext overrides Basic auth key and baseUrl per thread and restores afterwards`() {
+        val builder = RestClient.builder().baseUrl("http://localhost:9000")
+        val server = MockRestServiceServer.bindTo(builder).build()
+        val client = RestClientMedusaAdminClient(builder.build(), props("sk_default"))
+
+        server.expect(requestTo(containsString("/admin/stock-locations")))
+            .andExpect(header(HttpHeaders.AUTHORIZATION, expectedBasicHeader("sk_override")))
+            .andRespond(withSuccess("""{"stock_locations":[{"id":"sloc_override"}]}""", MediaType.APPLICATION_JSON))
+
+        server.expect(requestTo(containsString("/admin/stock-locations")))
+            .andExpect(header(HttpHeaders.AUTHORIZATION, expectedBasicHeader("sk_default")))
+            .andRespond(withSuccess("""{"stock_locations":[{"id":"sloc_default"}]}""", MediaType.APPLICATION_JSON))
+
+        val overrideResult = MedusaConnectionContext.withConnection("http://localhost:9000", "sk_override") {
+            client.listStockLocationsRaw()
+        }
+        assertThat(overrideResult.single()).contains("sloc_override")
+        assertThat(MedusaConnectionContext.get()).isNull()
+
+        val defaultResult = client.listStockLocationsRaw()
+        assertThat(defaultResult.single()).contains("sloc_default")
+        server.verify()
+
+        val httpServer = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        try {
+            var seenAuth: String? = null
+            httpServer.createContext("/admin/stock-locations") { exchange ->
+                seenAuth = exchange.requestHeaders.getFirst(HttpHeaders.AUTHORIZATION)
+                val bytes = """{"stock_locations":[{"id":"sloc_remote"}]}""".toByteArray(StandardCharsets.UTF_8)
+                exchange.responseHeaders.add(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+            httpServer.start()
+            val dynamicBaseUrl = "http://127.0.0.1:${httpServer.address.port}"
+            val remoteResult = MedusaConnectionContext.withConnection(dynamicBaseUrl, "sk_remote_shop") {
+                client.listStockLocationsRaw()
+            }
+            assertThat(remoteResult.single()).contains("sloc_remote")
+            assertThat(seenAuth).isEqualTo(expectedBasicHeader("sk_remote_shop"))
+        } finally {
+            httpServer.stop(0)
+        }
+    }
 }

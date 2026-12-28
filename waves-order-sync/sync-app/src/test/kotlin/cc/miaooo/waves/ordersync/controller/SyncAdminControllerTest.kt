@@ -217,4 +217,44 @@ class SyncAdminControllerTest {
         val noProdSvc = SyncAdminController(emptyList(), publisher, stats)
         assertThat(noProdSvc.triggerProducts().data).isEqualTo(0)
     }
+
+    @Test
+    @DisplayName("capabilities 与 trigger：多店铺适配器按活跃授权店铺逐条展开")
+    fun shouldExpandMultiShopCapabilitiesAndDelegateByShop() {
+        val multiOrder = Mockito.mock(cc.miaooo.waves.ordersync.spi.MultiShopOrderPuller::class.java)
+        Mockito.`when`(multiOrder.adapterName).thenReturn("MedusaOrderPuller")
+        Mockito.`when`(multiOrder.platform).thenReturn(SalesPlatform.INDEPENDENT)
+        Mockito.`when`(multiOrder.activeShopCodes()).thenReturn(listOf("MEDUSA-A", "MEDUSA-B"))
+
+        val multiProd = Mockito.mock(cc.miaooo.waves.ordersync.spi.MultiShopProductPuller::class.java)
+        Mockito.`when`(multiProd.adapterName).thenReturn("MedusaProductPuller")
+        Mockito.`when`(multiProd.platform).thenReturn(SalesPlatform.INDEPENDENT)
+        Mockito.`when`(multiProd.activeShopCodes()).thenReturn(listOf("MEDUSA-A"))
+
+        val orderDocSvc = Mockito.mock(OrderDocumentSyncService::class.java)
+        val prodDocSvc = Mockito.mock(ProductSyncService::class.java)
+        Mockito.`when`(orderDocSvc.syncOnceForShop(multiOrder, "MEDUSA-A")).thenReturn(2)
+        Mockito.`when`(orderDocSvc.syncOnceForShop(multiOrder, "MEDUSA-B")).thenReturn(4)
+        Mockito.`when`(prodDocSvc.syncOnceForShop(multiProd, "MEDUSA-A")).thenReturn(5)
+
+        val controller = SyncAdminController(
+            synchronizers = emptyList(),
+            publisher = publisher,
+            stats = stats,
+            orderPullers = listOf(multiOrder),
+            productPullers = listOf(multiProd),
+            inventoryPushers = emptyList(),
+            trackingPushers = emptyList(),
+            orderCancelPushers = emptyList(),
+            orderDocumentSyncService = orderDocSvc,
+            productSyncService = prodDocSvc,
+        )
+
+        val caps = controller.capabilities().data!!
+        assertThat(caps).hasSize(3)
+        assertThat(caps.filter { it.capability == "PULL_ORDERS" }.map { it.shopCode })
+            .containsExactly("MEDUSA-A", "MEDUSA-B")
+        assertThat(controller.trigger(SalesPlatform.INDEPENDENT).data).isEqualTo(6)
+        assertThat(controller.triggerProducts().data).isEqualTo(5)
+    }
 }

@@ -10,6 +10,9 @@ import cc.miaooo.waves.ordersync.publishing.PlatformOrderPublisher
 import cc.miaooo.waves.ordersync.scheduler.SyncStats
 import cc.miaooo.waves.ordersync.security.OrderSyncPermission
 import cc.miaooo.waves.ordersync.security.RequirePermission
+import cc.miaooo.waves.ordersync.spi.MultiShopOrderPuller
+import cc.miaooo.waves.ordersync.spi.MultiShopProductPuller
+import cc.miaooo.waves.ordersync.spi.PlatformAdapterPort
 import cc.miaooo.waves.ordersync.spi.PlatformCapability
 import cc.miaooo.waves.ordersync.spi.PlatformInventoryPusher
 import cc.miaooo.waves.ordersync.spi.PlatformOrderCancelPusher
@@ -17,6 +20,7 @@ import cc.miaooo.waves.ordersync.spi.PlatformOrderPuller
 import cc.miaooo.waves.ordersync.spi.PlatformProductPuller
 import cc.miaooo.waves.ordersync.spi.PlatformProductPusher
 import cc.miaooo.waves.ordersync.spi.PlatformTrackingPusher
+import cc.miaooo.waves.ordersync.spi.resolveActiveShopCodes
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -55,27 +59,25 @@ class SyncAdminController @Autowired constructor(
     @GetMapping("/capabilities")
     fun capabilities(): ResponseDto<List<AdapterCapabilityResponse>> {
         val list = mutableListOf<AdapterCapabilityResponse>()
-        productPullers.forEach {
-            list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PULL_PRODUCTS.name, it.platform, it.shopCode, it.enabled))
+        fun appendPort(port: PlatformAdapterPort, capability: PlatformCapability) {
+            val activeShops = port.resolveActiveShopCodes()
+            if (activeShops.isNotEmpty()) {
+                activeShops.forEach { shop ->
+                    list.add(AdapterCapabilityResponse(port.adapterName, capability.name, port.platform, shop, true))
+                }
+            } else {
+                list.add(AdapterCapabilityResponse(port.adapterName, capability.name, port.platform, port.shopCode, false))
+            }
         }
-        orderPullers.forEach {
-            list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PULL_ORDERS.name, it.platform, it.shopCode, it.enabled))
-        }
+        productPullers.forEach { appendPort(it, PlatformCapability.PULL_PRODUCTS) }
+        orderPullers.forEach { appendPort(it, PlatformCapability.PULL_ORDERS) }
         synchronizers.forEach {
             list.add(AdapterCapabilityResponse(it.javaClass.simpleName, PlatformCapability.PULL_ORDERS.name, it.platform, null, it.enabled))
         }
-        inventoryPushers.forEach {
-            list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PUSH_SELLABLE_STOCK.name, it.platform, it.shopCode, it.enabled))
-        }
-        trackingPushers.forEach {
-            list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PUSH_TRACKING.name, it.platform, it.shopCode, it.enabled))
-        }
-        orderCancelPushers.forEach {
-            list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PUSH_ORDER_CANCEL.name, it.platform, it.shopCode, it.enabled))
-        }
-        productPushers.forEach {
-            list.add(AdapterCapabilityResponse(it.adapterName, PlatformCapability.PUSH_PRODUCTS.name, it.platform, it.shopCode, it.enabled))
-        }
+        inventoryPushers.forEach { appendPort(it, PlatformCapability.PUSH_SELLABLE_STOCK) }
+        trackingPushers.forEach { appendPort(it, PlatformCapability.PUSH_TRACKING) }
+        orderCancelPushers.forEach { appendPort(it, PlatformCapability.PUSH_ORDER_CANCEL) }
+        productPushers.forEach { appendPort(it, PlatformCapability.PUSH_PRODUCTS) }
         return ResponseDto.success(list)
     }
 
@@ -93,8 +95,14 @@ class SyncAdminController @Autowired constructor(
             totalPublished += published
         }
         if (orderDocumentSyncService != null) {
-            orderPullers.filter { it.enabled && it.platform == platform }.forEach { puller ->
-                totalPublished += orderDocumentSyncService.syncOnce(puller)
+            orderPullers.filter { it.platform == platform }.forEach { puller ->
+                if (puller is MultiShopOrderPuller) {
+                    puller.activeShopCodes().forEach { shop ->
+                        totalPublished += orderDocumentSyncService.syncOnceForShop(puller, shop)
+                    }
+                } else if (puller.enabled) {
+                    totalPublished += orderDocumentSyncService.syncOnce(puller)
+                }
             }
         }
         return ResponseDto.success(totalPublished)
@@ -105,8 +113,14 @@ class SyncAdminController @Autowired constructor(
     fun triggerProducts(): ResponseDto<Int> {
         val svc = productSyncService ?: return ResponseDto.success(0)
         var totalPublished = 0
-        productPullers.filter { it.enabled }.forEach { puller ->
-            totalPublished += svc.syncOnce(puller)
+        productPullers.forEach { puller ->
+            if (puller is MultiShopProductPuller) {
+                puller.activeShopCodes().forEach { shop ->
+                    totalPublished += svc.syncOnceForShop(puller, shop)
+                }
+            } else if (puller.enabled) {
+                totalPublished += svc.syncOnce(puller)
+            }
         }
         return ResponseDto.success(totalPublished)
     }

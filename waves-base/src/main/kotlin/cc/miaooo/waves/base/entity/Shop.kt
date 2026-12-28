@@ -34,4 +34,7 @@ class Shop : BaseEntity() {
 
     @Column(name = "platform_config_json", columnDefinition = "TEXT")
     var platformConfigJson: String? = null
+
+    @Column(name = "secret_config_json", columnDefinition = "TEXT")
+    var secretConfigJson: String? = null
 }

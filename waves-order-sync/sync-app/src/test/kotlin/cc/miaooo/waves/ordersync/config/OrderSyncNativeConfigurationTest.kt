@@ -12,6 +12,7 @@ import cc.miaooo.waves.ordersync.publish.dto.PublishMetadataResponse
 import cc.miaooo.waves.ordersync.publish.entity.ProductPublishRecord
 import cc.miaooo.waves.ordersync.report.AmazonInventoryReportProperties
 import cc.miaooo.waves.ordersync.report.MockInventoryReportProperties
+import cc.miaooo.waves.ordersync.secret.entity.LocalShopSecretConfig
 import cc.miaooo.waves.ordersync.security.OrderSyncPermission
 import cc.miaooo.waves.ordersync.spi.ChannelCategoryOption
 import cc.miaooo.waves.ordersync.spi.ChannelPublishMetadata
@@ -46,6 +47,7 @@ class OrderSyncNativeConfigurationTest {
             MedusaOrderItemDto::class.java,
             MockInventoryReportProperties::class.java,
             AmazonInventoryReportProperties::class.java,
+            LocalShopSecretConfig::class.java,
             ProductPublishRecord::class.java,
             ProductPublishRecordStatus::class.java,
             ProductPublishRecordResponse::class.java,

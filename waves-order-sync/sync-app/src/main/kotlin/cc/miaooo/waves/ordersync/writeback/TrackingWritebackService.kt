@@ -11,6 +11,7 @@ import cc.miaooo.waves.ordersync.spi.PlatformTrackingPusher
 import cc.miaooo.waves.ordersync.spi.PushTrackingCommand
 import cc.miaooo.waves.ordersync.spi.TrackedItem
 import cc.miaooo.waves.ordersync.spi.TrackingWriteStage
+import cc.miaooo.waves.ordersync.spi.isEnabledForShop
 import cc.miaooo.waves.ordersync.writeback.dto.FulfillmentWritebackResponse
 import cc.miaooo.waves.ordersync.writeback.entity.FulfillmentWritebackRecord
 import cc.miaooo.waves.ordersync.writeback.repository.FulfillmentWritebackRecordRepository
@@ -107,7 +108,7 @@ class TrackingWritebackService(
         val now = LocalDateTime.now(clock)
         record.lastAttemptedAt = now
 
-        val pusher = trackingPushers.firstOrNull { it.enabled && it.supports(record.salesPlatform, record.shopCode) }
+        val pusher = trackingPushers.firstOrNull { it.isEnabledForShop(record.salesPlatform, record.shopCode) }
         if (pusher == null) {
             val msg = "平台 ${record.salesPlatform.name}（店铺 ${record.shopCode}）暂无启用的物流回写适配器"
             record.status = WritebackStatus.SKIPPED_UNSUPPORTED

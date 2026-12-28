@@ -3,14 +3,15 @@ package cc.miaooo.waves.ordersync.impl.medusa
 import cc.miaooo.waves.common.enum.SalesPlatform
 import cc.miaooo.waves.ordersync.spi.ExternalOrder
 import cc.miaooo.waves.ordersync.spi.ExternalOrderItem
+import cc.miaooo.waves.ordersync.spi.MultiShopOrderPuller
 import cc.miaooo.waves.ordersync.spi.OrderMapResult
 import cc.miaooo.waves.ordersync.spi.OrderPullBatch
-import cc.miaooo.waves.ordersync.spi.PlatformOrderPuller
 import cc.miaooo.waves.ordersync.spi.RawExternalOrder
 import cc.miaooo.waves.ordersync.spi.SyncCursor
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -27,23 +28,43 @@ class MedusaOrderPuller(
     private val client: MedusaAdminClient,
     private val mapper: MedusaOrderMapper,
     private val objectMapper: ObjectMapper = jacksonObjectMapper(),
-) : PlatformOrderPuller {
+    private val configResolver: MedusaShopConfigResolver = MedusaShopConfigResolver(props),
+) : MultiShopOrderPuller {
+
+    @Autowired
+    constructor(
+        props: MedusaSyncProperties,
+        client: MedusaAdminClient,
+        mapper: MedusaOrderMapper,
+        configResolver: MedusaShopConfigResolver,
+    ) : this(props, client, mapper, jacksonObjectMapper(), configResolver)
 
     private val log = LoggerFactory.getLogger(javaClass)
 
     override val platform: SalesPlatform = SalesPlatform.INDEPENDENT
-    override val enabled: Boolean get() = props.enabled
+    override val enabled: Boolean get() = configResolver.isAdapterEnabled()
     override val adapterName: String = "MedusaOrderPuller"
     override val shopCode: String get() = props.shopCode.trim().uppercase()
-    override val adapterKey: String get() = "medusa:orders:$shopCode"
+    override val adapterKey: String get() = adapterKeyFor(shopCode)
     override val mapperVersion: Int = 1
 
-    override fun supports(platform: SalesPlatform, shopCode: String): Boolean =
-        this.platform == platform && shopCode.trim().equals(this.shopCode, ignoreCase = true)
+    override fun activeShopCodes(): List<String> = configResolver.activeShopCodes()
 
-    override fun pullOrders(cursor: SyncCursor?, limit: Int): OrderPullBatch {
-        if (props.apiKey.isBlank()) {
-            log.warn("medusa sync enabled but apiKey is blank — skipping tick")
+    override fun adapterKeyFor(shopCode: String): String = "medusa:orders:${shopCode.trim().uppercase()}"
+
+    override fun supports(platform: SalesPlatform, shopCode: String): Boolean =
+        configResolver.supports(platform, shopCode)
+
+    override fun isEnabledFor(platform: SalesPlatform, shopCode: String): Boolean =
+        configResolver.isEnabledFor(platform, shopCode)
+
+    override fun pullOrders(cursor: SyncCursor?, limit: Int): OrderPullBatch =
+        pullOrders(this.shopCode, cursor, limit)
+
+    override fun pullOrders(shopCode: String, cursor: SyncCursor?, limit: Int): OrderPullBatch {
+        val conn = configResolver.resolveConnection(shopCode)
+        if (conn == null) {
+            log.warn("medusa sync skipped because no active apiKey configured for shop={}", shopCode)
             return OrderPullBatch(emptyList(), cursor, hasMore = false)
         }
         val querySince = cursor?.timestamp?.minusSeconds(props.lookbackSeconds.coerceAtLeast(0L))
@@ -52,24 +73,30 @@ class MedusaOrderPuller(
 
         val fetchedById = LinkedHashMap<String, RawExternalOrder>()
         var hasMore = false
-        for (pageIdx in 0 until maxPages) {
-            val offset = pageIdx * pageSize
-            val rawList = try {
-                client.listOrdersRaw(querySince, pageSize, offset)
-            } catch (ex: Exception) {
-                log.warn("fetch medusa orders failed (offset={}, since={}): {}", offset, querySince, ex.message)
-                return OrderPullBatch(emptyList(), cursor, hasMore = false)
+        MedusaConnectionContext.withConnection(conn.baseUrl, conn.apiKey) {
+            for (pageIdx in 0 until maxPages) {
+                val offset = pageIdx * pageSize
+                val rawList = try {
+                    client.listOrdersRaw(querySince, pageSize, offset)
+                } catch (ex: Exception) {
+                    log.warn(
+                        "fetch medusa orders failed (shop={}, offset={}, since={}): {}",
+                        conn.shopCode, offset, querySince, ex.message,
+                    )
+                    return@withConnection OrderPullBatch(emptyList(), cursor, hasMore = false)
+                }
+                for (raw in rawList) {
+                    val parsed = parseRawOrder(raw) ?: continue
+                    fetchedById.putIfAbsent(parsed.externalOrderId, parsed)
+                }
+                if (rawList.size < pageSize) {
+                    hasMore = false
+                    break
+                }
+                hasMore = pageIdx == maxPages - 1
             }
-            for (raw in rawList) {
-                val parsed = parseRawOrder(raw) ?: continue
-                fetchedById.putIfAbsent(parsed.externalOrderId, parsed)
-            }
-            if (rawList.size < pageSize) {
-                hasMore = false
-                break
-            }
-            hasMore = pageIdx == maxPages - 1
-        }
+            null
+        }?.let { return it }
 
         val documents = fetchedById.values.toList()
         val maxCursor = computeMaxCursor(cursor, documents)

@@ -10,11 +10,18 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  type SecretEditorState,
+  ShopSecretConfigEditor,
+  buildSecretConfigPayload,
+  createEmptySecretEditorState,
+  resetStateForPlatform,
+} from "@/features/base/shop-secret-config-editor"
 import { B2Badge, B2PageHeader } from "@/features/common/b2"
-import { createShop, updateShop } from "@/lib/api/base"
+import { createShop, updateShop, updateShopSecretConfig } from "@/lib/api/base"
 import { ApiError } from "@/lib/api/client"
 import { useDictOptions, useShopList } from "@/lib/queries/use-base"
-import type { ShopResponse } from "@/lib/schemas/base"
+import { SecretTypeLabels, type ShopResponse } from "@/lib/schemas/base"
 import { SalesPlatformLabels, SalesPlatformSchema } from "@/lib/schemas/common"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
@@ -33,6 +40,24 @@ const STATUS_LABELS: Record<string, string> = {
   DISABLED: "停用",
 }
 
+const SECRET_AUTH_LABELS: Record<string, string> = {
+  ON: "已授权",
+  SUSPENDED: "已配置·未授权",
+  OFF: "未配置",
+}
+
+function renderSecretStatus(shop: ShopResponse) {
+  const cfg = shop.secretConfig
+  const status = cfg.authorized ? "ON" : cfg.secret ? "SUSPENDED" : "OFF"
+  const typeLabel = cfg.secret ? SecretTypeLabels[cfg.secret.type] : null
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <B2Badge status={status} labels={SECRET_AUTH_LABELS} />
+      {typeLabel && <span className="text-xs text-muted-foreground">{typeLabel}</span>}
+    </div>
+  )
+}
+
 function ShopManagementPage() {
   const queryClient = useQueryClient()
   const [platform, setPlatform] = useState<string>("")
@@ -45,6 +70,8 @@ function ShopManagementPage() {
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<ShopResponse | null>(null)
+  const [secretDialogOpen, setSecretDialogOpen] = useState(false)
+  const [secretTarget, setSecretTarget] = useState<ShopResponse | null>(null)
 
   function openCreate() {
     setEditTarget(null)
@@ -54,6 +81,11 @@ function ShopManagementPage() {
   function openEdit(shop: ShopResponse) {
     setEditTarget(shop)
     setDialogOpen(true)
+  }
+
+  function openSecretConfig(shop: ShopResponse) {
+    setSecretTarget(shop)
+    setSecretDialogOpen(true)
   }
 
   function refresh() {
@@ -109,6 +141,7 @@ function ShopManagementPage() {
                   <th className="px-3 py-2">店铺名称</th>
                   <th className="px-3 py-2">销售平台</th>
                   <th className="px-3 py-2">站点国家</th>
+                  <th className="px-3 py-2">授权状态</th>
                   <th className="px-3 py-2">状态</th>
                   <th className="px-3 py-2 text-right">操作</th>
                 </tr>
@@ -122,6 +155,7 @@ function ShopManagementPage() {
                       {SalesPlatformLabels[shop.salesPlatform] ?? shop.salesPlatform}
                     </td>
                     <td className="px-3 py-2 font-mono text-xs">{shop.countryCode ?? "-"}</td>
+                    <td className="px-3 py-2">{renderSecretStatus(shop)}</td>
                     <td className="px-3 py-2">
                       <B2Badge
                         status={shop.status === 1 ? "ENABLED" : "DISABLED"}
@@ -130,9 +164,14 @@ function ShopManagementPage() {
                     </td>
                     <td className="px-3 py-2 text-right">
                       <PermissionGate permission="base:shop:write">
-                        <Button variant="ghost" size="sm" onClick={() => openEdit(shop)}>
-                          编辑
-                        </Button>
+                        <div className="inline-flex items-center gap-1">
+                          <Button variant="ghost" size="sm" onClick={() => openSecretConfig(shop)}>
+                            授权配置
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => openEdit(shop)}>
+                            编辑
+                          </Button>
+                        </div>
                       </PermissionGate>
                     </td>
                   </tr>
@@ -149,7 +188,95 @@ function ShopManagementPage() {
         initial={editTarget}
         onSaved={refresh}
       />
+
+      <ShopSecretConfigDialog
+        open={secretDialogOpen}
+        onOpenChange={setSecretDialogOpen}
+        shop={secretTarget}
+        onSaved={refresh}
+      />
     </div>
+  )
+}
+
+function ShopSecretConfigDialog({
+  open,
+  onOpenChange,
+  shop,
+  onSaved,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  shop: ShopResponse | null
+  onSaved: () => void
+}) {
+  const [secretState, setSecretState] = useState<SecretEditorState>(() =>
+    createEmptySecretEditorState("INDEPENDENT"),
+  )
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open || !shop) return
+    setError(null)
+    setSecretState(createEmptySecretEditorState(shop.salesPlatform, shop.secretConfig))
+  }, [open, shop])
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!shop) return
+    const built = buildSecretConfigPayload(secretState, shop.salesPlatform)
+    if (!built.ok) {
+      setError(built.error)
+      return
+    }
+    setSubmitting(true)
+    setError(null)
+    try {
+      await updateShopSecretConfig(shop.shopCode, built.config)
+      toast.success("授权配置已保存并推送同步")
+      onSaved()
+      onOpenChange(false)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "保存失败")
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>授权配置（{shop?.shopCode ?? ""}）</DialogTitle>
+          <DialogDescription>
+            {shop
+              ? `${shop.shopName} · ${SalesPlatformLabels[shop.salesPlatform] ?? shop.salesPlatform}`
+              : ""}
+          </DialogDescription>
+        </DialogHeader>
+        {shop && (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <ShopSecretConfigEditor
+              salesPlatform={shop.salesPlatform}
+              value={secretState}
+              onChange={setSecretState}
+              existingSecret={shop.secretConfig.secret}
+              idPrefix="secret-dialog"
+            />
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                取消
+              </Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? "保存中..." : "保存配置"}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -172,6 +299,9 @@ function ShopDialog({
   const [salesPlatform, setSalesPlatform] = useState<SalesPlatform>("AMAZON")
   const [countryCode, setCountryCode] = useState("")
   const [status, setStatus] = useState(1)
+  const [secretState, setSecretState] = useState<SecretEditorState>(() =>
+    createEmptySecretEditorState("AMAZON"),
+  )
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -184,17 +314,24 @@ function ShopDialog({
       setSalesPlatform(initial.salesPlatform)
       setCountryCode(initial.countryCode ?? "")
       setStatus(initial.status)
+      setSecretState(createEmptySecretEditorState(initial.salesPlatform, initial.secretConfig))
     } else {
       setShopCode("")
       setShopName("")
       setSalesPlatform("AMAZON")
       setCountryCode("")
       setStatus(1)
+      setSecretState(createEmptySecretEditorState("AMAZON"))
     }
   }, [open, initial])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    const built = buildSecretConfigPayload(secretState, salesPlatform)
+    if (!built.ok) {
+      setError(built.error)
+      return
+    }
     setSubmitting(true)
     setError(null)
     try {
@@ -204,6 +341,7 @@ function ShopDialog({
           salesPlatform,
           countryCode: countryCode || null,
           status,
+          secretConfig: built.config,
         })
         toast.success("店铺已更新")
       } else {
@@ -212,6 +350,7 @@ function ShopDialog({
           shopName,
           salesPlatform,
           countryCode: countryCode || null,
+          secretConfig: built.config,
         })
         toast.success("店铺已创建")
       }
@@ -226,7 +365,7 @@ function ShopDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{isEdit ? "编辑店铺" : "新增店铺"}</DialogTitle>
           <DialogDescription>
@@ -260,7 +399,11 @@ function ShopDialog({
               id="shop-platform"
               className="h-9 w-full rounded-md border bg-background px-3 text-sm"
               value={salesPlatform}
-              onChange={(e) => setSalesPlatform(e.target.value as SalesPlatform)}
+              onChange={(e) => {
+                const nextPlatform = e.target.value as SalesPlatform
+                setSalesPlatform(nextPlatform)
+                setSecretState((prev) => resetStateForPlatform(prev, nextPlatform))
+              }}
             >
               {SalesPlatformSchema.options.map((p) => (
                 <option key={p} value={p}>
@@ -299,6 +442,13 @@ function ShopDialog({
               </select>
             </div>
           )}
+          <ShopSecretConfigEditor
+            salesPlatform={salesPlatform}
+            value={secretState}
+            onChange={setSecretState}
+            existingSecret={initial?.secretConfig.secret}
+            idPrefix="shop-form-secret"
+          />
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
