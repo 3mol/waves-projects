@@ -11,6 +11,7 @@ import cc.miaooo.waves.ordersync.secret.entity.LocalShopSecretConfig
 import cc.miaooo.waves.ordersync.secret.repository.InMemoryLocalShopSecretConfigRepository
 import cc.miaooo.waves.ordersync.secret.repository.jpa.JpaLocalShopSecretConfigRepositoryAdapter
 import cc.miaooo.waves.ordersync.secret.repository.jpa.JpaLocalShopSecretConfigRepositoryInner
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
@@ -25,7 +26,7 @@ class LocalShopSecretConfigTest {
     @Test
     fun `consumer syncs Kafka events to local mirror and hot-toggles Medusa authorization`() {
         val repo = InMemoryLocalShopSecretConfigRepository()
-        val service = LocalShopSecretConfigService(repo)
+        val service = LocalShopSecretConfigService(repo, jacksonObjectMapper())
         val consumer = ShopSecretConfigChangedConsumer(service)
         val props = MedusaSyncProperties().apply {
             enabled = false
@@ -79,7 +80,7 @@ class LocalShopSecretConfigTest {
         assertThat(resolver.resolveConnection("MEDUSA")?.baseUrl).isEqualTo("http://default-medusa:9000")
 
         // 4. 模拟服务重启：新 Service 实例从持久化 repo 懒加载恢复凭证
-        val reloadedService = LocalShopSecretConfigService(repo)
+        val reloadedService = LocalShopSecretConfigService(repo, jacksonObjectMapper())
         val reloadedResolver = MedusaShopConfigResolver(props, reloadedService)
         assertThat(reloadedResolver.activeShopCodes()).containsExactly("MEDUSA")
         assertThat(reloadedResolver.resolveConnection("MEDUSA")?.apiKey).isEqualTo("sk_live_002")
@@ -153,7 +154,7 @@ class LocalShopSecretConfigTest {
         assertThat(inMemoryRepo.findById(broken.id!!)).isEqualTo(broken)
         assertThat(inMemoryRepo.findAll(PageRequest.of(0, 10)).totalElements).isEqualTo(1L)
 
-        val service = LocalShopSecretConfigService(inMemoryRepo)
+        val service = LocalShopSecretConfigService(inMemoryRepo, jacksonObjectMapper())
         val snap = service.findByShopCode("BROKEN")!!
         assertThat(snap.secretConfig.authorized).isFalse()
         assertThat(snap.secretConfig.secret).isNull()

@@ -5,8 +5,10 @@ import cc.miaooo.waves.base.dto.ShopResponse
 import cc.miaooo.waves.base.dto.UpdateShopRequest
 import cc.miaooo.waves.base.entity.Shop
 import cc.miaooo.waves.base.security.BaseDomainPermission
+import cc.miaooo.waves.base.service.ShopService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.aot.hint.MemberCategory
 import org.springframework.aot.hint.RuntimeHints
 import org.springframework.aot.hint.predicate.RuntimeHintsPredicates
 
@@ -30,5 +32,12 @@ class BaseNativeConfigurationTest {
         ).forEach { cls ->
             assertThat(RuntimeHintsPredicates.reflection().onType(cls)).accepts(hints)
         }
+        assertThat(
+            RuntimeHintsPredicates.reflection().onType(ShopService::class.java)
+                .withMemberCategories(
+                    MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+                    MemberCategory.INTROSPECT_DECLARED_CONSTRUCTORS,
+                ),
+        ).accepts(hints)
     }
 }
