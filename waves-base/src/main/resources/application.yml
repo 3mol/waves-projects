@@ -13,6 +13,23 @@ spring:
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
       properties:
         max.block.ms: 3000
+  servlet:
+    multipart:
+      max-file-size: 256MB
+      max-request-size: 260MB
+
+waves:
+  storage:
+    provider: local
+    local:
+      dir: ./data/storage
+    s3:
+      region: us-east-1
+      public-bucket: waves-public
+      private-bucket: waves-private
+      path-style-access: true
+      upload-mode: PROXY
+      auto-create-buckets: true
 
 management:
   endpoints:
