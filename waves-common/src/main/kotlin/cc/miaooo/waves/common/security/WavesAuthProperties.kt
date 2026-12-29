@@ -13,6 +13,7 @@ class WavesAuthProperties {
         "/actuator/**",
         "/api/auth/login",
         "/api/auth/logout",
+        "/api/base/assets/public/**",
         "/error",
     )
     var internalPaths: List<String> = listOf(

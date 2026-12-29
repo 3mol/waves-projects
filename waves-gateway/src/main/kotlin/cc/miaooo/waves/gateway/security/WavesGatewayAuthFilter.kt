@@ -55,7 +55,7 @@ class WavesGatewayAuthFilter(
             return chain.filter(trustedInternal)
         }
 
-        if (!properties.enabled || !path.startsWith("/api/") || isWhiteListed(path)) {
+        if (!properties.enabled || !path.startsWith("/api/") || isWhiteListed(path, strippedExchange.request.method)) {
             return chain.filter(strippedExchange)
         }
 
@@ -107,8 +107,13 @@ class WavesGatewayAuthFilter(
         return exchange.mutate().request(mutatedRequest).build()
     }
 
-    private fun isWhiteListed(path: String): Boolean =
-        properties.whiteListPaths.any { pathMatcher.match(it, path) }
+    private fun isWhiteListed(path: String, method: HttpMethod?): Boolean {
+        if (properties.whiteListPaths.any { pathMatcher.match(it, path) }) {
+            return true
+        }
+        val isReadMethod = method == HttpMethod.GET || method == HttpMethod.HEAD
+        return isReadMethod && properties.publicReadOnlyPaths.any { pathMatcher.match(it, path) }
+    }
 
     private fun isWriteMethod(method: HttpMethod?): Boolean =
         method != null && method !in setOf(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.OPTIONS)

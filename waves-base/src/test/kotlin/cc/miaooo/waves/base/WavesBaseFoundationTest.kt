@@ -28,7 +28,7 @@ class WavesBaseFoundationTest {
     @Test
     fun basePermissionsHaveUniqueCodesAndMetadata() {
         val all = BaseDomainPermission.entries
-        assertEquals(6, all.size)
+        assertEquals(8, all.size)
         assertEquals(all.size, all.map { it.code }.toSet().size)
         assertTrue(all.all { it.domain == "base" && it.displayName.isNotBlank() && it.group.isNotBlank() })
     }

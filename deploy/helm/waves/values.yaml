@@ -81,6 +81,9 @@ secrets:
     viewer: "Viewer@123456"
   postgresqlAdminPassword: "waves-pwd"
   redisPassword: ""
+  # 对象存储凭据（仅 storage.provider=s3 时使用；使用 existingSecret 时由外部 Secret 注入）
+  s3AccessKey: ""
+  s3SecretKey: ""
   # 全部 12 个持久化微服务数据库密码（与 db/init/02-create-users.sql 默认值对齐）
   dbPasswords:
     waves-auth: "waves_auth_pwd"
@@ -151,6 +154,29 @@ infra:
       limits:
         cpu: "1000m"
         memory: "1Gi"
+
+# 对象存储配置（默认 local 向后兼容；切 s3 可直连 RustFS / Garage / SeaweedFS / R2 / OSS / COS）
+storage:
+  provider: "local" # local | s3
+  localDir: "/app/data/storage"
+  maxImageSizeBytes: 20971520
+  maxFileSizeBytes: 104857600
+  maxVideoSizeBytes: 268435456
+  s3:
+    endpoint: "" # 如 http://rustfs-svc.rustfs.svc.cluster.local:9000
+    publicEndpoint: "" # PRESIGNED 模式签名用，留空默认同 endpoint
+    publicBaseUrl: "" # 固定公网域名 / CDN / R2 前缀，留空则同源自适应局域网 IP / Tailscale
+    region: "us-east-1"
+    pathStyleAccess: true
+    publicBucket: "waves-public"
+    privateBucket: "waves-private"
+    uploadMode: "PROXY" # PROXY | PRESIGNED
+    autoCreateBuckets: true
+    nginxProxy:
+      enabled: false
+      pathPrefix: "/storage"
+      # 留空时默认取 s3.endpoint
+      upstreamUrl: ""
 
 # 当对应 infra.*.enabled=false 时生效
 external:
@@ -602,7 +628,7 @@ frontend:
     port: 80
     nodePort: 30080
   waitForGateway: true
-  clientMaxBodySize: "50m"
+  clientMaxBodySize: "256m"
   resources:
     requests:
       cpu: "20m"

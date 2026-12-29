@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { AssetUploadPicker } from "@/features/base/asset-upload-picker"
 import { B2Badge, B2DetailSkeleton, B2ErrorCard, ConfirmActionButton } from "@/features/common/b2"
 import { ApiError } from "@/lib/api/client"
 import { listSellableInventory } from "@/lib/api/inventory"
@@ -34,6 +35,7 @@ import {
   ChevronRightIcon,
   ChevronUpIcon,
   ImageOffIcon,
+  ImagePlusIcon,
   Loader2Icon,
   RefreshCwIcon,
   SaveIcon,
@@ -124,6 +126,7 @@ export function SpuPublishWorkbench({
   const [serverIssues, setServerIssues] = useState<PublishValidationIssue[]>([])
   const [rightTab, setRightTab] = useState<RightTab>("preview")
   const [newImageUrl, setNewImageUrl] = useState("")
+  const [assetPickerOpen, setAssetPickerOpen] = useState(false)
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({})
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [highlightedAnchor, setHighlightedAnchor] = useState<string | null>(null)
@@ -699,6 +702,16 @@ export function SpuPublishWorkbench({
               >
                 添加
               </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 shrink-0 gap-1 rounded-md px-3 text-xs"
+                onClick={() => setAssetPickerOpen(true)}
+              >
+                <ImagePlusIcon className="size-3.5" />
+                上传 / 素材库
+              </Button>
             </div>
           </section>
 
@@ -1249,6 +1262,22 @@ export function SpuPublishWorkbench({
           </div>
         </aside>
       </div>
+      <AssetUploadPicker
+        open={assetPickerOpen}
+        onOpenChange={setAssetPickerOpen}
+        assetType="IMAGE"
+        bizScope="GOODS"
+        multiple
+        onSelect={(urls) => {
+          if (!draft) return
+          const merged = [...draft.imageUrls, ...urls.filter((u) => !draft.imageUrls.includes(u))]
+          setDraft({
+            ...draft,
+            thumbnailUrl: draft.thumbnailUrl || merged[0] || null,
+            imageUrls: merged,
+          })
+        }}
+      />
     </div>
   )
 }

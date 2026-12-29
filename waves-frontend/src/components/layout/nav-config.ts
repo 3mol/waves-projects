@@ -226,6 +226,11 @@ export const navSections: NavSection[] = [
             to: "/base/exchange-rates",
             permission: "base:exchange_rate:read",
           },
+          {
+            label: "素材中心",
+            to: "/base/assets",
+            permission: "base:asset:read",
+          },
         ],
       },
       {

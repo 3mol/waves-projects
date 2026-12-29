@@ -18,6 +18,9 @@ class GatewayAuthProperties {
         "/api/demo/status",
         "/actuator/**",
     )
+    var publicReadOnlyPaths: List<String> = listOf(
+        "/api/base/assets/public/**",
+    )
     var forbiddenExternalPaths: List<String> = listOf(
         "/api/auth/internal/**",
         "/api/iam/internal/**",

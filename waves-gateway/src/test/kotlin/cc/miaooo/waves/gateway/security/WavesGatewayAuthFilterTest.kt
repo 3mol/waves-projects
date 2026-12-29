@@ -120,6 +120,51 @@ class WavesGatewayAuthFilterTest {
     }
 
     @Test
+    fun `allows anonymous GET and HEAD on public asset paths while preserving forwarded host`() {
+        for (req in listOf(
+            MockServerHttpRequest.get("/api/base/assets/public/AST-123")
+                .header(AuthHeaders.HEADER_AUTH_CONTEXT, "forged")
+                .header("X-Forwarded-Proto", "http")
+                .header("X-Forwarded-Host", "work-pc:30080")
+                .build(),
+            MockServerHttpRequest.head("/api/base/assets/public/AST-123")
+                .header("X-Forwarded-Proto", "http")
+                .header("X-Forwarded-Host", "192.168.1.50:30080")
+                .build(),
+        )) {
+            val exchange = MockServerWebExchange.from(req)
+            var captured: HttpHeaders? = null
+            filter.filter(exchange, GatewayFilterChain { mutated ->
+                captured = mutated.request.headers
+                Mono.empty()
+            }).block()
+
+            assertThat(captured).isNotNull
+            assertThat(captured!!.containsKey(AuthHeaders.HEADER_AUTH_CONTEXT)).isFalse()
+            assertThat(captured!!.getFirst("X-Forwarded-Proto")).isEqualTo("http")
+            assertThat(captured!!.getFirst("X-Forwarded-Host")).isIn("work-pc:30080", "192.168.1.50:30080")
+        }
+    }
+
+    @Test
+    fun `rejects anonymous write methods on publicReadOnlyPaths with 401`() {
+        for (req in listOf(
+            MockServerHttpRequest.post("/api/base/assets/public/AST-123").build(),
+            MockServerHttpRequest.delete("/api/base/assets/public/AST-123").build(),
+        )) {
+            val exchange = MockServerWebExchange.from(req)
+            var nextCalled = false
+            filter.filter(exchange, GatewayFilterChain {
+                nextCalled = true
+                Mono.empty()
+            }).block()
+
+            assertThat(nextCalled).isFalse()
+            assertThat(exchange.response.statusCode).isEqualTo(HttpStatus.UNAUTHORIZED)
+        }
+    }
+
+    @Test
     fun `cookie GET download request passes without X-Requested-With header`() {
         val exchange = MockServerWebExchange.from(
             MockServerHttpRequest.get("/api/task/T-1/result")

@@ -16,6 +16,8 @@ enum class BaseDomainPermission(
     SHOP_WRITE("base:shop:write", "管理店铺主数据", group = "店铺管理"),
     EXCHANGE_RATE_READ("base:exchange_rate:read", "查看汇率主数据", group = "汇率管理"),
     EXCHANGE_RATE_WRITE("base:exchange_rate:write", "管理汇率主数据", group = "汇率管理"),
+    ASSET_READ("base:asset:read", "查看素材资产", group = "素材管理"),
+    ASSET_WRITE("base:asset:write", "上传与管理素材资产", group = "素材管理"),
 }
 
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)

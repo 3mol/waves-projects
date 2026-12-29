@@ -3,8 +3,6 @@ package cc.miaooo.waves.task.storage
 import jakarta.annotation.PostConstruct
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
-import org.springframework.stereotype.Component
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
@@ -14,13 +12,14 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * 本地文件系统实现。默认启用（`waves.task.storage.profile != "s3"`）。
+ * 本地文件系统实现。
+ *
+ * 由 [RoutingTaskStorage] 在运行期按 `waves.storage.provider` / `waves.task.storage.profile` 动态路由，
+ * 刻意不使用 `@ConditionalOnProperty` 固化 Bean（保持与 GraalVM Native AOT 规则一致）。
  *
  * 文件写到 [dir] 下；URL 形如 `file:///absolute/path/to/file.xlsx`，
  * 由 [urlToFile] 反向解析回 File —— upload 返回的 URL 可直接喂给 download/delete。
  */
-@Component
-@ConditionalOnProperty(name = ["waves.task.storage.profile"], havingValue = "local", matchIfMissing = true)
 class LocalTaskStorage(
     @Value("\${waves.task.storage.local.dir:./data/task-files}") private val dir: String,
 ) : TaskStorage {
