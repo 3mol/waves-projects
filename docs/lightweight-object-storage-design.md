@@ -241,7 +241,7 @@ flowchart TB
 - 无需新增第 14 个微服务、第 13 个独立数据库与额外的部署运维成本；
 - 素材属于跨商品、跨渠道的通用基础数据，与数据字典、店铺、汇率定位完全一致。
 
-### 6.2 数据库迁移（`db/migration/waves-base/V5__media_asset.sql`）
+### 6.2 数据库迁移（`db/migration/waves-base/V6__media_asset.sql`）
 
 ```sql
 CREATE TABLE media_asset (
@@ -426,7 +426,7 @@ kubectl run mc-init --rm -it --restart=Never --image=minio/mc --command -- sh -l
 | 阶段 | 主要交付物 | 关键验证 |
 | :--- | :--- | :--- |
 | **Step 1：轻量双驱动存储底座 + `waves-task` 切 S3** | `waves-common` `cc.miaooo.waves.common.storage`（`ObjectStorage` / `LocalObjectStorage` / `AwsSigV4Signer` / `S3ObjectStorage` / `RoutingObjectStorage`）；`waves-task` 新增 `S3TaskStorage` 与运行期路由 | 单测覆盖 SigV4 签名向量、中文 key 编码、流式上传、`Range` 分段读取、本地 Mock HTTP S3 交互、`file://` 与 `s3://` 兼容解析；JaCoCo 门禁通过 |
-| **Step 2：`waves-base` 素材中心 + 网关/Native 适配** | `V5__media_asset.sql`、双仓储、`MediaAssetService`、`MediaAssetController`、`BaseDomainPermission` 扩展、`BaseRuntimeHints`、`waves-gateway` 白名单与 `X-Forwarded-Host` 透传 | 单测 + `@DataJpaTest` 覆盖上传白名单/防穿越/公开与私有隔离/`Range` 响应/`X-Forwarded-Host` 拼装；`waves-base` `-Pnative` AOT 构建通过 |
+| **Step 2：`waves-base` 素材中心 + 网关/Native 适配** | `V6__media_asset.sql`、双仓储、`MediaAssetService`、`MediaAssetController`、`BaseDomainPermission` 扩展、`BaseRuntimeHints`、`waves-gateway` 白名单与 `X-Forwarded-Host` 透传 | 单测 + `@DataJpaTest` 覆盖上传白名单/防穿越/公开与私有隔离/`Range` 响应/`X-Forwarded-Host` 拼装；`waves-base` `-Pnative` AOT 构建通过 |
 | **Step 3：前端素材中心 + SPU 选图接入** | `/base/assets` 页面、`<AssetUploadPicker />`、接入 `spu-dialog.tsx` 与 `spu-publish-workbench.tsx`、Zod `.strict()` Schema | `pnpm typecheck && pnpm lint && pnpm test` 全绿 |
 | **Step 4：部署编排打通** | `deploy/docker-compose.storage.yml`、Helm Chart（`values.yaml` / `secret.yaml` / `backend-services.yaml` / `frontend.yaml`）与 `deploy/helm/waves/README.md` 补充说明 | `helm template` 校验渲染结果；本机 Compose RustFS 联调与 `local-k8s` 实机验收 |
 
