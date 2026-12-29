@@ -168,11 +168,11 @@ spec:
             - name: WAVES_STORAGE_LOCAL_DIR
               value: {{ $root.Values.storage.localDir | quote }}
             - name: WAVES_STORAGE_MAX_IMAGE_SIZE_BYTES
-              value: {{ $root.Values.storage.maxImageSizeBytes | quote }}
+              value: {{ $root.Values.storage.maxImageSizeBytes | int64 | quote }}
             - name: WAVES_STORAGE_MAX_FILE_SIZE_BYTES
-              value: {{ $root.Values.storage.maxFileSizeBytes | quote }}
+              value: {{ $root.Values.storage.maxFileSizeBytes | int64 | quote }}
             - name: WAVES_STORAGE_MAX_VIDEO_SIZE_BYTES
-              value: {{ $root.Values.storage.maxVideoSizeBytes | quote }}
+              value: {{ $root.Values.storage.maxVideoSizeBytes | int64 | quote }}
             {{- if eq $root.Values.storage.provider "s3" }}
             - name: WAVES_STORAGE_S3_ENDPOINT
               value: {{ $root.Values.storage.s3.endpoint | quote }}

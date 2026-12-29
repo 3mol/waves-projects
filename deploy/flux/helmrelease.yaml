@@ -13,18 +13,18 @@ spec:
   driftDetection:
     mode: enabled
   install:
-    timeout: 10m
+    timeout: 8m
     remediation:
-      retries: 3
+      retries: 2
   upgrade:
-    timeout: 10m
+    timeout: 5m
     cleanupOnFail: true
     remediation:
-      retries: 3
+      retries: 2
       strategy: rollback
       remediateLastFailure: true
   rollback:
-    timeout: 5m
+    timeout: 3m
     cleanupOnFail: true
   # 预留可选 ConfigMap，方便运维在不改 Git 清单的情况下覆写 Chart values
   # （例如 imagePullSecrets、外部数据库地址、NodePort、Mock/Medusa 同步开关等）
