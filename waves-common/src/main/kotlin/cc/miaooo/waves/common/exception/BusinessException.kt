@@ -196,6 +196,10 @@ class BusinessException(
         const val EXCHANGE_RATE_NOT_FOUND = 9108
         const val EXCHANGE_RATE_INVALID = 9109
         const val SHOP_SECRET_CONFIG_INVALID = 9110
+        const val ASSET_NOT_FOUND = 9111
+        const val ASSET_UPLOAD_INVALID = 9112
+        const val ASSET_STORAGE_ERROR = 9113
+        const val ASSET_PRESIGN_UNSUPPORTED = 9114
 
         // stats 统计域（阶段 3 第 4 站）
         const val STATS_INVALID_DATE_RANGE = 9201
