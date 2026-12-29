@@ -162,6 +162,52 @@ spec:
                   name: {{ $secretName | quote }}
                   key: REDIS_PASSWORD
             {{- end }}
+            {{- if or (eq $name "waves-base") (eq $name "waves-task") }}
+            - name: WAVES_STORAGE_PROVIDER
+              value: {{ $root.Values.storage.provider | quote }}
+            - name: WAVES_STORAGE_LOCAL_DIR
+              value: {{ $root.Values.storage.localDir | quote }}
+            - name: WAVES_STORAGE_MAX_IMAGE_SIZE_BYTES
+              value: {{ $root.Values.storage.maxImageSizeBytes | quote }}
+            - name: WAVES_STORAGE_MAX_FILE_SIZE_BYTES
+              value: {{ $root.Values.storage.maxFileSizeBytes | quote }}
+            - name: WAVES_STORAGE_MAX_VIDEO_SIZE_BYTES
+              value: {{ $root.Values.storage.maxVideoSizeBytes | quote }}
+            {{- if eq $root.Values.storage.provider "s3" }}
+            - name: WAVES_STORAGE_S3_ENDPOINT
+              value: {{ $root.Values.storage.s3.endpoint | quote }}
+            - name: WAVES_STORAGE_S3_PUBLIC_ENDPOINT
+              value: {{ $root.Values.storage.s3.publicEndpoint | quote }}
+            - name: WAVES_STORAGE_S3_PUBLIC_BASE_URL
+              value: {{ $root.Values.storage.s3.publicBaseUrl | quote }}
+            - name: WAVES_STORAGE_S3_REGION
+              value: {{ $root.Values.storage.s3.region | quote }}
+            - name: WAVES_STORAGE_S3_PATH_STYLE_ACCESS
+              value: {{ $root.Values.storage.s3.pathStyleAccess | quote }}
+            - name: WAVES_STORAGE_S3_PUBLIC_BUCKET
+              value: {{ $root.Values.storage.s3.publicBucket | quote }}
+            - name: WAVES_STORAGE_S3_PRIVATE_BUCKET
+              value: {{ $root.Values.storage.s3.privateBucket | quote }}
+            - name: WAVES_STORAGE_S3_UPLOAD_MODE
+              value: {{ $root.Values.storage.s3.uploadMode | quote }}
+            - name: WAVES_STORAGE_S3_AUTO_CREATE_BUCKETS
+              value: {{ $root.Values.storage.s3.autoCreateBuckets | quote }}
+            {{- if $root.Values.storage.s3.nginxProxy.enabled }}
+            - name: WAVES_STORAGE_S3_NGINX_PROXY_PREFIX
+              value: {{ $root.Values.storage.s3.nginxProxy.pathPrefix | quote }}
+            {{- end }}
+            - name: WAVES_STORAGE_S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: WAVES_STORAGE_S3_ACCESS_KEY
+            - name: WAVES_STORAGE_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: WAVES_STORAGE_S3_SECRET_KEY
+            {{- end }}
+            {{- end }}
             {{- range $k, $v := $svc.extraEnv }}
             - name: {{ $k }}
               value: {{ $v | quote }}

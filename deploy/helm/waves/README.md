@@ -100,7 +100,23 @@ helm upgrade waves deploy/helm/waves -n waves --reuse-values \
 # 若启用 HTTPS，同时设置 --set auth.cookieSecure=true
 ```
 
-### 5. 导出纯 K8s YAML 清单（GitOps / 离线检查）
+### 5. 对接集群已有 RustFS（或任意 S3 协议对象存储）
+
+```bash
+helm upgrade waves deploy/helm/waves -n waves --reuse-values \
+  --set storage.provider=s3 \
+  --set storage.s3.endpoint=http://rustfs-svc.rustfs.svc.cluster.local:9000 \
+  --set storage.s3.pathStyleAccess=true \
+  --set storage.s3.publicBucket=waves-public \
+  --set storage.s3.privateBucket=waves-private \
+  --set storage.s3.nginxProxy.enabled=true \
+  --set secrets.s3AccessKey='<ak>' \
+  --set secrets.s3SecretKey='<sk>'
+```
+
+切到 S3 后可按需关闭 `waves-task` 本地 PVC（`--set services.waves-task.persistence.enabled=false`），并支持多副本扩展；若需切换至 Cloudflare R2 / AWS S3 / 阿里云 OSS / 腾讯云 COS，只需调整 `endpoint`、`region`、`pathStyleAccess` 与 `publicBaseUrl`，无需修改代码或刷库（详情见 [`docs/lightweight-object-storage-design.md`](../../../docs/lightweight-object-storage-design.md)）。
+
+### 6. 导出纯 K8s YAML 清单（GitOps / 离线检查）
 
 ```bash
 helm template waves deploy/helm/waves -n waves > waves-manifests.yaml

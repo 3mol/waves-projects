@@ -1,6 +1,6 @@
 # 轻量级对象存储与素材中心技术设计方案
 
-> 状态：规划定稿待确认（2026-12-29）
+> 状态：已实施完成（2026-12-29）
 >
 > 分支与基准：`lightweight_object_storage`（基于 `1ca129b` / `v1.0.1`）
 >
@@ -430,8 +430,8 @@ kubectl run mc-init --rm -it --restart=Never --image=minio/mc --command -- sh -l
 | **Step 3：前端素材中心 + SPU 选图接入** | `/base/assets` 页面、`<AssetUploadPicker />`、接入 `spu-dialog.tsx` 与 `spu-publish-workbench.tsx`、Zod `.strict()` Schema | `pnpm typecheck && pnpm lint && pnpm test` 全绿 |
 | **Step 4：部署编排打通** | `deploy/docker-compose.storage.yml`、Helm Chart（`values.yaml` / `secret.yaml` / `backend-services.yaml` / `frontend.yaml`）与 `deploy/helm/waves/README.md` 补充说明 | `helm template` 校验渲染结果；本机 Compose RustFS 联调与 `local-k8s` 实机验收 |
 
-### 9.2 开工前待确认事项
+### 9.2 已确认事项
 
-1. **视频单文件大小预期**：日常视频素材是否在 **100MB～256MB 以内**（首期用流式 `PROXY` + `proxy_request_buffering off` 足够轻量）？若需支持 **500MB～GB 级视频**，首期同步纳入 S3 Multipart 分片上传。
+1. **~~视频单文件大小预期~~（已确认）**：日常视频素材在 **100MB～256MB 以内**，首期采用流式 `PROXY` + `proxy_request_buffering off` + `clientMaxBodySize: 256m`（同时支持 `PRESIGNED` 直传扩展）。
 2. **~~`local-k8s` 中 `rustfs` 命名空间的 ClusterIP Service 名称~~（已确认）**：已确认 `rustfs` 命名空间 ClusterIP Service 为 **`rustfs-svc`**（S3 API `9000/TCP`，Console `9001/TCP`），本文档中所有内网地址已对齐为 `http://rustfs-svc.rustfs.svc.cluster.local:9000`。
-3. **推进节奏**：按 **Step 1 → Step 4 一次连续完成**，还是先完成 **Step 1 + Step 2 + Step 4**（后端 + `waves-task` + 部署编排先跑通 RustFS 联调），再推进 **Step 3**（前端素材库与 SPU 选图）？
+3. **~~推进节奏~~（已确认）**：按 **Step 1 → Step 4 一次连续完成**（已完成代码、单测、前端校验与部署编排配置）。

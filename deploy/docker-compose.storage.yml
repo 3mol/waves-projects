@@ -1,0 +1,62 @@
+# 本机可选 RustFS 对象存储叠加编排（与 deploy/docker-compose.yml 叠加使用）。
+# 用法：
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.storage.yml up -d
+#   Console: http://localhost:9001  (waves / waves123456)
+#   S3 API:  http://localhost:9000
+
+services:
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: waves-rustfs
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      RUSTFS_ACCESS_KEY: waves
+      RUSTFS_SECRET_KEY: waves123456
+      RUSTFS_CONSOLE_ENABLE: "true"
+      TZ: Asia/Shanghai
+    volumes:
+      - rustfs-data:/data
+    restart: unless-stopped
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9000/health >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  waves-base:
+    environment:
+      WAVES_STORAGE_PROVIDER: s3
+      WAVES_STORAGE_S3_ENDPOINT: http://rustfs:9000
+      WAVES_STORAGE_S3_REGION: us-east-1
+      WAVES_STORAGE_S3_ACCESS_KEY: waves
+      WAVES_STORAGE_S3_SECRET_KEY: waves123456
+      WAVES_STORAGE_S3_PATH_STYLE_ACCESS: "true"
+      WAVES_STORAGE_S3_PUBLIC_BUCKET: waves-public
+      WAVES_STORAGE_S3_PRIVATE_BUCKET: waves-private
+      WAVES_STORAGE_S3_UPLOAD_MODE: PROXY
+      WAVES_STORAGE_S3_AUTO_CREATE_BUCKETS: "true"
+    depends_on:
+      rustfs:
+        condition: service_healthy
+
+  waves-task:
+    environment:
+      WAVES_STORAGE_PROVIDER: s3
+      WAVES_STORAGE_S3_ENDPOINT: http://rustfs:9000
+      WAVES_STORAGE_S3_REGION: us-east-1
+      WAVES_STORAGE_S3_ACCESS_KEY: waves
+      WAVES_STORAGE_S3_SECRET_KEY: waves123456
+      WAVES_STORAGE_S3_PATH_STYLE_ACCESS: "true"
+      WAVES_STORAGE_S3_PUBLIC_BUCKET: waves-public
+      WAVES_STORAGE_S3_PRIVATE_BUCKET: waves-private
+      WAVES_STORAGE_S3_AUTO_CREATE_BUCKETS: "true"
+    depends_on:
+      rustfs:
+        condition: service_healthy
+
+volumes:
+  rustfs-data:
