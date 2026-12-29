@@ -123,5 +123,17 @@ describe("filterNavSections & findFirstPermittedRoute", () => {
     expect(searched[0]?.groups[0]?.children.map((c) => c.label)).toEqual(["采购单"])
 
     expect(filterNavSections(navSections, op, "死信")).toEqual([])
+
+    const assetViewer = {
+      userCode: "U-ASSET",
+      username: "asset_viewer",
+      displayName: "素材查看",
+      roles: ["CUSTOM"],
+      permissions: ["base:asset:read"],
+    }
+    const assetRoutes = filterNavSections(navSections, assetViewer).flatMap((s) =>
+      s.groups.flatMap((g) => g.children.map((c) => c.to)),
+    )
+    expect(assetRoutes).toEqual(["/base/assets"])
   })
 })
