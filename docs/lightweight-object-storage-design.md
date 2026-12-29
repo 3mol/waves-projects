@@ -19,7 +19,7 @@
    - [TaskStorage.kt](../waves-task/src/main/kotlin/cc/miaooo/waves/task/storage/TaskStorage.kt) 已预留 `LocalTaskStorage` / `S3TaskStorage` 契约，但当前仅实现了本地文件版本 [LocalTaskStorage.kt](../waves-task/src/main/kotlin/cc/miaooo/waves/task/storage/LocalTaskStorage.kt)；
    - 因本地 PVC 绑定限制，[values.yaml](../deploy/helm/waves/values.yaml) 中 `waves-task` 目前被迫保持 `replicas: 1` 与 `strategyType: Recreate`。
 3. **线上 `local-k8s` 已有 RustFS，且存在多入口访问场景**：
-   - `local-k8s` 已在 `rustfs` 命名空间部署 Standalone 模式 RustFS（ClusterIP `:9000` + `rustfs-nodeport:30900`，`ingress.enabled: false`）；
+   - `local-k8s` 已在 `rustfs` 命名空间部署 Standalone 模式 RustFS（ClusterIP `rustfs-svc`，暴露 `9000/TCP` S3 API 与 `9001/TCP` Console；另有 `rustfs-nodeport:30900`，`ingress.enabled: false`）；
    - Waves 部署在 `waves` 命名空间，通过前端 `NodePort: 30080` 对外提供服务，并同时存在 **局域网 IP（如 `192.168.x.x:30080`）** 与 **Tailscale 域名（如 `work-pc:30080`）** 两种访问入口。
 4. **GraalVM Native Image 架构红线**（见 [AGENTS.md](../AGENTS.md)）：
    - `waves-base` 等 11 个核心服务均采用 GraalVM CE 25 Native Image 构建；
@@ -100,7 +100,7 @@ flowchart TB
 | :--- | :--- | :--- | :--- | :--- |
 | **本机裸跑（默认）** | `local` | `./data/storage` | `/api/base/assets/public/{assetCode}`（流式 + `Range`） | 零外部依赖，适合日常开发与单测 |
 | **本机 Compose 联调（可选）** | `s3` | `deploy/docker-compose.storage.yml` 单容器 RustFS | `/storage/{objectKey}` 或 `http://localhost:9000/waves-public/{objectKey}` | 本机 100% 复现线上 S3 与 Bucket 策略 |
-| **线上 `local-k8s`** | `s3` | 集群 `rustfs` 命名空间已有 RustFS ClusterIP `:9000` | `/storage/{objectKey}`（由 `waves-frontend` Nginx 同源反代） | 复用既有运维资产，零跨域、自动适配多入口 |
+| **线上 `local-k8s`** | `s3` | 集群 `rustfs` 命名空间已有 RustFS ClusterIP `rustfs-svc:9000` | `/storage/{objectKey}`（由 `waves-frontend` Nginx 同源反代） | 复用既有运维资产，零跨域、自动适配多入口 |
 
 > **可选模式**：未来配置独立域名 / Cloudflare R2 / 云 OSS 后，只需设置 `WAVES_STORAGE_PUBLIC_BASE_URL`，即可让公有图片/视频直连对象存储或 CDN，彻底卸载前端 Nginx 带宽。
 
@@ -133,7 +133,7 @@ flowchart TB
 
 | 目标存储 | `pathStyleAccess` | `region` | `endpoint` 示例 | `autoCreateBuckets` | 典型场景 |
 | :--- | :---: | :--- | :--- | :---: | :--- |
-| **RustFS（当前线上）** | `true` | `us-east-1` | `http://<rustfs-svc>.rustfs.svc.cluster.local:9000` | `true` | `local-k8s` 自建主力、本机 Compose 联调 |
+| **RustFS（当前线上）** | `true` | `us-east-1` | `http://rustfs-svc.rustfs.svc.cluster.local:9000` | `true` | `local-k8s` 自建主力、本机 Compose 联调 |
 | **Garage** | `true` | `garage` | `http://garage:3900` | `false`（CLI 预建桶） | 极致低内存（~40MB）边缘/小集群 |
 | **SeaweedFS** | `true` | `us-east-1` | `http://seaweedfs-s3:8333` | `true` | 海量小文件图片自建场景 |
 | **MinIO（存量兼容）** | `true` | `us-east-1` | `http://minio:9000` | `true` | 存量环境兼容（新部署不推荐） |
@@ -162,7 +162,7 @@ flowchart TB
 未配置固定 `WAVES_STORAGE_PUBLIC_BASE_URL` 时，后端接口统一返回站内相对路径 `accessPath`：
 
 - **K8s 开启 Nginx 反代时**：`/storage/{objectKey}`
-  - 请求流向：浏览器 → `waves-frontend` Nginx `location /storage/` → 集群内网 `http://<rustfs-svc>.rustfs.svc.cluster.local:9000/waves-public/{objectKey}`。
+  - 请求流向：浏览器 → `waves-frontend` Nginx `location /storage/` → 集群内网 `http://rustfs-svc.rustfs.svc.cluster.local:9000/waves-public/{objectKey}`。
   - **优势**：绕过 `waves-gateway` 与 `waves-base`（大视频不占网关与 JVM/Native 内存）、**零 CORS 跨域**、原生透传 HTTP `Range`（视频拖拽播放正常）。
 - **本机 `local` 模式（或未开启 Nginx 反代）时**：`/api/base/assets/public/{assetCode}`
   - 请求流向：浏览器 → `waves-gateway`（公开路径白名单）→ `waves-base` 流式读取并返回（支持 `Range`）。
@@ -344,7 +344,7 @@ CREATE INDEX idx_media_asset_created_at ON media_asset (created_at DESC)
      provider: "local" # local | s3
      localDir: "/app/data/storage"
      s3:
-       endpoint: "" # 如 http://rustfs.rustfs.svc.cluster.local:9000
+       endpoint: "" # 如 http://rustfs-svc.rustfs.svc.cluster.local:9000
        publicEndpoint: "" # PRESIGNED 模式签名用，可留空
        publicBaseUrl: "" # 固定外链/CDN 前缀，留空则同源自适应
        region: "us-east-1"
@@ -392,8 +392,8 @@ values:
   storage:
     provider: "s3"
     s3:
-      # 以实际 `kubectl get svc -n rustfs` 的 ClusterIP Service 名为准
-      endpoint: "http://rustfs.rustfs.svc.cluster.local:9000"
+      # 集群 rustfs 命名空间 ClusterIP Service：rustfs-svc（9000/TCP S3 API, 9001/TCP Console）
+      endpoint: "http://rustfs-svc.rustfs.svc.cluster.local:9000"
       publicBaseUrl: "" # 留空：自动适配局域网 IP 与 Tailscale work-pc
       region: "us-east-1"
       pathStyleAccess: true
@@ -411,7 +411,7 @@ values:
 
 ```bash
 kubectl run mc-init --rm -it --restart=Never --image=minio/mc --command -- sh -lc \
-  "mc alias set local http://rustfs.rustfs.svc.cluster.local:9000 <AK> <SK> && \
+  "mc alias set local http://rustfs-svc.rustfs.svc.cluster.local:9000 <AK> <SK> && \
    mc mb --ignore-existing local/waves-public && \
    mc mb --ignore-existing local/waves-private && \
    mc anonymous set download local/waves-public"
@@ -433,5 +433,5 @@ kubectl run mc-init --rm -it --restart=Never --image=minio/mc --command -- sh -l
 ### 9.2 开工前待确认事项
 
 1. **视频单文件大小预期**：日常视频素材是否在 **100MB～256MB 以内**（首期用流式 `PROXY` + `proxy_request_buffering off` 足够轻量）？若需支持 **500MB～GB 级视频**，首期同步纳入 S3 Multipart 分片上传。
-2. **`local-k8s` 中 `rustfs` 命名空间的 ClusterIP Service 名称**：确认 `kubectl get svc -n rustfs` 的实际服务名（如 `rustfs` 或 `rustfs-svc`），以便将 Helm 文档与示例精准对齐。
+2. **~~`local-k8s` 中 `rustfs` 命名空间的 ClusterIP Service 名称~~（已确认）**：已确认 `rustfs` 命名空间 ClusterIP Service 为 **`rustfs-svc`**（S3 API `9000/TCP`，Console `9001/TCP`），本文档中所有内网地址已对齐为 `http://rustfs-svc.rustfs.svc.cluster.local:9000`。
 3. **推进节奏**：按 **Step 1 → Step 4 一次连续完成**，还是先完成 **Step 1 + Step 2 + Step 4**（后端 + `waves-task` + 部署编排先跑通 RustFS 联调），再推进 **Step 3**（前端素材库与 SPU 选图）？
