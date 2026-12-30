@@ -26,7 +26,7 @@ interface JpaMediaAssetRepositoryInner : JpaRepository<MediaAsset, Long> {
           AND (:bizScope IS NULL OR a.bizScope = :bizScope)
           AND (:visibility IS NULL OR a.visibility = :visibility)
           AND (
-            :keyword IS NULL
+            :keyword = ''
             OR LOWER(a.originalName) LIKE LOWER(CONCAT('%', :keyword, '%'))
             OR LOWER(a.assetCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
             OR LOWER(a.tags) LIKE LOWER(CONCAT('%', :keyword, '%'))
@@ -39,7 +39,7 @@ interface JpaMediaAssetRepositoryInner : JpaRepository<MediaAsset, Long> {
         @Param("assetType") assetType: AssetType?,
         @Param("bizScope") bizScope: AssetBizScope?,
         @Param("visibility") visibility: AssetVisibility?,
-        @Param("keyword") keyword: String?,
+        @Param("keyword") keyword: String,
         pageable: Pageable,
     ): Page<MediaAsset>
 }
@@ -73,7 +73,7 @@ class JpaMediaAssetRepositoryAdapter(
         assetType = assetType,
         bizScope = bizScope,
         visibility = visibility,
-        keyword = keyword?.trim()?.takeIf { it.isNotEmpty() },
+        keyword = keyword?.trim().orEmpty(),
         pageable = pageable,
     )
 }
