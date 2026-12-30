@@ -159,9 +159,10 @@ infra:
 storage:
   provider: "local" # local | s3
   localDir: "/app/data/storage"
-  maxImageSizeBytes: 20971520
-  maxFileSizeBytes: 104857600
-  maxVideoSizeBytes: 268435456
+  # 使用字符串避免 Helm 将大整数序列化为 float64 科学计数法（如 1.048576e+08）导致 Spring Long 绑定失败
+  maxImageSizeBytes: "20971520"
+  maxFileSizeBytes: "104857600"
+  maxVideoSizeBytes: "268435456"
   s3:
     endpoint: "" # 如 http://rustfs-svc.rustfs.svc.cluster.local:9000
     publicEndpoint: "" # PRESIGNED 模式签名用，留空默认同 endpoint
