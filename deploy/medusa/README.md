@@ -50,7 +50,7 @@ docker compose -f deploy/medusa/docker-compose.yml exec medusa \
   sh -c "cd /server/apps/backend && pnpm medusa exec ./src/scripts/seed-demo-products.ts"
 ```
 
-## 对接 `waves-order-sync` 全闭环联调（5 大能力）
+## 对接 `waves-connector` 全闭环联调（5 大能力）
 
 1. 登录 http://localhost:9000/app
 2. 进入 **Settings -> Secret API Keys** 创建一个 Secret API Key（格式 `sk_...`）
@@ -58,7 +58,7 @@ docker compose -f deploy/medusa/docker-compose.yml exec medusa \
 4. 在店铺「授权配置」（`SecretConfig`）中：
    - 打开 **授权开关**
    - 凭证类型选择 **Medusa**（支持表单模式直接填写 `Secret API Key`，或切换 JSON 模式粘贴 `{"type":"MEDUSA","secretApiKey":"sk_..."}`）
-   - 保存后，`waves-base` 会通过 Kafka（`ShopSecretConfigChanged`）实时同步至 `waves-order-sync` 并立即生效；**关闭授权开关后同步立即停止，无需修改配置文件或重启服务**。
+   - 保存后，`waves-base` 会通过 Kafka（`ShopSecretConfigChanged`）实时同步至 `waves-connector` 并立即生效；**关闭授权开关后同步立即停止，无需修改配置文件或重启服务**。
 
 ### 可选：环境变量静态兜底（`deploy/docker-compose.medusa-sync.yml`）
 
@@ -66,7 +66,7 @@ docker compose -f deploy/medusa/docker-compose.yml exec medusa \
 
 ```bash
 MEDUSA_SECRET_API_KEY="sk_..." \
-  docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.medusa-sync.yml up -d waves-order-sync
+  docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.medusa-sync.yml up -d waves-connector
 ```
 
 ### 关键环境变量（`deploy/docker-compose.medusa-sync.yml`）

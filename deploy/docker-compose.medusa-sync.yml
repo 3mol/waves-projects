@@ -1,5 +1,5 @@
 services:
-  waves-order-sync:
+  waves-connector:
     environment:
       WAVES_SYNC_MOCK_ENABLED: "false"
       WAVES_SYNC_MEDUSA_ENABLED: "true"

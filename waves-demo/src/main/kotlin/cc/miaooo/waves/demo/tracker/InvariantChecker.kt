@@ -36,24 +36,17 @@ class InvariantChecker(
     private val metrics: DemoMetrics,
 ) {
     private val dltOpsServices = listOf(
-        "waves-order",
-        "waves-goods",
-        "waves-inventory",
-        "waves-settlement",
-        "waves-transfer",
-        "waves-order-sync",
+        "waves-trade",
+        "waves-supply-chain",
+        "waves-connector",
         "waves-stats",
     )
 
     private val outboxOpsServices = listOf(
         "waves-base",
-        "waves-goods",
-        "waves-inventory",
-        "waves-order",
-        "waves-order-sync",
-        "waves-purchase",
-        "waves-logistics",
-        "waves-transfer",
+        "waves-trade",
+        "waves-supply-chain",
+        "waves-connector",
     )
 
     private val violations = ArrayDeque<InvariantViolation>(200)

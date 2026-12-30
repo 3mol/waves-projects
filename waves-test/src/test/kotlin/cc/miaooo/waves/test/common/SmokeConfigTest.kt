@@ -10,20 +10,15 @@ import org.junit.jupiter.api.Test
 class SmokeConfigTest {
 
     @Test
-    fun `expected databases contains all 12 persistent service databases`() {
+    fun `expected databases contains all 7 persistent service databases`() {
         assertThat(SmokeConfig.EXPECTED_DATABASES).containsExactlyInAnyOrder(
             "waves_auth",
             "waves_base",
-            "waves_goods",
-            "waves_inventory",
-            "waves_logistics",
-            "waves_order",
-            "waves_order_sync",
-            "waves_purchase",
-            "waves_settlement",
+            "waves_trade",
+            "waves_supply_chain",
+            "waves_connector",
             "waves_stats",
             "waves_task",
-            "waves_transfer",
         )
     }
 

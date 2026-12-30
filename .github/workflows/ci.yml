@@ -1,11 +1,9 @@
 name: CI
 
 # Gitflow CI：合入 develop / release / hotfix / main 前自动构建并跑单元测试，
-# 合并后再对目标分支验证一次。feature 分支通过 PR 触发即可，无需单独 push 构建。
-#
-# 差异测试：detect 作业先计算本次改动影响的模块集合（改动模块 + 依赖它的模块，
-# 见 .github/scripts/affected-modules.py），backend / frontend 作业只构建和测试
-# 受影响的部分。改动落在模块之外（CI 配置、mvnw、脚本等）时保守回退为全量。
+# 合并后再对目标分支验证一次。
+# Gradle 9.6.1 差异测试：detect 计算受影响模块（含 project(':...') 传递依赖闭包），
+# backend / frontend 仅构建和测试受影响部分。
 on:
   pull_request:
     branches:
@@ -24,7 +22,6 @@ on:
 permissions:
   contents: read
 
-# 同一 PR 的新提交取消旧构建；目标分支的 push 构建保留完整历史。
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -38,17 +35,15 @@ jobs:
       affected: ${{ steps.modules.outputs.affected }}
       all_backend: ${{ steps.modules.outputs.all_backend }}
       frontend: ${{ steps.modules.outputs.frontend }}
-      shared_modules: ${{ steps.modules.outputs.shared_modules }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Script self-tests
-        # CI 脚本自身的场景断言（issue #25 / #71）：改 .github/scripts/ 的 PR
-        # 也走全量路径，脚本改动（含覆盖率门禁逻辑）不再零验证合入。
         run: |
           python3 .github/scripts/tests/test_affected_modules.py .
           python3 .github/scripts/tests/test_jacoco_summary.py
+          python3 .github/scripts/tests/test_merge_helm_image_tags.py
       - name: Determine diff base
         id: base
         run: |
@@ -63,7 +58,6 @@ jobs:
             && git cat-file -e "${{ github.event.before }}^{commit}"; then
             base="${{ github.event.before }}"
           fi
-          # workflow_dispatch / 无法解析的 base：留空，脚本回退为全量。
           echo "base=${base}" >> "$GITHUB_OUTPUT"
       - name: Compute affected modules
         id: modules
@@ -78,7 +72,6 @@ jobs:
   backend:
     name: Backend build & unit tests
     needs: detect
-    # affected 为空且未触发全量时，本次改动不涉及任何后端模块，直接跳过。
     if: >
       needs.detect.outputs.affected != '' ||
       needs.detect.outputs.all_backend == 'true'
@@ -86,7 +79,6 @@ jobs:
     timeout-minutes: 40
     env:
       AFFECTED: ${{ needs.detect.outputs.affected }}
-      SHARED: ${{ needs.detect.outputs.shared_modules }}
     steps:
       - uses: actions/checkout@v7
       - name: Set up JDK 25
@@ -94,83 +86,28 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
-      - name: Set up Maven Daemon (mvnd)
-        env:
-          MVND_VERSION: "1.0.6"
-        run: |
-          set -euo pipefail
-          url="https://downloads.apache.org/maven/mvnd/${MVND_VERSION}/maven-mvnd-${MVND_VERSION}-linux-amd64.tar.gz"
-          fallback="https://archive.apache.org/dist/maven/mvnd/${MVND_VERSION}/maven-mvnd-${MVND_VERSION}-linux-amd64.tar.gz"
-          curl -fsSL --retry 3 "$url" -o /tmp/mvnd.tar.gz || curl -fsSL --retry 3 "$fallback" -o /tmp/mvnd.tar.gz
-          sudo tar -xzf /tmp/mvnd.tar.gz -C /opt
-          sudo ln -sf "/opt/maven-mvnd-${MVND_VERSION}-linux-amd64/bin/mvnd" /usr/local/bin/mvnd
-          rm -f /tmp/mvnd.tar.gz
-          mvnd --version
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
       - name: Build modules and run unit tests
         run: |
           set -euo pipefail
           echo "Affected modules: ${AFFECTED:-<none>}"
-
-          # 辅助函数：判断模块是否在逗号分隔列表中。
-          in_list() {
-            case ",$2," in
-              *",$1,"*) return 0 ;;
-              *) return 1 ;;
-            esac
-          }
-
-          # 1. waves-bom 必须最先 install 到本地 .m2：下游 POM 通过 <scope>import</scope>
-          #    在 Reactor 模型解析阶段即读取 BOM，早于模块构建调度。
-          echo "::group::Install waves-bom"
-          if in_list "waves-bom" "${AFFECTED}"; then
-            mvnd -B -ntp -f waves-bom/pom.xml install -DexcludedGroups=integration
-          else
-            mvnd -B -ntp -f waves-bom/pom.xml install -DskipTests
-          fi
-          echo "::endgroup::"
-
-          # 2. 未受影响的共享模块：用 .ci/pom.xml 纯聚合 Reactor + -T 1C 一次性并行 install（跳过测试）。
-          shared_skip_pl=""
-          for module in ${SHARED//,/ }; do
-            if [ "${module}" = "waves-bom" ] || in_list "${module}" "${AFFECTED}"; then
-              continue
-            fi
-            shared_skip_pl="${shared_skip_pl:+${shared_skip_pl},}../${module}"
-          done
-          if [ -n "${shared_skip_pl}" ]; then
-            echo "::group::Install unaffected shared modules (skip tests, parallel)"
-            mvnd -B -ntp -f .ci/pom.xml install -T 1C -DskipTests -pl "${shared_skip_pl}"
-            echo "::endgroup::"
-          fi
-
-          # 3. 受影响的业务/共享模块（排除 waves-bom 与 waves-test）：
-          #    在单次 mvnd -T 1C Reactor 中按依赖 DAG 并行编译、运行单元测试、生成 jacoco:report 并 install，
-          #    确保后续 waves-test 独立编译时能从本地 .m2 解析到最新的 waves-common 等共享模块。
-          affected_pl=""
+          tasks=()
           for module in ${AFFECTED//,/ }; do
-            if [ "${module}" = "waves-bom" ] || [ "${module}" = "waves-test" ]; then
-              continue
+            coord=":${module//\//:}"
+            if [ "${module}" = "waves-test" ]; then
+              tasks+=("${coord}:testClasses")
+            else
+              tasks+=("${coord}:test" "${coord}:jacocoTestReport")
             fi
-            affected_pl="${affected_pl:+${affected_pl},}../${module}"
           done
-          if [ -n "${affected_pl}" ]; then
-            echo "::group::Build & test affected modules (parallel)"
-            mvnd -B -ntp -f .ci/pom.xml install -T 1C \
-              -DexcludedGroups=integration \
-              -Dspring-boot.repackage.skip=true \
-              -pl "${affected_pl}"
-            echo "::endgroup::"
+          if [ "${#tasks[@]}" -eq 0 ]; then
+            echo "No Gradle tasks to execute."
+            exit 0
           fi
+          echo "Running: ./gradlew --no-daemon ${tasks[*]}"
+          ./gradlew --no-daemon "${tasks[@]}"
 
-          # 4. waves-test 是依赖运行中服务的 E2E 测试，本流程只验证测试代码可以编译。
-          if in_list "waves-test" "${AFFECTED}"; then
-            echo "::group::Compile waves-test"
-            mvnd -B -ntp -f waves-test/pom.xml test-compile
-            echo "::endgroup::"
-          fi
-
-      # 覆盖率报告由各模块 POM 中的 jacoco-maven-plugin 在 verify 阶段生成。
       - name: Coverage summary
         if: always()
         run: python3 .github/scripts/jacoco-summary.py >> "$GITHUB_STEP_SUMMARY"
@@ -181,10 +118,8 @@ jobs:
         with:
           name: jacoco-coverage
           path: |
-            waves-*/target/site/jacoco/**
-            waves-*/target/jacoco.exec
-            waves-*/*/target/site/jacoco/**
-            waves-*/*/target/jacoco.exec
+            waves-*/build/reports/jacoco/**
+            waves-*/*/build/reports/jacoco/**
           if-no-files-found: warn
 
   frontend:
@@ -201,9 +136,6 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
         with:
-          # 与 waves-frontend/pnpm-workspace.yaml 的 pnpm 11 配置（allowBuilds）保持一致；
-          # pnpm 9 遇到无 packages 字段的 pnpm-workspace.yaml 会报
-          # "packages field missing or empty" 直接失败
           version: 11
       - name: Set up Node.js
         uses: actions/setup-node@v7

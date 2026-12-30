@@ -11,35 +11,23 @@ x-demo-observability-env: &demo-observability-env
   MANAGEMENT_TRACING_BAGGAGE_CORRELATION_FIELDS: demo.role,demo.actor,demo.runId
 
 services:
-  waves-goods:
+  waves-auth:
     environment:
       <<: *demo-observability-env
 
-  waves-inventory:
+  waves-base:
     environment:
       <<: *demo-observability-env
 
-  waves-logistics:
+  waves-trade:
     environment:
       <<: *demo-observability-env
 
-  waves-transfer:
+  waves-supply-chain:
     environment:
       <<: *demo-observability-env
 
-  waves-order:
-    environment:
-      <<: *demo-observability-env
-
-  waves-settlement:
-    environment:
-      <<: *demo-observability-env
-
-  waves-purchase:
-    environment:
-      <<: *demo-observability-env
-
-  waves-order-sync:
+  waves-connector:
     environment:
       <<: *demo-observability-env
       WAVES_SYNC_MOCK_ENABLED: "true"
@@ -48,14 +36,6 @@ services:
       WAVES_SYNC_MOCK_DEFAULT_SHOP_CODE: "WAVESSHOP"
 
   waves-task:
-    environment:
-      <<: *demo-observability-env
-
-  waves-base:
-    environment:
-      <<: *demo-observability-env
-
-  waves-auth:
     environment:
       <<: *demo-observability-env
 
@@ -87,7 +67,7 @@ services:
     depends_on:
       waves-gateway:
         condition: service_healthy
-      waves-order-sync:
+      waves-connector:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8093 && printf \"GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3 | grep -q \"200\"'"]

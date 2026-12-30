@@ -13,7 +13,7 @@ data:
     #!/bin/sh
     set -eu
 
-    # 幂等创建 Waves 全部 12 个持久化微服务的独立数据库与受限账号。
+    # 幂等创建 Waves 全部 7 个持久化部署单元的独立数据库与受限账号。
     # 密码全部经由 Secret 环境变量传入，不在 ConfigMap 中保存明文密码。
     init_db() {
       db_name="$1"

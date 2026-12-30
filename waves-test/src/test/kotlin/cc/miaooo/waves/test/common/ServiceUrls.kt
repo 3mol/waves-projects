@@ -15,26 +15,35 @@ object ServiceUrls {
     val GATEWAY: String
         get() = System.getProperty("gateway.url", "http://localhost:8080").trimEnd('/')
 
+    val TRADE: String
+        get() = resolve("trade.url", "http://localhost:8094")
+
+    val SUPPLY_CHAIN: String
+        get() = resolve("supply-chain.url", "http://localhost:8095")
+
+    val CONNECTOR: String
+        get() = resolve("connector.url", "http://localhost:8090")
+
     val GOODS: String
-        get() = resolve("goods.url", "http://localhost:8081")
+        get() = resolve("goods.url", TRADE)
 
     val INVENTORY: String
-        get() = resolve("inventory.url", "http://localhost:8086")
+        get() = resolve("inventory.url", SUPPLY_CHAIN)
 
     val PURCHASE: String
-        get() = resolve("purchase.url", "http://localhost:8085")
+        get() = resolve("purchase.url", SUPPLY_CHAIN)
 
     val ORDER: String
-        get() = resolve("order.url", "http://localhost:8082")
+        get() = resolve("order.url", TRADE)
 
     val LOGISTICS: String
-        get() = resolve("logistics.url", "http://localhost:8088")
+        get() = resolve("logistics.url", SUPPLY_CHAIN)
 
     val SETTLEMENT: String
-        get() = resolve("settlement.url", "http://localhost:8083")
+        get() = resolve("settlement.url", SUPPLY_CHAIN)
 
     val TRANSFER: String
-        get() = resolve("transfer.url", "http://localhost:8087")
+        get() = resolve("transfer.url", SUPPLY_CHAIN)
 
     val TASK: String
         get() = resolve("task.url", "http://localhost:8091")
@@ -46,7 +55,7 @@ object ServiceUrls {
         get() = resolve("base.url", "http://localhost:8084")
 
     val ORDER_SYNC: String
-        get() = resolve("order-sync.url", "http://localhost:8090")
+        get() = resolve("order-sync.url", CONNECTOR)
 
     val STATS: String
         get() = resolve("stats.url", "http://localhost:8089")

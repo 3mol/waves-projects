@@ -8,9 +8,10 @@ import java.sql.DriverManager
 import java.util.Properties
 
 /**
- * PostgreSQL & Flyway 冒烟校验（#62）：
- * 1. 验证 12 个持久化服务库均已创建。
- * 2. 验证每个库的 `flyway_schema_history` 均存在有效迁移记录且全部 `success = true`。
+ * PostgreSQL & Flyway 冒烟校验：
+ * 1. 验证 7 个持久化部署单元数据库均已创建。
+ * 2. 验证每个库的 Flyway 历史表均存在有效迁移记录且全部 `success = true`
+ *    （`waves_trade` 与 `waves_supply_chain` 按域校验独立 `flyway_<domain>_schema_history` 表）。
  */
 @Tag("db-smoke")
 class DatabaseFlywaySmokeTest {
@@ -23,7 +24,7 @@ class DatabaseFlywaySmokeTest {
     }
 
     @Test
-    fun `all 12 service databases exist in PostgreSQL`() {
+    fun `all 7 service databases exist in PostgreSQL`() {
         val actualDatabases = mutableSetOf<String>()
         DriverManager.getConnection(SmokeConfig.pgJdbcUrl(SmokeConfig.PG_ADMIN_DB), jdbcProps()).use { conn ->
             conn.createStatement().use { stmt ->
@@ -40,45 +41,62 @@ class DatabaseFlywaySmokeTest {
     }
 
     @Test
-    fun `all 12 service databases have successful Flyway migration history`() {
+    fun `all 7 service databases have successful Flyway migration history`() {
+        val expectedHistoryTables = mapOf(
+            "waves_auth" to listOf("flyway_schema_history"),
+            "waves_base" to listOf("flyway_schema_history"),
+            "waves_trade" to listOf("flyway_goods_schema_history", "flyway_order_schema_history"),
+            "waves_supply_chain" to listOf(
+                "flyway_inventory_schema_history",
+                "flyway_purchase_schema_history",
+                "flyway_transfer_schema_history",
+                "flyway_logistics_schema_history",
+                "flyway_settlement_schema_history",
+            ),
+            "waves_connector" to listOf("flyway_schema_history"),
+            "waves_stats" to listOf("flyway_schema_history"),
+            "waves_task" to listOf("flyway_schema_history"),
+        )
         val failures = mutableListOf<String>()
 
-        for (db in SmokeConfig.EXPECTED_DATABASES) {
+        for ((db, tables) in expectedHistoryTables) {
             try {
                 DriverManager.getConnection(SmokeConfig.pgJdbcUrl(db), jdbcProps()).use { conn ->
-                    conn.createStatement().use { stmt ->
-                        stmt.executeQuery(
-                            """
-                            SELECT installed_rank, version, description, script, success
-                            FROM flyway_schema_history
-                            ORDER BY installed_rank
-                            """.trimIndent()
-                        ).use { rs ->
-                            var rowCount = 0
-                            var versionedCount = 0
-                            while (rs.next()) {
-                                rowCount++
-                                val rank = rs.getInt("installed_rank")
-                                val version = rs.getString("version")
-                                val script = rs.getString("script")
-                                val success = rs.getBoolean("success")
-                                if (!version.isNullOrBlank()) {
-                                    versionedCount++
+                    for (table in tables) {
+                        conn.createStatement().use { stmt ->
+                            stmt.executeQuery(
+                                """
+                                SELECT installed_rank, version, description, script, success
+                                FROM $table
+                                ORDER BY installed_rank
+                                """.trimIndent(),
+                            ).use { rs ->
+                                var rowCount = 0
+                                var versionedCount = 0
+                                while (rs.next()) {
+                                    rowCount++
+                                    val rank = rs.getInt("installed_rank")
+                                    val version = rs.getString("version")
+                                    val script = rs.getString("script")
+                                    val success = rs.getBoolean("success")
+                                    if (!version.isNullOrBlank()) {
+                                        versionedCount++
+                                    }
+                                    if (!success) {
+                                        failures.add("$db.$table: migration rank=$rank version=$version script=$script has success=false")
+                                    }
                                 }
-                                if (!success) {
-                                    failures.add("$db: migration rank=$rank version=$version script=$script has success=false")
+                                if (rowCount == 0) {
+                                    failures.add("$db.$table: history table is empty")
+                                } else if (versionedCount == 0) {
+                                    failures.add("$db.$table: history table has no versioned migrations (rows=$rowCount)")
                                 }
-                            }
-                            if (rowCount == 0) {
-                                failures.add("$db: flyway_schema_history is empty")
-                            } else if (versionedCount == 0) {
-                                failures.add("$db: flyway_schema_history has no versioned migrations (rows=$rowCount)")
                             }
                         }
                     }
                 }
             } catch (e: Exception) {
-                failures.add("$db: failed to query flyway_schema_history (${e.javaClass.simpleName}: ${e.message})")
+                failures.add("$db: failed to query Flyway schema history (${e.javaClass.simpleName}: ${e.message})")
             }
         }
 
@@ -90,22 +108,16 @@ class DatabaseFlywaySmokeTest {
     @Test
     fun `outbox and dlt unified Flyway schema histories exist on enabled databases`() {
         val outboxDbs = listOf(
-            "waves_goods",
-            "waves_inventory",
-            "waves_order",
-            "waves_order_sync",
-            "waves_purchase",
-            "waves_logistics",
-            "waves_transfer",
+            "waves_base",
+            "waves_trade",
+            "waves_supply_chain",
+            "waves_connector",
         )
         val dltDbs = listOf(
-            "waves_goods",
-            "waves_inventory",
-            "waves_order",
-            "waves_order_sync",
-            "waves_settlement",
+            "waves_trade",
+            "waves_supply_chain",
+            "waves_connector",
             "waves_stats",
-            "waves_transfer",
         )
         val failures = mutableListOf<String>()
 
@@ -130,7 +142,7 @@ class DatabaseFlywaySmokeTest {
                         SELECT COUNT(*) AS cnt
                         FROM $tableName
                         WHERE version = '1' AND success = TRUE
-                        """.trimIndent()
+                        """.trimIndent(),
                     ).use { rs ->
                         if (!rs.next() || rs.getInt("cnt") < 1) {
                             failures.add("$db: $tableName missing successful version='1' migration")

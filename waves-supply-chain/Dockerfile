@@ -26,6 +26,7 @@ COPY waves-logistics/build.gradle.kts waves-logistics/build.gradle.kts
 COPY waves-settlement/build.gradle.kts waves-settlement/build.gradle.kts
 COPY waves-supply-chain/build.gradle.kts waves-supply-chain/build.gradle.kts
 RUN chmod +x gradlew && \
+    sed -n '/include(/,/)/p' settings.gradle.kts | grep -oE '":[^"]+"' | tr -d '"' | sed 's/^://' | tr ':' '/' | xargs mkdir -p && \
     ./gradlew --no-daemon :waves-supply-chain:dependencies --configuration compileClasspath >/dev/null && \
     ./gradlew --no-daemon :waves-supply-chain:dependencies --configuration runtimeClasspath >/dev/null
 

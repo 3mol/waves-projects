@@ -9,7 +9,7 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end -}}
 
 {{/*
-组件级标签
+组件级标签（用于 Deployment / Service / ConfigMap / PVC 等外层资源 metadata）
 */}}
 {{- define "waves.componentLabels" -}}
 app.kubernetes.io/name: {{ .name | quote }}
@@ -19,11 +19,62 @@ app.kubernetes.io/component: {{ .component | quote }}
 {{- end -}}
 
 {{/*
+PodTemplate 专用标签（省略 helm.sh/chart，并将 app.kubernetes.io/version 绑定到该服务自身解析出的 image tag）。
+用于差异化发布时确保未改动服务在 Chart 版本递增后 PodTemplate 零变化、不触发无关滚动重启。
+*/}}
+{{- define "waves.podLabels" -}}
+{{- $ver := .imageTag | default .root.Values.global.image.tag | default .root.Chart.AppVersion -}}
+app.kubernetes.io/name: {{ .name | quote }}
+app.kubernetes.io/instance: {{ .root.Release.Name | quote }}
+app.kubernetes.io/component: {{ .component | quote }}
+app.kubernetes.io/part-of: waves
+app.kubernetes.io/managed-by: {{ .root.Release.Service | quote }}
+app.kubernetes.io/version: {{ $ver | quote }}
+{{- end -}}
+
+{{/*
 组件选择器标签
 */}}
 {{- define "waves.selectorLabels" -}}
 app.kubernetes.io/name: {{ .name | quote }}
 app.kubernetes.io/instance: {{ .root.Release.Name | quote }}
+{{- end -}}
+
+{{/*
+共享 ConfigMap 数据内容（同时用于渲染与 PodTemplate checksum，避免 Chart 版本变动引发无关重启）
+*/}}
+{{- define "waves.commonConfigData" -}}
+TZ: {{ .Values.global.timezone | quote }}
+LOGGING_STRUCTURED_FORMAT_CONSOLE: {{ .Values.global.logging.structuredFormat | quote }}
+SERVER_SHUTDOWN: {{ .Values.global.shutdown.mode | quote }}
+SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: {{ .Values.global.shutdown.timeoutPerPhase | quote }}
+MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: {{ .Values.observability.otlp.enabled | quote }}
+MANAGEMENT_OTLP_TRACING_ENDPOINT: {{ .Values.observability.otlp.endpoint | quote }}
+SPRING_KAFKA_BOOTSTRAP_SERVERS: {{ include "waves.kafkaBootstrapServers" . | quote }}
+SPRING_DATA_REDIS_HOST: {{ include "waves.redisHost" . | quote }}
+SPRING_DATA_REDIS_PORT: {{ include "waves.redisPort" . | quote }}
+WAVES_AUTH_COOKIE_SECURE: {{ .Values.auth.cookieSecure | quote }}
+{{- end -}}
+
+{{/*
+Secret stringData 内容（同时用于渲染与 PodTemplate checksum，避免 Chart 版本变动引发无关重启）
+*/}}
+{{- define "waves.secretData" -}}
+WAVES_AUTH_INTERNAL_SECRET: {{ .Values.secrets.authInternalSecret | quote }}
+WAVES_AUTH_BOOTSTRAP_ADMIN_PASSWORD: {{ .Values.secrets.bootstrapPasswords.admin | quote }}
+WAVES_AUTH_BOOTSTRAP_OPERATOR_PASSWORD: {{ .Values.secrets.bootstrapPasswords.operator | quote }}
+WAVES_AUTH_BOOTSTRAP_VIEWER_PASSWORD: {{ .Values.secrets.bootstrapPasswords.viewer | quote }}
+POSTGRES_ADMIN_PASSWORD: {{ .Values.secrets.postgresqlAdminPassword | quote }}
+{{- if include "waves.redisAuthEnabled" . }}
+REDIS_PASSWORD: {{ .Values.secrets.redisPassword | quote }}
+{{- end }}
+{{- if eq .Values.storage.provider "s3" }}
+WAVES_STORAGE_S3_ACCESS_KEY: {{ .Values.secrets.s3AccessKey | quote }}
+WAVES_STORAGE_S3_SECRET_KEY: {{ .Values.secrets.s3SecretKey | quote }}
+{{- end }}
+{{- range $svc, $pwd := .Values.secrets.dbPasswords }}
+{{ include "waves.dbPasswordKey" $svc }}: {{ $pwd | quote }}
+{{- end }}
 {{- end -}}
 
 {{/*
@@ -42,7 +93,7 @@ Secret 名称（支持 existingSecret 复用外部 Secret）
 {{- end -}}
 
 {{/*
-服务名转 Secret key：waves-order-sync -> DB_PASS_WAVES_ORDER_SYNC
+服务名转 Secret key：waves-supply-chain -> DB_PASS_WAVES_SUPPLY_CHAIN
 */}}
 {{- define "waves.dbPasswordKey" -}}
 {{- printf "DB_PASS_%s" (. | upper | replace "-" "_") -}}

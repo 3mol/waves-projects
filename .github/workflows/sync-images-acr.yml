@@ -4,10 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "GHCR image tag to sync to Aliyun ACR (e.g. v1.0.1)"
+        description: "GHCR image tag to sync to Aliyun ACR (e.g. v2.0.0)"
         required: true
         type: string
-        default: "v1.0.1"
+        default: "v2.0.0"
+      services:
+        description: "Optional comma-separated service list (empty = all 9 images)"
+        required: false
+        type: string
+        default: ""
       sync_latest:
         description: "Also tag :latest in ACR when tag matches vX.Y.Z"
         required: false
@@ -18,6 +23,10 @@ on:
       tag:
         type: string
         required: true
+      services:
+        type: string
+        required: false
+        default: ""
       sync_latest:
         type: boolean
         required: false
@@ -33,7 +42,7 @@ permissions:
 
 jobs:
   sync-acr:
-    name: Sync 14 Waves Images to ACR
+    name: Sync Waves Images to ACR
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -90,11 +99,12 @@ jobs:
             --username "${ACR_USERNAME}" \
             --password-stdin
 
-      - name: Copy 14 Waves images from GHCR to ACR
+      - name: Copy Waves images from GHCR to ACR
         if: steps.check.outputs.enabled == 'true'
         env:
           OWNER_RAW: ${{ github.repository_owner }}
           TAG: ${{ inputs.tag }}
+          SERVICES_CSV: ${{ inputs.services }}
           SYNC_LATEST: ${{ inputs.sync_latest == true && 'true' || 'false' }}
           ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
           ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
@@ -110,22 +120,21 @@ jobs:
             IS_STABLE=true
           fi
 
-          SERVICES=(
-            waves-auth
-            waves-base
-            waves-goods
-            waves-inventory
-            waves-logistics
-            waves-order
-            waves-order-sync
-            waves-purchase
-            waves-settlement
-            waves-stats
-            waves-transfer
-            waves-gateway
-            waves-task
-            waves-frontend
-          )
+          if [ -n "${SERVICES_CSV}" ]; then
+            IFS=',' read -ra SERVICES <<< "${SERVICES_CSV}"
+          else
+            SERVICES=(
+              waves-auth
+              waves-base
+              waves-trade
+              waves-supply-chain
+              waves-connector
+              waves-stats
+              waves-task
+              waves-gateway
+              waves-frontend
+            )
+          fi
 
           copy_with_retry() {
             local src="$1"
@@ -162,6 +171,8 @@ jobs:
 
           count=0
           for svc in "${SERVICES[@]}"; do
+            svc="$(echo "${svc}" | xargs)"
+            [ -z "${svc}" ] && continue
             src="ghcr.io/${OWNER}/${svc}:${TAG}"
             dst="${ACR_REGISTRY}/${ACR_NAMESPACE}/${svc}:${TAG}"
             count=$((count + 1))
