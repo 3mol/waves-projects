@@ -271,5 +271,47 @@ class WavesCommonRuntimeHints : RuntimeHintsRegistrar {
                 MemberCategory.INVOKE_PUBLIC_METHODS,
             )
         }
+        // GraalVM reachability metadata 1.1.21 将 Hibernate / Validator 的 JBoss Logging 实现类
+        // 门控在 `typeReached: "<LoggerInterface>"` 下；GraalVM 25 中 `ldc XxxLogger.class` +
+        // `Logger.getMessageLogger(...)` 不满足 typeReached，会导致运行期找不到 *_$logger 实现。
+        // 统一通过 TypeReference 无条件注册（waves-common 不引入 Hibernate 编译期依赖）。
+        listOf(
+            "org.hibernate.boot.jaxb.JaxbLogger_\$logger",
+            "org.hibernate.bytecode.enhance.spi.interceptor.BytecodeInterceptorLogging_\$logger",
+            "org.hibernate.cache.spi.SecondLevelCacheLogger_\$logger",
+            "org.hibernate.dialect.DialectLogging_\$logger",
+            "org.hibernate.engine.jdbc.JdbcLogging_\$logger",
+            "org.hibernate.engine.jdbc.batch.JdbcBatchLogging_\$logger",
+            "org.hibernate.engine.jdbc.env.internal.LobCreationLogging_\$logger",
+            "org.hibernate.internal.CoreMessageLogger_\$logger",
+            "org.hibernate.internal.EntityManagerMessageLogger_\$logger",
+            "org.hibernate.internal.log.ConnectionAccessLogger_\$logger",
+            "org.hibernate.internal.log.ConnectionInfoLogger_\$logger",
+            "org.hibernate.internal.log.DeprecationLogger_\$logger",
+            "org.hibernate.internal.log.IncubationLogger_\$logger",
+            "org.hibernate.internal.log.UrlMessageBundle_\$logger",
+            "org.hibernate.metamodel.mapping.MappingModelCreationLogging_\$logger",
+            "org.hibernate.query.QueryLogging_\$logger",
+            "org.hibernate.query.hql.HqlLogging_\$logger",
+            "org.hibernate.resource.beans.internal.BeansMessageLogger_\$logger",
+            "org.hibernate.sql.ast.tree.SqlAstTreeLogger_\$logger",
+            "org.hibernate.sql.exec.SqlExecLogger_\$logger",
+            "org.hibernate.sql.results.LoadingLogger_\$logger",
+            "org.hibernate.sql.results.ResultsLogger_\$logger",
+            "org.hibernate.sql.results.graph.embeddable.EmbeddableLoadingLogger_\$logger",
+            "org.hibernate.validator.internal.util.logging.Log_\$logger",
+        ).forEach { typeName ->
+            hints.reflection().registerType(
+                TypeReference.of(typeName),
+                MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS,
+                MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+            )
+        }
+        hints.reflection().registerType(
+            TypeReference.of("org.hibernate.validator.internal.util.logging.Messages_\$bundle"),
+            MemberCategory.DECLARED_FIELDS,
+            MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+            MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS,
+        )
     }
 }

@@ -175,5 +175,50 @@ class WavesCommonRuntimeHintsTest {
                     .withMemberCategory(MemberCategory.INVOKE_PUBLIC_METHODS),
             ).accepts(hints)
         }
+
+        listOf(
+            "org.hibernate.boot.jaxb.JaxbLogger_\$logger",
+            "org.hibernate.bytecode.enhance.spi.interceptor.BytecodeInterceptorLogging_\$logger",
+            "org.hibernate.cache.spi.SecondLevelCacheLogger_\$logger",
+            "org.hibernate.dialect.DialectLogging_\$logger",
+            "org.hibernate.engine.jdbc.JdbcLogging_\$logger",
+            "org.hibernate.engine.jdbc.batch.JdbcBatchLogging_\$logger",
+            "org.hibernate.engine.jdbc.env.internal.LobCreationLogging_\$logger",
+            "org.hibernate.internal.CoreMessageLogger_\$logger",
+            "org.hibernate.internal.EntityManagerMessageLogger_\$logger",
+            "org.hibernate.internal.log.ConnectionAccessLogger_\$logger",
+            "org.hibernate.internal.log.ConnectionInfoLogger_\$logger",
+            "org.hibernate.internal.log.DeprecationLogger_\$logger",
+            "org.hibernate.internal.log.IncubationLogger_\$logger",
+            "org.hibernate.internal.log.UrlMessageBundle_\$logger",
+            "org.hibernate.metamodel.mapping.MappingModelCreationLogging_\$logger",
+            "org.hibernate.query.QueryLogging_\$logger",
+            "org.hibernate.query.hql.HqlLogging_\$logger",
+            "org.hibernate.resource.beans.internal.BeansMessageLogger_\$logger",
+            "org.hibernate.sql.ast.tree.SqlAstTreeLogger_\$logger",
+            "org.hibernate.sql.exec.SqlExecLogger_\$logger",
+            "org.hibernate.sql.results.LoadingLogger_\$logger",
+            "org.hibernate.sql.results.ResultsLogger_\$logger",
+            "org.hibernate.sql.results.graph.embeddable.EmbeddableLoadingLogger_\$logger",
+            "org.hibernate.validator.internal.util.logging.Log_\$logger",
+        ).forEach { typeName ->
+            assertThat(
+                RuntimeHintsPredicates.reflection().onType(TypeReference.of(typeName))
+                    .withMemberCategories(
+                        MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS,
+                        MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+                    ),
+            ).accepts(hints)
+        }
+
+        assertThat(
+            RuntimeHintsPredicates.reflection()
+                .onType(TypeReference.of("org.hibernate.validator.internal.util.logging.Messages_\$bundle"))
+                .withMemberCategories(
+                    MemberCategory.DECLARED_FIELDS,
+                    MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+                    MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS,
+                ),
+        ).accepts(hints)
     }
 }
