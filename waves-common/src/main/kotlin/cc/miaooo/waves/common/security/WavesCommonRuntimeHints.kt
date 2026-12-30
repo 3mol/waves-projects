@@ -88,6 +88,7 @@ import org.springframework.aot.hint.MemberCategory
 import org.springframework.aot.hint.RuntimeHints
 import org.springframework.aot.hint.RuntimeHintsRegistrar
 import org.springframework.aot.hint.TypeReference
+import java.sql.Types
 
 /**
  * `waves-common` 通用 Native Image 反射提示：
@@ -251,6 +252,12 @@ class WavesCommonRuntimeHints : RuntimeHintsRegistrar {
         // Micrometer / Actuator 监控连接池时会反射读取 HikariDataSource#pool 字段。
         hints.reflection().registerType(
             TypeReference.of("com.zaxxer.hikari.HikariDataSource"),
+            MemberCategory.DECLARED_FIELDS,
+        )
+        // GraalVM reachability metadata 1.0.23 中 hibernate-core 6.6.0.Final 缺失 java.sql.Types 字段反射；
+        // 统一在 waves-common 注册，保护全部 5 个 Native JPA 服务。
+        hints.reflection().registerType(
+            Types::class.java,
             MemberCategory.DECLARED_FIELDS,
         )
         // OpenFeign Capability.invoke 会通过 getClass().getMethods() 反射调用 enrich(...)。

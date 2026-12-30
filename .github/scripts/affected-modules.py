@@ -1,36 +1,21 @@
 #!/usr/bin/env python3
-"""Compute the set of Maven modules affected by a change, for differential CI.
+"""Compute Gradle modules and deployable release services affected by a change.
 
-The repository has no root reactor: every module builds standalone against the
-local Maven repository. Therefore CI must, for a given change:
-
-1. detect which modules' sources changed,
-2. widen that set to every module that (transitively) depends on a changed one,
-3. always pre-install the shared modules so downstream modules can resolve
-   their siblings (the workflow does this part with -DskipTests).
-
-Outputs (stdout, one ``key=value`` per line, consumed by the GitHub workflow):
-
-- ``affected=<comma-separated module paths>`` — changed modules + dependents.
-  Empty means "no backend module affected" (skip backend testing).
-- ``all_backend=<true|false>`` — true when the change touches something outside
-  any module that could affect every module (CI config, mvnw, Dockerfiles...),
-  forcing the full backend set.
-- ``frontend=<true|false>`` — whether waves-frontend (or global config) changed.
-- ``shared_modules=<comma-separated module paths>`` — the shared modules CI
-  must pre-install, in dependency order (waves-bom first). Single source of
-  truth for the workflow's install loop (and kept in sync with deploy/docker/Dockerfile.base
-  by hand — see its comment).
+Outputs (stdout, one ``key=value`` per line, consumed by GitHub Actions):
+- ``affected=<comma-separated module paths>``
+- ``all_backend=<true|false>``
+- ``frontend=<true|false>``
+- ``release_native=<comma-separated service names>``
+- ``release_jvm=<comma-separated service names>``
+- ``release_frontend=<true|false>``
+- ``release_services=<comma-separated service names>``
 
 Usage:
     affected-modules.py <git-repo-root> [base-sha] [head-sha]
 
-With no base/sha arguments, or on git/pom errors, the script falls back to the
-full set (conservative). The startup catalog validation, however, always fails
-hard: MODULES/ORDER/SHARED inconsistency or drift from the module directories
-on disk is a CI error, never silently trimmed (see validate_catalog).
-The diff is ``base...head`` (merge-base), so commits merged
-into the base branch after the PR started do not count as changes.
+With no base argument, or on git/parsing errors, conservatively falls back to
+the full module & release set. Startup catalog validation always fails hard
+if MODULES/ORDER drifts from disk or settings.gradle.kts.
 """
 
 from __future__ import annotations
@@ -39,44 +24,10 @@ import os
 import re
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 from collections import deque
 
-# Module path -> artifactId (see each module's pom.xml).
-MODULES = {
-    "waves-bom": "waves-bom",
-    "waves-common": "waves-common",
-    "waves-logging-starter": "waves-logging-starter",
-    "waves-eventing": "waves-eventing",
-    "clients/base-client": "waves-base-client",
-    "clients/goods-client": "waves-goods-client",
-    "clients/inventory-client": "waves-inventory-client",
-    "clients/logistics-client": "waves-logistics-client",
-    "clients/settlement-client": "waves-settlement-client",
-    "waves-base": "waves-base",
-    "waves-auth": "waves-auth",
-    "waves-gateway": "waves-gateway",
-    "waves-goods": "waves-goods",
-    "waves-logistics": "waves-logistics",
-    "waves-order": "waves-order",
-    "waves-order-sync/sync-spi": "waves-sync-spi",
-    "waves-order-sync/sync-platform-medusa": "waves-sync-platform-medusa",
-    "waves-order-sync/sync-platform-mock": "waves-sync-platform-mock",
-    "waves-order-sync/sync-platform-amazon": "waves-sync-platform-amazon",
-    "waves-order-sync/sync-app": "waves-sync-app",
-    "waves-purchase": "waves-purchase",
-    "waves-settlement": "waves-settlement",
-    "waves-stats": "waves-stats",
-    "waves-task": "waves-task",
-    "waves-transfer": "waves-transfer",
-    "waves-inventory": "waves-inventory",
-    "waves-demo": "waves-demo",
-    "waves-test": "waves-test",
-}
-
-# Build/test order for the workflow (shared modules first).
+# All 29 Gradle subproject paths (matching settings.gradle.kts).
 ORDER = [
-    "waves-bom",
     "waves-common",
     "waves-logging-starter",
     "waves-eventing",
@@ -85,74 +36,77 @@ ORDER = [
     "clients/inventory-client",
     "clients/logistics-client",
     "clients/settlement-client",
-    "waves-base",
     "waves-auth",
-    "waves-gateway",
+    "waves-base",
     "waves-goods",
-    "waves-logistics",
     "waves-order",
-    "waves-order-sync/sync-spi",
-    "waves-order-sync/sync-platform-medusa",
-    "waves-order-sync/sync-platform-mock",
-    "waves-order-sync/sync-platform-amazon",
-    "waves-order-sync/sync-app",
+    "waves-trade",
+    "waves-inventory",
     "waves-purchase",
+    "waves-transfer",
+    "waves-logistics",
     "waves-settlement",
+    "waves-supply-chain",
+    "waves-connector/sync-spi",
+    "waves-connector/sync-platform-medusa",
+    "waves-connector/sync-platform-mock",
+    "waves-connector/sync-platform-amazon",
+    "waves-connector/sync-app",
     "waves-stats",
     "waves-task",
-    "waves-transfer",
-    "waves-inventory",
+    "waves-gateway",
     "waves-demo",
     "waves-test",
 ]
 
-# CI 需要预 install 的共享模块（按依赖序，waves-bom 最先）。
-# 这是 ci.yml install 循环的单一事实源；与 deploy/docker/Dockerfile.base install 的模块集合
-# 必须保持一致（deploy/docker/Dockerfile.base 无法被本脚本校验，改动时手动同步，见 PR 约定）。
-SHARED = [
-    "waves-bom",
-    "waves-common",
-    "waves-logging-starter",
-    "waves-eventing",
-    "clients/base-client",
-    "clients/goods-client",
-    "clients/inventory-client",
-    "clients/logistics-client",
-    "clients/settlement-client",
-    # waves-order-sync 内部共享子模块：CI 差异构建仅改 sync-app 时需预装到本地 .m2；
-    # deploy/docker/Dockerfile.base 无需同步添加（waves-order-sync/Dockerfile 会自行编译全部子模块）。
-    "waves-order-sync/sync-spi",
-    "waves-order-sync/sync-platform-medusa",
-    "waves-order-sync/sync-platform-mock",
-    "waves-order-sync/sync-platform-amazon",
+MODULES = set(ORDER)
+
+# Single source of truth for publishable container services (8 persistent backend + 1 frontend).
+RELEASE_NATIVE_SERVICES = [
+    "waves-auth",
+    "waves-base",
+    "waves-trade",
+    "waves-supply-chain",
+    "waves-stats",
 ]
+RELEASE_JVM_SERVICES = [
+    "waves-gateway",
+    "waves-task",
+    "waves-connector",
+]
+MODULE_TO_RELEASE_SERVICE = {
+    "waves-auth": "waves-auth",
+    "waves-base": "waves-base",
+    "waves-trade": "waves-trade",
+    "waves-supply-chain": "waves-supply-chain",
+    "waves-stats": "waves-stats",
+    "waves-gateway": "waves-gateway",
+    "waves-task": "waves-task",
+    "waves-connector/sync-app": "waves-connector",
+}
 
-# 仓库自身的 groupId；对它的依赖即兄弟模块。
-OWN_GROUP_ID = "cc.miaooo"
-
-# Paths that never affect any build.
-# 注意：.github/ 下只有 workflows/ 属于全局配置；.github/scripts/ 是差分检测
-# 逻辑自身（本脚本、jacoco-summary.py），改动必须触发全量验证，不能被忽略。
+# Paths that never affect backend/frontend builds or release images.
 IGNORE_RE = re.compile(
     r"^(docs/|deploy/observability/|deploy/helm/|deploy/flux/|deploy/medusa/|deploy/docker-compose[^/]*\.ya?ml$)"
-    r"|\.md$|^\.(git|docker)ignore$|CLAUDE\.md$|LICENSE"
+    r"|\.md$|^\.(git|docker)ignore$|CLAUDE\.md$|AGENTS\.md$|LICENSE"
 )
 
 FRONTEND_PREFIX = "waves-frontend/"
 MIGRATION_PREFIX = "db/migration/"
-# 聚合目录服务的 Flyway 迁移目录 -> 实际可执行子模块路径
 MIGRATION_ALIASES = {
-    "waves-order-sync": "waves-order-sync/sync-app",
+    "waves-connector": "waves-connector/sync-app",
 }
+EXPLICIT_FILE_ALIASES = {
+    "waves-connector/Dockerfile": "waves-connector/sync-app",
+}
+
+_PROJECT_DEP_RE = re.compile(r'project\(\s*":([^"]+)"\s*\)')
+_INCLUDE_ENTRY_RE = re.compile(r'":([^"]+)"')
+_LINE_COMMENT_RE = re.compile(r"//[^\n]*")
 
 
 def discover_modules(repo: str) -> set[str]:
-    """扫描仓库磁盘，得到 Maven 模块目录候选集合。
-
-    规则：顶层（及一层子目录，如 clients/*）含 pom.xml 的目录都是候选；
-    自身有 pom.xml 且子目录也有的聚合目录（clients/）不算模块，取其子目录。
-    waves-frontend 无 pom.xml，天然不在 Maven 模块清单内。
-    """
+    """Scan disk for Gradle subproject directories (containing build.gradle.kts)."""
     top = os.path.abspath(repo)
     found: set[str] = set()
     for entry in sorted(os.listdir(top)):
@@ -162,123 +116,93 @@ def discover_modules(repo: str) -> set[str]:
         if not os.path.isdir(path):
             continue
         children = [
-            sub for sub in sorted(os.listdir(path))
+            sub
+            for sub in sorted(os.listdir(path))
             if not sub.startswith(".")
-            and os.path.isfile(os.path.join(path, sub, "pom.xml"))
+            and os.path.isfile(os.path.join(path, sub, "build.gradle.kts"))
         ]
         if children:
             found.update(f"{entry}/{sub}" for sub in children)
-        elif os.path.isfile(os.path.join(path, "pom.xml")):
+        elif os.path.isfile(os.path.join(path, "build.gradle.kts")):
             found.add(entry)
     return found
 
 
-def validate_catalog(repo: str) -> None:
-    """启动自检：模块清单三处（MODULES / ORDER / SHARED）一致，且与磁盘一致。
+def parse_settings_modules(repo: str) -> set[str]:
+    """Parse included subprojects from root settings.gradle.kts."""
+    settings_path = os.path.join(repo, "settings.gradle.kts")
+    with open(settings_path, encoding="utf-8") as handle:
+        text = handle.read()
+    match = re.search(r"\binclude\s*\((.*?)\)", text, re.DOTALL)
+    if not match:
+        raise ValueError("settings.gradle.kts missing include(...) block")
+    body = _LINE_COMMENT_RE.sub("", match.group(1))
+    return {entry.replace(":", "/") for entry in _INCLUDE_ENTRY_RE.findall(body)}
 
-    任何不一致都立即报错退出（CI 红灯），绝不静默剔除或修正——
-    否则新模块会被 ORDER 过滤悄悄丢掉，不构建不测试无告警。
-    """
+
+def validate_catalog(repo: str) -> None:
+    """Hard-fail if ORDER/MODULES drifts from disk or settings.gradle.kts."""
     problems: list[str] = []
 
-    only_in_modules = sorted(set(MODULES) - set(ORDER))
-    only_in_order = sorted(set(ORDER) - set(MODULES))
-    if only_in_modules:
-        problems.append(
-            f"模块在 MODULES 但不在 ORDER（输出时会被静默剔除）: {only_in_modules}"
-        )
-    if only_in_order:
-        problems.append(f"模块在 ORDER 但不在 MODULES: {only_in_order}")
     duplicated = sorted({m for m in ORDER if ORDER.count(m) > 1})
     if duplicated:
         problems.append(f"ORDER 存在重复项: {duplicated}")
-    unknown_shared = [m for m in SHARED if m not in MODULES]
-    if unknown_shared:
-        problems.append(f"SHARED 引用了未知模块: {unknown_shared}")
+
+    if set(ORDER) != MODULES:
+        problems.append(f"ORDER 与 MODULES 不一致: {sorted(set(ORDER) ^ MODULES)}")
+
+    unknown_release = sorted(set(MODULE_TO_RELEASE_SERVICE) - MODULES)
+    if unknown_release:
+        problems.append(f"MODULE_TO_RELEASE_SERVICE 引用了未知模块: {unknown_release}")
 
     discovered = discover_modules(repo)
-    missing = sorted(set(MODULES) - discovered)
-    extra = sorted(discovered - set(MODULES))
-    if missing:
-        problems.append(
-            f"MODULES 中的模块在磁盘上已不存在（请同步删除清单项）: {missing}"
-        )
-    if extra:
-        problems.append(
-            f"磁盘上发现新模块目录（请加入 MODULES 与 ORDER）: {extra}"
-        )
+    missing_disk = sorted(MODULES - discovered)
+    extra_disk = sorted(discovered - MODULES)
+    if missing_disk:
+        problems.append(f"MODULES 中的模块在磁盘上不存在: {missing_disk}")
+    if extra_disk:
+        problems.append(f"磁盘上发现未登记的 Gradle 模块: {extra_disk}")
+
+    try:
+        included = parse_settings_modules(repo)
+    except (OSError, ValueError) as exc:
+        problems.append(f"无法解析 settings.gradle.kts: {exc}")
+    else:
+        missing_settings = sorted(MODULES - included)
+        extra_settings = sorted(included - MODULES)
+        if missing_settings:
+            problems.append(f"MODULES 未出现在 settings.gradle.kts include: {missing_settings}")
+        if extra_settings:
+            problems.append(f"settings.gradle.kts 包含未登记模块: {extra_settings}")
 
     if problems:
         for p in problems:
             print(f"ERROR: {p}", file=sys.stderr)
-        raise SystemExit(
-            "模块清单校验失败：MODULES/ORDER/SHARED 与磁盘模块不一致，"
-            "请同步修正（见上方每条错误）。"
-        )
+        raise SystemExit("模块清单校验失败：请同步修正 affected-modules.py / settings.gradle.kts。")
 
 
 def parse_depends_on(repo: str) -> dict[str, set[str]]:
-    """解析每个模块的 pom.xml，得到 module path -> 依赖的兄弟模块 artifactId 集合。
-
-    覆盖 <dependencies>、<dependencyManagement> 中的 BOM import 以及 <parent>，
-    只认 groupId 为 OWN_GROUP_ID 的依赖。解析失败时抛异常，由调用方回退全量。
-    """
-    art_to_path = {art: path for path, art in MODULES.items()}
+    """Parse module path -> set of sibling module paths via project(':...') calls."""
     deps: dict[str, set[str]] = {}
-    for path, own_art in MODULES.items():
-        pom = os.path.join(repo, path, "pom.xml")
-        root = ET.parse(pom).getroot()
-        found: set[str] = set()
-
-        def local(tag: str) -> str:
-            return tag.rsplit("}", 1)[-1]
-
-        def child_text(elem: ET.Element, name: str) -> str | None:
-            for child in elem:
-                if local(child.tag) == name:
-                    return (child.text or "").strip()
-            return None
-
-        for top in root:
-            tag = local(top.tag)
-            if tag == "parent":
-                art = child_text(top, "artifactId")
-                if art in art_to_path:
-                    found.add(art)
-                continue
-            if tag == "dependencyManagement":
-                # 只有 scope=import 的 BOM import 算依赖；
-                # dependencyManagement 里普通管理的依赖不参与本模块解析。
-                for mgmt in top:
-                    if local(mgmt.tag) != "dependencies":
-                        continue
-                    for elem in mgmt:
-                        if local(elem.tag) != "dependency":
-                            continue
-                        if child_text(elem, "scope") == "import" \
-                                and child_text(elem, "groupId") == OWN_GROUP_ID:
-                            art = child_text(elem, "artifactId")
-                            if art in art_to_path:
-                                found.add(art)
-                continue
-            if tag != "dependencies":
-                continue
-            for elem in top:
-                if local(elem.tag) == "dependency" \
-                        and child_text(elem, "groupId") == OWN_GROUP_ID:
-                    art = child_text(elem, "artifactId")
-                    if art in art_to_path:
-                        found.add(art)
-        deps[path] = found - {own_art}
+    for path in MODULES:
+        build_file = os.path.join(repo, path, "build.gradle.kts")
+        with open(build_file, encoding="utf-8") as handle:
+            raw = handle.read()
+        content = _LINE_COMMENT_RE.sub("", raw)
+        found = set()
+        for coord in _PROJECT_DEP_RE.findall(content):
+            dep_path = coord.replace(":", "/")
+            if dep_path in MODULES and dep_path != path:
+                found.add(dep_path)
+        deps[path] = found
     return deps
 
 
 def reverse_deps(depends_on: dict[str, set[str]]) -> dict[str, set[str]]:
-    """artifactId -> set of module paths that depend on it (directly)."""
-    rev = {art: set() for art in MODULES.values()}
+    rev = {m: set() for m in MODULES}
     for path, deps in depends_on.items():
-        for art in deps:
-            rev[art].add(path)
+        for dep in deps:
+            rev[dep].add(path)
     return rev
 
 
@@ -298,9 +222,10 @@ def affected_from_changed(
             continue
         if IGNORE_RE.search(path):
             continue
+        if path in EXPLICIT_FILE_ALIASES:
+            directly.add(EXPLICIT_FILE_ALIASES[path])
+            continue
         if path.startswith(MIGRATION_PREFIX):
-            # db/migration/<module>/V*.sql 精确映射到对应模块；
-            # 若落在未知子目录或根目录脚本，则保守回退全量。
             rest = path[len(MIGRATION_PREFIX):]
             parts = rest.split("/", 1)
             if len(parts) == 2:
@@ -314,12 +239,9 @@ def affected_from_changed(
         if module:
             directly.add(module)
             continue
-        # Not inside any module and not ignored: play safe, full backend.
         force_full = True
 
     if force_full:
-        # Something outside any module changed (CI config, mvnw, scripts...):
-        # run the full matrix, frontend included, to stay safe.
         return set(MODULES), True, True
 
     rev = reverse_deps(depends_on)
@@ -327,21 +249,41 @@ def affected_from_changed(
     queue = deque(directly)
     while queue:
         mod = queue.popleft()
-        for depender in rev[MODULES[mod]]:
+        for depender in rev[mod]:
             if depender not in affected:
                 affected.add(depender)
                 queue.append(depender)
 
-    # waves-bom affects everything that resolves it (i.e. all modules).
-    if "waves-bom" in affected:
-        return set(MODULES), True, frontend
     return affected, False, frontend
+
+
+def release_targets_from_affected(
+    affected: set[str], full: bool, frontend: bool
+) -> tuple[list[str], list[str], bool, list[str]]:
+    """Map affected Gradle modules to publishable container services."""
+    if full:
+        native = list(RELEASE_NATIVE_SERVICES)
+        jvm = list(RELEASE_JVM_SERVICES)
+        fe = True
+    else:
+        hit_services = {
+            MODULE_TO_RELEASE_SERVICE[m]
+            for m in affected
+            if m in MODULE_TO_RELEASE_SERVICE
+        }
+        native = [s for s in RELEASE_NATIVE_SERVICES if s in hit_services]
+        jvm = [s for s in RELEASE_JVM_SERVICES if s in hit_services]
+        fe = frontend
+    all_release = native + jvm + (["waves-frontend"] if fe else [])
+    return native, jvm, fe, all_release
 
 
 def diff_names(repo: str, base: str, head: str) -> set[str]:
     out = subprocess.run(
         ["git", "-C", repo, "diff", "--name-only", f"{base}...{head}"],
-        check=True, capture_output=True, text=True,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
     return {line.strip() for line in out.splitlines() if line.strip()}
 
@@ -351,8 +293,6 @@ def main() -> int:
     base = sys.argv[2] if len(sys.argv) > 2 else None
     head = sys.argv[3] if len(sys.argv) > 3 else "HEAD"
 
-    # 启动自检优先于一切路径（含回退全量路径）：清单漂移必须让 CI 失败，
-    # 而不是带着一份残缺清单"保守"地跑。
     validate_catalog(repo)
 
     if not base:
@@ -361,17 +301,20 @@ def main() -> int:
         try:
             changed = diff_names(repo, base, head)
             depends_on = parse_depends_on(repo)
-        except (subprocess.CalledProcessError, ET.ParseError, OSError):
-            # Unresolvable base / pom 解析失败（如首推新分支）：回退全量。
+        except (subprocess.CalledProcessError, OSError):
             affected, full, frontend = set(MODULES), True, True
         else:
             affected, full, frontend = affected_from_changed(changed, depends_on)
 
     ordered = [m for m in ORDER if m in affected]
+    rel_native, rel_jvm, rel_fe, rel_all = release_targets_from_affected(affected, full, frontend)
     print(f"affected={','.join(ordered)}")
     print(f"all_backend={'true' if full else 'false'}")
     print(f"frontend={'true' if frontend else 'false'}")
-    print(f"shared_modules={','.join(SHARED)}")
+    print(f"release_native={','.join(rel_native)}")
+    print(f"release_jvm={','.join(rel_jvm)}")
+    print(f"release_frontend={'true' if rel_fe else 'false'}")
+    print(f"release_services={','.join(rel_all)}")
     return 0
 
 

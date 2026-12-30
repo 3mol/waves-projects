@@ -9,7 +9,7 @@ import java.util.concurrent.locks.ReentrantLock
  * in-memory profile 下以进程内锁串行化同一出库单的并发确认，防「双过状态检查 → 双扣」；
  * db profile 由 OutboundOrder 的 @Version 乐观锁承接（9001 可重试）。
  */
-@Component
+@Component("inventoryAggregateLockRegistry")
 class AggregateLockRegistry {
 
     private val locks = ConcurrentHashMap<String, ReentrantLock>()

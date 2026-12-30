@@ -2,42 +2,24 @@ import { z } from "zod"
 
 export const DLT_OPS_SERVICES = [
   {
-    code: "waves-order",
-    label: "订单服务",
-    topics: ["PlatformOrderReceived", "GoodsListingChanged"],
+    code: "waves-trade",
+    label: "交易服务",
+    topics: [
+      "PlatformProductSynced",
+      "GoodsPublishCompleted",
+      "PlatformOrderReceived",
+      "GoodsListingChanged",
+    ],
   },
   {
-    code: "waves-goods",
-    label: "商品服务",
-    topics: ["PlatformProductSynced", "GoodsPublishCompleted"],
-  },
-  {
-    code: "waves-inventory",
-    label: "库存服务",
+    code: "waves-supply-chain",
+    label: "供应链服务",
     topics: [
       "ShipmentCompleted",
       "InventoryAvailableChanged",
       "GoodsListingChanged",
       "TransferCompleted",
       "PurchaseCostAdjusted",
-    ],
-  },
-  {
-    code: "waves-settlement",
-    label: "结算服务",
-    topics: [
-      "PurchaseInboundSettlementRequested",
-      "PurchaseReturnSettlementRequested",
-      "ShipmentFreightSettlementRequested",
-      "SalesOrderReceivableRequested",
-      "SettlementAdjustmentRequested",
-    ],
-  },
-  {
-    code: "waves-transfer",
-    label: "调拨服务",
-    topics: [
-      "ShipmentCompleted",
       "TransferOrderConfirmed",
       "TransferFulfillmentCreated",
       "TransferFulfillmentMemberAdded",
@@ -47,11 +29,16 @@ export const DLT_OPS_SERVICES = [
       "TransferFulfillmentDelivered",
       "TransferFulfillmentCancelled",
       "TransferOrderCancelled",
+      "PurchaseInboundSettlementRequested",
+      "PurchaseReturnSettlementRequested",
+      "ShipmentFreightSettlementRequested",
+      "SalesOrderReceivableRequested",
+      "SettlementAdjustmentRequested",
     ],
   },
   {
-    code: "waves-order-sync",
-    label: "订单同步服务",
+    code: "waves-connector",
+    label: "平台连接器",
     topics: [
       "SellableInventoryReportRequested",
       "SalesPackageHandedOver",
@@ -86,23 +73,11 @@ export const OUTBOX_OPS_SERVICES = [
     topics: ["ShopSecretConfigChanged"],
   },
   {
-    code: "waves-goods",
-    label: "商品服务",
-    topics: ["GoodsListingChanged", "GoodsPublishRequested"],
-  },
-  {
-    code: "waves-inventory",
-    label: "库存服务",
+    code: "waves-trade",
+    label: "交易服务",
     topics: [
-      "InventoryAvailableChanged",
-      "SellableInventoryReportRequested",
-      "InventoryCostChanged",
-    ],
-  },
-  {
-    code: "waves-order",
-    label: "订单服务",
-    topics: [
+      "GoodsListingChanged",
+      "GoodsPublishRequested",
       "SalesOrderReceivableRequested",
       "SalesOrderSkuMissing",
       "SalesPackageHandedOver",
@@ -110,29 +85,18 @@ export const OUTBOX_OPS_SERVICES = [
     ],
   },
   {
-    code: "waves-order-sync",
-    label: "订单同步服务",
-    topics: ["PlatformOrderReceived", "PlatformProductSynced", "GoodsPublishCompleted"],
-  },
-  {
-    code: "waves-purchase",
-    label: "采购服务",
+    code: "waves-supply-chain",
+    label: "供应链服务",
     topics: [
+      "InventoryAvailableChanged",
+      "SellableInventoryReportRequested",
+      "InventoryCostChanged",
       "PurchaseInboundSettlementRequested",
       "PurchaseReturnSettlementRequested",
       "PurchaseCostAdjusted",
       "SettlementAdjustmentRequested",
-    ],
-  },
-  {
-    code: "waves-logistics",
-    label: "物流服务",
-    topics: ["ShipmentCompleted", "ShipmentFreightSettlementRequested"],
-  },
-  {
-    code: "waves-transfer",
-    label: "调拨服务",
-    topics: [
+      "ShipmentCompleted",
+      "ShipmentFreightSettlementRequested",
       "TransferOrderConfirmed",
       "TransferFulfillmentCreated",
       "TransferFulfillmentMemberAdded",
@@ -145,6 +109,11 @@ export const OUTBOX_OPS_SERVICES = [
       "TransferCompleted",
       "TransferPlanCancelled",
     ],
+  },
+  {
+    code: "waves-connector",
+    label: "平台连接器",
+    topics: ["PlatformOrderReceived", "PlatformProductSynced", "GoodsPublishCompleted"],
   },
 ] as const
 

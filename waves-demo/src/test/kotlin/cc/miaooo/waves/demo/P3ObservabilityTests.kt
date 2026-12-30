@@ -116,8 +116,8 @@ class P3ObservabilityTests {
         assertThat(auditViolation.details["skuCode"]).isEqualTo("DEMO-SKU-01")
         Mockito.verify(http, Mockito.never())
             .getJson(eqStr("checker"), eqStr("admin"), eqStr("r1"), eqStr("/api/inventory/cost/audits/verify-chain"))
-        assertThat(checker.latestOpsHealth.dltOpenCount).isEqualTo(14L)
-        assertThat(checker.latestOpsHealth.outboxDeadCount).isEqualTo(16L)
+        assertThat(checker.latestOpsHealth.dltOpenCount).isEqualTo(8L)
+        assertThat(checker.latestOpsHealth.outboxDeadCount).isEqualTo(8L)
         Mockito.verify(http).getJson(
             eqStr("checker"),
             eqStr("admin"),

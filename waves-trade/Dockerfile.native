@@ -1,0 +1,70 @@
+# waves-trade 二合一模块化单体 GraalVM Native Image 镜像（Gradle 9.6.1）。
+# 构建上下文必须是 repo 根：
+#   docker build -t waves-trade:native -f waves-trade/Dockerfile.native .
+
+# ---------- Build stage ----------
+FROM ghcr.io/graalvm/native-image-community:25 AS build
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8
+WORKDIR /src
+
+ARG WAVES_MAVEN_MIRROR=""
+ENV WAVES_MAVEN_MIRROR=${WAVES_MAVEN_MIRROR}
+ARG NATIVE_AOT_PROFILES=db
+ARG NATIVE_QUICK_BUILD=false
+ARG NATIVE_PARALLELISM=""
+ARG NATIVE_MAX_HEAP=""
+
+COPY gradlew gradlew.bat gradle.properties settings.gradle.kts build.gradle.kts ./
+COPY gradle gradle
+COPY waves-common/build.gradle.kts waves-common/build.gradle.kts
+COPY waves-logging-starter/build.gradle.kts waves-logging-starter/build.gradle.kts
+COPY waves-eventing/build.gradle.kts waves-eventing/build.gradle.kts
+COPY clients/base-client/build.gradle.kts clients/base-client/build.gradle.kts
+COPY clients/goods-client/build.gradle.kts clients/goods-client/build.gradle.kts
+COPY clients/inventory-client/build.gradle.kts clients/inventory-client/build.gradle.kts
+COPY clients/logistics-client/build.gradle.kts clients/logistics-client/build.gradle.kts
+COPY clients/settlement-client/build.gradle.kts clients/settlement-client/build.gradle.kts
+COPY waves-goods/build.gradle.kts waves-goods/build.gradle.kts
+COPY waves-order/build.gradle.kts waves-order/build.gradle.kts
+COPY waves-trade/build.gradle.kts waves-trade/build.gradle.kts
+RUN chmod +x gradlew && \
+    sed -n '/include(/,/)/p' settings.gradle.kts | grep -oE '":[^"]+"' | tr -d '"' | sed 's/^://' | tr ':' '/' | xargs mkdir -p && \
+    ./gradlew --no-daemon -Pnative :waves-trade:dependencies --configuration compileClasspath >/dev/null && \
+    ./gradlew --no-daemon -Pnative :waves-trade:dependencies --configuration runtimeClasspath >/dev/null
+
+COPY waves-common waves-common
+COPY waves-logging-starter waves-logging-starter
+COPY waves-eventing waves-eventing
+COPY clients clients
+COPY waves-goods waves-goods
+COPY waves-order waves-order
+COPY waves-trade waves-trade
+
+RUN EXTRA_ARGS=""; \
+    if [ -n "${NATIVE_PARALLELISM}" ]; then EXTRA_ARGS="${EXTRA_ARGS} -PnativeParallelism=${NATIVE_PARALLELISM}"; fi; \
+    if [ -n "${NATIVE_MAX_HEAP}" ]; then EXTRA_ARGS="${EXTRA_ARGS} -PnativeMaxHeap=${NATIVE_MAX_HEAP}"; fi; \
+    ./gradlew --no-daemon :waves-trade:nativeCompile \
+      -Pnative \
+      -PnativeAotProfiles=${NATIVE_AOT_PROFILES} \
+      -PnativeQuickBuild=${NATIVE_QUICK_BUILD} \
+      ${EXTRA_ARGS}
+
+# ---------- Runtime stage ----------
+# 与 ghcr.io/graalvm/native-image-community:25（Oracle Linux 9）保持 glibc 一致
+FROM oraclelinux:9-slim
+WORKDIR /app
+
+RUN ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
+    echo "Asia/Shanghai" > /etc/timezone
+
+COPY --from=build /src/waves-trade/build/native/nativeCompile/waves-trade /app/waves-trade
+COPY --from=build /src/waves-trade/build/native/nativeCompile/*.so /app/
+
+COPY db/migration/waves-goods /app/db/migration/waves-goods
+COPY db/migration/waves-order /app/db/migration/waves-order
+
+ENV TZ=Asia/Shanghai \
+    SPRING_PROFILES_ACTIVE=db \
+    NATIVE_OPTS="-Xmx128m"
+EXPOSE 8080
+ENTRYPOINT ["sh", "-c", "exec /app/waves-trade $NATIVE_OPTS"]

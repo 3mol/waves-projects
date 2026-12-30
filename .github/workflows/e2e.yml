@@ -34,8 +34,8 @@ jobs:
     timeout-minutes: 45
     env:
       COMPOSE_FILES: "-f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml"
-      E2E_SERVICES: "kafka waves-postgres waves-redis waves-auth waves-base waves-goods waves-inventory waves-logistics waves-transfer waves-order waves-settlement waves-purchase waves-order-sync waves-stats waves-task waves-gateway"
-      RESTART_SERVICES: "waves-auth waves-goods waves-inventory waves-order waves-gateway"
+      E2E_SERVICES: "kafka waves-postgres waves-redis waves-auth waves-base waves-trade waves-supply-chain waves-connector waves-stats waves-task waves-gateway"
+      RESTART_SERVICES: "waves-auth waves-trade waves-supply-chain waves-gateway"
       SMOKE_SEED_CODE: "ci-${{ github.run_id }}-${{ github.run_attempt }}"
 
     steps:
@@ -46,17 +46,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
 
-      - name: Ensure fallback deploy/docker/maven-settings.xml
-        run: |
-          set -euo pipefail
-          mkdir -p deploy/docker
-          if [ ! -f deploy/docker/maven-settings.xml ]; then
-            echo '<settings/>' > deploy/docker/maven-settings.xml
-          fi
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-      - name: Build waves-base and backend service images
+      - name: Build backend service images
         run: ./scripts/docker-build.sh --backend
 
       - name: Start E2E compose stack and wait for healthy
@@ -65,37 +59,29 @@ jobs:
           docker compose $COMPOSE_FILES up -d --wait --wait-timeout 360 $E2E_SERVICES
           docker compose $COMPOSE_FILES ps
 
-      - name: Pre-install waves-bom and waves-common
-        run: |
-          set -euo pipefail
-          ./mvnw -B -ntp -f waves-bom/pom.xml install -DskipTests
-          ./mvnw -B -ntp -f waves-common/pom.xml install -DskipTests
-
       - name: Run smoke suite (gateway routing + happy path)
         run: |
           set -euo pipefail
-          rm -rf waves-test/target/surefire-reports
+          rm -rf waves-test/build/test-results/test
           rc=0
-          ./mvnw -B -ntp -f waves-test/pom.xml test \
-            -DexcludedGroups= \
-            -Dgroups=smoke || rc=$?
-          mkdir -p e2e-artifacts/surefire/01-smoke
-          cp -r waves-test/target/surefire-reports/. e2e-artifacts/surefire/01-smoke/ 2>/dev/null || true
+          ./gradlew --no-daemon :waves-test:test -PtestTags=smoke || rc=$?
+          mkdir -p e2e-artifacts/junit/01-smoke
+          cp -r waves-test/build/test-results/test/. e2e-artifacts/junit/01-smoke/ 2>/dev/null || true
           exit "$rc"
 
-      - name: Run db-smoke phase 1 (Flyway 9 DBs + persistence seed)
+      - name: Run db-smoke phase 1 (Flyway 7 DBs + persistence seed)
         run: |
           set -euo pipefail
-          rm -rf waves-test/target/surefire-reports
+          rm -rf waves-test/build/test-results/test
           rc=0
-          ./mvnw -B -ntp -f waves-test/pom.xml test \
-            -DexcludedGroups= \
-            -Dgroups=db-smoke \
-            -Dtest=DatabaseFlywaySmokeTest,PersistenceVerifySmokeTest \
+          ./gradlew --no-daemon :waves-test:test \
+            -PtestTags=db-smoke \
+            --tests '*DatabaseFlywaySmokeTest' \
+            --tests '*PersistenceVerifySmokeTest' \
             -Dsmoke.phase=seed \
             -Dsmoke.seed.code="$SMOKE_SEED_CODE" || rc=$?
-          mkdir -p e2e-artifacts/surefire/02-db-smoke-seed
-          cp -r waves-test/target/surefire-reports/. e2e-artifacts/surefire/02-db-smoke-seed/ 2>/dev/null || true
+          mkdir -p e2e-artifacts/junit/02-db-smoke-seed
+          cp -r waves-test/build/test-results/test/. e2e-artifacts/junit/02-db-smoke-seed/ 2>/dev/null || true
           exit "$rc"
 
       - name: Restart core persistence services and wait for healthy
@@ -145,50 +131,48 @@ jobs:
       - name: Run db-smoke phase 2 (post-restart verify + Kafka DLT cleanliness)
         run: |
           set -euo pipefail
-          rm -rf waves-test/target/surefire-reports
+          rm -rf waves-test/build/test-results/test
           rc=0
-          ./mvnw -B -ntp -f waves-test/pom.xml test \
-            -DexcludedGroups= \
-            -Dgroups=db-smoke \
-            -Dtest=PersistenceVerifySmokeTest,KafkaDltSmokeTest \
+          ./gradlew --no-daemon :waves-test:test \
+            -PtestTags=db-smoke \
+            --tests '*PersistenceVerifySmokeTest' \
+            --tests '*KafkaDltSmokeTest' \
             -Dsmoke.phase=verify \
             -Dsmoke.seed.code="$SMOKE_SEED_CODE" || rc=$?
-          mkdir -p e2e-artifacts/surefire/03-db-smoke-verify
-          cp -r waves-test/target/surefire-reports/. e2e-artifacts/surefire/03-db-smoke-verify/ 2>/dev/null || true
+          mkdir -p e2e-artifacts/junit/03-db-smoke-verify
+          cp -r waves-test/build/test-results/test/. e2e-artifacts/junit/03-db-smoke-verify/ 2>/dev/null || true
           exit "$rc"
 
-      - name: Run full integration E2E suite (10 suites)
+      - name: Run full integration E2E suite
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.suite == 'all' }}
         env:
           USE_GATEWAY: ${{ inputs.use_gateway }}
         run: |
           set -euo pipefail
-          rm -rf waves-test/target/surefire-reports
+          rm -rf waves-test/build/test-results/test
           extra_args=()
           if [ "${USE_GATEWAY:-false}" = "true" ]; then
             extra_args+=("-Duse.gateway=true")
           fi
           rc=0
-          ./mvnw -B -ntp -f waves-test/pom.xml test \
-            -DexcludedGroups= \
-            -Dgroups=integration \
+          ./gradlew --no-daemon :waves-test:test \
+            -PtestTags=integration \
             "${extra_args[@]}" || rc=$?
-          mkdir -p e2e-artifacts/surefire/04-integration
-          cp -r waves-test/target/surefire-reports/. e2e-artifacts/surefire/04-integration/ 2>/dev/null || true
+          mkdir -p e2e-artifacts/junit/04-integration
+          cp -r waves-test/build/test-results/test/. e2e-artifacts/junit/04-integration/ 2>/dev/null || true
           exit "$rc"
 
       - name: Check Kafka DLT cleanliness after integration suite
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.suite == 'all' }}
         run: |
           set -euo pipefail
-          rm -rf waves-test/target/surefire-reports
+          rm -rf waves-test/build/test-results/test
           rc=0
-          ./mvnw -B -ntp -f waves-test/pom.xml test \
-            -DexcludedGroups= \
-            -Dgroups=db-smoke \
-            -Dtest=KafkaDltSmokeTest || rc=$?
-          mkdir -p e2e-artifacts/surefire/05-dlt-post-integration
-          cp -r waves-test/target/surefire-reports/. e2e-artifacts/surefire/05-dlt-post-integration/ 2>/dev/null || true
+          ./gradlew --no-daemon :waves-test:test \
+            -PtestTags=db-smoke \
+            --tests '*KafkaDltSmokeTest' || rc=$?
+          mkdir -p e2e-artifacts/junit/05-dlt-post-integration
+          cp -r waves-test/build/test-results/test/. e2e-artifacts/junit/05-dlt-post-integration/ 2>/dev/null || true
           exit "$rc"
 
       - name: Collect container logs
@@ -200,12 +184,12 @@ jobs:
             docker compose $COMPOSE_FILES logs --no-color --timestamps "$svc" > "e2e-artifacts/logs/${svc}.log" 2>&1 || true
           done
 
-      - name: Upload Surefire reports
+      - name: Upload JUnit reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-surefire-reports
-          path: e2e-artifacts/surefire/**
+          name: e2e-junit-reports
+          path: e2e-artifacts/junit/**
           if-no-files-found: warn
           retention-days: 14
 

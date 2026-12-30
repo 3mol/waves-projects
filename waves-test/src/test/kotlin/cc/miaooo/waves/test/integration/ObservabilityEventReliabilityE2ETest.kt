@@ -50,30 +50,27 @@ class ObservabilityEventReliabilityE2ETest {
 
     @Test
     fun `event ops outbox and dlt endpoints enforce ADMIN-only RBAC across gateway`() {
-        assertThat(anonGateway.raw(HttpMethod.GET, "/api/ops/waves-order/outbox").statusCode)
+        assertThat(anonGateway.raw(HttpMethod.GET, "/api/ops/waves-trade/outbox").statusCode)
             .isEqualTo(401)
 
         val operatorToken = TestAuth.loginBearer("operator", "Operator@123456", gatewayUrl)
         val operatorGateway = TestClient.withBearer(gatewayUrl, operatorToken)
-        assertThat(operatorGateway.raw(HttpMethod.GET, "/api/ops/waves-order/outbox").statusCode)
+        assertThat(operatorGateway.raw(HttpMethod.GET, "/api/ops/waves-trade/outbox").statusCode)
             .isEqualTo(403)
-        assertThat(operatorGateway.raw(HttpMethod.GET, "/api/ops/waves-inventory/dlt").statusCode)
+        assertThat(operatorGateway.raw(HttpMethod.GET, "/api/ops/waves-supply-chain/dlt").statusCode)
             .isEqualTo(403)
         assertThat(operatorGateway.raw(HttpMethod.GET, "/api/ops/waves-stats/dlt").statusCode)
             .isEqualTo(403)
 
         val opsReadPaths = listOf(
-            "/api/ops/waves-goods/outbox?page=0&size=5",
-            "/api/ops/waves-inventory/outbox?page=0&size=5",
-            "/api/ops/waves-inventory/dlt?page=0&size=5",
-            "/api/ops/waves-order/outbox?page=0&size=5",
-            "/api/ops/waves-order/dlt?page=0&size=5",
-            "/api/ops/waves-order-sync/dlt?page=0&size=5",
-            "/api/ops/waves-settlement/dlt?page=0&size=5",
+            "/api/ops/waves-base/outbox?page=0&size=5",
+            "/api/ops/waves-trade/outbox?page=0&size=5",
+            "/api/ops/waves-trade/dlt?page=0&size=5",
+            "/api/ops/waves-supply-chain/outbox?page=0&size=5",
+            "/api/ops/waves-supply-chain/dlt?page=0&size=5",
+            "/api/ops/waves-connector/outbox?page=0&size=5",
+            "/api/ops/waves-connector/dlt?page=0&size=5",
             "/api/ops/waves-stats/dlt?page=0&size=5",
-            "/api/ops/waves-transfer/outbox?page=0&size=5",
-            "/api/ops/waves-purchase/outbox?page=0&size=5",
-            "/api/ops/waves-logistics/outbox?page=0&size=5",
         )
         for (path in opsReadPaths) {
             val page = adminGateway.getPage<Map<String, Any>>(path)

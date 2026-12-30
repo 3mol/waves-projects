@@ -119,6 +119,10 @@ class DltArchiveAutoConfiguration {
                 store = dltArchiveStore,
                 serviceConsumerGroup = serviceGroup,
                 objectMapper = objectMapperProvider.getIfAvailable { JacksonUtils.enhancedObjectMapper() },
+                allowedConsumerGroups = properties.allowedConsumerGroups
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .toSet(),
             )
         }
 

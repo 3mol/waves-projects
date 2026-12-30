@@ -39,17 +39,12 @@ class ServiceUrlsTest {
         ) {
             val urls = mapOf(
                 "gateway" to ServiceUrls.GATEWAY,
-                "goods" to ServiceUrls.GOODS,
-                "inventory" to ServiceUrls.INVENTORY,
-                "purchase" to ServiceUrls.PURCHASE,
-                "order" to ServiceUrls.ORDER,
-                "logistics" to ServiceUrls.LOGISTICS,
-                "settlement" to ServiceUrls.SETTLEMENT,
-                "transfer" to ServiceUrls.TRANSFER,
+                "trade" to ServiceUrls.TRADE,
+                "supply-chain" to ServiceUrls.SUPPLY_CHAIN,
+                "connector" to ServiceUrls.CONNECTOR,
                 "task" to ServiceUrls.TASK,
                 "auth" to ServiceUrls.AUTH,
                 "base" to ServiceUrls.BASE,
-                "order-sync" to ServiceUrls.ORDER_SYNC,
                 "stats" to ServiceUrls.STATS,
             )
             urls.forEach { (name, url) ->
@@ -59,6 +54,14 @@ class ServiceUrlsTest {
                 assertThat(port).overridingErrorMessage("$name port").isNotNull().isBetween(1, 65535)
             }
             assertThat(urls.values.toSet()).hasSize(urls.size)
+            assertThat(ServiceUrls.GOODS).isEqualTo(ServiceUrls.TRADE)
+            assertThat(ServiceUrls.ORDER).isEqualTo(ServiceUrls.TRADE)
+            assertThat(ServiceUrls.INVENTORY).isEqualTo(ServiceUrls.SUPPLY_CHAIN)
+            assertThat(ServiceUrls.PURCHASE).isEqualTo(ServiceUrls.SUPPLY_CHAIN)
+            assertThat(ServiceUrls.LOGISTICS).isEqualTo(ServiceUrls.SUPPLY_CHAIN)
+            assertThat(ServiceUrls.SETTLEMENT).isEqualTo(ServiceUrls.SUPPLY_CHAIN)
+            assertThat(ServiceUrls.TRANSFER).isEqualTo(ServiceUrls.SUPPLY_CHAIN)
+            assertThat(ServiceUrls.ORDER_SYNC).isEqualTo(ServiceUrls.CONNECTOR)
         }
     }
 
@@ -91,6 +94,9 @@ class ServiceUrlsTest {
         ) {
             assertThat(ServiceUrls.USE_GATEWAY).isTrue()
             assertThat(ServiceUrls.GATEWAY).isEqualTo("http://localhost:18080")
+            assertThat(ServiceUrls.TRADE).isEqualTo("http://localhost:18080")
+            assertThat(ServiceUrls.SUPPLY_CHAIN).isEqualTo("http://localhost:18080")
+            assertThat(ServiceUrls.CONNECTOR).isEqualTo("http://localhost:18080")
             assertThat(ServiceUrls.GOODS).isEqualTo("http://localhost:18080")
             assertThat(ServiceUrls.INVENTORY).isEqualTo("http://localhost:18080")
             assertThat(ServiceUrls.PURCHASE).isEqualTo("http://localhost:18080")

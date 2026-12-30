@@ -139,12 +139,12 @@ kubectl get events -n waves --sort-by=.lastTimestamp | tail -n 30
 
 ## 五、可选：覆写 Chart 配置（不改 Git）
 
-[helmrelease.yaml](./helmrelease.yaml) 已挂载可选 ConfigMap `waves-values-override`。例如开启 `waves-order-sync` Mock 拉单或切换外部数据库时，只需更新该 ConfigMap 并触发 `reconcile`：
+[helmrelease.yaml](./helmrelease.yaml) 已挂载可选 ConfigMap `waves-values-override`。例如开启 `waves-connector` Mock 拉单或切换外部数据库时，只需更新该 ConfigMap 并触发 `reconcile`：
 
 ```bash
 kubectl create configmap waves-values-override -n waves --from-literal=values.yaml='
 services:
-  waves-order-sync:
+  waves-connector:
     extraEnv:
       WAVES_SYNC_MOCK_ENABLED: "true"
 ' --dry-run=client -o yaml | kubectl apply -f -

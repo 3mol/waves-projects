@@ -91,7 +91,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "waves.componentLabels" (dict "root" . "name" "waves-frontend" "component" "frontend") | nindent 8 }}
+        {{- include "waves.podLabels" (dict "root" . "name" "waves-frontend" "component" "frontend" "imageTag" $fe.image.tag) | nindent 8 }}
       annotations:
         checksum/nginx-config: {{ printf "%s|%s|%v|%s|%s|%s|%s" ($fe.clientMaxBodySize | default "256m") .Values.storage.provider .Values.storage.s3.nginxProxy.enabled (.Values.storage.s3.nginxProxy.pathPrefix | default "/storage") (.Values.storage.s3.nginxProxy.upstreamUrl | default "") (.Values.storage.s3.endpoint | default "") (.Values.storage.s3.publicBucket | default "waves-public") | sha256sum }}
     spec:

@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 40
     env:
       COMPOSE_FILES: "-f deploy/docker-compose.yml -f deploy/docker-compose.demo.yml"
-      DEMO_SERVICES: "kafka waves-postgres waves-redis waves-auth waves-base waves-goods waves-inventory waves-logistics waves-transfer waves-order waves-settlement waves-purchase waves-order-sync waves-task waves-gateway waves-demo"
+      DEMO_SERVICES: "kafka waves-postgres waves-redis waves-auth waves-base waves-trade waves-supply-chain waves-connector waves-task waves-gateway waves-demo"
 
     steps:
       - uses: actions/checkout@v7
@@ -45,17 +45,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
 
-      - name: Ensure fallback deploy/docker/maven-settings.xml
-        run: |
-          set -euo pipefail
-          mkdir -p deploy/docker
-          if [ ! -f deploy/docker/maven-settings.xml ]; then
-            echo '<settings/>' > deploy/docker/maven-settings.xml
-          fi
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-      - name: Build waves-base and backend service images
+      - name: Build backend service images
         run: ./scripts/docker-build.sh --backend
 
       - name: Start demo compose stack and wait for healthy

@@ -44,6 +44,7 @@ import org.springframework.aot.hint.TypeReference
 import org.springframework.aot.hint.predicate.RuntimeHintsPredicates
 import java.lang.reflect.Executable
 import java.lang.reflect.Parameter
+import java.sql.Types
 
 class WavesCommonRuntimeHintsTest {
 
@@ -156,6 +157,11 @@ class WavesCommonRuntimeHintsTest {
 
         assertThat(
             RuntimeHintsPredicates.reflection().onType(TypeReference.of("com.zaxxer.hikari.HikariDataSource"))
+                .withMemberCategory(MemberCategory.DECLARED_FIELDS),
+        ).accepts(hints)
+
+        assertThat(
+            RuntimeHintsPredicates.reflection().onType(Types::class.java)
                 .withMemberCategory(MemberCategory.DECLARED_FIELDS),
         ).accepts(hints)
 

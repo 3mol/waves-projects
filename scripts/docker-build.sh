@@ -1,18 +1,12 @@
 #!/usr/bin/env bash
-# waves 智能构建脚本
-#
-# 特性：
-#   - 自动 build base 镜像（Docker 分层缓存命中 <1 秒，无脑跑）
-#   - TUI 多选要构建的服务（基于 fzf，支持模糊搜索 + Tab 多选）
-#   - 也可通过参数直接指定，跳过 TUI
+# waves 智能构建脚本（Gradle 9.6.1，已移除 Maven 基础镜像步骤）
 #
 # 用法：
-#   ./scripts/docker-build.sh                # TUI 选择服务
-#   ./scripts/docker-build.sh --all          # 全部 12 个服务
-#   ./scripts/docker-build.sh --backend      # 全部 11 个后端服务（不含前端）
-#   ./scripts/docker-build.sh --frontend     # 仅前端
-#   ./scripts/docker-build.sh waves-goods waves-order  # 指定服务
-#   ./scripts/docker-build.sh --no-base      # 跳过 base 构建（极端情况下节省那 1 秒）
+#   ./scripts/docker-build.sh                     # TUI 选择服务
+#   ./scripts/docker-build.sh --all               # 全部 10 个服务（9 后端 + 前端）
+#   ./scripts/docker-build.sh --backend           # 全部 9 个后端服务（含按需 waves-demo）
+#   ./scripts/docker-build.sh --frontend          # 仅前端
+#   ./scripts/docker-build.sh waves-trade waves-supply-chain  # 指定服务
 #   ./scripts/docker-build.sh --help
 
 set -euo pipefail
@@ -21,30 +15,27 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 BACKEND_SERVICES=(
-  waves-base waves-goods waves-order waves-settlement waves-purchase
-  waves-inventory waves-transfer waves-logistics
-  waves-stats waves-order-sync waves-task waves-auth waves-gateway waves-demo
+  waves-auth waves-base waves-trade waves-supply-chain
+  waves-connector waves-stats waves-task waves-gateway waves-demo
 )
 ALL_SERVICES=("${BACKEND_SERVICES[@]}" waves-frontend)
 
 # ---------- 参数解析 ----------
-build_base=true
 explicit_selection=false
 selected=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help)
-      sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
-    --no-base)    build_base=false ;;
+    --no-base)    ;; # 兼容旧参数：Gradle Dockerfile 无前置 base 镜像构建
     --all)        selected=("${ALL_SERVICES[@]}");    explicit_selection=true ;;
     --backend)    selected=("${BACKEND_SERVICES[@]}"); explicit_selection=true ;;
     --frontend)   selected=(waves-frontend);          explicit_selection=true ;;
     --*)          echo "未知选项: $1" >&2; exit 2 ;;
     *)
-      # 校验是已知服务
       if [[ " ${ALL_SERVICES[*]} " != *" $1 "* ]]; then
         echo "未知服务: $1" >&2
         echo "已知: ${ALL_SERVICES[*]}" >&2
@@ -61,7 +52,6 @@ done
 if ! $explicit_selection; then
   if command -v fzf >/dev/null 2>&1; then
     echo "用 fzf 选择要构建的服务（Tab 多选，Enter 确认，ESC 取消）："
-    # --no-sort 保持原顺序；-m 多选；header 提示
     mapfile -t selected < <(
       printf '%s\n' "${ALL_SERVICES[@]}" \
       | fzf -m \
@@ -77,7 +67,6 @@ if ! $explicit_selection; then
       exit 0
     fi
   else
-    # fallback：数字列表
     echo "fzf 不可用，使用数字列表选择。可选服务："
     for i in "${!ALL_SERVICES[@]}"; do
       printf "  [%2d] %s\n" "$((i+1))" "${ALL_SERVICES[$i]}"
@@ -88,7 +77,6 @@ if ! $explicit_selection; then
     if [[ "$choice" == "a" ]]; then
       selected=("${ALL_SERVICES[@]}")
     else
-      # 把逗号和空格都拆成数组
       IFS=', ' read -ra indices <<< "$choice"
       for idx in "${indices[@]}"; do
         [[ -z "$idx" ]] && continue
@@ -108,15 +96,6 @@ echo
 echo "▶ 选中构建 ${#selected[@]} 个服务: ${selected[*]}"
 echo
 
-# 1. base（缓存命中 <1s，跑一下让 Docker 自己判断要不要重 build）
-if $build_base; then
-  echo "▶ [1/2] base 镜像（依赖 Docker 自动缓存）"
-  docker build -f deploy/docker/Dockerfile.base -t waves-base:local .
-  echo
-fi
-
-# 2. 选中的服务（compose 自己也会用缓存）
-echo "▶ [2/2] 服务镜像"
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.demo.yml build "${selected[@]}"
 
 echo

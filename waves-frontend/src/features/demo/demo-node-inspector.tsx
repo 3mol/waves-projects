@@ -195,7 +195,7 @@ function MockSyncInspector({
                 订单入口
               </Badge>
             </div>
-            <div className="text-muted-foreground truncate font-mono text-xs">waves-order-sync</div>
+            <div className="text-muted-foreground truncate font-mono text-xs">waves-connector</div>
           </div>
         </div>
         <Badge variant={mockSync?.running ? "default" : "secondary"}>

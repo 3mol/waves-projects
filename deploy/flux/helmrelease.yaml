@@ -39,6 +39,6 @@ spec:
     #   imagePullSecrets:
     #     - name: ghcr-auth
     # services:
-    #   waves-order-sync:
+    #   waves-connector:
     #     extraEnv:
     #       WAVES_SYNC_MOCK_ENABLED: "true"

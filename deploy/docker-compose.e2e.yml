@@ -1,40 +1,27 @@
 # E2E / db-smoke 环境覆盖（配合 deploy/docker-compose.yml 使用）：
 #   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml up -d --wait \
 #     kafka waves-postgres waves-redis waves-auth waves-base \
-#     waves-goods waves-inventory waves-logistics waves-transfer \
-#     waves-order waves-settlement waves-purchase waves-order-sync \
+#     waves-trade waves-supply-chain waves-connector waves-stats \
 #     waves-task waves-gateway
 #
-# 1. 关闭 waves-order-sync 后台 5s 定时 Mock 拉单，避免在 E2E / db-smoke 期间
+# 1. 关闭 waves-connector 后台 5s 定时 Mock 拉单，避免在 E2E / db-smoke 期间
 #    产生无关销售订单干扰断言或在商品池未就绪时制造 DLT 死信。
 # 2. E2E 栈默认不启动 Tempo，关闭 OTLP 导出避免连接失败告警日志。
 
 services:
+  waves-auth:
+    environment:
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
   waves-base:
     environment:
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
-  waves-goods:
+  waves-trade:
     environment:
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
-  waves-inventory:
+  waves-supply-chain:
     environment:
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
-  waves-logistics:
-    environment:
-      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
-  waves-transfer:
-    environment:
-      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
-  waves-order:
-    environment:
-      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
-  waves-settlement:
-    environment:
-      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
-  waves-purchase:
-    environment:
-      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
-  waves-order-sync:
+  waves-connector:
     environment:
       WAVES_SYNC_MOCK_ENABLED: "false"
       WAVES_SYNC_INVENTORY_REPORT_MOCK_ENABLED: "true"
@@ -44,9 +31,6 @@ services:
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
       WAVES_STATS_CACHE_REALTIME_TTL_SECONDS: "2"
   waves-task:
-    environment:
-      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
-  waves-auth:
     environment:
       MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: "false"
   waves-gateway:

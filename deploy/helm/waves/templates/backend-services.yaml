@@ -62,11 +62,11 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "waves.componentLabels" (dict "root" $root "name" $name "component" "backend") | nindent 8 }}
+        {{- include "waves.podLabels" (dict "root" $root "name" $name "component" "backend" "imageTag" $svc.image.tag) | nindent 8 }}
       annotations:
-        checksum/common-config: {{ include (print $root.Template.BasePath "/configmap-common.yaml") $root | sha256sum }}
+        checksum/common-config: {{ include "waves.commonConfigData" $root | sha256sum }}
         {{- if not $root.Values.secrets.existingSecret }}
-        checksum/secret: {{ include (print $root.Template.BasePath "/secret.yaml") $root | sha256sum }}
+        checksum/secret: {{ include "waves.secretData" $root | sha256sum }}
         {{- end }}
         {{- if $root.Values.observability.prometheusAnnotations.enabled }}
         prometheus.io/scrape: "true"

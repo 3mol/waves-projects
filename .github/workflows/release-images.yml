@@ -7,259 +7,41 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Image tag to publish (e.g. v1.0.0-rc1)"
+        description: "Image tag to publish (e.g. v2.0.0-rc1)"
         required: false
         type: string
         default: "manual"
+      force_rebuild_all:
+        description: "Rebuild all 9 images ignoring previous release baseline"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   packages: write
 
 jobs:
-  native-base:
-    name: Build & cache waves-native-base
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Ensure fallback deploy/docker/maven-settings.xml
-        run: |
-          set -euo pipefail
-          mkdir -p deploy/docker
-          if [ ! -f deploy/docker/maven-settings.xml ]; then
-            echo '<settings/>' > deploy/docker/maven-settings.xml
-          fi
-
-      - name: Build and cache waves-native-base:local
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: deploy/docker/Dockerfile.native-base
-          tags: waves-native-base:local
-          push: false
-          load: false
-          cache-from: type=gha,scope=native-base
-          cache-to: type=gha,mode=max,scope=native-base
-
-  release-native:
-    name: Native (${{ matrix.service }})
-    needs: native-base
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        service:
-          - waves-auth
-          - waves-base
-          - waves-goods
-          - waves-inventory
-          - waves-logistics
-          - waves-order
-          - waves-order-sync
-          - waves-purchase
-          - waves-settlement
-          - waves-stats
-          - waves-transfer
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Resolve image tag and owner
-        id: meta
-        run: |
-          set -euo pipefail
-          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag || 'manual' }}"
-          else
-            TAG="${GITHUB_REF_NAME}"
-          fi
-          IS_STABLE=false
-          if echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            IS_STABLE=true
-          fi
-          echo "owner=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "is_stable=${IS_STABLE}" >> "$GITHUB_OUTPUT"
-
-      - name: Ensure fallback deploy/docker/maven-settings.xml
-        run: |
-          set -euo pipefail
-          mkdir -p deploy/docker
-          if [ ! -f deploy/docker/maven-settings.xml ]; then
-            echo '<settings/>' > deploy/docker/maven-settings.xml
-          fi
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Load cached waves-native-base:local
-        run: |
-          set -euo pipefail
-          docker buildx build \
-            --cache-from type=gha,scope=native-base \
-            --load \
-            -t waves-native-base:local \
-            -f deploy/docker/Dockerfile.native-base \
-            .
-
-      - name: Build and push ${{ matrix.service }} (Native)
-        env:
-          SERVICE: ${{ matrix.service }}
-          IMAGE: ghcr.io/${{ steps.meta.outputs.owner }}/${{ matrix.service }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          IS_STABLE: ${{ steps.meta.outputs.is_stable }}
-        run: |
-          set -euo pipefail
-          push_with_retry() {
-            local ref="$1"
-            local attempt
-            for attempt in 1 2 3 4; do
-              if docker push "$ref"; then
-                return 0
-              fi
-              if [ "$attempt" -lt 4 ]; then
-                echo "Push failed for ${ref} (attempt ${attempt}/4); retrying in $((attempt * 5))s..."
-                sleep $((attempt * 5))
-              fi
-            done
-            echo "Push failed for ${ref} after 4 attempts."
-            return 1
-          }
-          docker build \
-            --provenance=false \
-            -t "${IMAGE}:${TAG}" \
-            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-            --label "org.opencontainers.image.revision=${{ github.sha }}" \
-            -f "${SERVICE}/Dockerfile.native" \
-            .
-          push_with_retry "${IMAGE}:${TAG}"
-          if [ "$IS_STABLE" = "true" ]; then
-            docker tag "${IMAGE}:${TAG}" "${IMAGE}:latest"
-            push_with_retry "${IMAGE}:latest"
-          fi
-
-  release-jvm-and-frontend:
-    name: JVM (gateway, task) & Frontend
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Resolve image tag and owner
-        id: meta
-        run: |
-          set -euo pipefail
-          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag || 'manual' }}"
-          else
-            TAG="${GITHUB_REF_NAME}"
-          fi
-          IS_STABLE=false
-          if echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            IS_STABLE=true
-          fi
-          echo "owner=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "is_stable=${IS_STABLE}" >> "$GITHUB_OUTPUT"
-
-      - name: Ensure fallback deploy/docker/maven-settings.xml
-        run: |
-          set -euo pipefail
-          mkdir -p deploy/docker
-          if [ ! -f deploy/docker/maven-settings.xml ]; then
-            echo '<settings/>' > deploy/docker/maven-settings.xml
-          fi
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build waves-base:local
-        run: docker build -f deploy/docker/Dockerfile.base -t waves-base:local .
-
-      - name: Build and push waves-gateway, waves-task, waves-frontend
-        env:
-          OWNER: ${{ steps.meta.outputs.owner }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          IS_STABLE: ${{ steps.meta.outputs.is_stable }}
-        run: |
-          set -euo pipefail
-          push_with_retry() {
-            local ref="$1"
-            local attempt
-            for attempt in 1 2 3 4; do
-              if docker push "$ref"; then
-                return 0
-              fi
-              if [ "$attempt" -lt 4 ]; then
-                echo "Push failed for ${ref} (attempt ${attempt}/4); retrying in $((attempt * 5))s..."
-                sleep $((attempt * 5))
-              fi
-            done
-            echo "Push failed for ${ref} after 4 attempts."
-            return 1
-          }
-          push_image() {
-            local svc="$1"
-            local dockerfile="$2"
-            local context="$3"
-            local image="ghcr.io/${OWNER}/${svc}"
-            docker build \
-              --provenance=false \
-              -t "${image}:${TAG}" \
-              --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-              --label "org.opencontainers.image.revision=${{ github.sha }}" \
-              -f "${dockerfile}" \
-              "${context}"
-            push_with_retry "${image}:${TAG}"
-            if [ "$IS_STABLE" = "true" ]; then
-              docker tag "${image}:${TAG}" "${image}:latest"
-              push_with_retry "${image}:latest"
-            fi
-          }
-          push_image waves-gateway waves-gateway/Dockerfile .
-          push_image waves-task waves-task/Dockerfile .
-          push_image waves-frontend waves-frontend/Dockerfile waves-frontend
-
-  sync-acr:
-    name: Sync Waves Images to ACR (optional)
-    needs:
-      - release-native
-      - release-jvm-and-frontend
-    uses: ./.github/workflows/sync-images-acr.yml
-    with:
-      tag: ${{ github.event_name == 'workflow_dispatch' && (inputs.tag || 'manual') || github.ref_name }}
-      sync_latest: true
-      skip_if_unconfigured: true
-    secrets: inherit
-
-  release-helm-chart:
-    name: Helm Chart (GHCR OCI)
-    needs:
-      - release-native
-      - release-jvm-and-frontend
-      - sync-acr
+  plan:
+    name: Plan differential release
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      owner: ${{ steps.meta.outputs.owner }}
+      tag: ${{ steps.meta.outputs.tag }}
+      is_stable: ${{ steps.meta.outputs.is_stable }}
+      chart_version: ${{ steps.meta.outputs.chart_version }}
+      full_rebuild: ${{ steps.plan.outputs.full_rebuild }}
+      prev_tag: ${{ steps.plan.outputs.prev_tag }}
+      prev_chart_version: ${{ steps.plan.outputs.prev_chart_version }}
+      native_matrix: ${{ steps.plan.outputs.native_matrix }}
+      jvm_services: ${{ steps.plan.outputs.jvm_services }}
+      build_frontend: ${{ steps.plan.outputs.build_frontend }}
+      rebuilt_services: ${{ steps.plan.outputs.rebuilt_services }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up Helm
         uses: azure/setup-helm@v4
@@ -276,6 +58,10 @@ jobs:
           else
             TAG="${GITHUB_REF_NAME}"
           fi
+          IS_STABLE=false
+          if echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            IS_STABLE=true
+          fi
           STRIPPED="${TAG#v}"
           if echo "$STRIPPED" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
             CHART_VERSION="$STRIPPED"
@@ -285,19 +71,310 @@ jobs:
           fi
           echo "owner=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "is_stable=${IS_STABLE}" >> "$GITHUB_OUTPUT"
           echo "chart_version=${CHART_VERSION}" >> "$GITHUB_OUTPUT"
 
-      - name: Lint and template-check Helm chart
+      - name: Log in to GHCR (Helm OCI)
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io \
+            --username "${{ github.actor }}" \
+            --password-stdin
+
+      - name: Compute affected services and validate previous chart baseline
+        id: plan
+        env:
+          OWNER: ${{ steps.meta.outputs.owner }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          FORCE_ALL: ${{ github.event_name == 'workflow_dispatch' && inputs.force_rebuild_all == true && 'true' || 'false' }}
         run: |
           set -euo pipefail
-          helm lint deploy/helm/waves --strict
-          helm template waves deploy/helm/waves -n waves \
-            --set "global.image.owner=${{ steps.meta.outputs.owner }}" \
-            --set "global.image.tag=${{ steps.meta.outputs.tag }}" > /dev/null
-          helm template waves deploy/helm/waves -n waves \
-            -f deploy/helm/waves/values-external.yaml \
-            --set "global.image.owner=${{ steps.meta.outputs.owner }}" \
-            --set "global.image.tag=${{ steps.meta.outputs.tag }}" > /dev/null
+          ALL_NATIVE="waves-auth,waves-base,waves-trade,waves-supply-chain,waves-stats"
+          ALL_JVM="waves-gateway,waves-task,waves-connector"
+          ALL_SERVICES="${ALL_NATIVE},${ALL_JVM},waves-frontend"
+
+          emit_full() {
+            local reason="$1"
+            echo "Falling back to FULL rebuild: ${reason}"
+            echo "full_rebuild=true" >> "$GITHUB_OUTPUT"
+            echo "prev_tag=" >> "$GITHUB_OUTPUT"
+            echo "prev_chart_version=" >> "$GITHUB_OUTPUT"
+            echo 'native_matrix=["waves-auth","waves-base","waves-trade","waves-supply-chain","waves-stats"]' >> "$GITHUB_OUTPUT"
+            echo "jvm_services=${ALL_JVM}" >> "$GITHUB_OUTPUT"
+            echo "build_frontend=true" >> "$GITHUB_OUTPUT"
+            echo "rebuilt_services=${ALL_SERVICES}" >> "$GITHUB_OUTPUT"
+          }
+
+          if [ "${FORCE_ALL}" = "true" ]; then
+            emit_full "force_rebuild_all=true"
+            exit 0
+          fi
+
+          PREV_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -Fxv "${TAG}" | head -n 1 || true)"
+          if [ -z "${PREV_TAG}" ]; then
+            emit_full "no previous release tag found"
+            exit 0
+          fi
+
+          PREV_CHART_VERSION="${PREV_TAG#v}"
+          echo "Previous tag: ${PREV_TAG} (chart ${PREV_CHART_VERSION})"
+
+          python3 .github/scripts/affected-modules.py . "${PREV_TAG}" HEAD > /tmp/affected.env
+          cat /tmp/affected.env
+          REL_NATIVE="$(grep '^release_native=' /tmp/affected.env | cut -d= -f2-)"
+          REL_JVM="$(grep '^release_jvm=' /tmp/affected.env | cut -d= -f2-)"
+          REL_FE="$(grep '^release_frontend=' /tmp/affected.env | cut -d= -f2-)"
+          REL_ALL="$(grep '^release_services=' /tmp/affected.env | cut -d= -f2-)"
+
+          rm -rf /tmp/prev-chart && mkdir -p /tmp/prev-chart
+          if ! helm pull "oci://ghcr.io/${OWNER}/charts/waves" \
+            --version "${PREV_CHART_VERSION}" \
+            --untar --untardir /tmp/prev-chart; then
+            emit_full "failed to pull previous OCI chart waves:${PREV_CHART_VERSION}"
+            exit 0
+          fi
+
+          BASELINE_VALUES="/tmp/prev-chart/waves/values.yaml"
+          BASELINE_APP_VERSION="$(grep -E '^appVersion:' /tmp/prev-chart/waves/Chart.yaml | head -n 1 | sed -E 's/^appVersion:\s*"?([^"]*)"?/\1/' || true)"
+          if [ ! -f "${BASELINE_VALUES}" ]; then
+            emit_full "baseline values.yaml missing in chart ${PREV_CHART_VERSION}"
+            exit 0
+          fi
+
+          if ! python3 .github/scripts/merge-helm-image-tags.py \
+            --values deploy/helm/waves/values.yaml \
+            --baseline-values "${BASELINE_VALUES}" \
+            --baseline-app-version "${BASELINE_APP_VERSION}" \
+            --rebuilt "${REL_ALL}" \
+            --check-only; then
+            emit_full "baseline chart ${PREV_CHART_VERSION} cannot resolve all unchanged service tags"
+            exit 0
+          fi
+
+          mkdir -p /tmp/baseline-artifact
+          cp "${BASELINE_VALUES}" /tmp/baseline-artifact/values.yaml
+          printf "BASELINE_APP_VERSION=%s\n" "${BASELINE_APP_VERSION}" > /tmp/baseline-artifact/meta.env
+
+          NATIVE_JSON="$(python3 -c 'import json,sys; raw=sys.argv[1]; print(json.dumps([x for x in raw.split(",") if x]))' "${REL_NATIVE}")"
+          echo "full_rebuild=false" >> "$GITHUB_OUTPUT"
+          echo "prev_tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
+          echo "prev_chart_version=${PREV_CHART_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "native_matrix=${NATIVE_JSON}" >> "$GITHUB_OUTPUT"
+          echo "jvm_services=${REL_JVM}" >> "$GITHUB_OUTPUT"
+          echo "build_frontend=${REL_FE}" >> "$GITHUB_OUTPUT"
+          echo "rebuilt_services=${REL_ALL}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload previous chart baseline
+        if: steps.plan.outputs.full_rebuild == 'false'
+        uses: actions/upload-artifact@v7
+        with:
+          name: prev-chart-baseline
+          path: /tmp/baseline-artifact/**
+          retention-days: 1
+
+  release-native:
+    name: Native (${{ matrix.service }})
+    needs: plan
+    if: needs.plan.outputs.native_matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJson(needs.plan.outputs.native_matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build tags list
+        id: tags
+        env:
+          OWNER: ${{ needs.plan.outputs.owner }}
+          SERVICE: ${{ matrix.service }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          IS_STABLE: ${{ needs.plan.outputs.is_stable }}
+        run: |
+          {
+            echo "list<<EOF"
+            echo "ghcr.io/${OWNER}/${SERVICE}:${TAG}"
+            if [ "${IS_STABLE}" = "true" ]; then
+              echo "ghcr.io/${OWNER}/${SERVICE}:latest"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build and push ${{ matrix.service }} (Native)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.service }}/Dockerfile.native
+          push: true
+          provenance: false
+          tags: ${{ steps.tags.outputs.list }}
+          build-args: |
+            NATIVE_AOT_PROFILES=db
+            NATIVE_PARALLELISM=4
+            NATIVE_MAX_HEAP=10g
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=native-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=native-${{ matrix.service }}
+
+  release-jvm-and-frontend:
+    name: JVM & Frontend
+    needs: plan
+    if: needs.plan.outputs.jvm_services != '' || needs.plan.outputs.build_frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push affected JVM services and frontend
+        env:
+          OWNER: ${{ needs.plan.outputs.owner }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          IS_STABLE: ${{ needs.plan.outputs.is_stable }}
+          JVM_SERVICES: ${{ needs.plan.outputs.jvm_services }}
+          BUILD_FRONTEND: ${{ needs.plan.outputs.build_frontend }}
+        run: |
+          set -euo pipefail
+          push_image() {
+            local svc="$1"
+            local dockerfile="$2"
+            local context="$3"
+            local image="ghcr.io/${OWNER}/${svc}"
+            local tag_args=("-t" "${image}:${TAG}")
+            if [ "${IS_STABLE}" = "true" ]; then
+              tag_args+=("-t" "${image}:latest")
+            fi
+            docker buildx build \
+              --provenance=false \
+              --push \
+              --cache-from "type=gha,scope=img-${svc}" \
+              --cache-to "type=gha,mode=max,scope=img-${svc}" \
+              --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+              --label "org.opencontainers.image.revision=${{ github.sha }}" \
+              "${tag_args[@]}" \
+              -f "${dockerfile}" \
+              "${context}"
+          }
+
+          if [ -n "${JVM_SERVICES}" ]; then
+            for svc in ${JVM_SERVICES//,/ }; do
+              push_image "${svc}" "${svc}/Dockerfile" "."
+            done
+          fi
+          if [ "${BUILD_FRONTEND}" = "true" ]; then
+            push_image "waves-frontend" "waves-frontend/Dockerfile" "waves-frontend"
+          fi
+
+  sync-acr:
+    name: Sync rebuilt Waves images to ACR (optional)
+    needs:
+      - plan
+      - release-native
+      - release-jvm-and-frontend
+    if: >-
+      always() &&
+      needs.plan.result == 'success' &&
+      (needs.release-native.result == 'success' || needs.release-native.result == 'skipped') &&
+      (needs.release-jvm-and-frontend.result == 'success' || needs.release-jvm-and-frontend.result == 'skipped') &&
+      needs.plan.outputs.rebuilt_services != ''
+    uses: ./.github/workflows/sync-images-acr.yml
+    with:
+      tag: ${{ needs.plan.outputs.tag }}
+      services: ${{ needs.plan.outputs.rebuilt_services }}
+      sync_latest: true
+      skip_if_unconfigured: true
+    secrets: inherit
+
+  release-helm-chart:
+    name: Helm Chart (GHCR OCI)
+    needs:
+      - plan
+      - release-native
+      - release-jvm-and-frontend
+      - sync-acr
+    if: >-
+      always() &&
+      needs.plan.result == 'success' &&
+      (needs.release-native.result == 'success' || needs.release-native.result == 'skipped') &&
+      (needs.release-jvm-and-frontend.result == 'success' || needs.release-jvm-and-frontend.result == 'skipped') &&
+      (needs.sync-acr.result == 'success' || needs.sync-acr.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: "v3.17.3"
+
+      - name: Download previous chart baseline (incremental mode)
+        if: needs.plan.outputs.full_rebuild == 'false'
+        uses: actions/download-artifact@v7
+        with:
+          name: prev-chart-baseline
+          path: /tmp/baseline-artifact
+
+      - name: Merge per-service image tags into chart copy
+        env:
+          FULL_REBUILD: ${{ needs.plan.outputs.full_rebuild }}
+          REBUILT_SERVICES: ${{ needs.plan.outputs.rebuilt_services }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/chart-build && mkdir -p /tmp/chart-build
+          cp -r deploy/helm/waves /tmp/chart-build/waves
+          if [ "${FULL_REBUILD}" = "true" ]; then
+            python3 .github/scripts/merge-helm-image-tags.py \
+              --values /tmp/chart-build/waves/values.yaml \
+              --all-rebuilt \
+              --new-tag "${TAG}" \
+              --summary-md /tmp/release-tags.md
+          else
+            # shellcheck disable=SC1091
+            source /tmp/baseline-artifact/meta.env
+            python3 .github/scripts/merge-helm-image-tags.py \
+              --values /tmp/chart-build/waves/values.yaml \
+              --baseline-values /tmp/baseline-artifact/values.yaml \
+              --baseline-app-version "${BASELINE_APP_VERSION:-}" \
+              --rebuilt "${REBUILT_SERVICES}" \
+              --new-tag "${TAG}" \
+              --summary-md /tmp/release-tags.md
+          fi
+
+      - name: Lint and template-check merged Helm chart
+        env:
+          OWNER: ${{ needs.plan.outputs.owner }}
+        run: |
+          set -euo pipefail
+          helm lint /tmp/chart-build/waves --strict
+          helm template waves /tmp/chart-build/waves -n waves \
+            --set "global.image.owner=${OWNER}" > /dev/null
+          helm template waves /tmp/chart-build/waves -n waves \
+            -f /tmp/chart-build/waves/values-external.yaml \
+            --set "global.image.owner=${OWNER}" > /dev/null
 
       - name: Log in to GHCR (Helm OCI)
         run: |
@@ -307,13 +384,15 @@ jobs:
 
       - name: Package and push Helm chart to GHCR OCI
         env:
-          OWNER: ${{ steps.meta.outputs.owner }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
+          OWNER: ${{ needs.plan.outputs.owner }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          CHART_VERSION: ${{ needs.plan.outputs.chart_version }}
+          FULL_REBUILD: ${{ needs.plan.outputs.full_rebuild }}
+          PREV_TAG: ${{ needs.plan.outputs.prev_tag }}
         run: |
           set -euo pipefail
           mkdir -p /tmp/helm-dist
-          helm package deploy/helm/waves \
+          helm package /tmp/chart-build/waves \
             --version "${CHART_VERSION}" \
             --app-version "${TAG}" \
             --destination /tmp/helm-dist
@@ -334,6 +413,9 @@ jobs:
             echo "### Helm Chart Published"
             echo ""
             echo "- Chart: \`${OCI_REPO}/waves:${CHART_VERSION}\` (\`appVersion=${TAG}\`)"
+            echo "- Mode: \`full_rebuild=${FULL_REBUILD}\` (baseline: \`${PREV_TAG:-none}\`)"
+            echo ""
+            cat /tmp/release-tags.md
             echo ""
             echo "\`\`\`bash"
             echo "helm upgrade --install waves ${OCI_REPO}/waves --version ${CHART_VERSION} -n waves --create-namespace"
@@ -345,9 +427,11 @@ jobs:
         env:
           FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
           FEISHU_WEBHOOK_SECRET: ${{ secrets.FEISHU_WEBHOOK_SECRET }}
-          OWNER: ${{ steps.meta.outputs.owner }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
+          OWNER: ${{ needs.plan.outputs.owner }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          CHART_VERSION: ${{ needs.plan.outputs.chart_version }}
+          FULL_REBUILD: ${{ needs.plan.outputs.full_rebuild }}
+          REBUILT_SERVICES: ${{ needs.plan.outputs.rebuilt_services }}
           REPO: ${{ github.repository }}
           ACTOR: ${{ github.actor }}
           SHA: ${{ github.sha }}
@@ -372,6 +456,8 @@ jobs:
           owner = os.environ["OWNER"]
           tag = os.environ["TAG"]
           chart_version = os.environ["CHART_VERSION"]
+          full_rebuild = os.environ["FULL_REBUILD"]
+          rebuilt = os.environ.get("REBUILT_SERVICES") or "(none)"
           repo = os.environ["REPO"]
           actor = os.environ["ACTOR"]
           sha = os.environ["SHA"][:7]
@@ -396,10 +482,11 @@ jobs:
                               "tag": "lark_md",
                               "content": (
                                   f"**仓库**：{repo}\n"
-                                  f"**镜像标签**：`{tag}`（提交 `{sha}`）\n"
+                                  f"**镜像标签**：`{tag}`（提交 `{sha}`，全量重建=`{full_rebuild}`）\n"
+                                  f"**本次重建服务**：`{rebuilt}`\n"
                                   f"**Helm Chart**：`{chart_ref}`\n"
                                   f"**触发人**：{actor}\n"
-                                  "Flux CD 将在轮询窗口内自动拉取并升级至 k3s。"
+                                  "Flux CD 将在轮询窗口内自动拉取并仅滚动升级变更服务。"
                               ),
                           },
                       },
