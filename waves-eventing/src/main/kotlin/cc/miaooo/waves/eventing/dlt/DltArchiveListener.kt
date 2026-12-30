@@ -21,19 +21,28 @@ class DltArchiveListener(
     private val store: DltArchiveStore,
     private val serviceConsumerGroup: String,
     private val objectMapper: ObjectMapper = JacksonUtils.enhancedObjectMapper(),
+    private val allowedConsumerGroups: Set<String> = emptySet(),
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
 
+    private val effectiveAllowedGroups: Set<String> = allowedConsumerGroups
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toSet()
+        .ifEmpty {
+            serviceConsumerGroup.trim().takeIf { it.isNotEmpty() }?.let(::setOf) ?: emptySet()
+        }
+
     fun onDltRecord(record: ConsumerRecord<String, ByteArray>) {
         val headerGroup = headerString(record, KafkaHeaders.DLT_ORIGINAL_CONSUMER_GROUP)?.trim()
         if (!headerGroup.isNullOrBlank() &&
-            serviceConsumerGroup.isNotBlank() &&
-            headerGroup != serviceConsumerGroup
+            effectiveAllowedGroups.isNotEmpty() &&
+            headerGroup !in effectiveAllowedGroups
         ) {
             log.debug(
-                "跳过其他消费组的 DLT 消息: dltTopic={}, headerGroup={}, selfGroup={}",
-                record.topic(), headerGroup, serviceConsumerGroup,
+                "跳过其他消费组的 DLT 消息: dltTopic={}, headerGroup={}, allowedGroups={}",
+                record.topic(), headerGroup, effectiveAllowedGroups,
             )
             return
         }

@@ -13,6 +13,9 @@ class DltArchiveProperties {
     /** 覆写所属业务消费组名称；为空时默认读取 `spring.kafka.consumer.group-id`。 */
     var consumerGroup: String = ""
 
+    /** 多域合并服务允许归档的业务消费组白名单；为空时退化为仅匹配 consumerGroup / spring.kafka.consumer.group-id。 */
+    var allowedConsumerGroups: List<String> = emptyList()
+
     /** 单条死信重放发送 Kafka 同步等待超时（毫秒）。 */
     var replayTimeoutMs: Long = 10_000L
 }

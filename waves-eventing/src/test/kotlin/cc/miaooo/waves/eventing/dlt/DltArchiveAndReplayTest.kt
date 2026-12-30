@@ -333,4 +333,42 @@ class DltArchiveAndReplayTest {
                 producerFactory.destroy()
             }
     }
+
+    @Test
+    fun `archives records from allowedConsumerGroups whitelist and skips unrelated groups`() {
+        val multiGroupListener = DltArchiveListener(
+            store = store,
+            serviceConsumerGroup = "waves-supply-chain",
+            allowedConsumerGroups = setOf("waves-inventory", "waves-transfer", "waves-settlement"),
+        )
+
+        fun recordFor(group: String, topic: String, offset: Long) = ConsumerRecord(
+            "$topic-dlt",
+            0,
+            offset,
+            0L,
+            org.apache.kafka.common.record.TimestampType.CREATE_TIME,
+            0,
+            0,
+            "KEY-$offset",
+            """{"eventId":"evt-$group-$offset"}""".toByteArray(StandardCharsets.UTF_8),
+            RecordHeaders().apply {
+                add(RecordHeader(KafkaHeaders.DLT_ORIGINAL_TOPIC, topic.toByteArray(StandardCharsets.UTF_8)))
+                add(RecordHeader(KafkaHeaders.DLT_ORIGINAL_PARTITION, intBytes(0)))
+                add(RecordHeader(KafkaHeaders.DLT_ORIGINAL_OFFSET, longBytes(offset)))
+                add(RecordHeader(KafkaHeaders.DLT_ORIGINAL_CONSUMER_GROUP, group.toByteArray(StandardCharsets.UTF_8)))
+            },
+            java.util.Optional.empty(),
+        )
+
+        multiGroupListener.onDltRecord(recordFor("waves-inventory", "ShipmentCompleted", 1L))
+        multiGroupListener.onDltRecord(recordFor("waves-transfer", "ShipmentCompleted", 2L))
+        multiGroupListener.onDltRecord(recordFor("waves-settlement", "PurchaseInboundSettlementRequested", 3L))
+        multiGroupListener.onDltRecord(recordFor("waves-order", "ShipmentCompleted", 4L))
+
+        val page = store.list(DltStatus.OPEN, null, 0, 20)
+        assertThat(page.total).isEqualTo(3L)
+        assertThat(page.content.map { it.consumerGroup })
+            .containsExactlyInAnyOrder("waves-inventory", "waves-transfer", "waves-settlement")
+    }
 }
