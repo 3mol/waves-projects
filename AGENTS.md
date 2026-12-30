@@ -50,7 +50,7 @@ cd waves-frontend && pnpm typecheck && pnpm lint && pnpm test
 1. **Kotlin Spring Bean 避免多构造函数（防 `KotlinReflectionInternalError: member = null`）**: Spring AOT 仅给选中的单个构造函数生成反射元数据，运行期 `KotlinReflectionParameterNameDiscoverer` 会扫描全部构造函数；首选单一主构造函数，否则在 `*NativeConfiguration.kt` 显式注册 `INVOKE_DECLARED_CONSTRUCTORS` 与 `INTROSPECT_DECLARED_CONSTRUCTORS`。
 2. **运行期开关禁止 `@ConditionalOnProperty`**: AOT 构建期会固化条件分支；一律始终注册 Bean（构造函数禁止网络 I/O），运行期通过属性动态门控。
 3. **循环依赖禁止 `@Lazy` + `@Transactional`**: 统一改用 `ObjectProvider<T>` 延迟获取。
-4. **反射与多态序列化必须显式注册 `RuntimeHints` + 配套单测**: `java.sql.Types` 字段反射已统一收口至 `WavesCommonRuntimeHints`；基础 Kafka Serde（`String`/`ByteArray`）已无条件收口至 `WavesEventingRuntimeHints`；新增共享 `DomainEvent`/Payload、多态 DTO、`@ConfigurationProperties` 等同步补注册与单测。
+4. **反射与多态序列化必须显式注册 `RuntimeHints` + 配套单测**: `java.sql.Types` 字段反射与 Hibernate ORM / Validator 的 JBoss Logging `*$logger` / `*$bundle` 实现类已无条件统一收口至 `WavesCommonRuntimeHints`；基础 Kafka Serde（`String`/`ByteArray`）已无条件收口至 `WavesEventingRuntimeHints`；新增共享 `DomainEvent`/Payload、多态 DTO、`@ConfigurationProperties` 等同步补注册与单测。
 5. **Flyway 禁走 Native `classpath:` 扫描**: 业务 SQL 由 `Dockerfile.native` 拷入 `/app/db/migration/<domain>` 走 `filesystem:`，classpath 内嵌 SQL 复用 `NativeSafeFlywayLocations`。
 6. **OpenFeign 地址与容器端口 `8080`**: 单体内回环 Feign 指向 `http://127.0.0.1:${server.port}` / `http://127.0.0.1:8080`，运行期覆盖经 `DynamicFeignUrlInterceptor` 实现。
 7. **构建与镜像**: 根 `build.gradle.kts` 仅在 `-Pnative` 或执行 native/Aot 任务时挂载 `graalvm-native` 与 `processAot`；禁止设置 `java.toolchain.languageVersion = 21`（Docker GraalVM 镜像仅含 JDK 25）；禁加 `-H:MissingRegistrationReportingMode=Warn`；`Dockerfile.native` 必须拷贝 `*.so` 并在同系 Oracle Linux 9 容器内编译。
