@@ -7,8 +7,8 @@ Guidance for all AI coding agents (Claude Code, Antigravity, Codex, Cursor, etc.
 - **Stack**: JDK 25（字节码目标保持 21 以兼容 Kotlin 2.1.20）、Kotlin 2.1.20、Spring Boot 3.4.2、Spring Cloud 2024.0.0 (Gateway / OpenFeign)、Gradle 9.6.1、GraalVM CE 25 Native Image（`-Os` 双轨）、Kafka (KRaft)、PostgreSQL 16 + Flyway (`db` profile)、React 19 + pnpm 11 (`waves-frontend/`)。
 - **8 Persistent Backend Units (5 Native + 3 JVM) + 1 On-Demand**:
   - **JVM JAR**: `waves-gateway` (8080), `waves-task` (8091/8080), `waves-connector` (8090/8080，原 `waves-order-sync`，含 `sync-spi` / `sync-platform-{medusa,mock,amazon}` / `sync-app`), `waves-demo` (8093, on-demand).
-  - **GraalVM Native + JVM Dual-Track**: `waves-auth` (8092/8080), `waves-base` (8084/8080), `waves-trade` (8094/8080，薄壳聚合 `waves-goods` + `waves-order`), `waves-supply-chain` (8095/8080，薄壳聚合 `waves-inventory` + `waves-purchase` + `waves-transfer` + `waves-logistics` + `waves-settlement`), `waves-stats` (8089/8080).
-- **29 Gradle Subprojects**: 根 `settings.gradle.kts` 统一聚合全部模块（共享层 `waves-common`、`waves-logging-starter`、`waves-eventing`、`clients/{base,goods,inventory,logistics,settlement}-client`、7 个领域库、5 个连接器子模块、9 个启动模块及 `waves-test`）。Maven（`pom.xml` / `mvnw`）已全面退役。
+  - **GraalVM Native + JVM Dual-Track**: `waves-auth` (8092/8080), `waves-base` (8084/8080), `waves-trade` (8094/8080，薄壳聚合嵌套子模块 `waves-trade/{goods,order}`), `waves-supply-chain` (8095/8080，薄壳聚合嵌套子模块 `waves-supply-chain/{inventory,purchase,transfer,logistics,settlement}`), `waves-stats` (8089/8080).
+- **29 Gradle Subprojects**: 根 `settings.gradle.kts` 统一聚合全部模块（共享层 `waves-common`、`waves-logging-starter`、`waves-eventing`、`clients/{base,goods,inventory,logistics,settlement}-client`、7 个嵌套领域库 `waves-trade/{goods,order}` 与 `waves-supply-chain/{inventory,purchase,transfer,logistics,settlement}`、5 个连接器子模块、9 个启动模块及 `waves-test`）。Maven（`pom.xml` / `mvnw`）已全面退役。
 - **Profiles**: 默认 `in-memory`（`ConcurrentHashMap`，重启清空）；`db` profile 使用 PostgreSQL 16 + JPA + Flyway（7 个独立 database：`waves_auth`、`waves_base`、`waves_trade`、`waves_supply_chain`、`waves_connector`、`waves_stats`、`waves_task`）。
 
 ## Essential Commands & Pitfalls
@@ -38,7 +38,7 @@ cd waves-frontend && pnpm typecheck && pnpm lint && pnpm test
 
 1. **统一响应、解包与异常**: API 返回 `ResponseDto<T>`（分页为 `PageResponse`）；Feign 调用统一 `ResponseDto.unwrapOrThrow` 与标准 404 语义；`GlobalExceptionHandler` 自动配置在 `waves-common`；错误码按域分区（`1xxx` 商品、`2xxx` 订单、`3xxx` 结算、`4xxx` 采购、`5xxx` 库存/调拨、`6xxx` 物流、`7xxx` 任务、`9001` 并发冲突）。
 2. **契约与通信隔离**: 服务间同步调用仅依赖 `clients/waves-*-client`（OpenFeign；`@FeignClient(name=...)` 保持域服务名不变以便 `DynamicFeignUrlInterceptor` 覆盖，默认回退 URL 指向 `waves-trade:8080` / `waves-supply-chain:8080`）；跨域及调拨域内跨聚合联动注入 `EventPublisher` 走 Kafka，禁止直接注入 `KafkaTemplate`。
-3. **模块化单体边界**: 领域模块（`goods` / `order` / `inventory` / `purchase` / `transfer` / `logistics` / `settlement`）的 `jar` 任务排除 `application*.properties`/`yml`，仅由薄壳启动模块（`waves-trade` / `waves-supply-chain`）持有单一配置与多流 Flyway（各自独立 `flyway_<domain>_schema_history`）。
+3. **模块化单体边界**: 领域模块（`waves-trade/{goods,order}` 与 `waves-supply-chain/{inventory,purchase,transfer,logistics,settlement}`）的 `jar` 任务排除 `application*.properties`/`yml`，仅由薄壳启动模块（`waves-trade` / `waves-supply-chain`）持有单一配置与多流 Flyway（各自独立 `flyway_<domain>_schema_history`；迁移 SQL 路径仍保留 `db/migration/waves-<domain>/`）。
 4. **DDD 聚合边界（`waves-transfer`）**: `TransferPlan` / `TransferOrder` / `TransferFulfillment` 状态迁移收口聚合根内，跨聚合异步事件驱动，严禁同事务双写多聚合。
 5. **声明式导入/导出（`waves-task`）**: 由 `@SheetModel` / `@SheetField` 单一事实源派生模板，经网关 REST 解耦调用下游 save / list / 批量校验接口。
 6. **Flyway 唯一 Schema 真相**: `db` profile 统一 `ddl-auto=validate`，表结构只在 `db/migration/<domain>/V*.sql` 演进；`InventoryRepository` 按 `(warehouseCode, skuCode)` 语义键存取。

@@ -168,6 +168,20 @@ def run_scenarios() -> None:
         lambda: in_temp_root(lambda tmp: s11()),
     )
 
+    # 父薄壳 + 嵌套子模块同时存在（waves-trade 与 waves-trade/goods）
+    def s12():
+        make_csv(os.getcwd(), "waves-trade", 15, 85)
+        make_csv(os.getcwd(), "waves-trade/goods", 20, 80)
+        code, out, err = run_main()
+        check("parent-and-child-exit1", code == 1)
+        check("parent-pass-row", "| `waves-trade` |" in out and "✅ 达标 (≥80%)" in out)
+        check("child-fail-stderr", "waves-trade/goods" in err and "82%" in err)
+
+    with_threshold(
+        {"waves-trade": 80, "waves-trade/goods": 82},
+        lambda: in_temp_root(lambda tmp: s12()),
+    )
+
 
 def run_pure_function() -> None:
     check("meets-zero-total-false", js.meets_threshold(0, 0, 0) is False)

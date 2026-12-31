@@ -38,15 +38,15 @@ ORDER = [
     "clients/settlement-client",
     "waves-auth",
     "waves-base",
-    "waves-goods",
-    "waves-order",
     "waves-trade",
-    "waves-inventory",
-    "waves-purchase",
-    "waves-transfer",
-    "waves-logistics",
-    "waves-settlement",
+    "waves-trade/goods",
+    "waves-trade/order",
     "waves-supply-chain",
+    "waves-supply-chain/inventory",
+    "waves-supply-chain/purchase",
+    "waves-supply-chain/transfer",
+    "waves-supply-chain/logistics",
+    "waves-supply-chain/settlement",
     "waves-connector/sync-spi",
     "waves-connector/sync-platform-medusa",
     "waves-connector/sync-platform-mock",
@@ -94,6 +94,13 @@ IGNORE_RE = re.compile(
 FRONTEND_PREFIX = "waves-frontend/"
 MIGRATION_PREFIX = "db/migration/"
 MIGRATION_ALIASES = {
+    "waves-goods": "waves-trade/goods",
+    "waves-order": "waves-trade/order",
+    "waves-inventory": "waves-supply-chain/inventory",
+    "waves-purchase": "waves-supply-chain/purchase",
+    "waves-transfer": "waves-supply-chain/transfer",
+    "waves-logistics": "waves-supply-chain/logistics",
+    "waves-settlement": "waves-supply-chain/settlement",
     "waves-connector": "waves-connector/sync-app",
 }
 EXPLICIT_FILE_ALIASES = {
@@ -123,7 +130,7 @@ def discover_modules(repo: str) -> set[str]:
         ]
         if children:
             found.update(f"{entry}/{sub}" for sub in children)
-        elif os.path.isfile(os.path.join(path, "build.gradle.kts")):
+        if os.path.isfile(os.path.join(path, "build.gradle.kts")):
             found.add(entry)
     return found
 
@@ -213,6 +220,7 @@ def affected_from_changed(
     directly: set[str] = set()
     force_full = False
     frontend = False
+    modules_by_depth = sorted(MODULES, key=len, reverse=True)
 
     for path in changed:
         if not path or path == "/dev/null":
@@ -234,7 +242,7 @@ def affected_from_changed(
                     directly.add(mapped)
                     continue
         module = next(
-            (m for m in MODULES if path == m or path.startswith(m + "/")), None
+            (m for m in modules_by_depth if path == m or path.startswith(m + "/")), None
         )
         if module:
             directly.add(module)

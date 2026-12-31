@@ -19,8 +19,8 @@ COPY clients/goods-client/build.gradle.kts clients/goods-client/build.gradle.kts
 COPY clients/inventory-client/build.gradle.kts clients/inventory-client/build.gradle.kts
 COPY clients/logistics-client/build.gradle.kts clients/logistics-client/build.gradle.kts
 COPY clients/settlement-client/build.gradle.kts clients/settlement-client/build.gradle.kts
-COPY waves-goods/build.gradle.kts waves-goods/build.gradle.kts
-COPY waves-order/build.gradle.kts waves-order/build.gradle.kts
+COPY waves-trade/goods/build.gradle.kts waves-trade/goods/build.gradle.kts
+COPY waves-trade/order/build.gradle.kts waves-trade/order/build.gradle.kts
 COPY waves-trade/build.gradle.kts waves-trade/build.gradle.kts
 RUN chmod +x gradlew && \
     sed -n '/include(/,/)/p' settings.gradle.kts | grep -oE '":[^"]+"' | tr -d '"' | sed 's/^://' | tr ':' '/' | xargs mkdir -p && \
@@ -31,8 +31,6 @@ COPY waves-common waves-common
 COPY waves-logging-starter waves-logging-starter
 COPY waves-eventing waves-eventing
 COPY clients clients
-COPY waves-goods waves-goods
-COPY waves-order waves-order
 COPY waves-trade waves-trade
 
 RUN ./gradlew --no-daemon :waves-trade:bootJar

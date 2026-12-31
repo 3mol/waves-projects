@@ -16,8 +16,8 @@ description: 设计或修改后端业务域代码、错误码、Repository/JPA/F
 - 持久化走 `Repository<T, ID>` 端口，按 Spring Profile 切换 `InMemory*Repository` 与 `repository/jpa/` 实现。
 - **`db` profile 共 7 个独立 database**：`waves_auth`、`waves_base`、`waves_trade`、`waves_supply_chain`、`waves_connector`、`waves_stats`、`waves_task`（建库脚本在 `db/init/`，迁移脚本在 `db/migration/<domain>/V*.sql`，统一 `ddl-auto=validate`）。
 - **薄壳模块化单体**：
-  - `waves-trade` 聚合 `waves-goods` + `waves-order`，primary Flyway 跑 `waves-goods`（`flyway_goods_schema_history`），策略跑 `waves-order`（`flyway_order_schema_history`）。
-  - `waves-supply-chain` 聚合 `inventory` / `purchase` / `transfer` / `logistics` / `settlement`，primary 跑 `waves-inventory`（`flyway_inventory_schema_history`），策略跑其余 4 域各自历史表。
+  - `waves-trade` 聚合嵌套子模块 `waves-trade/goods` + `waves-trade/order`，primary Flyway 跑 `db/migration/waves-goods`（`flyway_goods_schema_history`），策略跑 `db/migration/waves-order`（`flyway_order_schema_history`）。
+  - `waves-supply-chain` 聚合嵌套子模块 `waves-supply-chain/{inventory,purchase,transfer,logistics,settlement}`，primary 跑 `db/migration/waves-inventory`（`flyway_inventory_schema_history`），策略跑其余 4 域各自历史表。
   - 各领域库 `build.gradle.kts` 在 `jar` 任务中排除 `application*.properties`/`yml`，确保启动壳拥有单一配置源。
   - `@EntityScan` 与 `@EnableJpaRepositories` 放在 `@Profile("db")` 配置类中，保证 `in-memory` 不实例化 JPA Repository。
 - **特殊约定**：`InventoryRepository` 按语义键 `(warehouseCode, skuCode)` 存取，不继承 `Repository<T, Long>`；`AggregateLockRegistry` 在 `inventory` 与 `transfer` 中已区分 Bean 名。

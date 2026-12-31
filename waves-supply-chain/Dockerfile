@@ -19,11 +19,11 @@ COPY clients/goods-client/build.gradle.kts clients/goods-client/build.gradle.kts
 COPY clients/inventory-client/build.gradle.kts clients/inventory-client/build.gradle.kts
 COPY clients/logistics-client/build.gradle.kts clients/logistics-client/build.gradle.kts
 COPY clients/settlement-client/build.gradle.kts clients/settlement-client/build.gradle.kts
-COPY waves-inventory/build.gradle.kts waves-inventory/build.gradle.kts
-COPY waves-purchase/build.gradle.kts waves-purchase/build.gradle.kts
-COPY waves-transfer/build.gradle.kts waves-transfer/build.gradle.kts
-COPY waves-logistics/build.gradle.kts waves-logistics/build.gradle.kts
-COPY waves-settlement/build.gradle.kts waves-settlement/build.gradle.kts
+COPY waves-supply-chain/inventory/build.gradle.kts waves-supply-chain/inventory/build.gradle.kts
+COPY waves-supply-chain/purchase/build.gradle.kts waves-supply-chain/purchase/build.gradle.kts
+COPY waves-supply-chain/transfer/build.gradle.kts waves-supply-chain/transfer/build.gradle.kts
+COPY waves-supply-chain/logistics/build.gradle.kts waves-supply-chain/logistics/build.gradle.kts
+COPY waves-supply-chain/settlement/build.gradle.kts waves-supply-chain/settlement/build.gradle.kts
 COPY waves-supply-chain/build.gradle.kts waves-supply-chain/build.gradle.kts
 RUN chmod +x gradlew && \
     sed -n '/include(/,/)/p' settings.gradle.kts | grep -oE '":[^"]+"' | tr -d '"' | sed 's/^://' | tr ':' '/' | xargs mkdir -p && \
@@ -34,11 +34,6 @@ COPY waves-common waves-common
 COPY waves-logging-starter waves-logging-starter
 COPY waves-eventing waves-eventing
 COPY clients clients
-COPY waves-inventory waves-inventory
-COPY waves-purchase waves-purchase
-COPY waves-transfer waves-transfer
-COPY waves-logistics waves-logistics
-COPY waves-settlement waves-settlement
 COPY waves-supply-chain waves-supply-chain
 
 RUN ./gradlew --no-daemon :waves-supply-chain:bootJar
