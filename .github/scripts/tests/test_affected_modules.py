@@ -47,11 +47,11 @@ def run_scenarios() -> None:
     check("scripts-not-ignored", am.IGNORE_RE.search(".github/scripts/merge-helm-image-tags.py") is None)
     check("workflows-not-ignored", am.IGNORE_RE.search(".github/workflows/release-images.yml") is None)
 
-    # 2. 改 waves-goods → 扩散到 waves-trade，但不影响供应链
-    affected, full, frontend = affected_of("waves-goods/src/main/kotlin/Foo.kt")
+    # 2. 改 waves-trade/goods → 扩散到 waves-trade，但不影响供应链
+    affected, full, frontend = affected_of("waves-trade/goods/src/main/kotlin/Foo.kt")
     check(
         "goods-spreads-to-trade-only",
-        not full and not frontend and affected == {"waves-goods", "waves-trade"},
+        not full and not frontend and affected == {"waves-trade/goods", "waves-trade"},
         f"affected={sorted(affected)}",
     )
     rel_n, rel_j, rel_fe, rel_all = am.release_targets_from_affected(affected, full, frontend)
@@ -61,11 +61,11 @@ def run_scenarios() -> None:
         f"rel={rel_all}",
     )
 
-    # 3. 改 waves-inventory → 扩散到 waves-supply-chain
-    affected, full, frontend = affected_of("waves-inventory/src/main/kotlin/Bar.kt")
+    # 3. 改 waves-supply-chain/inventory → 扩散到 waves-supply-chain
+    affected, full, frontend = affected_of("waves-supply-chain/inventory/src/main/kotlin/Bar.kt")
     check(
         "inventory-spreads-to-supply-chain",
-        not full and not frontend and affected == {"waves-inventory", "waves-supply-chain"},
+        not full and not frontend and affected == {"waves-supply-chain/inventory", "waves-supply-chain"},
         f"affected={sorted(affected)}",
     )
     rel_n, rel_j, rel_fe, rel_all = am.release_targets_from_affected(affected, full, frontend)
@@ -107,7 +107,7 @@ def run_scenarios() -> None:
     affected, full, frontend = affected_of("db/migration/waves-purchase/V2__x.sql")
     check(
         "migration-purchase-hits-supply-chain",
-        not full and not frontend and affected == {"waves-purchase", "waves-supply-chain"},
+        not full and not frontend and affected == {"waves-supply-chain/purchase", "waves-supply-chain"},
         f"affected={sorted(affected)}",
     )
     affected, full, frontend = affected_of("db/migration/waves-connector/V3__x.sql")
@@ -149,6 +149,30 @@ def run_scenarios() -> None:
     affected, full, frontend = affected_of("waves-demo/src/main/kotlin/Demo.kt")
     rel_n, rel_j, rel_fe, rel_all = am.release_targets_from_affected(affected, full, frontend)
     check("demo-not-in-release-services", affected == {"waves-demo"} and rel_all == [])
+
+    # 12. 父薄壳与嵌套子模块路径消歧
+    affected, full, frontend = affected_of("waves-trade/Dockerfile")
+    rel_n, rel_j, rel_fe, rel_all = am.release_targets_from_affected(affected, full, frontend)
+    check(
+        "trade-dockerfile-scoped-to-shell",
+        not full and not frontend and affected == {"waves-trade"} and rel_all == ["waves-trade"],
+        f"affected={sorted(affected)}, rel={rel_all}",
+    )
+
+    affected, full, frontend = affected_of("waves-trade/src/main/kotlin/App.kt")
+    check(
+        "trade-src-scoped-to-shell",
+        not full and not frontend and affected == {"waves-trade"},
+        f"affected={sorted(affected)}",
+    )
+
+    affected, full, frontend = affected_of("waves-supply-chain/Dockerfile.native")
+    rel_n, rel_j, rel_fe, rel_all = am.release_targets_from_affected(affected, full, frontend)
+    check(
+        "supply-chain-dockerfile-scoped-to-shell",
+        not full and not frontend and affected == {"waves-supply-chain"} and rel_all == ["waves-supply-chain"],
+        f"affected={sorted(affected)}, rel={rel_all}",
+    )
 
 
 def run_catalog_validation() -> None:

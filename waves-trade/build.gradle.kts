@@ -11,8 +11,8 @@ dependencies {
     implementation(project(":waves-common"))
     implementation(project(":waves-logging-starter"))
     implementation(project(":waves-eventing"))
-    implementation(project(":waves-goods"))
-    implementation(project(":waves-order"))
+    implementation(project(":waves-trade:goods"))
+    implementation(project(":waves-trade:order"))
     implementation(libs.spring.cloud.starter.openfeign)
 
     testImplementation(libs.spring.boot.starter.test)
