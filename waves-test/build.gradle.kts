@@ -20,13 +20,17 @@ val testTags = providers.gradleProperty("testTags")
     .map { raw -> raw.split(",").map(String::trim).filter(String::isNotEmpty) }
 
 tasks.named<Test>("test") {
+    val tags = testTags.orNull
     useJUnitPlatform {
-        val tags = testTags.orNull
         if (!tags.isNullOrEmpty()) {
+            setExcludeTags(HashSet())
             includeTags(*tags.toTypedArray())
         } else if (!project.hasProperty("includeIntegrationTests")) {
             excludeTags("integration", "db-smoke")
         }
+    }
+    if (!tags.isNullOrEmpty()) {
+        outputs.upToDateWhen { false }
     }
     System.getProperties().forEach { (key, value) ->
         val k = key.toString()
@@ -35,6 +39,8 @@ tasks.named<Test>("test") {
             k.startsWith("smoke.") ||
             k.startsWith("pg.") ||
             k.startsWith("kafka.") ||
+            k.startsWith("test.auth.") ||
+            k.startsWith("waves.auth.") ||
             k.endsWith(".url")
         ) {
             systemProperty(k, value.toString())

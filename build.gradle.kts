@@ -36,6 +36,8 @@ val nativeAotProfiles = providers.gradleProperty("nativeAotProfiles").orElse("db
 val nativeQuickBuild = providers.gradleProperty("nativeQuickBuild").map { it.toBoolean() }.orElse(false)
 val nativeParallelism = providers.gradleProperty("nativeParallelism")
 val nativeMaxHeap = providers.gradleProperty("nativeMaxHeap")
+val requestedTestTags = providers.gradleProperty("testTags")
+    .map { raw -> raw.split(",").map(String::trim).filter(String::isNotEmpty) }
 
 subprojects {
     group = "cc.miaooo"
@@ -75,7 +77,8 @@ subprojects {
 
         tasks.withType<Test>().configureEach {
             useJUnitPlatform {
-                if (!project.hasProperty("includeIntegrationTests")) {
+                val tags = requestedTestTags.orNull
+                if (tags.isNullOrEmpty() && !project.hasProperty("includeIntegrationTests")) {
                     excludeTags("integration", "db-smoke")
                 }
             }

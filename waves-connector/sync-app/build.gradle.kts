@@ -27,6 +27,7 @@ dependencies {
     implementation(libs.kotlin.stdlib)
     implementation(libs.jackson.module.kotlin)
 
+    testImplementation(libs.h2)
     testImplementation(libs.spring.boot.starter.test)
 }
 

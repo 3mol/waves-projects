@@ -8,65 +8,39 @@ import cc.miaooo.waves.ordersync.document.entity.ExternalProductSkuIndex
 import cc.miaooo.waves.ordersync.document.repository.ExternalOrderDocumentRepository
 import cc.miaooo.waves.ordersync.document.repository.ExternalProductDocumentRepository
 import cc.miaooo.waves.ordersync.document.repository.ExternalProductSkuIndexRepository
+import jakarta.persistence.criteria.Predicate
 import org.springframework.context.annotation.Profile
 import org.springframework.data.domain.Page
+import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
+import org.springframework.data.domain.Sort
+import org.springframework.data.jpa.domain.Specification
 import org.springframework.data.jpa.repository.JpaRepository
-import org.springframework.data.jpa.repository.Query
-import org.springframework.data.repository.query.Param
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor
 import org.springframework.stereotype.Repository
 import java.time.LocalDateTime
 
-interface JpaExternalOrderDocumentInner : JpaRepository<ExternalOrderDocument, Long> {
-    fun findByShopCodeAndExternalOrderId(shopCode: String, externalOrderId: String): ExternalOrderDocument?
+private val DEFAULT_DOCUMENT_SORT: Sort = Sort.by(
+    Sort.Order.desc("lastFetchedAt"),
+    Sort.Order.desc("id"),
+)
 
-    @Query(
-        """
-        SELECT d FROM ExternalOrderDocument d
-        WHERE (:shopCode IS NULL OR d.shopCode = :shopCode)
-          AND (:salesPlatform IS NULL OR d.salesPlatform = :salesPlatform)
-          AND (:status IS NULL OR d.projectionStatus = :status)
-          AND (:externalOrderId IS NULL OR d.externalOrderId = :externalOrderId)
-          AND (:fetchedFrom IS NULL OR d.lastFetchedAt >= :fetchedFrom)
-          AND (:fetchedTo IS NULL OR d.lastFetchedAt <= :fetchedTo)
-        ORDER BY d.lastFetchedAt DESC, d.id DESC
-        """,
-    )
-    fun search(
-        @Param("shopCode") shopCode: String?,
-        @Param("salesPlatform") salesPlatform: SalesPlatform?,
-        @Param("status") status: DocumentProjectionStatus?,
-        @Param("externalOrderId") externalOrderId: String?,
-        @Param("fetchedFrom") fetchedFrom: LocalDateTime?,
-        @Param("fetchedTo") fetchedTo: LocalDateTime?,
-        pageable: Pageable,
-    ): Page<ExternalOrderDocument>
+private fun withDefaultSort(pageable: Pageable): Pageable = when {
+    pageable.sort.isSorted -> pageable
+    pageable.isPaged -> PageRequest.of(pageable.pageNumber, pageable.pageSize, DEFAULT_DOCUMENT_SORT)
+    else -> Pageable.unpaged(DEFAULT_DOCUMENT_SORT)
 }
 
-interface JpaExternalProductDocumentInner : JpaRepository<ExternalProductDocument, Long> {
-    fun findByShopCodeAndExternalProductId(shopCode: String, externalProductId: String): ExternalProductDocument?
+interface JpaExternalOrderDocumentInner :
+    JpaRepository<ExternalOrderDocument, Long>,
+    JpaSpecificationExecutor<ExternalOrderDocument> {
+    fun findByShopCodeAndExternalOrderId(shopCode: String, externalOrderId: String): ExternalOrderDocument?
+}
 
-    @Query(
-        """
-        SELECT d FROM ExternalProductDocument d
-        WHERE (:shopCode IS NULL OR d.shopCode = :shopCode)
-          AND (:salesPlatform IS NULL OR d.salesPlatform = :salesPlatform)
-          AND (:status IS NULL OR d.projectionStatus = :status)
-          AND (:externalProductId IS NULL OR d.externalProductId = :externalProductId)
-          AND (:fetchedFrom IS NULL OR d.lastFetchedAt >= :fetchedFrom)
-          AND (:fetchedTo IS NULL OR d.lastFetchedAt <= :fetchedTo)
-        ORDER BY d.lastFetchedAt DESC, d.id DESC
-        """,
-    )
-    fun search(
-        @Param("shopCode") shopCode: String?,
-        @Param("salesPlatform") salesPlatform: SalesPlatform?,
-        @Param("status") status: DocumentProjectionStatus?,
-        @Param("externalProductId") externalProductId: String?,
-        @Param("fetchedFrom") fetchedFrom: LocalDateTime?,
-        @Param("fetchedTo") fetchedTo: LocalDateTime?,
-        pageable: Pageable,
-    ): Page<ExternalProductDocument>
+interface JpaExternalProductDocumentInner :
+    JpaRepository<ExternalProductDocument, Long>,
+    JpaSpecificationExecutor<ExternalProductDocument> {
+    fun findByShopCodeAndExternalProductId(shopCode: String, externalProductId: String): ExternalProductDocument?
 }
 
 interface JpaExternalProductSkuIndexInner : JpaRepository<ExternalProductSkuIndex, Long> {
@@ -97,15 +71,21 @@ class JpaExternalOrderDocumentRepositoryAdapter(
         fetchedFrom: LocalDateTime?,
         fetchedTo: LocalDateTime?,
         pageable: Pageable,
-    ): Page<ExternalOrderDocument> = inner.search(
-        shopCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() },
-        salesPlatform,
-        status,
-        externalOrderId?.trim()?.takeIf { it.isNotEmpty() },
-        fetchedFrom,
-        fetchedTo,
-        pageable,
-    )
+    ): Page<ExternalOrderDocument> {
+        val normalizedShopCode = shopCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        val normalizedOrderId = externalOrderId?.trim()?.takeIf { it.isNotEmpty() }
+        val spec = Specification<ExternalOrderDocument> { root, _, cb ->
+            val predicates = mutableListOf<Predicate>()
+            normalizedShopCode?.let { predicates.add(cb.equal(root.get<String>("shopCode"), it)) }
+            salesPlatform?.let { predicates.add(cb.equal(root.get<SalesPlatform>("salesPlatform"), it)) }
+            status?.let { predicates.add(cb.equal(root.get<DocumentProjectionStatus>("projectionStatus"), it)) }
+            normalizedOrderId?.let { predicates.add(cb.equal(root.get<String>("externalOrderId"), it)) }
+            fetchedFrom?.let { predicates.add(cb.greaterThanOrEqualTo(root.get<LocalDateTime>("lastFetchedAt"), it)) }
+            fetchedTo?.let { predicates.add(cb.lessThanOrEqualTo(root.get<LocalDateTime>("lastFetchedAt"), it)) }
+            cb.and(*predicates.toTypedArray())
+        }
+        return inner.findAll(spec, withDefaultSort(pageable))
+    }
 }
 
 @Repository
@@ -132,15 +112,21 @@ class JpaExternalProductDocumentRepositoryAdapter(
         fetchedFrom: LocalDateTime?,
         fetchedTo: LocalDateTime?,
         pageable: Pageable,
-    ): Page<ExternalProductDocument> = inner.search(
-        shopCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() },
-        salesPlatform,
-        status,
-        externalProductId?.trim()?.takeIf { it.isNotEmpty() },
-        fetchedFrom,
-        fetchedTo,
-        pageable,
-    )
+    ): Page<ExternalProductDocument> {
+        val normalizedShopCode = shopCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        val normalizedProductId = externalProductId?.trim()?.takeIf { it.isNotEmpty() }
+        val spec = Specification<ExternalProductDocument> { root, _, cb ->
+            val predicates = mutableListOf<Predicate>()
+            normalizedShopCode?.let { predicates.add(cb.equal(root.get<String>("shopCode"), it)) }
+            salesPlatform?.let { predicates.add(cb.equal(root.get<SalesPlatform>("salesPlatform"), it)) }
+            status?.let { predicates.add(cb.equal(root.get<DocumentProjectionStatus>("projectionStatus"), it)) }
+            normalizedProductId?.let { predicates.add(cb.equal(root.get<String>("externalProductId"), it)) }
+            fetchedFrom?.let { predicates.add(cb.greaterThanOrEqualTo(root.get<LocalDateTime>("lastFetchedAt"), it)) }
+            fetchedTo?.let { predicates.add(cb.lessThanOrEqualTo(root.get<LocalDateTime>("lastFetchedAt"), it)) }
+            cb.and(*predicates.toTypedArray())
+        }
+        return inner.findAll(spec, withDefaultSort(pageable))
+    }
 }
 
 @Repository
