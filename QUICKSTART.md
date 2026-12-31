@@ -6,117 +6,92 @@
 
 | 依赖 | 版本 | 用途 |
 |------|------|------|
-| JDK | 25（字节码目标暂保持 21 以兼容 Kotlin 2.1.20 / Spring Boot 3.4.2） | 后端编译与运行 |
-| Maven | 3.6+，或使用仓库自带 `./mvnw`（wrapper 3.9.12） | 构建后端 |
-| Docker | 24+（含 Compose 插件） | 一键启动全系统 / Kafka / PostgreSQL |
+| JDK | 25（字节码目标保持 21 以兼容 Kotlin 2.1.20） | 后端编译与运行（例如 `25.6.5.1-graal`） |
+| Gradle | Wrapper `./gradlew`（Gradle 9.6.1，无需本地预装） | 构建与测试全部 29 个后端子项目 |
+| Docker | 24+（含 Compose 插件） | 一键启动全系统 / Kafka / PostgreSQL / Redis |
 | Node.js | 22 | 前端 |
 | pnpm | 11 | 前端包管理 |
 | curl、jq | — | 手动调用接口与排障 |
 
 ## 🏗️ 架构速览
 
-后端按业务域拆分为 10 个可运行服务；仓库没有根聚合 POM，每个服务用自己的 POM 独立构建，client 由 `clients/pom.xml` 聚合构建。服务间同步调用走 OpenFeign（调用方只依赖 `waves-*-client` 契约模块），跨域联动走 Kafka 领域事件。`waves-frontend` 是独立的 pnpm 工程，不是 Maven 模块。
+后端采用 **Gradle 9.6.1 单根多模块**（根 `settings.gradle.kts` 统一聚合 29 个子项目；Maven 已退役），运行态收敛为 **8 个常驻部署单元（5 个 GraalVM Native/JVM 双轨 + 3 个 JVM JAR）+ 1 个按需演示服务（`waves-demo`）**。服务间同步调用走 OpenFeign（`clients/*-client`），跨域联动走 Kafka 领域事件。`waves-frontend` 是独立的 pnpm 工程。
 
-| 服务 | 端口 | 职责 |
-|------|------|------|
-| `waves-gateway` | 8080 | 统一入口与路由转发 |
-| `waves-goods` | 8081 | 商品中心：分类、属性、SPU、SKU、平台商品 |
-| `waves-order` | 8082 | 销售订单、履约单、包裹 |
-| `waves-settlement` | 8083 | 结算单、结算明细、收付款 |
-| `waves-purchase` | 8085 | 供应商、采购单、收货单、采购退货、成本分析 |
-| `waves-inventory` | 8086 | 仓库、库存、入库单、出库单、库存流水 |
-| `waves-transfer` | 8087 | 仓库间调拨单、箱、发货与签收 |
-| `waves-logistics` | 8088 | 物流渠道、运费、运单、多包裹发货 |
-| `waves-order-sync` | 8090 | 外部平台拉单（Mock 默认关闭） |
-| `waves-task` | 8091 | 异步任务、xlsx 导入/导出 |
+| 部署单元 | 宿主机/容器端口 | 运行形态 | 子模块 / 职责 |
+|----------|-----------------|----------|---------------|
+| `waves-gateway` | 8080 / 8080 | JVM JAR | 统一入口、会话鉴权转发与 45 条路由 |
+| `waves-auth` | 8092 / 8080 | Native + JVM | 登录/会话（Redis）、RBAC 权限中心、IAM |
+| `waves-base` | 8084 / 8080 | Native + JVM | 字典、店铺、多态 `SecretConfig`、汇率、素材中心 |
+| `waves-trade` | 8094 / 8080 | Native + JVM | 聚合嵌套子模块 `waves-trade/{goods,order}`：商品中心、SPU 刊登、销售订单、履约单、包裹 |
+| `waves-supply-chain` | 8095 / 8080 | Native + JVM | 聚合嵌套子模块 `waves-supply-chain/{inventory,purchase,transfer,logistics,settlement}`：库存、采购、调拨、物流、结算 |
+| `waves-connector` | 8090 / 8080 | JVM JAR | 原 `waves-order-sync`，含 `sync-spi` / `sync-platform-{medusa,mock,amazon}` / `sync-app` |
+| `waves-stats` | 8089 / 8080 | Native + JVM | 经营统计与实时投影看板 |
+| `waves-task` | 8091 / 8080 | JVM JAR | 异步任务、注解驱动导入/导出（本地/S3 对象存储） |
+| `waves-demo` | 8093 / 8093 | JVM JAR（按需） | Demo 场景编排器 |
 
-`waves-base` 是没有启动类的共享库（`/api/base` 路由指向 8084，仅作占位）；`waves-bom`、`waves-common`、`waves-eventing`、`clients/` 也都是支撑模块。
+支撑模块：`waves-common`、`waves-logging-starter`、`waves-eventing`、`clients/{base,goods,inventory,logistics,settlement}-client`、`waves-test`。
 
 ## 🚀 方式一：Docker Compose（推荐）
 
-首次构建前确认 `deploy/docker/maven-settings.xml` 存在——`deploy/docker/Dockerfile.base` 会复制它，该文件被 gitignore：
+无需前置 `Dockerfile.base` / `Dockerfile.native-base` 或 `maven-settings.xml`，所有服务 Dockerfile 均直接以仓库根为 build context 构建。
 
 ```bash
-mkdir -p deploy/docker
-cp ~/.m2/settings.xml deploy/docker/maven-settings.xml
-# 没有自定义镜像源时也可以直接生成空配置：
-# echo '<settings/>' > deploy/docker/maven-settings.xml
-```
-
-构建并启动全部服务（首次约 10–15 分钟）：
-
-```bash
-./scripts/docker-build.sh --all   # 先构建 waves-base:local，再构建 11 个镜像
+./scripts/docker-build.sh --all   # 构建 8 个常驻后端 + 前端镜像
 docker compose -f deploy/docker-compose.yml up -d
 docker compose -f deploy/docker-compose.yml ps
 ```
 
-入口：
+访问入口：
 
 | 地址 | 说明 |
 |------|------|
-| <http://localhost> | 前端（Nginx 托管，`/api/` 反代到网关） |
+| <http://localhost> | 前端（Nginx 托管，`/api/` 反代到网关；引导账号 `admin` / `Admin@123456`） |
 | <http://localhost:8080> | API 网关 |
-| <http://localhost:3000> | Grafana（admin / admin） |
+| <http://localhost:3000> | Grafana（`admin` / `admin`） |
 | <http://localhost:9090> | Prometheus |
-| `localhost:5432` / `localhost:9092` | PostgreSQL / Kafka |
+| `localhost:5432` / `localhost:6379` / `localhost:9092` | PostgreSQL / Redis / Kafka |
 
-compose 下 goods、inventory、purchase、order、logistics、settlement、transfer、task、auth、base、stats 使用 `db` profile 和各自独立的 database（容器内部端口统一 `8080`，宿主机映射 `8081–8092`）；`waves-order-sync` 默认启用 Mock 拉单；网关使用 `docker` profile 连接容器网络。常用命令：
+compose 下 7 个持久化部署单元（`auth` / `base` / `trade` / `supply-chain` / `connector` / `stats` / `task`）使用 `db` profile 和各自独立 database（容器内部端口统一 `8080`）；`waves-gateway` 使用 `docker` profile。常用命令：
 
 ```bash
-# 试用 / 生产环境叠加 GraalVM Native Image 覆盖文件（11 个服务已迁移）
-docker build -f deploy/docker/Dockerfile.native-base -t waves-native-base:local .
+# 启用 5 个核心服务的 GraalVM Native Image 双轨覆盖（详见 docs/native-image-migration-guide.md）
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.native.yml up -d --build
-# 详见 docs/native-image-migration-guide.md
 
-docker compose -f deploy/docker-compose.yml logs -f waves-goods   # 查看某个服务日志
-docker compose -f deploy/docker-compose.yml down                  # 停止，保留数据卷
-docker compose -f deploy/docker-compose.yml down -v               # 停止并清空数据库 / Kafka / 监控数据
+# 按需叠加 Demo / E2E / RustFS 对象存储
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.demo.yml up -d
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.storage.yml up -d
+
+docker compose -f deploy/docker-compose.yml logs -f waves-trade waves-supply-chain
+docker compose -f deploy/docker-compose.yml down       # 停止，保留数据卷
+docker compose -f deploy/docker-compose.yml down -v    # 停止并清空全部数据卷
 ```
 
-## 🚀 方式二：本地 Maven（in-memory）
+## 🚀 方式二：本地 Gradle（`in-memory`）
 
-前置：JDK 25、Maven 3.6+（或 `./mvnw`）。默认 `in-memory` 配置，不需要数据库。
-
-仓库没有根 POM，先安装共享模块：
+前置：JDK 25。默认 `in-memory` 配置，不需要数据库；子模块之间直接通过 `project(":...")` 依赖。
 
 ```bash
-export JAVA_HOME=/path/to/jdk-25
+export JAVA_HOME=/home/huyujing/.sdkman/candidates/java/25.6.5.1-graal
 
-for m in waves-bom waves-common waves-eventing clients; do
-  ./mvnw -f "$m/pom.xml" install -DskipTests
-done
+# 按依赖顺序在独立终端启动
+./gradlew :waves-auth:bootRun               # 8092
+./gradlew :waves-base:bootRun               # 8084
+./gradlew :waves-trade:bootRun              # 8094
+./gradlew :waves-supply-chain:bootRun       # 8095
+./gradlew :waves-connector:sync-app:bootRun # 8090（需 Kafka）
+./gradlew :waves-stats:bootRun              # 8089（需 Kafka + Redis）
+./gradlew :waves-gateway:bootRun            # 8080（统一入口）
+./gradlew :waves-task:bootRun               # 8091（按需）
+./gradlew :waves-demo:bootRun               # 8093（按需）
 ```
 
-按依赖顺序启动（每个服务一个终端）：
-
-```bash
-./mvnw -f waves-goods/pom.xml      spring-boot:run   # 8081
-./mvnw -f waves-inventory/pom.xml  spring-boot:run   # 8086
-./mvnw -f waves-logistics/pom.xml  spring-boot:run   # 8088
-./mvnw -f waves-purchase/pom.xml   spring-boot:run   # 8085
-./mvnw -f waves-order/pom.xml      spring-boot:run   # 8082
-./mvnw -f waves-transfer/pom.xml   spring-boot:run   # 8087
-./mvnw -f waves-settlement/pom.xml spring-boot:run   # 8083
-./mvnw -f waves-gateway/pom.xml    spring-boot:run   # 8080（可选，但建议启动）
-```
-
-`waves-task` 按需启动：
-
-```bash
-./mvnw -f waves-task/pom.xml       spring-boot:run   # 8091
-```
-
-订单同步、结算事件、调拨签收等异步链路需要 Kafka：
+如需验证 Kafka 异步链路（订单同步、结算事件、调拨签收等），先启动容器化 Kafka：
 
 ```bash
 docker compose -f deploy/docker-compose.kafka.yml up -d
-./mvnw -f waves-order-sync/pom.xml spring-boot:run   # 8090
 ```
 
-健康检查：`curl http://localhost:8081/actuator/health`，其余服务同理。
-
-本地使用 `db` profile 时可单起 `waves-postgres` 并覆盖 `spring.datasource.*` 与 `spring.flyway.locations`（默认值面向容器内路径，注意 `spring-boot:run` 的工作目录），完整命令见 [docs/runbook.md](./docs/runbook.md)；首次上手建议直接用 Docker Compose。
+健康检查：`curl http://localhost:8094/actuator/health`（其余服务同）。宿主机切换 `db` profile 的参数与 7 库初始化说明见 [docs/runbook.md](./docs/runbook.md)。
 
 ## 🚀 方式三：前端开发
 
@@ -133,20 +108,18 @@ pnpm dev
 
 ## 🌐 网关访问
 
-网关按路径前缀路由到后端服务：
+网关共 **45 条路由**（定义见 [`waves-gateway/src/main/resources/application.yml`](./waves-gateway/src/main/resources/application.yml)），按路径前缀转发到部署单元：
 
-| 路径前缀 | 服务 |
-|----------|------|
-| `/api/goods`、`/api/category`、`/api/spu`、`/api/sku`、`/api/attr-def`、`/api/attr-group` | goods（8081） |
-| `/api/sales-order`、`/api/fulfillment-order`、`/api/package` | order（8082） |
-| `/api/supplier`、`/api/purchase-order`、`/api/receive-order`、`/api/purchase-return`、`/api/purchase-analysis` | purchase（8085） |
-| `/api/warehouse`、`/api/inventory`、`/api/inbound-order`、`/api/outbound-order` | inventory（8086） |
-| `/api/logistics-channel`、`/api/freight-template`、`/api/freight`、`/api/shipment`、`/api/multi-package-shipment` | logistics（8088） |
-| `/api/transfer-plan`、`/api/transfer-order`、`/api/transfer-fulfillment`、`/api/box` | transfer（8087） |
-| `/api/settlement-order`、`/api/settlement-item`、`/api/payment` | settlement（8083） |
-| `/api/sync` | order-sync（8090） |
-| `/api/task` | task（8091） |
-| `/api/base` | base（8084，库形式，无运行实例） |
+| 路径前缀 | 部署单元（宿主机端口） |
+|----------|------------------------|
+| `/api/auth`、`/api/iam` | `waves-auth`（8092） |
+| `/api/base`、`/api/ops/waves-base` | `waves-base`（8084） |
+| `/api/goods`、`/api/category`、`/api/spu`、`/api/sku`、`/api/attr-def`、`/api/attr-group`、`/api/sales-order`、`/api/fulfillment-order`、`/api/package`、`/api/ops/waves-trade` | `waves-trade`（8094） |
+| `/api/warehouse`、`/api/inventory`、`/api/inbound-order`、`/api/outbound-order`、`/api/supplier`、`/api/purchase-order`、`/api/receive-order`、`/api/purchase-return`、`/api/purchase-analysis`、`/api/purchase-cost`、`/api/transfer-plan`、`/api/transfer-order`、`/api/transfer-fulfillment`、`/api/box`、`/api/logistics-channel`、`/api/freight-template`、`/api/freight`、`/api/shipment`、`/api/multi-package-shipment`、`/api/settlement-order`、`/api/settlement-item`、`/api/payment`、`/api/credit-term`、`/api/reconciliation-statement`、`/api/ops/waves-supply-chain` | `waves-supply-chain`（8095） |
+| `/api/sync`、`/api/ops/waves-connector` | `waves-connector`（8090） |
+| `/api/stats`、`/api/ops/waves-stats` | `waves-stats`（8089） |
+| `/api/task` | `waves-task`（8091） |
+| `/api/demo` | `waves-demo`（8093，按需） |
 
 查看已加载路由（需先开启 `--management.endpoint.gateway.access=read_only`，默认返回 404，详见 [docs/runbook.md](./docs/runbook.md)）：
 
@@ -154,68 +127,63 @@ pnpm dev
 curl http://localhost:8080/actuator/gateway/routes
 ```
 
-前端开发态由 Vite 代理 `/api`，生产态由 Nginx 反代，业务代码不直接写死各服务端口。
-
 ## ✅ 验证
 
-集成测试与冒烟测试统一位于 `waves-test`，默认被 `pom.xml` 的 `excludedGroups` 排除；它们通过真实 HTTP 调用各服务（支持在 `db` profile 下幂等反复运行）：
+集成测试与冒烟测试统一位于 `waves-test`，默认排除 `integration` 与 `db-smoke` 标签：
 
 ```bash
-# 先启动全栈 compose（E2E / 冒烟推荐叠加 deploy/docker-compose.e2e.yml 关闭 Mock 定时拉单）或本地按序启动服务与 Kafka
+# 先启动全栈 E2E compose（叠加 deploy/docker-compose.e2e.yml 关闭 Mock 定时拉单）
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml up -d --wait \
-  kafka waves-postgres waves-goods waves-inventory waves-logistics waves-transfer \
-  waves-order waves-settlement waves-purchase waves-order-sync waves-task waves-gateway
+  kafka waves-postgres waves-redis waves-auth waves-base waves-trade \
+  waves-supply-chain waves-connector waves-stats waves-task waves-gateway
 
-# 1. 网关冒烟（GatewayRoutingE2ETest + GatewayHappyPathE2ETest）
-./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke
+# 1. 网关与 RBAC / 可观测性冒烟（4 组 @Tag("smoke")）
+./gradlew :waves-test:test -PtestTags=smoke
 
-# 2. db profile 冒烟（Flyway 8 库历史 + Kafka DLT 净度 + 持久化读写）
-./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke
+# 2. db profile 冒烟（7 库 Flyway 历史 + Kafka DLT 净度 + 持久化读写）
+./gradlew :waves-test:test -PtestTags=db-smoke -Dsmoke.phase=all
 
 # 2b. 跨容器重启持久化两段式复读校验（与 .github/workflows/e2e.yml 一致）
-./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke \
-  -Dtest=DatabaseFlywaySmokeTest,PersistenceVerifySmokeTest -Dsmoke.phase=seed -Dsmoke.seed.code=local-1
+./gradlew :waves-test:test -PtestTags=db-smoke \
+  --tests '*DatabaseFlywaySmokeTest' --tests '*PersistenceVerifySmokeTest' \
+  -Dsmoke.phase=seed -Dsmoke.seed.code=local-1
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml restart \
-  waves-goods waves-inventory waves-order waves-gateway
-./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=db-smoke \
-  -Dtest=PersistenceVerifySmokeTest,KafkaDltSmokeTest -Dsmoke.phase=verify -Dsmoke.seed.code=local-1
+  waves-auth waves-trade waves-supply-chain waves-gateway
+./gradlew :waves-test:test -PtestTags=db-smoke \
+  --tests '*PersistenceVerifySmokeTest' --tests '*KafkaDltSmokeTest' \
+  -Dsmoke.phase=verify -Dsmoke.seed.code=local-1
 
-# 3. 全量 9 组 E2E 集成测试
-./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration
-
-# 4. 经网关 :8080 统一调用全部业务域
-./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=integration -Duse.gateway=true
+# 3. 全量 14 组 E2E 集成测试（直连 / 经网关）
+./gradlew :waves-test:test -PtestTags=integration
+./gradlew :waves-test:test -PtestTags=integration -Duse.gateway=true
 ```
 
-服务地址与数据库连接可用系统属性覆盖：`-Dgoods.url=... -Dpg.port=... -Dkafka.bootstrap.servers=...`（详见 `waves-test/src/test/kotlin/.../ServiceUrls.kt` 与 `SmokeConfig.kt`）。
+服务地址与数据库连接可用系统属性覆盖：`-Dtrade.url=...`、`-Dsupply-chain.url=...`、`-Dconnector.url=...`、`-Dpg.port=...`、`-Dkafka.bootstrap.servers=...`（详见 [`ServiceUrls.kt`](./waves-test/src/test/kotlin/cc/miaooo/waves/test/common/ServiceUrls.kt) 与 [`SmokeConfig.kt`](./waves-test/src/test/kotlin/cc/miaooo/waves/test/common/SmokeConfig.kt)）。
 
 ### 手动调用示例
 
-以下示例通过网关创建一个最小商品中心链路（需要 goods 和 gateway 服务）：
+以下示例通过网关创建一个最小商品中心链路（开启认证时需先登录获取 `TOKEN`）：
 
 ```bash
 GW=http://localhost:8080
 
+# 登录获取 Bearer Token（默认引导账号 admin / Admin@123456）
+TOKEN=$(curl -fsS -X POST "$GW/api/auth/login" \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"Admin@123456"}' | jq -r '.data.token')
+AUTH="Authorization: Bearer $TOKEN"
+
 # 分类、SPU → 单品 SKU
-curl -s -X POST "$GW/api/category" -H 'Content-Type: application/json' \
+curl -s -X POST "$GW/api/category" -H "$AUTH" -H 'Content-Type: application/json' \
   -d '{"code":"CAT-PHONE","name":"手机"}'
-curl -s -X POST "$GW/api/spu" -H 'Content-Type: application/json' \
+curl -s -X POST "$GW/api/spu" -H "$AUTH" -H 'Content-Type: application/json' \
   -d '{"spuCode":"SPU-001","name":"测试手机","categoryCode":"CAT-PHONE","brand":"HUAWEI"}'
-curl -s -X POST "$GW/api/sku/single" -H 'Content-Type: application/json' \
+curl -s -X POST "$GW/api/sku/single" -H "$AUTH" -H 'Content-Type: application/json' \
   -d '{"spuCode":"SPU-001","skuCode":"SKU-001","name":"P60 Pro 256G 黑色","price":99.99}'
 
-# 平台商品：创建（DRAFT）→ 关联产品 SKU → 上架
-GOODS_ID=$(curl -s -X POST "$GW/api/goods" -H 'Content-Type: application/json' \
-  -d '{"platformSku":"PSKU-001","salesId":"AMZ-12345","name":"P60 Pro 平台刊登","salesPlatform":"AMAZON"}' \
-  | jq -r '.data.id')
-curl -s -X PUT "$GW/api/goods/$GOODS_ID/link-sku" -H 'Content-Type: application/json' \
-  -d '{"relatedSkuCode":"SKU-001"}'
-curl -s -X PUT "$GW/api/goods/$GOODS_ID/status" -H 'Content-Type: application/json' \
-  -d '{"salesStatus":"ON_SALE"}'
-
 # 查询
-curl -s "$GW/api/spu"
-curl -s "$GW/api/goods?page=0&size=20"
+curl -s -H "$AUTH" "$GW/api/spu"
+curl -s -H "$AUTH" "$GW/api/goods?page=0&size=20"
 ```
 
 所有接口返回统一的 `ResponseDto<T>`：
@@ -228,56 +196,53 @@ curl -s "$GW/api/goods?page=0&size=20"
 }
 ```
 
-完整的采购、入库、履约和出库链路请运行 `./mvnw -f waves-test/pom.xml test -DexcludedGroups= -Dgroups=smoke`；结算链路和事件设计参考 `docs/settlement-module-design.md`、`docs/kafka-domain-event-design.md`。
-
 ## 🔍 故障排查
 
 > 更完整的故障速查表、本地 `db` 切换、`waves-task` 出网地址与 Kafka DLT 死信排查清理请见 [docs/runbook.md](./docs/runbook.md)。
 
 ### 1. 端口被占用
 
-各服务端口见上方架构表。修改对应模块的 `src/main/resources/application.properties` 中的 `server.port`；使用 compose 时还要同步修改 `deploy/docker-compose.yml` 的端口映射。
+各服务端口见上方架构表。修改对应启动壳的 `src/main/resources/application.properties` / `application.yml` 中的 `server.port`；使用 compose 时还要同步修改 `deploy/docker-compose.yml` 的端口映射。
 
 ### 2. 服务间调用失败
 
-- 按启动顺序先启动被依赖的服务：goods → inventory → logistics → purchase / order / transfer → settlement → gateway。
-- 检查 Feign 目标地址配置：`goods.service.url`、`inventory.service.url`、`logistics.service.url`、`order.service.url`。
-- 修改了 `clients/<service>-client` 的 DTO 或接口后，先重新 `install` 对应 client 模块，业务模块才能看到新版本。
+- 按启动顺序先启动 `waves-auth`、`waves-base`、`waves-trade`、`waves-supply-chain`，再启动 `waves-connector`、`waves-stats`、`waves-gateway`。
+- 检查 `DynamicFeignUrlInterceptor` 读取的环境变量/属性：`base.service.url`、`goods.service.url`、`inventory.service.url`、`logistics.service.url`、`settlement.service.url`、`order.service.url`。
+- Gradle 多模块直接通过 `project(":...")` 引用 `clients/*-client`，修改契约后直接重新构建/启动受影响服务即可。
 
 ### 3. Kafka 连接失败
 
-不是所有接口都需要 Kafka：商品、库存等纯同步接口可以独立运行；但采购入库/退货、订单发货、运费结算、调拨签收、平台订单同步等链路需要 Kafka：
+异步链路（订单同步、结算事件、调拨跨聚合联动、经营统计投影等）依赖 Kafka：
 
 ```bash
 docker compose -f deploy/docker-compose.kafka.yml up -d
 docker compose -f deploy/docker-compose.kafka.yml ps
 ```
 
-本地服务默认连 `localhost:9092`；compose 内部通过 `SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092` 连接。
+宿主机默认连 `localhost:9092`；容器内部通过 `kafka:29092` 连接。
 
 ### 4. 数据重复 / 编码已存在
 
-默认 `in-memory` 数据存在 JVM 堆内，重启服务即清空；compose 默认启用 `db` profile 持久化到 PostgreSQL，清空数据可执行 `docker compose -f deploy/docker-compose.yml down -v`。`waves-test` 所有 E2E 用例均通过 `TestFixture.code(...)` 添加 `runId` 后缀，支持在持久化 `db` profile 下连续重复运行。
+默认 `in-memory` 数据存在 JVM 堆内，重启即清空；compose 默认启用 `db` profile 持久化到 PostgreSQL，清空数据可执行 `docker compose -f deploy/docker-compose.yml down -v`。`waves-test` 所有 E2E 用例均通过 `TestFixture.code(...)` 添加唯一后缀，支持在持久化 `db` profile 下连续重复运行。
 
-### 5. 网关 404 / 503
+### 5. 网关 404 / 502 / 503
 
-- 确认请求路径使用了上表中的前缀。
-- 确认目标服务已启动，且网关路由配置与实际服务地址一致。
+- 确认请求路径使用了上表中的前缀，且目标服务健康。
 - compose 中重建了被网关直连的后端容器后，执行 `docker compose -f deploy/docker-compose.yml restart waves-gateway` 刷新缓存的容器 IP。
 
 ### 6. 查看日志
 
 ```bash
-docker compose -f deploy/docker-compose.yml logs -f waves-goods    # 容器日志
+docker compose -f deploy/docker-compose.yml logs -f waves-trade waves-supply-chain
 ```
 
-本地 Maven 方式下，日志直接输出在对应 `spring-boot:run` 的终端。
+本地 Gradle 方式下，日志直接输出在对应 `bootRun` 的终端。
 
 ## 📝 下一步
 
 - 阅读 [docs/runbook.md](./docs/runbook.md) 掌握启动顺序、本地 `db` 切换、DLT 死信排查清理与全量 E2E 复跑。
 - 阅读 [README.md](./README.md) 了解完整架构、网关路由和开发约定。
-- 阅读 [docs/](./docs) 下的模块设计、持久化和 Kafka 事件设计。
+- 阅读 [docs/](./docs) 下的模块设计、Gradle 试点报告和 Native Image 迁移指南。
 - 前端结构见 [docs/frontend-architecture-design.md](./docs/frontend-architecture-design.md)。
 
 ---
