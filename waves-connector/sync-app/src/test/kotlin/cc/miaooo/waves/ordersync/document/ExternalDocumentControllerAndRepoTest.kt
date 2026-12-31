@@ -16,11 +16,20 @@ import cc.miaooo.waves.ordersync.document.repository.jpa.JpaExternalProductDocum
 import cc.miaooo.waves.ordersync.document.repository.jpa.JpaExternalProductDocumentRepositoryAdapter
 import cc.miaooo.waves.ordersync.document.repository.jpa.JpaExternalProductSkuIndexInner
 import cc.miaooo.waves.ordersync.document.repository.jpa.JpaExternalProductSkuIndexRepositoryAdapter
+import jakarta.persistence.criteria.CriteriaBuilder
+import jakarta.persistence.criteria.CriteriaQuery
+import jakarta.persistence.criteria.Path
+import jakarta.persistence.criteria.Predicate
+import jakarta.persistence.criteria.Root
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentCaptor
 import org.mockito.Mockito
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Pageable
+import org.springframework.data.domain.Sort
+import org.springframework.data.jpa.domain.Specification
 import java.time.LocalDateTime
 import java.util.Optional
 
@@ -69,7 +78,12 @@ class ExternalDocumentControllerAndRepoTest {
         Mockito.`when`(orderInner.findAll(pageable)).thenReturn(PageImpl(listOf(oDoc), pageable, 1))
         Mockito.`when`(orderInner.existsById(1L)).thenReturn(true)
         Mockito.`when`(orderInner.findByShopCodeAndExternalOrderId("MEDUSA", "ord_1")).thenReturn(oDoc)
-        Mockito.`when`(orderInner.search("MEDUSA", null, null, null, null, null, pageable)).thenReturn(PageImpl(listOf(oDoc), pageable, 1))
+        Mockito.`when`(
+            orderInner.findAll(
+                Mockito.any<Specification<ExternalOrderDocument>>(),
+                Mockito.any<Pageable>(),
+            ),
+        ).thenReturn(PageImpl(listOf(oDoc), pageable, 1))
 
         assertThat(orderAdapter.save(oDoc)).isSameAs(oDoc)
         assertThat(orderAdapter.findById(1L)).isSameAs(oDoc)
@@ -77,6 +91,12 @@ class ExternalDocumentControllerAndRepoTest {
         assertThat(orderAdapter.findAll(pageable).totalElements).isEqualTo(1)
         assertThat(orderAdapter.findByShopCodeAndExternalOrderId("medusa", "ord_1")).isSameAs(oDoc)
         assertThat(orderAdapter.search(" medusa ", null, null, " ", null, null, pageable).totalElements).isEqualTo(1)
+        val orderSpecCaptor = ArgumentCaptor.forClass(Specification::class.java) as ArgumentCaptor<Specification<ExternalOrderDocument>>
+        val orderPageCaptor = ArgumentCaptor.forClass(Pageable::class.java)
+        Mockito.verify(orderInner).findAll(orderSpecCaptor.capture(), orderPageCaptor.capture())
+        assertThat(orderPageCaptor.value.sort).isEqualTo(
+            Sort.by(Sort.Order.desc("lastFetchedAt"), Sort.Order.desc("id")),
+        )
         assertThat(orderAdapter.deleteById(1L)).isTrue()
 
         val prodInner = Mockito.mock(JpaExternalProductDocumentInner::class.java)
@@ -88,7 +108,12 @@ class ExternalDocumentControllerAndRepoTest {
         Mockito.`when`(prodInner.findAll(pageable)).thenReturn(PageImpl(listOf(pDoc), pageable, 1))
         Mockito.`when`(prodInner.existsById(2L)).thenReturn(false)
         Mockito.`when`(prodInner.findByShopCodeAndExternalProductId("MEDUSA", "prod_1")).thenReturn(pDoc)
-        Mockito.`when`(prodInner.search("MEDUSA", null, null, null, null, null, pageable)).thenReturn(PageImpl(listOf(pDoc), pageable, 1))
+        Mockito.`when`(
+            prodInner.findAll(
+                Mockito.any<Specification<ExternalProductDocument>>(),
+                Mockito.any<Pageable>(),
+            ),
+        ).thenReturn(PageImpl(listOf(pDoc), pageable, 1))
 
         assertThat(prodAdapter.save(pDoc)).isSameAs(pDoc)
         assertThat(prodAdapter.findById(2L)).isSameAs(pDoc)
