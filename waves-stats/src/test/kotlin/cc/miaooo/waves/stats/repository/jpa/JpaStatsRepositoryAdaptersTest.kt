@@ -50,7 +50,7 @@ class JpaStatsRepositoryAdaptersTest {
         val ovJpa = mock(SpringStatsDailyOverviewJpaRepository::class.java)
         val ovAdapter = JpaStatsDailyOverviewRepositoryAdapter(ovJpa)
         val ov = StatsDailyOverview().apply { statDate = d; orderCount = 1 }
-        `when`(ovJpa.findById(d)).thenReturn(Optional.of(ov))
+        `when`(ovJpa.findByStatDateForUpdate(d)).thenReturn(ov)
         `when`(ovJpa.findByStatDateBetweenOrderByStatDateAsc(d, d)).thenReturn(listOf(ov))
         `when`(ovJpa.save(ov)).thenReturn(ov)
         assertEquals(1, ovAdapter.findByDate(d)?.orderCount)

@@ -126,7 +126,7 @@ class StatsProjectionEngine(
     ) {
         val now = LocalDateTime.now(clock)
 
-        for ((statDate, delta) in coalesced.overviewDeltas) {
+        for ((statDate, delta) in coalesced.overviewDeltas.entries.sortedBy { it.key }) {
             val row = overviewRepository.findByDate(statDate) ?: StatsDailyOverview().apply {
                 this.statDate = statDate
             }
@@ -148,7 +148,7 @@ class StatsProjectionEngine(
             overviewRepository.save(row)
         }
 
-        for ((key, delta) in coalesced.shopSalesDeltas) {
+        for ((key, delta) in coalesced.shopSalesDeltas.entries.sortedBy { "${it.key.statDate}|${it.key.salesPlatform}|${it.key.shopCode}" }) {
             val row = shopSalesRepository.findByKey(key.statDate, key.salesPlatform, key.shopCode)
                 ?: StatsDailyShopSales().apply {
                     statDate = key.statDate
@@ -162,7 +162,7 @@ class StatsProjectionEngine(
             shopSalesRepository.save(row)
         }
 
-        for ((key, delta) in coalesced.skuSalesDeltas) {
+        for ((key, delta) in coalesced.skuSalesDeltas.entries.sortedBy { "${it.key.statDate}|${it.key.dimensionType}|${it.key.skuKey}" }) {
             val row = skuSalesRepository.findByKey(key.statDate, key.dimensionType, key.skuKey)
                 ?: StatsDailySkuSales().apply {
                     statDate = key.statDate
@@ -178,7 +178,7 @@ class StatsProjectionEngine(
         }
 
         if (includeInventorySnapshot) {
-            for (candidate in coalesced.inventorySnapshots.values) {
+            for (candidate in coalesced.inventorySnapshots.values.sortedWith(compareBy({ it.warehouseCode }, { it.skuCode }))) {
                 val incoming = StatsInventoryValuationSnapshot().apply {
                     warehouseCode = candidate.warehouseCode
                     skuCode = candidate.skuCode
