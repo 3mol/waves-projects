@@ -13,6 +13,7 @@ import {
   useSaveSpuListingDraft,
   useSpuListingPrepare,
   useSpuPublishLogs,
+  useSyncSpuListingSkus,
   useUnpublishSpuListing,
 } from "@/lib/queries/use-spu-publish"
 import { usePublishMetadata, useRetryProductPublish } from "@/lib/queries/use-sync"
@@ -117,6 +118,7 @@ export function SpuPublishWorkbench({
   const { data: logs = [], isLoading: logsLoading } = useSpuPublishLogs(listing?.id, isPublishing)
 
   const saveMutation = useSaveSpuListingDraft()
+  const syncSkusMutation = useSyncSpuListingSkus()
   const precheckMutation = usePrecheckSpuListing()
   const publishMutation = usePublishSpuListing()
   const unpublishMutation = useUnpublishSpuListing()
@@ -287,6 +289,24 @@ export function SpuPublishWorkbench({
     }
   }
 
+  async function handleSyncSkus() {
+    if (!listing?.id || !draft) return
+    try {
+      // 先保存当前未落库的表单编辑（如售价、渠道配置、标题），避免同步后丢失
+      await saveMutation.mutateAsync({ id: listing.id, body: draft })
+      const synced = await syncSkusMutation.mutateAsync(listing.id)
+      setDraft(toDraft(synced))
+      const precheck = await precheckMutation.mutateAsync({
+        id: listing.id,
+        channelSnapshot,
+      })
+      setServerIssues(precheck.issues)
+      toast.success("已同步最新 SKU 与规格")
+    } catch (e) {
+      toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
+    }
+  }
+
   async function handlePublish() {
     if (!listing?.id || !draft) return
     try {
@@ -341,6 +361,7 @@ export function SpuPublishWorkbench({
   const busy =
     isPublishing ||
     saveMutation.isPending ||
+    syncSkusMutation.isPending ||
     precheckMutation.isPending ||
     publishMutation.isPending ||
     unpublishMutation.isPending
@@ -730,6 +751,20 @@ export function SpuPublishWorkbench({
                 )}
               </div>
               <div className="flex flex-wrap gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 gap-1 rounded-md px-2.5 text-xs"
+                  disabled={busy}
+                  title="从商品主数据重新拉取 SKU 列表与属性规格，保留已填写的售价与渠道配置"
+                  onClick={handleSyncSkus}
+                >
+                  <RefreshCwIcon
+                    className={cn("size-3", syncSkusMutation.isPending && "animate-spin")}
+                  />
+                  同步 SKU 规格
+                </Button>
                 <Button
                   type="button"
                   size="sm"

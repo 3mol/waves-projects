@@ -62,6 +62,11 @@ class SpuPublishController(
     ): ResponseDto<SpuChannelListingResponse> =
         ResponseDto.success(spuPublishService.saveDraft(id, request))
 
+    @RequirePermission(GoodsPermission.ITEM_WRITE)
+    @PostMapping("/{id}/sync-skus")
+    fun syncSkus(@PathVariable id: Long): ResponseDto<SpuChannelListingResponse> =
+        ResponseDto.success(spuPublishService.syncSkus(id))
+
     @RequirePermission(GoodsPermission.ITEM_READ)
     @PostMapping("/{id}/precheck")
     fun precheck(

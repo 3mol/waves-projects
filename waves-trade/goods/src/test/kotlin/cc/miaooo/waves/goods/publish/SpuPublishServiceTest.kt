@@ -21,6 +21,7 @@ import cc.miaooo.waves.goods.entity.Spu
 import cc.miaooo.waves.goods.publish.dto.PrecheckChannelSnapshot
 import cc.miaooo.waves.goods.publish.dto.PrecheckSpuListingRequest
 import cc.miaooo.waves.goods.publish.dto.PublishChannelConfigDto
+import cc.miaooo.waves.goods.publish.dto.PublishOptionDto
 import cc.miaooo.waves.goods.publish.dto.PublishPriceDto
 import cc.miaooo.waves.goods.publish.dto.PublishVariantDto
 import cc.miaooo.waves.goods.publish.dto.SaveSpuListingRequest
@@ -420,5 +421,138 @@ class SpuPublishServiceTest {
         assertThat(logAdapter.findByPublishRequestId(" REQ-1 ")).isSameAs(log)
         assertThat(logAdapter.listByListingId(1L)).containsExactly(log)
         assertThat(logAdapter.deleteById(2L)).isFalse()
+    }
+
+    @Test
+    fun `syncSkus refreshes options and variants from SKU master data while preserving draft fields and blocks while PUBLISHING`() {
+        spuRepo.save(Spu().apply { spuCode = "SPU-SYNC"; name = "Lamp"; status = 1 })
+        val sku1 = skuRepo.save(
+            Sku().apply {
+                spuCode = "SPU-SYNC"
+                skuCode = "LAMP-1"
+                name = "Lamp Short"
+                price = BigDecimal("49.00")
+                status = 1
+            },
+        )
+        val sku2 = skuRepo.save(
+            Sku().apply {
+                spuCode = "SPU-SYNC"
+                skuCode = "LAMP-2"
+                name = "Lamp Tall"
+                price = BigDecimal("59.00")
+                status = 1
+            },
+        )
+
+        // Initially both SKUs lack attributes -> Default: Default duplicate
+        val draft = service.prepare("SPU-SYNC", "MEDUSA")
+        val initialPrecheck = service.precheck(
+            draft.id!!,
+            PrecheckChannelSnapshot(
+                reachable = true,
+                adapterEnabled = true,
+                enabledSalesChannelIds = listOf("sc_default"),
+                validShippingProfileIds = listOf("sp_default"),
+                regionCurrencyCodes = listOf("USD"),
+            ),
+        )
+        assertThat(initialPrecheck.issues.map { it.code }).contains("OPTION_COMBINATION_DUPLICATE")
+
+        // Customize draft fields including prices, platformSku, allowBackorder, barcode, selected, and externalVariantId
+        service.saveDraft(
+            draft.id!!,
+            SaveSpuListingRequest(
+                title = "Custom Lamp Title",
+                handle = "custom-lamp",
+                channelConfig = PublishChannelConfigDto(
+                    salesChannelIds = listOf("sc_default"),
+                    shippingProfileId = "sp_default",
+                ),
+                options = draft.options,
+                variants = draft.variants.mapIndexed { idx, v ->
+                    v.copy(
+                        platformSku = "EXT-${v.skuCode}",
+                        selected = true,
+                        allowBackorder = idx == 0,
+                        barcode = if (idx == 0) "BC-001" else null,
+                        prices = listOf(PublishPriceDto("usd", BigDecimal(if (idx == 0) "55.00" else "65.00"))),
+                        externalVariantId = if (idx == 0) "var_ext_1" else null,
+                    )
+                },
+            ),
+        )
+
+        // Update SKU attributes and add a 3rd SKU
+        sku1.attributes = mutableListOf(AttributeTriple("HEIGHT", "高度", "10cm", "cm", AttributeValueType.TEXT))
+        skuRepo.save(sku1)
+        sku2.attributes = mutableListOf(AttributeTriple("HEIGHT", "高度", "20cm", "cm", AttributeValueType.TEXT))
+        skuRepo.save(sku2)
+        skuRepo.save(
+            Sku().apply {
+                spuCode = "SPU-SYNC"
+                skuCode = "LAMP-3"
+                name = "Lamp XL"
+                price = BigDecimal("79.00")
+                status = 1
+                attributes = mutableListOf(AttributeTriple("HEIGHT", "高度", "30cm", "cm", AttributeValueType.TEXT))
+            },
+        )
+
+        val synced = controller.syncSkus(draft.id!!).data!!
+        assertThat(synced.title).isEqualTo("Custom Lamp Title")
+        assertThat(synced.options).containsExactly(PublishOptionDto("高度", listOf("10cm", "20cm", "30cm")))
+        assertThat(synced.variants).hasSize(3)
+
+        val v1 = synced.variants.first { it.skuCode == "LAMP-1" }
+        assertThat(v1.platformSku).isEqualTo("EXT-LAMP-1")
+        assertThat(v1.variantTitle).isEqualTo("10cm")
+        assertThat(v1.options).containsExactlyEntriesOf(mapOf("高度" to "10cm"))
+        assertThat(v1.prices).containsExactly(PublishPriceDto("usd", BigDecimal("55.00")))
+        assertThat(v1.allowBackorder).isTrue()
+        assertThat(v1.barcode).isEqualTo("BC-001")
+        assertThat(v1.selected).isTrue()
+        assertThat(v1.externalVariantId).isEqualTo("var_ext_1")
+
+        val v2 = synced.variants.first { it.skuCode == "LAMP-2" }
+        assertThat(v2.platformSku).isEqualTo("EXT-LAMP-2")
+        assertThat(v2.variantTitle).isEqualTo("20cm")
+        assertThat(v2.options).containsExactlyEntriesOf(mapOf("高度" to "20cm"))
+        assertThat(v2.prices).containsExactly(PublishPriceDto("usd", BigDecimal("65.00")))
+
+        val v3 = synced.variants.first { it.skuCode == "LAMP-3" }
+        assertThat(v3.platformSku).isEqualTo("LAMP-3")
+        assertThat(v3.variantTitle).isEqualTo("30cm")
+        assertThat(v3.options).containsExactlyEntriesOf(mapOf("高度" to "30cm"))
+        assertThat(v3.prices).containsExactly(PublishPriceDto("usd", BigDecimal("79.00")))
+        assertThat(v3.selected).isTrue()
+
+        val afterPrecheck = service.precheck(
+            draft.id!!,
+            PrecheckChannelSnapshot(
+                reachable = true,
+                adapterEnabled = true,
+                enabledSalesChannelIds = listOf("sc_default"),
+                validShippingProfileIds = listOf("sp_default"),
+                regionCurrencyCodes = listOf("USD"),
+            ),
+        )
+        assertThat(afterPrecheck.issues.map { it.code }).doesNotContain("OPTION_COMBINATION_DUPLICATE")
+        assertThat(afterPrecheck.publishable).isTrue()
+
+        // Cannot syncSkus while PUBLISHING
+        service.publish(
+            draft.id!!,
+            PrecheckChannelSnapshot(
+                reachable = true,
+                adapterEnabled = true,
+                enabledSalesChannelIds = listOf("sc_default"),
+                validShippingProfileIds = listOf("sp_default"),
+                regionCurrencyCodes = listOf("USD"),
+            ),
+        )
+        assertThatThrownBy { controller.syncSkus(draft.id!!) }
+            .isInstanceOf(BusinessException::class.java)
+            .matches { (it as BusinessException).code == BusinessException.SPU_LISTING_STATUS_INVALID }
     }
 }
