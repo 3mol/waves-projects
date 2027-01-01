@@ -6,6 +6,7 @@ import {
   prepareSpuListing,
   publishSpuListing,
   saveSpuListingDraft,
+  syncSpuListingSkus,
   unpublishSpuListing,
 } from "@/lib/api/spu-publish"
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
@@ -68,6 +69,21 @@ export function useSaveSpuListingDraft() {
       queryClient.setQueryData(["spu-listing", "prepare", data.spuCode, data.shopCode, ""], data)
       await queryClient.invalidateQueries({ queryKey: ["spu-listing", "list"] })
       await queryClient.invalidateQueries({ queryKey: ["spu-listing", "by-spu", data.spuCode] })
+    },
+  })
+}
+
+export function useSyncSpuListingSkus() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => syncSpuListingSkus(id),
+    onSuccess: async (data) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["spu-listing", "prepare", data.spuCode] }),
+        queryClient.invalidateQueries({ queryKey: ["spu-listing", "list"] }),
+        queryClient.invalidateQueries({ queryKey: ["spu-listing", "by-spu", data.spuCode] }),
+        queryClient.invalidateQueries({ queryKey: ["sku"] }),
+      ])
     },
   })
 }

@@ -6,6 +6,7 @@ import { SpuPublishWorkbench } from "./spu-publish-workbench"
 
 const mocks = vi.hoisted(() => ({
   saveDraft: vi.fn(),
+  syncSkus: vi.fn(),
   precheck: vi.fn(),
   publish: vi.fn(),
   unpublish: vi.fn(),
@@ -44,7 +45,7 @@ const mocks = vi.hoisted(() => ({
         platformSku: "TEE-S",
         variantTitle: "S",
         selected: true,
-        options: { Size: "S" },
+        options: { Size: "S" } as Record<string, string>,
         prices: [{ currencyCode: "usd", amount: 29.5 }],
         allowBackorder: false,
         barcode: null,
@@ -55,7 +56,7 @@ const mocks = vi.hoisted(() => ({
         platformSku: "TEE-M",
         variantTitle: "M",
         selected: true,
-        options: { Size: "M" },
+        options: { Size: "M" } as Record<string, string>,
         prices: [] as { currencyCode: string; amount: number }[],
         allowBackorder: false,
         barcode: null,
@@ -152,6 +153,7 @@ vi.mock("@/lib/queries/use-spu-publish", () => ({
   useSpuListingPrepare: () => ({ data: mocks.listing, isLoading: false, error: null }),
   useSpuPublishLogs: () => ({ data: mocks.logs, isLoading: false }),
   useSaveSpuListingDraft: () => ({ mutateAsync: mocks.saveDraft, isPending: false }),
+  useSyncSpuListingSkus: () => ({ mutateAsync: mocks.syncSkus, isPending: false }),
   usePrecheckSpuListing: () => ({ mutateAsync: mocks.precheck, isPending: false }),
   usePublishSpuListing: () => ({ mutateAsync: mocks.publish, isPending: false }),
   useUnpublishSpuListing: () => ({ mutateAsync: mocks.unpublish, isPending: false }),
@@ -175,10 +177,14 @@ function renderWorkbench() {
   )
 }
 
+const defaultListing = structuredClone(mocks.listing)
+
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.listing = structuredClone(defaultListing)
   Element.prototype.scrollIntoView = vi.fn()
   mocks.saveDraft.mockResolvedValue(mocks.listing)
+  mocks.syncSkus.mockResolvedValue(mocks.listing)
   mocks.precheck.mockResolvedValue({
     publishable: true,
     blockingCount: 0,
@@ -244,5 +250,69 @@ describe("SpuPublishWorkbench", () => {
     expect(screen.getByText("HTTP 400")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "查看原始返回" }))
     expect(screen.getByText('{"message":"Variant sku already exists"}')).toBeTruthy()
+  })
+
+  it("syncs updated SKU options from master data and clears duplicate Default error", async () => {
+    mocks.listing = {
+      ...structuredClone(defaultListing),
+      options: [{ title: "Default", values: ["Default"] }],
+      channelConfig: {
+        ...structuredClone(defaultListing.channelConfig),
+        salesChannelIds: ["sc_1"],
+        shippingProfileId: "sp_1",
+      },
+      variants: [
+        {
+          ...structuredClone(defaultListing.variants[0]),
+          options: { Default: "Default" },
+          prices: [{ currencyCode: "usd", amount: 29.5 }],
+        },
+        {
+          ...structuredClone(defaultListing.variants[1]),
+          options: { Default: "Default" },
+          prices: [{ currencyCode: "usd", amount: 32 }],
+        },
+      ],
+    }
+
+    const syncedListing = {
+      ...structuredClone(mocks.listing),
+      options: [{ title: "高度", values: ["10cm", "20cm"] }],
+      variants: [
+        {
+          ...structuredClone(mocks.listing.variants[0]),
+          variantTitle: "10cm",
+          options: { 高度: "10cm" },
+        },
+        {
+          ...structuredClone(mocks.listing.variants[1]),
+          variantTitle: "20cm",
+          options: { 高度: "20cm" },
+        },
+      ],
+    }
+    mocks.syncSkus.mockResolvedValue(syncedListing)
+
+    renderWorkbench()
+
+    // 初始存在规格组合重复，发布按钮禁用
+    const publishBtn = screen.getByRole("button", { name: /发布到渠道/ }) as HTMLButtonElement
+    expect(publishBtn.disabled).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: /待处理/ }))
+    expect(screen.getByText("TEE-M 规格组合重复")).toBeTruthy()
+
+    // 点击「同步 SKU 规格」先保存再同步再预检
+    fireEvent.click(screen.getByRole("button", { name: "同步 SKU 规格" }))
+    await waitFor(() => {
+      expect(mocks.saveDraft).toHaveBeenCalledTimes(1)
+      expect(mocks.syncSkus).toHaveBeenCalledWith(11)
+      expect(mocks.precheck).toHaveBeenCalledTimes(1)
+    })
+
+    // 渲染规格更新为高度 10cm / 20cm，重复报错清除且发布按钮可用
+    expect(await screen.findByText("高度: 10cm")).toBeTruthy()
+    expect(screen.getByText("高度: 20cm")).toBeTruthy()
+    expect(screen.queryByText("TEE-M 规格组合重复")).toBeNull()
+    expect(publishBtn.disabled).toBe(false)
   })
 })

@@ -169,6 +169,43 @@ class SpuPublishService(
         return toResponse(listingRepository.save(listing))
     }
 
+    fun syncSkus(id: Long): SpuChannelListingResponse {
+        val listing = requireListing(id)
+        if (listing.publishStatus == SpuPublishStatus.PUBLISHING) {
+            throw BusinessException(
+                BusinessException.SPU_LISTING_STATUS_INVALID,
+                "刊登单正在发布中，暂不可同步 SKU: $id",
+            )
+        }
+        spuRepository.findBySpuCode(listing.spuCode)
+            ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU 不存在: ${listing.spuCode}")
+
+        val skus = skuRepository.listBySpuCode(listing.spuCode)
+        val (derivedOptions, derivedVariants) = deriveOptionsAndVariants(skus)
+        val existingVariants = readVariants(listing.variantsJson)
+        val existingBySku = existingVariants.associateBy { it.skuCode }
+        val derivedSkuCodes = derivedVariants.map { it.skuCode }.toSet()
+
+        val mergedVariants = derivedVariants.map { derived ->
+            val prev = existingBySku[derived.skuCode]
+            if (prev != null) {
+                prev.copy(
+                    platformSku = prev.platformSku.trim().ifBlank { derived.platformSku },
+                    variantTitle = derived.variantTitle,
+                    options = derived.options,
+                )
+            } else {
+                derived
+            }
+        } + existingVariants
+            .filter { it.skuCode !in derivedSkuCodes && !it.externalVariantId.isNullOrBlank() }
+            .map { it.copy(selected = false) }
+
+        listing.optionsJson = objectMapper.writeValueAsString(derivedOptions)
+        listing.variantsJson = objectMapper.writeValueAsString(mergedVariants)
+        return toResponse(listingRepository.save(listing))
+    }
+
     @Transactional(readOnly = true)
     fun precheck(id: Long, snapshot: PrecheckChannelSnapshot? = null): PublishPrecheckResponse {
         val listing = requireListing(id)

@@ -54,6 +54,10 @@ export function saveSpuListingDraft(
   return apiPut(`/goods/spu-listings/${id}`, SpuChannelListingResponseSchema, body)
 }
 
+export function syncSpuListingSkus(id: number): Promise<SpuChannelListingResponse> {
+  return apiPost(`/goods/spu-listings/${id}/sync-skus`, SpuChannelListingResponseSchema)
+}
+
 export function precheckSpuListing(
   id: number,
   channelSnapshot?: PrecheckChannelSnapshot | null,
