@@ -11,6 +11,7 @@ import cc.miaooo.waves.common.event.ShipmentFreightSettlementRequested
 import cc.miaooo.waves.common.event.TransferCompleted
 import cc.miaooo.waves.stats.fact.StatsFactEvent
 import cc.miaooo.waves.stats.projection.StatsProjectionEngine
+import cc.miaooo.waves.stats.projection.StatsProjectionWriteLock
 import cc.miaooo.waves.stats.translator.FulfillmentStatsTranslator
 import cc.miaooo.waves.stats.translator.InventoryCostStatsTranslator
 import cc.miaooo.waves.stats.translator.OrderStatsEventTranslator
@@ -32,6 +33,7 @@ class StatsEventConsumer(
     private val settlementTranslator: SettlementStatsTranslator,
     private val fulfillmentTranslator: FulfillmentStatsTranslator,
     private val projectionEngine: StatsProjectionEngine,
+    private val projectionWriteLock: StatsProjectionWriteLock,
 ) {
 
     @KafkaListener(
@@ -123,12 +125,12 @@ class StatsEventConsumer(
                 translated.add(translate(event))
             } catch (ex: Exception) {
                 if (translated.isNotEmpty()) {
-                    projectionEngine.applyBatch(translated)
+                    projectionWriteLock.withLock { projectionEngine.applyBatch(translated) }
                 }
                 throw BatchListenerFailedException("统计事件翻译失败(index=$index): ${ex.message}", ex, index)
             }
         }
-        projectionEngine.applyBatch(translated)
+        projectionWriteLock.withLock { projectionEngine.applyBatch(translated) }
     }
 
     companion object {

@@ -63,8 +63,9 @@ class StatsProjectionEngineAndRebuildTest {
         val sku = InMemoryStatsDailySkuSalesRepository()
         val inventory = spy(InMemoryStatsInventoryValuationRepository())
         val cache = mock(StatsReadCache::class.java)
+        val writeLock = StatsProjectionWriteLock()
         val engine = StatsProjectionEngine(journal, overview, shop, sku, inventory, codec, cache, clock)
-        val rebuild = StatsRebuildService(journal, codec, engine, cache)
+        val rebuild = StatsRebuildService(journal, codec, engine, writeLock, cache)
     }
 
     private fun sampleFactsForDate(date: LocalDate, prefix: String): List<StatsFactEvent> {
@@ -370,7 +371,7 @@ class StatsProjectionEngineAndRebuildTest {
             release.await(5, TimeUnit.SECONDS)
             0
         }
-        val concurrentService = StatsRebuildService(h.journal, codec, slowEngine, h.cache)
+        val concurrentService = StatsRebuildService(h.journal, codec, slowEngine, StatsProjectionWriteLock(), h.cache)
         val pool = Executors.newSingleThreadExecutor()
         try {
             val future = pool.submit<StatsRebuildResult> { concurrentService.rebuild() }

@@ -25,6 +25,7 @@ class StatsRebuildService(
     private val factJournalRepository: StatsFactJournalRepository,
     private val factCodec: StatsFactCodec,
     private val projectionEngine: StatsProjectionEngine,
+    private val projectionWriteLock: StatsProjectionWriteLock,
     private val readCache: StatsReadCache,
 ) {
     private val rebuilding = AtomicBoolean(false)
@@ -40,13 +41,15 @@ class StatsRebuildService(
         val startNs = System.nanoTime()
         return try {
             val fullRebuild = fromDate == null && toDate == null
-            val journals = if (fullRebuild) {
-                factJournalRepository.findAllOrdered()
-            } else {
-                factJournalRepository.findByDateRange(requireNotNull(fromDate), requireNotNull(toDate))
+            val replayed = projectionWriteLock.withLock {
+                val journals = if (fullRebuild) {
+                    factJournalRepository.findAllOrdered()
+                } else {
+                    factJournalRepository.findByDateRange(requireNotNull(fromDate), requireNotNull(toDate))
+                }
+                val facts = journals.map(factCodec::fromJournal)
+                projectionEngine.replaceProjectedTables(fromDate, toDate, facts)
             }
-            val facts = journals.map(factCodec::fromJournal)
-            val replayed = projectionEngine.replaceProjectedTables(fromDate, toDate, facts)
             readCache.bumpVersion()
             val durationMs = (System.nanoTime() - startNs) / 1_000_000L
             StatsRebuildResult(

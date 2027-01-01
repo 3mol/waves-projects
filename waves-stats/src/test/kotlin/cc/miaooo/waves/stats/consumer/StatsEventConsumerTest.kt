@@ -21,9 +21,26 @@ import cc.miaooo.waves.common.event.ShipmentFreightSettlementRequested
 import cc.miaooo.waves.common.event.TransferCompleted
 import cc.miaooo.waves.common.event.TransferCompletedPayload
 import cc.miaooo.waves.common.event.TransferItemSnapshot
+import cc.miaooo.waves.stats.cache.StatsReadCache
+import cc.miaooo.waves.stats.entity.StatsDailyOverview
+import cc.miaooo.waves.stats.fact.StatsFactCodec
 import cc.miaooo.waves.stats.fact.StatsFactEvent
 import cc.miaooo.waves.stats.projection.BatchApplyResult
 import cc.miaooo.waves.stats.projection.StatsProjectionEngine
+import cc.miaooo.waves.stats.projection.StatsProjectionWriteLock
+import cc.miaooo.waves.stats.repository.StatsDailyOverviewRepository
+import cc.miaooo.waves.stats.repository.inmemory.InMemoryStatsDailyShopSalesRepository
+import cc.miaooo.waves.stats.repository.inmemory.InMemoryStatsDailySkuSalesRepository
+import cc.miaooo.waves.stats.repository.inmemory.InMemoryStatsFactJournalRepository
+import cc.miaooo.waves.stats.repository.inmemory.InMemoryStatsInventoryValuationRepository
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import cc.miaooo.waves.stats.translator.FulfillmentStatsTranslator
 import cc.miaooo.waves.stats.translator.InventoryCostStatsTranslator
 import cc.miaooo.waves.stats.translator.OrderStatsEventTranslator
@@ -48,12 +65,14 @@ import java.time.LocalDateTime
 class StatsEventConsumerTest {
 
     private val projectionEngine = mock(StatsProjectionEngine::class.java)
+    private val projectionWriteLock = StatsProjectionWriteLock()
     private val consumer = StatsEventConsumer(
         orderTranslator = OrderStatsEventTranslator(),
         inventoryCostTranslator = InventoryCostStatsTranslator(),
         settlementTranslator = SettlementStatsTranslator(),
         fulfillmentTranslator = FulfillmentStatsTranslator(),
         projectionEngine = projectionEngine,
+        projectionWriteLock = projectionWriteLock,
     )
 
     @Test
@@ -166,5 +185,134 @@ class StatsEventConsumerTest {
         val factory = config.statsBatchKafkaListenerContainerFactory(consumerFactory, provider, 300L)
         assertTrue(factory.isBatchListener)
         assertEquals(300L, factory.containerProperties.idleBetweenPolls)
+    }
+
+    @Test
+    fun `serializes concurrent kafka batches on same statDate without lost updates`() {
+        val clock = Clock.systemDefaultZone()
+        val today = LocalDate.now(clock)
+        val codec = StatsFactCodec(jacksonObjectMapper().findAndRegisterModules())
+
+        // 模拟 PostgreSQL READ COMMITTED 下 read-modify-write 交错窗口：若无写互斥锁，并发覆盖必然丢失更新
+        val snapshotStore = HashMap<LocalDate, StatsDailyOverview>()
+        val overviewRepo = object : StatsDailyOverviewRepository {
+            override fun findByDate(statDate: LocalDate): StatsDailyOverview? =
+                snapshotStore[statDate]?.let { copyOverview(it) }
+
+            override fun findByDateRange(fromDate: LocalDate, toDate: LocalDate): List<StatsDailyOverview> =
+                snapshotStore.values.filter { !it.statDate.isBefore(fromDate) && !it.statDate.isAfter(toDate) }
+
+            override fun save(entry: StatsDailyOverview): StatsDailyOverview {
+                Thread.sleep(15)
+                val saved = copyOverview(entry)
+                snapshotStore[entry.statDate] = saved
+                return copyOverview(saved)
+            }
+
+            override fun deleteByDateRange(fromDate: LocalDate, toDate: LocalDate) {
+                snapshotStore.entries.removeIf { !it.key.isBefore(fromDate) && !it.key.isAfter(toDate) }
+            }
+
+            override fun deleteAll() {
+                snapshotStore.clear()
+            }
+        }
+        snapshotStore[today] = StatsDailyOverview().apply {
+            statDate = today
+            receivableBase = BigDecimal("2000.0000")
+        }
+
+        val engine = StatsProjectionEngine(
+            factJournalRepository = InMemoryStatsFactJournalRepository(),
+            overviewRepository = overviewRepo,
+            shopSalesRepository = InMemoryStatsDailyShopSalesRepository(),
+            skuSalesRepository = InMemoryStatsDailySkuSalesRepository(),
+            inventoryValuationRepository = InMemoryStatsInventoryValuationRepository(),
+            factCodec = codec,
+            readCache = mock(StatsReadCache::class.java),
+            clock = clock,
+        )
+        val concurrentConsumer = StatsEventConsumer(
+            orderTranslator = OrderStatsEventTranslator(),
+            inventoryCostTranslator = InventoryCostStatsTranslator(),
+            settlementTranslator = SettlementStatsTranslator(),
+            fulfillmentTranslator = FulfillmentStatsTranslator(),
+            projectionEngine = engine,
+            projectionWriteLock = StatsProjectionWriteLock(),
+        )
+
+        val rounds = 5
+        val start = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val f1 = pool.submit {
+                start.await()
+                repeat(rounds) { i ->
+                    concurrentConsumer.onSalesOrderReceivables(
+                        listOf(
+                            SalesOrderReceivableRequested(
+                                "SO-$i",
+                                SettlementItemPayload(
+                                    itemCode = "SI-SO-$i",
+                                    direction = SettlementDirection.RECEIVABLE,
+                                    counterpartyType = CounterpartyType.CUSTOMER,
+                                    counterpartyCode = "CUST-$i",
+                                    sourceType = SettlementSourceType.SALES_ORDER,
+                                    sourceCode = "SO-$i",
+                                    amount = BigDecimal("480.00"),
+                                    amountBase = BigDecimal("480.00"),
+                                ),
+                            ),
+                        ),
+                    )
+                }
+            }
+            val f2 = pool.submit {
+                start.await()
+                repeat(rounds) { i ->
+                    concurrentConsumer.onInventoryCostChanged(
+                        listOf(
+                            InventoryCostChanged(
+                                "WH-1:SKU-1",
+                                InventoryCostChangedPayload(
+                                    "WH-1", "SKU-1", "CL-$i", i.toLong() + 1L,
+                                    CostLedgerEntryType.SALES_OUTBOUND,
+                                    10 - i, BigDecimal("400"), BigDecimal("40"),
+                                    1L, i.toLong() + 1L, -4, BigDecimal("-160.00"),
+                                ),
+                            ),
+                        ),
+                    )
+                }
+            }
+            start.countDown()
+            f1.get(15, TimeUnit.SECONDS)
+            f2.get(15, TimeUnit.SECONDS)
+        } finally {
+            pool.shutdownNow()
+        }
+
+        val finalOverview = snapshotStore[today]!!
+        assertEquals(0, BigDecimal("4400.0000").compareTo(finalOverview.receivableBase))
+        assertEquals(0, BigDecimal("800.0000").compareTo(finalOverview.cogsBase))
+    }
+
+    private fun copyOverview(src: StatsDailyOverview): StatsDailyOverview = StatsDailyOverview().apply {
+        statDate = src.statDate
+        orderCount = src.orderCount
+        orderUnits = src.orderUnits
+        gmvEstimateBase = src.gmvEstimateBase
+        receivableBase = src.receivableBase
+        cogsBase = src.cogsBase
+        freightBase = src.freightBase
+        purchaseInBase = src.purchaseInBase
+        purchaseReturnBase = src.purchaseReturnBase
+        extraCostBase = src.extraCostBase
+        priceAdjustBase = src.priceAdjustBase
+        costAdjustBase = src.costAdjustBase
+        shipmentsCompletedCount = src.shipmentsCompletedCount
+        transfersCompletedCount = src.transfersCompletedCount
+        transferItemsQty = src.transferItemsQty
+        updatedAt = src.updatedAt
     }
 }
