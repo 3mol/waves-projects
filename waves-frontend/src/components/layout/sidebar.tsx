@@ -29,46 +29,20 @@ export function WavesLogo({ size = 32 }: { size?: number }) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 36 36"
+      viewBox="0 0 256 256"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
       className="shrink-0"
     >
-      <defs>
-        <linearGradient
-          id="wavesLogoGradA"
-          x1="0"
-          y1="0"
-          x2="36"
-          y2="36"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop offset="0%" stopColor="#1D49B8" />
-          <stop offset="55%" stopColor="#2456D6" />
-          <stop offset="100%" stopColor="#0EA5E9" />
-        </linearGradient>
-      </defs>
-      <rect width="36" height="36" rx="9" fill="url(#wavesLogoGradA)" />
+      <rect width="256" height="256" rx="56" fill="#0047AB" />
       <path
-        d="M6.5 13.5C9.5 10.5 13 10.5 16 13.5C19 16.5 22.5 16.5 25.5 13.5C27 12 28.3 11.3 29.5 11.2"
-        stroke="white"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeOpacity="0.55"
+        d="M48.52 73.28 L72.84 73.28 L90.00 137.33 L107.16 73.28 L131.48 73.28 L102.16 182.72 L77.84 182.72 Z"
+        fill="#FFFFFF"
       />
       <path
-        d="M6.5 19C9.5 16 13 16 16 19C19 22 22.5 22 25.5 19C27.2 17.3 28.3 16.7 29.5 16.6"
-        stroke="white"
-        strokeWidth="2.75"
-        strokeLinecap="round"
-        strokeOpacity="0.82"
-      />
-      <path
-        d="M6.5 24.5C9.5 21.5 13 21.5 16 24.5C19 27.5 22.5 27.5 25.5 24.5C27.2 22.8 28.3 22.2 29.5 22.1"
-        stroke="white"
-        strokeWidth="3"
-        strokeLinecap="round"
+        d="M139.84 73.28 L148.84 73.28 L166.00 137.33 L183.16 73.28 L207.48 73.28 L178.16 182.72 L153.84 182.72 L132.18 101.88 Z"
+        fill="#FFFFFF"
       />
     </svg>
   )
