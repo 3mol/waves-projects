@@ -31,7 +31,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "waves.componentLabels" (dict "root" . "name" "waves-kafka" "component" "messaging") | nindent 8 }}
+        {{- include "waves.podLabels" (dict "root" . "name" "waves-kafka" "component" "messaging" "imageTag" (include "waves.imageTagFromRef" $kafka.image)) | nindent 8 }}
     spec:
       terminationGracePeriodSeconds: 30
       {{- if $kafka.persistence.enabled }}

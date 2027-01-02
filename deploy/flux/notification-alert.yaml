@@ -8,19 +8,17 @@ metadata:
 spec:
   providerRef:
     name: feishu
-  # info 同时推送升级成功与失败/回滚事件；如只想收告警可改为 error
+  # 仅监听 HelmRelease，推送真实 Helm 安装/升级成功、失败与回滚通知；
+  # 不监听 OCIRepository，避免 ghcr.io 轮询抖动导致拉取失败/恢复刷屏。
   eventSeverity: info
   eventMetadata:
     cluster: "k3s"
     app: "waves"
-    summary: "Waves 自动更新与部署通知"
+    summary: "[waves] 正式环境 Flux 实际部署结果"
   eventSources:
     - kind: HelmRelease
       name: waves
-    - kind: OCIRepository
-      name: waves-chart
-  # 过滤过程噪音，保留新版本发现、安装/升级成功、失败与回滚等高信噪比事件
+  # 过滤过程噪音，仅保留安装/升级成功、失败与回滚等真实部署结果事件
   exclusionList:
     - "^reconciliation in progress"
     - "^Helm (install|upgrade) has started"
-    - "^stored artifact for digest.*no change"

@@ -3,18 +3,17 @@
 本目录提供一套**同 Namespace（`waves`）单点收敛**的 Flux v2.10+ GitOps 清单，实现：
 1. 自动监听 GHCR OCI 仓库中的 Waves Helm Chart（`oci://ghcr.io/3mol/charts/waves`）；
 2. 发现符合 SemVer 范围（默认 `>=1.0.0 <2.0.0`）的新版本后，自动触发 `HelmRelease` 原子升级（失败自动回滚）；
-3. 通过 Flux 原生飞书/Lark Notification（`type: lark`）将新版本拉取、升级成功、失败与回滚事件实时推送到飞书群。
+3. 通过 Flux 原生飞书/Lark Notification（`type: lark`）将真实 Helm 安装/升级成功、失败与回滚事件实时推送到飞书群。
 
 ```mermaid
 flowchart LR
     Tag["git tag vX.Y.Z"] --> CI["release-images.yml<br/>推送 14 镜像 + OCI Chart"]
-    CI -. "可选：CI 发布完成卡片<br/>(支持签名校验)" .-> FS["飞书群自定义机器人"]
+    CI -. "可选：CI 构建完成卡片<br/>（待 Flux 部署）" .-> FS["飞书群自定义机器人"]
     CI --> GHCR["GHCR OCI<br/>charts/waves"]
     GHCR -- "每 2m 轮询 SemVer" --> OCI["Flux OCIRepository<br/>waves-chart"]
     OCI --> HR["Flux HelmRelease<br/>waves (失败自动回滚)"]
     HR --> K3S["k3s Namespace: waves<br/>(14 服务 + 内置中间件)"]
-    OCI --> Alert["Flux Alert + Provider<br/>(type: lark)"]
-    HR --> Alert
+    HR --> Alert["Flux Alert + Provider<br/>(type: lark)"]
     Alert -- "部署结果/回滚卡片" --> FS
 ```
 
@@ -154,9 +153,9 @@ flux reconcile helmrelease waves -n waves
 
 ---
 
-## 六、可选：开启 CI 发布完成飞书通知
+## 六、可选：开启 CI 构建完成飞书通知（待 Flux 部署）
 
-[`.github/workflows/release-images.yml`](../../.github/workflows/release-images.yml) 的 `release-helm-chart` 任务已内置可选的飞书卡片通知步骤：
+[`.github/workflows/release-images.yml`](../../.github/workflows/release-images.yml) 的 `release-helm-chart` 任务已内置可选的飞书卡片通知步骤（仅表示镜像与 Helm Chart 已构建并推送至 GHCR，**真实集群部署结果以 Flux `HelmRelease` Alert 通知为准**）：
 - 在 GitHub 仓库 **Settings → Secrets and variables → Actions** 中新增：
   - `FEISHU_WEBHOOK_URL`：飞书群机器人 Webhook 地址（未配置时自动跳过，不影响发布）；
   - `FEISHU_WEBHOOK_SECRET`：可选，若机器人开启了「签名校验」，填写签名密钥后 CI 会自动计算 HMAC-SHA256 `timestamp` 与 `sign`。

@@ -469,10 +469,10 @@ jobs:
               "card": {
                   "config": {"wide_screen_mode": True},
                   "header": {
-                      "template": "green",
+                      "template": "blue",
                       "title": {
                           "tag": "plain_text",
-                          "content": f"[waves] 发布完成 {tag}",
+                          "content": f"[waves] 镜像与 Chart 构建完成（待 Flux 部署）{tag}",
                       },
                   },
                   "elements": [
@@ -486,7 +486,7 @@ jobs:
                                   f"**本次重建服务**：`{rebuilt}`\n"
                                   f"**Helm Chart**：`{chart_ref}`\n"
                                   f"**触发人**：{actor}\n"
-                                  "Flux CD 将在轮询窗口内自动拉取并仅滚动升级变更服务。"
+                                  "⏳ 尚未部署到集群：Flux CD 将在轮询窗口内自动拉取并滚动升级变更服务（命名空间 `waves`），真实部署结果请以后续 Flux 通知为准。"
                               ),
                           },
                       },

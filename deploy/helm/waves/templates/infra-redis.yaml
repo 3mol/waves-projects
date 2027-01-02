@@ -32,7 +32,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "waves.componentLabels" (dict "root" . "name" "waves-redis" "component" "cache") | nindent 8 }}
+        {{- include "waves.podLabels" (dict "root" . "name" "waves-redis" "component" "cache" "imageTag" (include "waves.imageTagFromRef" $redis.image)) | nindent 8 }}
     spec:
       terminationGracePeriodSeconds: 20
       containers:
