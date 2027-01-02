@@ -316,6 +316,12 @@ class SkuServiceTest {
 
         val ofSpu1 = skuService.listSkusBySpuCode("SPU-1")
         assertThat(ofSpu1.map { it.skuCode }).containsExactlyInAnyOrder("SKU-1", "SKU-2")
+
+        val detailsOfSpu1 = skuService.listSkuDetailsBySpuCode("SPU-1")
+        assertThat(detailsOfSpu1).hasSize(2)
+        assertThat(detailsOfSpu1.first { it.skuCode == "SKU-1" }.attributes)
+            .extracting<String> { it.code }
+            .containsExactly("COLOR", "SIZE")
     }
 
     @Test

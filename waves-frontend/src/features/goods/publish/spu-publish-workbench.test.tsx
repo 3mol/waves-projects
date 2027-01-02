@@ -141,10 +141,44 @@ vi.mock("@/lib/queries/use-base", () => ({
 }))
 
 vi.mock("@/lib/queries/use-goods", () => ({
+  useSpu: () => ({
+    data: {
+      spuCode: "SPU-TEE-1",
+      name: "Classic Tee",
+      resolvedAttributes: [
+        {
+          code: "COLOR",
+          name: "Color",
+          valueType: "ENUM",
+          unit: "",
+          options: ["Black", "White"],
+          required: false,
+        },
+      ],
+    },
+  }),
+  useSkuDetailsBySpu: () => ({
+    data: [
+      {
+        skuCode: "TEE-S",
+        name: "Tee S",
+        price: 29.5,
+        status: 1,
+        attributes: [{ code: "COLOR", name: "Color", value: "Black", unit: "", valueType: "ENUM" }],
+      },
+      {
+        skuCode: "TEE-M",
+        name: "Tee M",
+        price: 32,
+        status: 1,
+        attributes: [{ code: "COLOR", name: "Color", value: "White", unit: "", valueType: "ENUM" }],
+      },
+    ],
+  }),
   useSkusBySpu: () => ({
     data: [
-      { skuCode: "TEE-S", price: 29.5 },
-      { skuCode: "TEE-M", price: 32 },
+      { skuCode: "TEE-S", name: "Tee S", price: 29.5, status: 1 },
+      { skuCode: "TEE-M", name: "Tee M", price: 32, status: 1 },
     ],
   }),
 }))
@@ -301,18 +335,85 @@ describe("SpuPublishWorkbench", () => {
     fireEvent.click(screen.getByRole("button", { name: /待处理/ }))
     expect(screen.getByText("TEE-M 规格组合重复")).toBeTruthy()
 
-    // 点击「同步 SKU 规格」先保存再同步再预检
+    // 点击「同步 SKU 规格」弹出确认框，确认后先保存再同步再预检
     fireEvent.click(screen.getByRole("button", { name: "同步 SKU 规格" }))
+    expect(screen.getByText(/清空你在本页自定义的属性名与属性值配置/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "确认同步" }))
     await waitFor(() => {
       expect(mocks.saveDraft).toHaveBeenCalledTimes(1)
       expect(mocks.syncSkus).toHaveBeenCalledWith(11)
       expect(mocks.precheck).toHaveBeenCalledTimes(1)
     })
 
-    // 渲染规格更新为高度 10cm / 20cm，重复报错清除且发布按钮可用
-    expect(await screen.findByText("高度: 10cm")).toBeTruthy()
-    expect(screen.getByText("高度: 20cm")).toBeTruthy()
+    // 渲染规格列更新为高度，变体下拉选中 10cm / 20cm，重复报错清除且发布按钮可用
+    expect(await screen.findByDisplayValue("高度")).toBeTruthy()
+    expect((screen.getByLabelText("TEE-S 高度") as HTMLSelectElement).value).toBe("10cm")
+    expect((screen.getByLabelText("TEE-M 高度") as HTMLSelectElement).value).toBe("20cm")
     expect(screen.queryByText("TEE-M 规格组合重复")).toBeNull()
     expect(publishBtn.disabled).toBe(false)
+  })
+
+  it("supports custom option editing, live preview sync, and removing then re-adding a SKU", async () => {
+    mocks.listing = {
+      ...structuredClone(defaultListing),
+      channelConfig: {
+        ...structuredClone(defaultListing.channelConfig),
+        salesChannelIds: ["sc_1"],
+        shippingProfileId: "sp_1",
+      },
+      variants: [
+        {
+          ...structuredClone(defaultListing.variants[0]),
+          prices: [{ currencyCode: "usd", amount: 29.5 }],
+        },
+        {
+          ...structuredClone(defaultListing.variants[1]),
+          prices: [{ currencyCode: "usd", amount: 32 }],
+        },
+      ],
+    }
+
+    renderWorkbench()
+
+    // 新增自定义属性并重命名、添加值
+    fireEvent.change(screen.getByLabelText("新属性名"), { target: { value: "Material" } })
+    fireEvent.click(screen.getByRole("button", { name: "添加属性" }))
+    expect(screen.getByLabelText("属性名 Material")).toBeTruthy()
+
+    const valueInput = screen.getByLabelText("为 Material 添加属性值")
+    fireEvent.change(valueInput, { target: { value: "Cotton, Linen" } })
+    fireEvent.keyDown(valueInput, { key: "Enter" })
+
+    // 在表格里给变体选属性值
+    fireEvent.change(screen.getByLabelText("TEE-S Material"), { target: { value: "Cotton" } })
+    fireEvent.change(screen.getByLabelText("TEE-M Material"), { target: { value: "Linen" } })
+
+    // 重命名属性名后预览同步更新
+    const nameInput = screen.getByLabelText("属性名 Material")
+    fireEvent.change(nameInput, { target: { value: "Fabric" } })
+    fireEvent.blur(nameInput)
+    expect(await screen.findByLabelText("属性名 Fabric")).toBeTruthy()
+    expect(screen.getByLabelText("TEE-S Fabric")).toBeTruthy()
+
+    // 删除该属性维度
+    fireEvent.click(screen.getByLabelText("删除属性 Fabric"))
+    expect(screen.queryByLabelText("属性名 Fabric")).toBeNull()
+
+    // 清空平台 SKU 后显示「恢复」按钮并可一键恢复
+    const pSkuInput = screen.getByLabelText("TEE-M 平台 SKU") as HTMLInputElement
+    fireEvent.change(pSkuInput, { target: { value: "" } })
+    fireEvent.click(screen.getByRole("button", { name: "恢复" }))
+    expect(pSkuInput.value).toBe("TEE-M")
+
+    // 移除 TEE-M 变体，再通过「添加 SKU」重新加入列表并保留售价
+    fireEvent.click(screen.getByLabelText("移除变体 TEE-M"))
+    expect(screen.queryByLabelText("TEE-M 平台 SKU")).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "添加 SKU (1)" }))
+    fireEvent.click(await screen.findByText("TEE-M"))
+
+    expect(await screen.findByLabelText("TEE-M 平台 SKU")).toBeTruthy()
+    expect((screen.getByLabelText("TEE-M 平台 SKU") as HTMLInputElement).value).toBe("TEE-M")
+    expect((screen.getByLabelText("TEE-M USD 售价") as HTMLInputElement).value).toBe("32")
   })
 })

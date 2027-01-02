@@ -71,6 +71,11 @@ class SkuController(
         return ResponseDto.success(skuService.listSkusBySpuCode(spuCode))
     }
 
+    @RequirePermission(GoodsPermission.SKU_READ)
+    @GetMapping("/by-spu/{spuCode}/details")
+    fun listDetailsBySpu(@PathVariable spuCode: String): ResponseDto<List<SkuResponse>> =
+        ResponseDto.success(skuService.listSkuDetailsBySpuCode(spuCode))
+
     @RequirePermission(GoodsPermission.SKU_WRITE)
     @PutMapping("/code/{skuCode}")
     fun updateByCode(

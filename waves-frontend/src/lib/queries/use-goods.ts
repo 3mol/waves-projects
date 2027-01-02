@@ -14,6 +14,7 @@ import {
   listGoodsByShop,
   listGoodsBySku,
   listOnSaleGoods,
+  listSkuDetailsBySpu,
   listSkus,
   listSkusBySpu,
   listSpus,
@@ -129,6 +130,14 @@ export function useSkusBySpu(spuCode: string | undefined) {
   return useQuery({
     queryKey: ["sku", "by-spu", spuCode],
     queryFn: () => listSkusBySpu(spuCode as string),
+    enabled: !!spuCode,
+  })
+}
+
+export function useSkuDetailsBySpu(spuCode: string | undefined) {
+  return useQuery({
+    queryKey: ["sku", "details-by-spu", spuCode],
+    queryFn: () => listSkuDetailsBySpu(spuCode as string),
     enabled: !!spuCode,
   })
 }

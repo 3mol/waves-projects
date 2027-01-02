@@ -141,6 +141,360 @@ export function deriveOptionSummary(options: PublishOptionDto[]): PublishOptionD
     .filter((opt) => opt.title.length > 0 && opt.values.length > 0)
 }
 
+export interface AddableSpuSku {
+  skuCode: string
+  name: string
+  price: number | string
+  status?: number
+  attributes?: { code: string; name: string; value: string }[]
+}
+
+function splitOptionTokens(raw: string): string[] {
+  return raw
+    .split(/[,，]/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+}
+
+function findOptionValueCaseInsensitive(
+  optionsMap: Record<string, string>,
+  targetTitle: string,
+): string {
+  if (Object.prototype.hasOwnProperty.call(optionsMap, targetTitle)) {
+    return optionsMap[targetTitle]?.trim() ?? ""
+  }
+  const lower = targetTitle.trim().toLowerCase()
+  for (const [k, v] of Object.entries(optionsMap)) {
+    if (k.trim().toLowerCase() === lower) {
+      return v?.trim() ?? ""
+    }
+  }
+  return ""
+}
+
+export function syncOptionsWithVariants(
+  options: PublishOptionDto[],
+  variants: PublishVariantDto[],
+): PublishOptionDto[] {
+  return options.map((opt) => {
+    const title = opt.title.trim()
+    const values = new Set(opt.values.map((v) => v.trim()).filter((v) => v.length > 0))
+    if (title) {
+      for (const variant of variants) {
+        const val = findOptionValueCaseInsensitive(variant.options, title)
+        if (val) values.add(val)
+      }
+    }
+    return { title: opt.title, values: Array.from(values) }
+  })
+}
+
+export function deriveVariantTitle(
+  options: PublishOptionDto[],
+  variantOptions: Record<string, string>,
+  fallback: string,
+): string {
+  const parts: string[] = []
+  let isDefaultOnly = true
+  for (const opt of options) {
+    const title = opt.title.trim()
+    if (!title) continue
+    const val = findOptionValueCaseInsensitive(variantOptions, title)
+    if (!val) continue
+    parts.push(val)
+    if (title !== "Default" || val !== "Default") {
+      isDefaultOnly = false
+    }
+  }
+  if (parts.length > 0 && !isDefaultOnly) {
+    return parts.join(" / ")
+  }
+  return fallback
+}
+
+export function addOptionDimension(
+  draft: SaveSpuListingRequest,
+  rawTitle: string,
+  initialValues: string[] = [],
+  valueBySku: Record<string, string> = {},
+): SaveSpuListingRequest {
+  const title = rawTitle.trim()
+  if (!title) return draft
+  const lower = title.toLowerCase()
+  if (draft.options.some((opt) => opt.title.trim().toLowerCase() === lower)) {
+    return draft
+  }
+
+  const nextValues = new Set(initialValues.map((v) => v.trim()).filter((v) => v.length > 0))
+  const nextOptionList: PublishOptionDto[] = [...draft.options, { title, values: [] }]
+  const nextVariants = draft.variants.map((variant) => {
+    const mapped = valueBySku[variant.skuCode]?.trim() ?? ""
+    if (!mapped) {
+      return {
+        ...variant,
+        variantTitle: deriveVariantTitle(nextOptionList, variant.options, variant.skuCode),
+      }
+    }
+    nextValues.add(mapped)
+    const nextOptMap = { ...variant.options, [title]: mapped }
+    return {
+      ...variant,
+      options: nextOptMap,
+      variantTitle: deriveVariantTitle(nextOptionList, nextOptMap, variant.skuCode),
+    }
+  })
+
+  const nextOptions = [...draft.options, { title, values: Array.from(nextValues) }]
+  return {
+    ...draft,
+    options: syncOptionsWithVariants(nextOptions, nextVariants),
+    variants: nextVariants,
+  }
+}
+
+export function renameOptionDimension(
+  draft: SaveSpuListingRequest,
+  oldTitle: string,
+  rawNewTitle: string,
+): SaveSpuListingRequest {
+  const prevTitle = oldTitle.trim()
+  const newTitle = rawNewTitle.trim()
+  if (!prevTitle || !newTitle || prevTitle === newTitle) return draft
+  const prevLower = prevTitle.toLowerCase()
+  const newLower = newTitle.toLowerCase()
+
+  const conflict = draft.options.some(
+    (opt) =>
+      opt.title.trim().toLowerCase() === newLower && opt.title.trim().toLowerCase() !== prevLower,
+  )
+  if (conflict) return draft
+
+  const nextOptions = draft.options.map((opt) =>
+    opt.title.trim().toLowerCase() === prevLower ? { ...opt, title: newTitle } : opt,
+  )
+  const nextVariants = draft.variants.map((variant) => {
+    const nextOptMap: Record<string, string> = {}
+    for (const [k, v] of Object.entries(variant.options)) {
+      if (k.trim().toLowerCase() === prevLower) {
+        nextOptMap[newTitle] = v
+      } else {
+        nextOptMap[k] = v
+      }
+    }
+    return {
+      ...variant,
+      options: nextOptMap,
+      variantTitle: deriveVariantTitle(nextOptions, nextOptMap, variant.skuCode),
+    }
+  })
+  return {
+    ...draft,
+    options: syncOptionsWithVariants(nextOptions, nextVariants),
+    variants: nextVariants,
+  }
+}
+
+export function removeOptionDimension(
+  draft: SaveSpuListingRequest,
+  title: string,
+): SaveSpuListingRequest {
+  const targetLower = title.trim().toLowerCase()
+  if (!targetLower) return draft
+  const nextOptions = draft.options.filter((opt) => opt.title.trim().toLowerCase() !== targetLower)
+  if (nextOptions.length === draft.options.length) return draft
+  const nextVariants = draft.variants.map((variant) => {
+    const nextOptMap: Record<string, string> = {}
+    for (const [k, v] of Object.entries(variant.options)) {
+      if (k.trim().toLowerCase() !== targetLower) {
+        nextOptMap[k] = v
+      }
+    }
+    return {
+      ...variant,
+      options: nextOptMap,
+      variantTitle: deriveVariantTitle(nextOptions, nextOptMap, variant.skuCode),
+    }
+  })
+  return {
+    ...draft,
+    options: nextOptions,
+    variants: nextVariants,
+  }
+}
+
+export function addOptionValue(
+  draft: SaveSpuListingRequest,
+  optionTitle: string,
+  rawInput: string,
+): SaveSpuListingRequest {
+  const tokens = splitOptionTokens(rawInput)
+  if (tokens.length === 0) return draft
+  const targetLower = optionTitle.trim().toLowerCase()
+  const nextOptions = draft.options.map((opt) => {
+    if (opt.title.trim().toLowerCase() !== targetLower) return opt
+    const merged = new Set(opt.values.map((v) => v.trim()).filter((v) => v.length > 0))
+    for (const token of tokens) {
+      merged.add(token)
+    }
+    return { ...opt, values: Array.from(merged) }
+  })
+  return { ...draft, options: nextOptions }
+}
+
+export function removeOptionValue(
+  draft: SaveSpuListingRequest,
+  optionTitle: string,
+  value: string,
+): SaveSpuListingRequest {
+  const targetLower = optionTitle.trim().toLowerCase()
+  const valueTrimmed = value.trim()
+  const nextOptions = draft.options.map((opt) => {
+    if (opt.title.trim().toLowerCase() !== targetLower) return opt
+    return { ...opt, values: opt.values.filter((v) => v.trim() !== valueTrimmed) }
+  })
+  const nextVariants = draft.variants.map((variant) => {
+    let changed = false
+    const nextOptMap = { ...variant.options }
+    for (const [k, v] of Object.entries(nextOptMap)) {
+      if (k.trim().toLowerCase() === targetLower && v.trim() === valueTrimmed) {
+        delete nextOptMap[k]
+        changed = true
+      }
+    }
+    if (!changed) return variant
+    return {
+      ...variant,
+      options: nextOptMap,
+      variantTitle: deriveVariantTitle(nextOptions, nextOptMap, variant.skuCode),
+    }
+  })
+  return {
+    ...draft,
+    options: nextOptions,
+    variants: nextVariants,
+  }
+}
+
+export function setVariantOptionValue(
+  draft: SaveSpuListingRequest,
+  skuCode: string,
+  optionTitle: string,
+  rawValue: string,
+): SaveSpuListingRequest {
+  const canonicalTitle =
+    draft.options.find((opt) => opt.title.trim().toLowerCase() === optionTitle.trim().toLowerCase())
+      ?.title ?? optionTitle.trim()
+  const trimmedVal = rawValue.trim()
+  const nextVariants = draft.variants.map((variant) => {
+    if (variant.skuCode !== skuCode) return variant
+    const nextOptMap: Record<string, string> = {}
+    for (const [k, v] of Object.entries(variant.options)) {
+      if (k.trim().toLowerCase() !== canonicalTitle.trim().toLowerCase()) {
+        nextOptMap[k] = v
+      }
+    }
+    if (trimmedVal) {
+      nextOptMap[canonicalTitle] = trimmedVal
+    }
+    return {
+      ...variant,
+      options: nextOptMap,
+      variantTitle: deriveVariantTitle(draft.options, nextOptMap, variant.skuCode),
+    }
+  })
+  return {
+    ...draft,
+    options: syncOptionsWithVariants(draft.options, nextVariants),
+    variants: nextVariants,
+  }
+}
+
+export function removeVariantFromDraft(
+  draft: SaveSpuListingRequest,
+  skuCode: string,
+): SaveSpuListingRequest {
+  const nextVariants = draft.variants.filter((v) => v.skuCode !== skuCode)
+  if (nextVariants.length === draft.variants.length) return draft
+  return { ...draft, variants: nextVariants }
+}
+
+function matchSkuAttributeValue(sku: AddableSpuSku, optionTitle: string): string {
+  const target = optionTitle.trim().toLowerCase()
+  const hit = (sku.attributes ?? []).find(
+    (attr) =>
+      attr.name.trim().toLowerCase() === target || attr.code.trim().toLowerCase() === target,
+  )
+  return hit?.value.trim() ?? ""
+}
+
+export function addVariantToDraft(
+  draft: SaveSpuListingRequest,
+  sku: AddableSpuSku,
+  cachedVariant: PublishVariantDto | undefined,
+  defaultCurrency: string,
+): SaveSpuListingRequest {
+  if (draft.variants.some((v) => v.skuCode === sku.skuCode)) {
+    return draft
+  }
+
+  const alignedOptions: Record<string, string> = {}
+  const isSingleDefault = draft.options.length === 1 && draft.options[0].title.trim() === "Default"
+
+  for (const opt of draft.options) {
+    const title = opt.title.trim()
+    if (!title) continue
+    const fromCache = cachedVariant
+      ? findOptionValueCaseInsensitive(cachedVariant.options, title)
+      : ""
+    const fromAttr = fromCache || matchSkuAttributeValue(sku, title)
+    const fallback = fromAttr || (isSingleDefault ? "Default" : "")
+    if (fallback) {
+      alignedOptions[opt.title] = fallback
+    }
+  }
+
+  const fallbackTitle = sku.name.trim() || sku.skuCode
+  const variantTitle = deriveVariantTitle(draft.options, alignedOptions, fallbackTitle)
+
+  let nextVariant: PublishVariantDto
+  if (cachedVariant) {
+    nextVariant = {
+      ...cachedVariant,
+      skuCode: sku.skuCode,
+      platformSku: cachedVariant.platformSku.trim() || sku.skuCode,
+      selected: true,
+      options: alignedOptions,
+      variantTitle,
+      prices: cachedVariant.prices.map((p) => ({ ...p })),
+    }
+  } else {
+    const numericPrice = Number(sku.price)
+    const normCurrency = defaultCurrency.trim().toLowerCase() || "usd"
+    const prices =
+      Number.isFinite(numericPrice) && numericPrice >= 0
+        ? [{ currencyCode: normCurrency, amount: numericPrice }]
+        : []
+    nextVariant = {
+      skuCode: sku.skuCode,
+      platformSku: sku.skuCode,
+      variantTitle,
+      selected: true,
+      options: alignedOptions,
+      prices,
+      allowBackorder: false,
+      barcode: null,
+      externalVariantId: null,
+    }
+  }
+
+  const nextVariants = [...draft.variants, nextVariant]
+  return {
+    ...draft,
+    options: syncOptionsWithVariants(draft.options, nextVariants),
+    variants: nextVariants,
+  }
+}
+
 export function computeLocalPrecheck(
   draft: SaveSpuListingRequest,
   shopCode: string,
@@ -259,7 +613,37 @@ export function computeLocalPrecheck(
   const regionCurrencies = getRegionCurrencies(metadata)
   const regionCurrencySet = new Set(regionCurrencies.map((c) => c.toLowerCase()))
   const currencyLabel = regionCurrencies.join(" 和 ")
-  const optionTitles = draft.options.map((o) => o.title.trim()).filter(Boolean)
+  const rawOptionTitles = draft.options.map((o) => o.title.trim()).filter(Boolean)
+  const seenOptTitles = new Set<string>()
+  const optionTitles: string[] = []
+  for (const title of rawOptionTitles) {
+    const lower = title.toLowerCase()
+    if (seenOptTitles.has(lower)) {
+      issues.push({
+        code: "OPTION_TITLE_DUPLICATE",
+        severity: "ERROR",
+        scope: "VARIANT",
+        fieldPath: "options",
+        targetCode: null,
+        title: `属性名重复: ${title}`,
+        message: "同一商品内属性名不可重复",
+      })
+    } else {
+      seenOptTitles.add(lower)
+      optionTitles.push(title)
+    }
+  }
+  if (selectedVariants.length > 1 && optionTitles.length === 0) {
+    issues.push({
+      code: "OPTIONS_REQUIRED_FOR_MULTI_VARIANT",
+      severity: "ERROR",
+      scope: "VARIANT",
+      fieldPath: "options",
+      targetCode: null,
+      title: "多变体商品需配置属性维度",
+      message: "勾选多个 SKU 时请至少添加一个属性名以区分规格",
+    })
+  }
   const seenSkus = new Set<string>()
   const seenCombos = new Map<string, string>()
 
@@ -291,7 +675,9 @@ export function computeLocalPrecheck(
     }
 
     if (optionTitles.length > 0) {
-      const missingOpt = optionTitles.find((t) => !variant.options[t]?.trim())
+      const missingOpt = optionTitles.find(
+        (t) => !findOptionValueCaseInsensitive(variant.options, t),
+      )
       if (missingOpt) {
         issues.push({
           code: "VARIANT_OPTION_MISSING",
@@ -303,7 +689,12 @@ export function computeLocalPrecheck(
           message: `请补全「${missingOpt}」`,
         })
       } else {
-        const comboKey = optionTitles.map((t) => `${t}=${variant.options[t]?.trim()}`).join("|")
+        const comboKey = optionTitles
+          .map(
+            (t) =>
+              `${t.toLowerCase()}=${findOptionValueCaseInsensitive(variant.options, t).toLowerCase()}`,
+          )
+          .join("|")
         const existed = seenCombos.get(comboKey)
         if (existed) {
           issues.push({
@@ -404,6 +795,9 @@ export function resolveIssueAnchorId(issue: PublishValidationIssue): string {
     if (issue.fieldPath.includes("shippingProfile")) return "field-shipping-profile"
     if (issue.fieldPath.includes("salesChannel")) return "field-sales-channels"
     return "field-channel-section"
+  }
+  if (issue.scope === "VARIANT" && issue.fieldPath === "options") {
+    return "field-options-section"
   }
   if (issue.scope === "VARIANT" && issue.targetCode) {
     return `variant-row-${issue.targetCode}`

@@ -233,6 +233,7 @@ class MedusaProductPusher(
 
             syncOptions(existingId, remoteProductNode, normalizedOptions, stepLogs)
             syncVariantsBatch(existingId, remoteProductNode, normalizedOptions, command.variants, command.spuCode, stepLogs)
+            pruneObsoleteOptions(existingId, remoteProductNode, normalizedOptions, stepLogs)
             existingId
         }
 
@@ -418,13 +419,27 @@ class MedusaProductPusher(
         options: List<PublishOptionPayload>,
         variants: List<PublishVariantPayload>,
     ): List<PublishOptionPayload> {
-        val cleaned = options
-            .mapNotNull { opt ->
-                val title = opt.title.trim()
-                val values = opt.values.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-                if (title.isEmpty() || values.isEmpty()) null else PublishOptionPayload(title, values)
+        val cleaned = LinkedHashMap<String, Pair<String, LinkedHashSet<String>>>()
+        for (opt in options) {
+            val title = opt.title.trim()
+            if (title.isEmpty()) continue
+            val lower = title.lowercase()
+            val (_, values) = cleaned.getOrPut(lower) { title to LinkedHashSet() }
+            opt.values.map { it.trim() }.filter { it.isNotEmpty() }.forEach { values.add(it) }
+        }
+        if (cleaned.isNotEmpty()) {
+            for (variant in variants) {
+                variant.options.forEach { (k, v) ->
+                    val trimmedVal = v.trim()
+                    if (trimmedVal.isEmpty()) return@forEach
+                    cleaned[k.trim().lowercase()]?.second?.add(trimmedVal)
+                }
             }
-        if (cleaned.isNotEmpty()) return cleaned
+            val nonEmpty = cleaned.values
+                .filter { it.second.isNotEmpty() }
+                .map { (title, values) -> PublishOptionPayload(title, values.toList()) }
+            if (nonEmpty.isNotEmpty()) return nonEmpty
+        }
         val derived = linkedMapOf<String, LinkedHashSet<String>>()
         for (variant in variants) {
             variant.options.forEach { (k, v) ->
@@ -698,6 +713,77 @@ class MedusaProductPusher(
             }
             Unit to "更新 ${toUpdate.size} 个变体，新增 ${toCreate.size} 个变体"
         }
+    }
+
+    private fun pruneObsoleteOptions(
+        productId: String,
+        remoteProductNode: JsonNode,
+        normalizedOptions: List<PublishOptionPayload>,
+        stepLogs: MutableList<PublishStepLog>,
+    ) {
+        val optionsNode = remoteProductNode.path("options")
+        if (!optionsNode.isArray || optionsNode.isEmpty) return
+
+        val desiredTitles = normalizedOptions.map { it.title.trim().lowercase() }.toSet()
+        val obsolete = mutableListOf<Pair<String, String>>()
+        for (optNode in optionsNode) {
+            val optId = optNode.path("id").asText("").trim()
+            val title = optNode.path("title").asText("").trim()
+            if (optId.isEmpty() || title.isEmpty()) continue
+            if (title.lowercase() !in desiredTitles) {
+                obsolete.add(optId to title)
+            }
+        }
+        if (obsolete.isEmpty()) return
+
+        val startNanos = System.nanoTime()
+        var deletedCount = 0
+        val skipped = mutableListOf<String>()
+        for ((optId, title) in obsolete) {
+            try {
+                client.deleteProductOption(productId, optId)
+                deletedCount++
+            } catch (ex: HttpClientErrorException) {
+                if (ex.statusCode.value() == 404) {
+                    continue
+                }
+                val translated = MedusaErrorTranslator.translate(ex, objectMapper)
+                log.warn(
+                    "skip deleting obsolete medusa option (productId={}, optionId={}, title={}): {}",
+                    productId,
+                    optId,
+                    title,
+                    translated.errorSummary,
+                )
+                skipped.add(title)
+            } catch (ex: Exception) {
+                val translated = MedusaErrorTranslator.translate(ex, objectMapper)
+                log.warn(
+                    "skip deleting obsolete medusa option (productId={}, optionId={}, title={}): {}",
+                    productId,
+                    optId,
+                    title,
+                    translated.errorSummary,
+                )
+                skipped.add(title)
+            }
+        }
+
+        val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
+        val detail = if (skipped.isEmpty()) {
+            "已清理 $deletedCount 个废弃维度"
+        } else {
+            "已清理 $deletedCount 个废弃维度，跳过 ${skipped.size} 个仍被引用的维度（${skipped.joinToString("、")}）"
+        }
+        stepLogs.add(
+            PublishStepLog(
+                step = "prune_options",
+                label = "清理废弃规格维度",
+                status = if (skipped.isEmpty()) "SUCCESS" else "SKIPPED",
+                durationMs = elapsedMs,
+                detail = detail,
+            ),
+        )
     }
 
     private fun extractProductId(rawResponse: String): String {

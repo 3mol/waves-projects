@@ -110,6 +110,9 @@ class SkuService(
             .map { SkuSummaryResponse(it.id, it.skuCode, it.name, it.type.name, it.price, it.status) }
     }
 
+    fun listSkuDetailsBySpuCode(spuCode: String): List<SkuResponse> =
+        skuRepository.listBySpuCode(spuCode).map { toResponse(it) }
+
     fun updatePrice(id: Long, price: java.math.BigDecimal): SkuResponse {
         val sku = skuRepository.findById(id)
             ?: throw BusinessException(BusinessException.SKU_NOT_FOUND, "SKU不存在: $id")

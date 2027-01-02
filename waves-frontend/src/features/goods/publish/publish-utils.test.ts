@@ -2,13 +2,21 @@ import type { SaveSpuListingRequest } from "@/lib/schemas/spu-publish"
 import type { PublishMetadataResponse } from "@/lib/schemas/sync"
 import { describe, expect, it } from "vitest"
 import {
+  addOptionDimension,
+  addOptionValue,
+  addVariantToDraft,
   applyBatchFillPrices,
   applyDefaultChannelConfig,
   buildChannelSnapshot,
   computeLocalPrecheck,
   generateSlugHandle,
   mergeIssues,
+  removeOptionDimension,
+  removeOptionValue,
+  removeVariantFromDraft,
+  renameOptionDimension,
   resolveIssueAnchorId,
+  setVariantOptionValue,
 } from "./publish-utils"
 
 const sampleMetadata: PublishMetadataResponse = {
@@ -176,5 +184,103 @@ describe("publish-utils", () => {
       }),
     ).toBe("variant-row-SKU-S")
     expect(mergeIssues([issue], [issue])).toHaveLength(1)
+    expect(
+      resolveIssueAnchorId({
+        ...issue,
+        scope: "VARIANT",
+        fieldPath: "options",
+        targetCode: null,
+      }),
+    ).toBe("field-options-section")
+  })
+
+  it("supports custom option add, rename, value mutations, and remove", () => {
+    let draft = makeDraft()
+    // Add dimension with value mapping from SPU attribute
+    draft = addOptionDimension(draft, "Color", ["Black"], { "SKU-S": "Black", "SKU-M": "White" })
+    expect(draft.options.map((o) => o.title)).toEqual(["Size", "Color"])
+    expect(draft.options[1].values).toEqual(["Black", "White"])
+    expect(draft.variants[0].options).toEqual({ Size: "S", Color: "Black" })
+    expect(draft.variants[0].variantTitle).toBe("S / Black")
+
+    // Add duplicate dimension ignored
+    expect(addOptionDimension(draft, "color").options).toHaveLength(2)
+
+    // Rename dimension migrates variant keys
+    draft = renameOptionDimension(draft, "Color", "Shade")
+    expect(draft.options[1].title).toBe("Shade")
+    expect(draft.variants[0].options).toEqual({ Size: "S", Shade: "Black" })
+
+    // Add values supports Chinese and English commas
+    draft = addOptionValue(draft, "Shade", "Navy，Green, Black")
+    expect(draft.options[1].values).toEqual(["Black", "White", "Navy", "Green"])
+
+    // Set variant option value syncs new value into option.values and updates variantTitle
+    draft = setVariantOptionValue(draft, "SKU-S", "Shade", "Olive")
+    expect(draft.options[1].values).toContain("Olive")
+    expect(draft.variants[0].variantTitle).toBe("S / Olive")
+
+    // Remove value clears matching variant slot
+    draft = removeOptionValue(draft, "Shade", "Olive")
+    expect(draft.variants[0].options.Shade).toBeUndefined()
+    expect(draft.variants[0].variantTitle).toBe("S")
+
+    // Remove dimension cleans all variant keys
+    draft = removeOptionDimension(draft, "Shade")
+    expect(draft.options.map((o) => o.title)).toEqual(["Size"])
+    expect(draft.variants[1].options).toEqual({ Size: "M" })
+    expect(draft.variants[1].variantTitle).toBe("M")
+  })
+
+  it("removes and re-adds SKU variants with cached field restoration and validates option errors", () => {
+    const initial = makeDraft({
+      variants: [
+        {
+          ...makeDraft().variants[0],
+          platformSku: "",
+          barcode: "BC-9",
+          externalVariantId: "var_s",
+        },
+        makeDraft().variants[1],
+      ],
+    })
+    const removedCache = initial.variants[0]
+    const afterRemove = removeVariantFromDraft(initial, "SKU-S")
+    expect(afterRemove.variants.map((v) => v.skuCode)).toEqual(["SKU-M"])
+
+    // Re-add from cache restores prices, barcode, externalVariantId, and blank platformSku -> skuCode
+    const restored = addVariantToDraft(
+      afterRemove,
+      { skuCode: "SKU-S", name: "Tee S", price: 19.9 },
+      removedCache,
+      "USD",
+    )
+    const vS = restored.variants.find((v) => v.skuCode === "SKU-S")
+    expect(vS?.platformSku).toBe("SKU-S")
+    expect(vS?.barcode).toBe("BC-9")
+    expect(vS?.externalVariantId).toBe("var_s")
+    expect(vS?.selected).toBe(true)
+
+    // Precheck flags duplicate option titles & multi-variant without options
+    const dupCodes = computeLocalPrecheck(
+      makeDraft({
+        options: [
+          { title: "Color", values: ["Black"] },
+          { title: "color", values: ["White"] },
+        ],
+      }),
+      "MEDUSA",
+      sampleMetadata,
+      {},
+    ).map((i) => i.code)
+    expect(dupCodes).toContain("OPTION_TITLE_DUPLICATE")
+
+    const noOptCodes = computeLocalPrecheck(
+      makeDraft({ options: [] }),
+      "MEDUSA",
+      sampleMetadata,
+      {},
+    ).map((i) => i.code)
+    expect(noOptCodes).toContain("OPTIONS_REQUIRED_FOR_MULTI_VARIANT")
   })
 })
