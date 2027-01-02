@@ -1,10 +1,9 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2PageHeader, B2Table } from "@/features/common/b2"
+import { B2PageHeader, B2Table, auditTimeColumn } from "@/features/common/b2"
 import { CategoryDialog } from "@/features/goods/category-dialog"
 import { useCategoryList } from "@/lib/queries/use-goods"
 import type { CategoryResponse } from "@/lib/schemas/goods"
-import { formatDateTime } from "@/lib/utils"
 import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
 
@@ -52,20 +51,7 @@ function CategoryListPage() {
             header: "分类名称",
             cell: (c) => <span className="font-medium">{c.name}</span>,
           },
-          {
-            key: "createdAt",
-            header: "创建时间",
-            cell: (c) => (
-              <span className="text-muted-foreground text-xs">{formatDateTime(c.createdAt)}</span>
-            ),
-          },
-          {
-            key: "updatedAt",
-            header: "更新时间",
-            cell: (c) => (
-              <span className="text-muted-foreground text-xs">{formatDateTime(c.updatedAt)}</span>
-            ),
-          },
+          auditTimeColumn<CategoryResponse>(),
           {
             key: "actions",
             header: "",

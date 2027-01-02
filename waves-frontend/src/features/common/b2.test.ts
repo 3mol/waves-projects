@@ -1,5 +1,6 @@
-import { computePaginationRange } from "@/features/common/b2"
+import { AuditTimeCell, auditTimeColumn, computePaginationRange } from "@/features/common/b2"
 import { resolveSourceDocType } from "@/features/common/doc-ref"
+import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 describe("computePaginationRange", () => {
@@ -42,5 +43,28 @@ describe("resolveSourceDocType", () => {
   it("手工或未知类型安全返回 null", () => {
     expect(resolveSourceDocType("MANUAL", "MAN-1")).toBeNull()
     expect(resolveSourceDocType("ADJUSTMENT", "ADJ-1")).toBeNull()
+  })
+})
+
+describe("AuditTimeCell / auditTimeColumn", () => {
+  it("在单列内同时展示创建时间与修改时间并带 title 提示", () => {
+    const col = auditTimeColumn<{ createdAt: string; updatedAt: string }>()
+    expect(col.key).toBe("auditTime")
+    expect(col.header).toBe("时间")
+    const html = renderToStaticMarkup(
+      col.cell({ createdAt: "2027-01-01T10:00:00", updatedAt: "2027-01-02T12:30:00" }),
+    )
+    expect(html).toContain("创")
+    expect(html).toContain("改")
+    expect(html).toContain("创建时间：")
+    expect(html).toContain("修改时间：")
+    expect(html).toContain("2027/01/01")
+    expect(html).toContain("2027/01/02")
+  })
+
+  it("缺失时间值时安全降级为 —", () => {
+    const html = renderToStaticMarkup(AuditTimeCell({ createdAt: null, updatedAt: undefined }))
+    expect(html).toContain("创建时间：—")
+    expect(html).toContain("修改时间：—")
   })
 })

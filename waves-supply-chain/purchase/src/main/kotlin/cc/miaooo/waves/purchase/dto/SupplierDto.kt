@@ -2,6 +2,7 @@ package cc.miaooo.waves.purchase.dto
 
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
+import java.time.LocalDateTime
 
 data class CreateSupplierRequest(
     @field:NotBlank(message = "供应商编码不能为空")
@@ -38,5 +39,7 @@ data class SupplierResponse(
     val contactName: String,
     val contactPhone: String,
     val address: String,
-    val status: Int
+    val status: Int,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )

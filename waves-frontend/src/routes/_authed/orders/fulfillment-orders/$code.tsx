@@ -18,6 +18,7 @@ import { cancelFulfillmentOrder, createPackage, pickFulfillmentOrder } from "@/l
 import { useFulfillmentOrder } from "@/lib/queries/use-order"
 import { FulfillmentStatusLabels, PackageStatusLabels } from "@/lib/schemas/common"
 import type { FulfillmentOrderResponse } from "@/lib/schemas/order"
+import { formatDateTime } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
@@ -151,6 +152,8 @@ function FulfillmentOrderDetailPage() {
         <InfoCard label="状态">
           <B2Badge status={data.status} labels={FulfillmentStatusLabels} />
         </InfoCard>
+        <InfoCard label="创建时间">{formatDateTime(data.createdAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(data.updatedAt)}</InfoCard>
       </div>
 
       <SectionTitle note={`${data.items.length} 项`}>履约明细</SectionTitle>

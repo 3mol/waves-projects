@@ -249,6 +249,8 @@ class PurchaseOrderService @Autowired constructor(
             goodsAmountExclTax = po.goodsAmountExclTax,
             taxAmount = po.taxAmount,
             extraCostTotalBase = po.extraCostTotalBase,
+            createdAt = po.createdAt,
+            updatedAt = po.updatedAt,
         )
     }
 }

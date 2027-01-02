@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.NotNull
 import java.math.BigDecimal
+import java.time.LocalDateTime
 
 data class CreateInboundOrderRequest(
     @field:NotBlank(message = "入库单编码不能为空")
@@ -46,7 +47,9 @@ data class InboundOrderResponse(
     val sourceType: InboundSourceType,
     val sourceCode: String,
     val status: InboundOrderStatus,
-    val items: List<InboundOrderItemResponse>
+    val items: List<InboundOrderItemResponse>,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class InboundOrderItemResponse(

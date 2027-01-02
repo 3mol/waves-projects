@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
 import java.math.BigDecimal
+import java.time.LocalDateTime
 
 /** 采购单成本口径入参（新建与编辑共用）：决定原币金额构成与到仓单位成本的字段。 */
 interface PurchaseOrderCostInput {
@@ -100,6 +101,8 @@ data class PurchaseOrderResponse(
     val taxAmount: BigDecimal = BigDecimal.ZERO,
     /** 已过账可资本化附加费合计（本位币）。 */
     val extraCostTotalBase: BigDecimal = BigDecimal.ZERO,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class PurchaseOrderItemResponse(

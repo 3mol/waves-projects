@@ -161,6 +161,7 @@ class SourcingDraftService(
             supplierCompanyName = supplier.companyName,
             importedSpuCode = draft.importedSpuCode,
             updatedAt = draft.updatedAt,
+            createdAt = draft.createdAt,
         )
     }
 

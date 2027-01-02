@@ -75,7 +75,9 @@ class SupplierService(private val supplierRepository: SupplierRepository) {
             contactName = supplier.contactName,
             contactPhone = supplier.contactPhone,
             address = supplier.address,
-            status = supplier.status
+            status = supplier.status,
+            createdAt = supplier.createdAt,
+            updatedAt = supplier.updatedAt,
         )
     }
 }

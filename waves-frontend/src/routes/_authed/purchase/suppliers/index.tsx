@@ -1,6 +1,6 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import { B2Badge, B2PageHeader, B2Table, auditTimeColumn } from "@/features/common/b2"
 import { SupplierDialog } from "@/features/purchase/supplier-dialog"
 import { useSupplierList } from "@/lib/queries/use-purchase"
 import type { SupplierResponse } from "@/lib/schemas/purchase"
@@ -78,6 +78,7 @@ function SupplierListPage() {
               <B2Badge status={s.status === 1 ? "ENABLED" : "DISABLED"} labels={STATUS_LABELS} />
             ),
           },
+          auditTimeColumn(),
           {
             key: "actions",
             header: "",

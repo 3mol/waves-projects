@@ -161,6 +161,8 @@ export const SkuResponseSchema = z
     attributes: z.array(AttributeTripleSchema),
     components: z.array(BundleComponentResponseSchema).nullable(),
     images: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type SkuResponse = z.infer<typeof SkuResponseSchema>

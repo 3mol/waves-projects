@@ -18,6 +18,7 @@ import {
   ConfirmActionButton,
   FilterChips,
   SectionTitle,
+  auditTimeColumn,
 } from "@/features/common/b2"
 import { ApiError } from "@/lib/api/client"
 import {
@@ -229,6 +230,7 @@ function SnapshotsTab({ warehouseCode, skuCode }: { warehouseCode: string; skuCo
               </span>
             ),
           },
+          auditTimeColumn(),
           {
             key: "actions",
             header: "操作",
@@ -838,6 +840,7 @@ function PriceSnapshotsTab({
             header: "状态",
             cell: (t) => <B2Badge status={t.status} labels={TRANSIT_STATUS_LABELS} />,
           },
+          auditTimeColumn(),
         ]}
         data={inTransit.content ?? []}
         loading={inTransit.isLoading}
@@ -948,6 +951,7 @@ function AuditsTab({ warehouseCode, skuCode }: { warehouseCode: string; skuCode:
               <span className="font-mono">{formatMoney(p.totalInventoryValueBase)}</span>
             ),
           },
+          auditTimeColumn(),
           {
             key: "actions",
             header: "操作",

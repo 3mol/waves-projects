@@ -32,6 +32,8 @@ describe("logistics 域响应契约", () => {
           statusCode: "PICKED_UP",
         },
       ],
+      createdAt: "2026-11-22T10:00:00",
+      updatedAt: "2026-11-22T10:00:00",
     }
     expect(ShipmentResponseSchema.parse(payload)).toEqual(payload)
     expect(ShipmentResponseSchema.safeParse({ ...payload, extra: 1 }).success).toBe(false)
@@ -64,6 +66,8 @@ describe("logistics 域响应契约", () => {
       ],
       dispatchedAt: "2026-11-22T09:00:00",
       completedAt: null,
+      createdAt: "2026-11-22T09:00:00",
+      updatedAt: "2026-11-22T09:00:00",
     }
     expect(MultiPackageShipmentResponseSchema.parse(payload)).toEqual(payload)
     expect(
@@ -80,6 +84,8 @@ describe("logistics 域响应契约", () => {
       type: "INTERNATIONAL_EXPRESS",
       supportedLogisticsAttributes: ["NORMAL", "MAGNETIC"],
       enabled: true,
+      createdAt: "2026-11-22T09:00:00",
+      updatedAt: "2026-11-22T09:00:00",
     }
     expect(LogisticsChannelResponseSchema.parse(channel)).toEqual(channel)
     expect(LogisticsChannelResponseSchema.safeParse({ ...channel, extra: 1 }).success).toBe(false)
@@ -93,6 +99,8 @@ describe("logistics 域响应契约", () => {
       firstWeightPrice: 30,
       additionalWeight: "0.50",
       additionalWeightPrice: "12.00",
+      createdAt: "2026-11-22T09:00:00",
+      updatedAt: "2026-11-22T09:00:00",
     }
     expect(FreightTemplateResponseSchema.parse(template)).toEqual(template)
     expect(FreightTemplateResponseSchema.safeParse({ ...template, unknown: 1 }).success).toBe(false)

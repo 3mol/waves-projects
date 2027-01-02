@@ -49,6 +49,8 @@ describe("base 数据字典 API 封装", () => {
       description: "",
       builtIn: false,
       status: 1,
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     const itemPayload = {
       id: 2,
@@ -58,6 +60,8 @@ describe("base 数据字典 API 封装", () => {
       sortOrder: 10,
       extraJson: null,
       status: 1,
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
 
     const createTypeMock = stubFetchOk(typePayload)
@@ -118,6 +122,8 @@ describe("base 店铺主数据 API 封装", () => {
         authorized: true,
         secret: { type: "MEDUSA", secretApiKey: "sk_a****9z", baseUrl: null },
       },
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
 
     const listMock = stubFetchOk({ content: [shopPayload], total: 1, page: 0, size: 20 })

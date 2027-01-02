@@ -393,6 +393,7 @@ class SettlementOrderService @Autowired constructor(
         fxGainLossBase = o.fxGainLossBase,
         dueDate = o.dueDate,
         creditTermCode = o.creditTermCode,
+        updatedAt = o.updatedAt,
     )
 
     // helper exposed for PaymentService

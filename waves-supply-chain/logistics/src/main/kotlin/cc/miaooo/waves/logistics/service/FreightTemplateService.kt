@@ -110,6 +110,8 @@ class FreightTemplateService(
         firstWeight = t.firstWeight,
         firstWeightPrice = t.firstWeightPrice,
         additionalWeight = t.additionalWeight,
-        additionalWeightPrice = t.additionalWeightPrice
+        additionalWeightPrice = t.additionalWeightPrice,
+        createdAt = t.createdAt,
+        updatedAt = t.updatedAt,
     )
 }

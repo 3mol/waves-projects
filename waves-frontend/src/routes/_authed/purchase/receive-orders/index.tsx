@@ -1,6 +1,13 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
+import {
+  B2Badge,
+  B2PageHeader,
+  B2Table,
+  FilterChips,
+  KpiCard,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { ReceiveOrderDialog } from "@/features/purchase/receive-order-dialog"
 import { useReceiveOrderList, useReceiveOrderStats } from "@/lib/queries/use-purchase"
@@ -125,6 +132,7 @@ function ReceiveOrderListPage() {
             header: "状态",
             cell: (ro) => <B2Badge status={ro.status} labels={ReceiveOrderStatusLabels} />,
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

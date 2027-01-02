@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.NotNull
+import java.time.LocalDateTime
 
 data class CreateReceiveOrderRequest(
     @field:NotBlank(message = "收货单编码不能为空")
@@ -40,7 +41,9 @@ data class ReceiveOrderResponse(
     val supplierCode: String,
     val warehouseCode: String,
     val status: ReceiveOrderStatus,
-    val items: List<ReceiveOrderItemResponse>
+    val items: List<ReceiveOrderItemResponse>,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class ReceiveOrderItemResponse(

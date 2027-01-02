@@ -16,6 +16,7 @@ import {
   B2Table,
   ConfirmActionButton,
   SectionTitle,
+  auditTimeColumn,
 } from "@/features/common/b2"
 import { ApiError } from "@/lib/api/client"
 import {
@@ -169,6 +170,7 @@ export function PurchaseCostPanels({ order }: { order: PurchaseOrderResponse }) 
                 </span>
               ),
             },
+            auditTimeColumn(),
             {
               key: "actions",
               header: "操作",
@@ -287,6 +289,7 @@ export function PurchaseCostPanels({ order }: { order: PurchaseOrderResponse }) 
                 <B2Badge status={a.status} labels={PurchasePriceAdjustmentStatusLabels} />
               ),
             },
+            auditTimeColumn(),
             {
               key: "actions",
               header: "操作",

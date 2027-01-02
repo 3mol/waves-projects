@@ -18,6 +18,8 @@ describe("purchase 域响应契约", () => {
       status: "SHIPPED",
       totalAmount: "1200.50",
       items: [{ skuCode: "SKU-1", quantity: 10, unitPrice: 120.05, receivedQuantity: 4 }],
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(PurchaseOrderResponseSchema.parse(payload)).toEqual(payload)
     expect(PurchaseOrderResponseSchema.safeParse({ ...payload, extra: 1 }).success).toBe(false)
@@ -31,6 +33,8 @@ describe("purchase 域响应契约", () => {
       warehouseCode: "WH-1",
       status: "CONFIRMED",
       items: [{ purchaseOrderCode: "PO-001", skuCode: "SKU-1", quantity: 4 }],
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(ReceiveOrderResponseSchema.parse(ro)).toEqual(ro)
     expect(ReceiveOrderResponseSchema.safeParse({ ...ro, unknown: true }).success).toBe(false)
@@ -43,6 +47,8 @@ describe("purchase 域响应契约", () => {
       contactPhone: "13800000000",
       address: "深圳市南山区",
       status: 1,
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(SupplierResponseSchema.parse(sup)).toEqual(sup)
     expect(SupplierResponseSchema.safeParse({ ...sup, extraField: "x" }).success).toBe(false)
@@ -56,6 +62,8 @@ describe("purchase 域响应契约", () => {
       purchaseOrderCode: null,
       status: "RETURNED",
       items: [{ skuCode: "SKU-1", quantity: 2, unitPrice: "50.00" }],
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(PurchaseReturnResponseSchema.parse(unlinked)).toEqual(unlinked)
     expect(PurchaseReturnResponseSchema.safeParse({ ...unlinked, unexpected: 1 }).success).toBe(

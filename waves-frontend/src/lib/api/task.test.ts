@@ -17,6 +17,8 @@ const taskPayload = {
   totalRows: 10,
   processedRows: 3,
   failedRows: 0,
+  createdAt: "2027-01-01T10:00:00",
+  updatedAt: "2027-01-01T10:00:00",
 }
 
 function stubFetchOk(data: unknown) {

@@ -51,6 +51,8 @@ data class FulfillmentResponse(
     val boxes: List<BoxResponse>,
     val inboundLinks: List<InboundLinkResponse>,
     val allocations: List<AllocationResponse>,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class InboundLinkResponse(

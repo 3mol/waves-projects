@@ -21,6 +21,8 @@ export const WarehouseResponseSchema = z
     status: z.number(),
     countryCode: z.string().nullable().optional(),
     regionCode: z.string().nullable().optional(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type WarehouseResponse = z.infer<typeof WarehouseResponseSchema>
@@ -61,6 +63,8 @@ export const ShopInventoryRuleResponseSchema = z
     safetyStock: z.number(),
     reportEnabled: z.boolean(),
     configured: z.boolean(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type ShopInventoryRuleResponse = z.infer<typeof ShopInventoryRuleResponseSchema>
@@ -85,6 +89,8 @@ export const InventoryResponseSchema = z
     inTransitQty: z.number(),
     unavailableQty: z.number(),
     totalQty: z.number(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type InventoryResponse = z.infer<typeof InventoryResponseSchema>
@@ -148,6 +154,8 @@ export const InboundOrderResponseSchema = z
     sourceCode: z.string(),
     status: InboundOrderStatusSchema,
     items: z.array(InboundOrderItemSchema),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type InboundOrderResponse = z.infer<typeof InboundOrderResponseSchema>
@@ -182,6 +190,8 @@ export const OutboundOrderResponseSchema = z
     sourceCode: z.string(),
     status: OutboundOrderStatusSchema,
     items: z.array(OutboundOrderItemSchema),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type OutboundOrderResponse = z.infer<typeof OutboundOrderResponseSchema>
@@ -288,6 +298,7 @@ export const LogicalInventoryResponseSchema = z
     ratioNormalized: z.boolean(),
     calcVersion: z.number(),
     updatedAt: z.string().nullable(),
+    createdAt: z.string().nullable(),
   })
   .strict()
 export type LogicalInventoryResponse = z.infer<typeof LogicalInventoryResponseSchema>
@@ -340,6 +351,7 @@ export const SellableInventorySnapshotResponseSchema = z
     lastCalculatedAt: z.string(),
     lastDispatchedAt: z.string().nullable(),
     updatedAt: z.string().nullable(),
+    createdAt: z.string().nullable(),
   })
   .strict()
 export type SellableInventorySnapshotResponse = z.infer<
@@ -495,6 +507,8 @@ export const InventoryCostSnapshotResponseSchema = z
     snapshotVersion: z.number(),
     projectionEpoch: z.number(),
     lastCostChangeAt: z.string().nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type InventoryCostSnapshotResponse = z.infer<typeof InventoryCostSnapshotResponseSchema>
@@ -563,6 +577,8 @@ export const TransferInTransitCostResponseSchema = z
     outboundOrderCode: z.string().nullable(),
     inboundOrderCode: z.string().nullable(),
     capitalizedAt: z.string().nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type TransferInTransitCostResponse = z.infer<typeof TransferInTransitCostResponseSchema>
@@ -677,6 +693,7 @@ export const InventoryCostAdjustmentResponseSchema = z
     operatorId: z.string(),
     auditCode: z.string(),
     createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type InventoryCostAdjustmentResponse = z.infer<typeof InventoryCostAdjustmentResponseSchema>
@@ -711,6 +728,8 @@ export const CostAccountingPeriodResponseSchema = z
     closedAt: z.string().nullable(),
     snapshotCount: z.number(),
     totalInventoryValueBase: CostDecimal,
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type CostAccountingPeriodResponse = z.infer<typeof CostAccountingPeriodResponseSchema>

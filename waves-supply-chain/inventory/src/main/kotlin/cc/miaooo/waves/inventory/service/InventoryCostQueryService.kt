@@ -177,6 +177,8 @@ class InventoryCostQueryService @Autowired constructor(
         snapshotVersion = snapshotVersion,
         projectionEpoch = projectionEpoch,
         lastCostChangeAt = lastCostChangeAt,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
     )
 
     private fun InventoryCostLedger.toResponse() = InventoryCostLedgerResponse(
@@ -233,6 +235,8 @@ class InventoryCostQueryService @Autowired constructor(
         outboundOrderCode = outboundOrderCode,
         inboundOrderCode = inboundOrderCode,
         capitalizedAt = capitalizedAt,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
     )
 
     private fun InventoryCostPriceSnapshot.toResponse() = InventoryCostPriceSnapshotResponse(
@@ -280,5 +284,6 @@ class InventoryCostQueryService @Autowired constructor(
         operatorId = operatorId,
         auditCode = auditCode,
         createdAt = createdAt,
+        updatedAt = updatedAt,
     )
 }

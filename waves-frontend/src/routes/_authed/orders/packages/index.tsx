@@ -1,4 +1,11 @@
-import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
+import {
+  B2Badge,
+  B2PageHeader,
+  B2Table,
+  FilterChips,
+  KpiCard,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { usePackageList, usePackageStats } from "@/lib/queries/use-order"
 import { PackageStatusLabels } from "@/lib/schemas/common"
@@ -116,6 +123,7 @@ function PackageListPage() {
             header: "状态",
             cell: (p) => <B2Badge status={p.status} labels={PackageStatusLabels} />,
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

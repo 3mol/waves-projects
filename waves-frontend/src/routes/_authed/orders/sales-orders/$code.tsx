@@ -28,7 +28,7 @@ import {
   SalesPlatformLabels,
 } from "@/lib/schemas/common"
 import type { FulfillmentOrderResponse, SalesOrderItem } from "@/lib/schemas/order"
-import { formatMoney } from "@/lib/utils"
+import { formatDateTime, formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
@@ -202,6 +202,8 @@ function SalesOrderDetailPage() {
         <InfoCard label="销售平台">{SalesPlatformLabels[data.salesPlatform]}</InfoCard>
         <InfoCard label="总金额">{formatMoney(data.totalAmount)}</InfoCard>
         <InfoCard label="明细数">{data.items.length} 项</InfoCard>
+        <InfoCard label="创建时间">{formatDateTime(data.createdAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(data.updatedAt)}</InfoCard>
       </div>
 
       <SectionTitle note={`${data.items.length} 项`}>订单明细</SectionTitle>

@@ -1,4 +1,11 @@
-import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
+import {
+  B2Badge,
+  B2PageHeader,
+  B2Table,
+  FilterChips,
+  KpiCard,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { useShipmentList, useShipmentStats } from "@/lib/queries/use-logistics"
 import { ShipmentStatusLabels } from "@/lib/schemas/common"
@@ -142,6 +149,7 @@ function ShipmentListPage() {
             header: "状态",
             cell: (sh) => <B2Badge status={sh.status} labels={ShipmentStatusLabels} />,
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

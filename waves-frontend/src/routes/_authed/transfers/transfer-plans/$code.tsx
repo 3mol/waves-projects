@@ -17,6 +17,7 @@ import {
 } from "@/lib/api/transfer"
 import { useQuotaRemaining, useTransferPlan } from "@/lib/queries/use-transfer"
 import { TransferPlanStatusLabels } from "@/lib/schemas/common"
+import { formatDateTime } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft, Trash2Icon } from "lucide-react"
@@ -138,6 +139,8 @@ function TransferPlanDetailPage() {
           {data.batches.reduce((acc, b) => acc + b.lines.length, 0) || "—"}
         </InfoCard>
         <InfoCard label="备注">{data.remark || "—"}</InfoCard>
+        <InfoCard label="创建时间">{formatDateTime(data.createdAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(data.updatedAt)}</InfoCard>
       </div>
 
       {/* 额度批次 */}

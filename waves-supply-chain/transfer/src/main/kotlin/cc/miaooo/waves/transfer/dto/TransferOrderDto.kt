@@ -77,7 +77,9 @@ data class TransferOrderResponse(
     val boxes: List<BoxResponse>,
     val confirmedAt: LocalDateTime?,
     val completedAt: LocalDateTime?,
-    val cancelledAt: LocalDateTime?
+    val cancelledAt: LocalDateTime?,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class TransferItemResponse(

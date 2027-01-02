@@ -540,6 +540,8 @@ class SalesOrderService protected constructor(
                     unitPrice = it.unitPrice,
                 )
             },
+            createdAt = order.createdAt,
+            updatedAt = order.updatedAt,
         )
     }
 }

@@ -9,6 +9,8 @@ export const DictTypeResponseSchema = z
     description: z.string(),
     builtIn: z.boolean(),
     status: z.number(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type DictTypeResponse = z.infer<typeof DictTypeResponseSchema>
@@ -36,6 +38,8 @@ export const DictItemResponseSchema = z
     sortOrder: z.number(),
     extraJson: z.string().nullable(),
     status: z.number(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type DictItemResponse = z.infer<typeof DictItemResponseSchema>
@@ -163,6 +167,8 @@ export const ShopResponseSchema = z
     status: z.number(),
     platformConfigJson: z.string().nullable(),
     secretConfig: ShopSecretConfigSchema,
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type ShopResponse = z.infer<typeof ShopResponseSchema>
@@ -208,6 +214,8 @@ export const ExchangeRateResponseSchema = z
     source: ExchangeRateSourceSchema,
     remark: z.string().nullable().optional(),
     status: z.number(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type ExchangeRateResponse = z.infer<typeof ExchangeRateResponseSchema>

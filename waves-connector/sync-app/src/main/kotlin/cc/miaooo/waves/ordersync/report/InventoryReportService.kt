@@ -240,6 +240,7 @@ class InventoryReportService(
                 lastError = entity.lastError,
                 lastReportedAt = entity.lastReportedAt,
                 updatedAt = entity.updatedAt,
+                createdAt = entity.createdAt,
             )
         }
 

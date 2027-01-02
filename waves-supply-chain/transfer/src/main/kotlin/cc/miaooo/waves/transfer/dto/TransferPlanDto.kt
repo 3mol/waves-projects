@@ -3,6 +3,7 @@ package cc.miaooo.waves.transfer.dto
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Positive
+import java.time.LocalDateTime
 
 data class CreateTransferPlanRequest(
     @field:NotBlank val transferPlanCode: String,
@@ -53,6 +54,8 @@ data class TransferPlanResponse(
     val status: String,
     val remark: String?,
     val batches: List<QuotaBatchResponse>,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class QuotaRemainingResponse(

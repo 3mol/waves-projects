@@ -1,6 +1,13 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
+import {
+  B2Badge,
+  B2PageHeader,
+  B2Table,
+  FilterChips,
+  KpiCard,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { SalesOrderCreateDialog } from "@/features/orders/sales-order-create-dialog"
 import { useActiveShops } from "@/lib/queries/use-base"
 import { useSalesOrderList, useSalesOrderStats } from "@/lib/queries/use-order"
@@ -155,6 +162,7 @@ function SalesOrderListPage() {
             header: "状态",
             cell: (so) => <B2Badge status={so.status} labels={SalesOrderStatusLabels} />,
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

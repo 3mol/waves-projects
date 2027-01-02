@@ -46,6 +46,7 @@ export const MediaAssetSchema = z
     createdAt: z.string(),
     accessPath: z.string(),
     accessUrl: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type MediaAsset = z.infer<typeof MediaAssetSchema>

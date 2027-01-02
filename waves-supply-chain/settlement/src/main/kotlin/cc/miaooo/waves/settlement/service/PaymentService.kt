@@ -189,6 +189,7 @@ class PaymentService protected constructor(
         exchangeRate = p.exchangeRate,
         amountBase = p.amountBase,
         fxGainLossBase = p.fxGainLossBase,
+        updatedAt = p.updatedAt,
     )
 
     @Suppress("unused")

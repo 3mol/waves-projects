@@ -1,6 +1,13 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
+import {
+  B2Badge,
+  B2PageHeader,
+  B2Table,
+  FilterChips,
+  KpiCard,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { PurchaseReturnDialog } from "@/features/purchase/purchase-return-dialog"
 import { usePurchaseReturnList, usePurchaseReturnStats } from "@/lib/queries/use-purchase"
@@ -124,6 +131,7 @@ function PurchaseReturnListPage() {
             header: "状态",
             cell: (pr) => <B2Badge status={pr.status} labels={PurchaseReturnStatusLabels} />,
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

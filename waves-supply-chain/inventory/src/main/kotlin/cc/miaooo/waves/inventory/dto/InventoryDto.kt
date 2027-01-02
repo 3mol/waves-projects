@@ -1,5 +1,7 @@
 package cc.miaooo.waves.inventory.dto
 
+import java.time.LocalDateTime
+
 data class InventoryResponse(
     val id: Long?,
     val warehouseCode: String,
@@ -8,7 +10,9 @@ data class InventoryResponse(
     val lockedQty: Int,
     val inTransitQty: Int,
     val unavailableQty: Int,
-    val totalQty: Int
+    val totalQty: Int,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class QualityRequest(

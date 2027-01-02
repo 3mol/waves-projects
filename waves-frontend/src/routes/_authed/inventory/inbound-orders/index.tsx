@@ -7,6 +7,7 @@ import {
   B2Table,
   FilterChips,
   KpiCard,
+  auditTimeColumn,
 } from "@/features/common/b2"
 import { DocRef, resolveSourceDocType } from "@/features/common/doc-ref"
 import { InboundOrderCreateDialog } from "@/features/inventory/stock-order-create-dialog"
@@ -140,6 +141,7 @@ function InboundOrderListPage() {
             header: "状态",
             cell: (o) => <B2Badge status={o.status} labels={InboundOrderStatusLabels} />,
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

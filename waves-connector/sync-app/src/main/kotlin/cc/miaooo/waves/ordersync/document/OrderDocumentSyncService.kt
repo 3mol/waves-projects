@@ -273,5 +273,7 @@ class OrderDocumentSyncService(
         lastError = doc.lastError,
         firstFetchedAt = doc.firstFetchedAt,
         lastFetchedAt = doc.lastFetchedAt,
+        createdAt = doc.createdAt,
+        updatedAt = doc.updatedAt,
     )
 }

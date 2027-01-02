@@ -15,7 +15,7 @@ import { confirmPurchaseReturn, submitPurchaseReturn } from "@/lib/api/purchase"
 import { usePurchaseReturn } from "@/lib/queries/use-purchase"
 import { PurchaseReturnStatusLabels } from "@/lib/schemas/common"
 import type { ReturnItemResponse } from "@/lib/schemas/purchase"
-import { formatMoney } from "@/lib/utils"
+import { formatDateTime, formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
@@ -103,6 +103,8 @@ function PurchaseReturnDetailPage() {
             <DocRef type="outbound-order" code={`OB-PR-${data.returnCode}`} />
           </InfoCard>
         )}
+        <InfoCard label="创建时间">{formatDateTime(data.createdAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(data.updatedAt)}</InfoCard>
       </div>
 
       <SectionTitle note={`${data.items.length} 项`}>退货明细</SectionTitle>

@@ -65,6 +65,8 @@ class LogisticsChannelService(private val logisticsChannelRepository: LogisticsC
         carrier = channel.carrier,
         type = channel.type,
         supportedLogisticsAttributes = channel.supportedLogisticsAttributes.toList(),
-        enabled = channel.enabled
+        enabled = channel.enabled,
+        createdAt = channel.createdAt,
+        updatedAt = channel.updatedAt,
     )
 }

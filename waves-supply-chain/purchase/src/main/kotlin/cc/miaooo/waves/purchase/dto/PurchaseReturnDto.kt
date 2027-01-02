@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.NotNull
 import java.math.BigDecimal
+import java.time.LocalDateTime
 
 data class CreatePurchaseReturnRequest(
     @field:NotBlank(message = "退货单编码不能为空")
@@ -41,7 +42,9 @@ data class PurchaseReturnResponse(
     val supplierCode: String,
     val purchaseOrderCode: String?,
     val status: PurchaseReturnStatus,
-    val items: List<ReturnItemResponse>
+    val items: List<ReturnItemResponse>,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class ReturnItemResponse(

@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { B2PageHeader, B2Table, FilterChips } from "@/features/common/b2"
+import { B2PageHeader, B2Table, FilterChips, auditTimeColumn } from "@/features/common/b2"
 import { ExportDialog } from "@/features/tasks/export-dialog"
 import { ImportDialog } from "@/features/tasks/import-dialog"
 import { ReadOnlyRowsTable } from "@/features/tasks/import-rows-table"
@@ -217,6 +217,7 @@ function TaskCenterPage() {
             className: "max-w-48 truncate text-xs",
             cell: (t) => <span title={t.errorMessage ?? ""}>{t.errorMessage || "—"}</span>,
           },
+          auditTimeColumn(),
           {
             key: "actions",
             header: "操作",

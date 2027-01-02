@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { B2Badge, B2PageHeader } from "@/features/common/b2"
+import { AuditTimeCell, B2Badge, B2PageHeader } from "@/features/common/b2"
 import { uploadAsset } from "@/lib/api/assets"
 import { ApiError } from "@/lib/api/client"
 import { useAssets, useDeleteAsset, useStorageRuntimeInfo } from "@/lib/queries/use-assets"
@@ -26,7 +26,7 @@ import {
   resolveAbsoluteAssetUrl,
   validateAssetFile,
 } from "@/lib/schemas/asset"
-import { cn } from "@/lib/utils"
+import { cn, formatDateTime } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import {
@@ -351,6 +351,10 @@ function MediaAssetsPage() {
                     )}
                   </div>
 
+                  <div className="border-t pt-1.5">
+                    <AuditTimeCell createdAt={asset.createdAt} updatedAt={asset.updatedAt} />
+                  </div>
+
                   <div className="flex items-center justify-between border-t pt-2">
                     <div className="flex items-center gap-1">
                       <Button
@@ -563,6 +567,10 @@ function MediaAssetsPage() {
                     </a>
                   </div>
                 )}
+              </div>
+              <div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px]">
+                <span>创建时间：{formatDateTime(previewAsset.createdAt)}</span>
+                <span>修改时间：{formatDateTime(previewAsset.updatedAt)}</span>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-muted-foreground truncate font-mono">

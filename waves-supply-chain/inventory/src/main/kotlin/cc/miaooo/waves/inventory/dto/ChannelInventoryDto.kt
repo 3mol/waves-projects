@@ -38,6 +38,7 @@ data class LogicalInventoryResponse(
     val ratioNormalized: Boolean,
     val calcVersion: Long,
     val updatedAt: LocalDateTime?,
+    val createdAt: LocalDateTime? = null,
 )
 
 data class LogicalInventoryFlowResponse(
@@ -79,6 +80,7 @@ data class SellableInventorySnapshotResponse(
     val lastCalculatedAt: LocalDateTime,
     val lastDispatchedAt: LocalDateTime?,
     val updatedAt: LocalDateTime?,
+    val createdAt: LocalDateTime? = null,
 )
 
 data class SellableInventoryQueryResponse(

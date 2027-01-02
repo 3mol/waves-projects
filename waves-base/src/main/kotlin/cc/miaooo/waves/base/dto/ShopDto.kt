@@ -5,6 +5,7 @@ import cc.miaooo.waves.common.secret.ShopSecretConfig
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
+import java.time.LocalDateTime
 
 data class CreateShopRequest(
     @field:NotBlank(message = "店铺编码不能为空")
@@ -38,4 +39,6 @@ data class ShopResponse(
     val status: Int,
     val platformConfigJson: String?,
     val secretConfig: ShopSecretConfig = ShopSecretConfig(),
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )

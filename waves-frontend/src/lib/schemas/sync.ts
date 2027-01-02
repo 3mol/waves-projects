@@ -59,6 +59,7 @@ export const InventoryReportStateResponseSchema = z
     lastError: z.string().nullable(),
     lastReportedAt: z.string().nullable(),
     updatedAt: z.string().nullable(),
+    createdAt: z.string().nullable(),
   })
   .strict()
 export type InventoryReportStateResponse = z.infer<typeof InventoryReportStateResponseSchema>
@@ -164,6 +165,8 @@ export const ExternalOrderDocumentResponseSchema = z
     lastError: z.string().nullable(),
     firstFetchedAt: z.string(),
     lastFetchedAt: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type ExternalOrderDocumentResponse = z.infer<typeof ExternalOrderDocumentResponseSchema>
@@ -187,6 +190,8 @@ export const ExternalProductDocumentResponseSchema = z
     lastError: z.string().nullable(),
     firstFetchedAt: z.string(),
     lastFetchedAt: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type ExternalProductDocumentResponse = z.infer<typeof ExternalProductDocumentResponseSchema>

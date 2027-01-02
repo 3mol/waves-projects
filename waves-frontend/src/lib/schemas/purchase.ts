@@ -39,6 +39,8 @@ export const PurchaseOrderResponseSchema = z
     goodsAmountExclTax: BigDecimal.optional(),
     taxAmount: BigDecimal.optional(),
     extraCostTotalBase: BigDecimal.optional(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type PurchaseOrderResponse = z.infer<typeof PurchaseOrderResponseSchema>
@@ -85,6 +87,8 @@ export const ReceiveOrderResponseSchema = z
     warehouseCode: z.string(),
     status: ReceiveOrderStatusSchema,
     items: z.array(ReceiveOrderItemSchema),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type ReceiveOrderResponse = z.infer<typeof ReceiveOrderResponseSchema>
@@ -121,6 +125,8 @@ export const PurchaseReturnResponseSchema = z
     purchaseOrderCode: z.string().nullable(),
     status: PurchaseReturnStatusSchema,
     items: z.array(ReturnItemResponseSchema),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type PurchaseReturnResponse = z.infer<typeof PurchaseReturnResponseSchema>
@@ -149,6 +155,8 @@ export const SupplierResponseSchema = z
     contactPhone: z.string(),
     address: z.string(),
     status: z.number(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type SupplierResponse = z.infer<typeof SupplierResponseSchema>
@@ -261,6 +269,8 @@ export const PurchaseCostChargeResponseSchema = z
     operatorId: z.string().nullable(),
     postedAt: z.string().nullable(),
     allocations: z.array(PurchaseCostChargeAllocationResponseSchema),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type PurchaseCostChargeResponse = z.infer<typeof PurchaseCostChargeResponseSchema>
@@ -364,6 +374,8 @@ export const PurchasePriceAdjustmentResponseSchema = z
     operatorId: z.string().nullable(),
     postedAt: z.string().nullable(),
     items: z.array(PurchasePriceAdjustmentItemResponseSchema),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type PurchasePriceAdjustmentResponse = z.infer<typeof PurchasePriceAdjustmentResponseSchema>

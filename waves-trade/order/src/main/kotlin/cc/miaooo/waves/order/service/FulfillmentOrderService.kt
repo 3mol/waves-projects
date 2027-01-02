@@ -364,7 +364,9 @@ class FulfillmentOrderService(
             outboundOrderCode = f.outboundOrderCode,
             status = f.status,
             items = f.items.map { FulfillmentItemResponse(it.skuCode, it.quantity) },
-            packages = packageService.findByFulfillmentCode(f.fulfillmentOrderCode).map { packageService.toResponse(it) }
+            packages = packageService.findByFulfillmentCode(f.fulfillmentOrderCode).map { packageService.toResponse(it) },
+            createdAt = f.createdAt,
+            updatedAt = f.updatedAt,
         )
     }
 }

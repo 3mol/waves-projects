@@ -322,5 +322,7 @@ class ShopService(
         status = entity.status,
         platformConfigJson = entity.platformConfigJson,
         secretConfig = parseSecretConfig(entity.secretConfigJson).masked(),
+        createdAt = entity.createdAt,
+        updatedAt = entity.updatedAt,
     )
 }

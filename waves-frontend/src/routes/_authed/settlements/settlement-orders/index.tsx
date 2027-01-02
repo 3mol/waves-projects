@@ -1,6 +1,13 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
+import {
+  B2Badge,
+  B2PageHeader,
+  B2Table,
+  FilterChips,
+  KpiCard,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { SettlementOrderDialog } from "@/features/settlements/settlement-order-dialog"
 import { ApiError } from "@/lib/api/client"
 import { createExportTask } from "@/lib/api/task"
@@ -241,6 +248,7 @@ function SettlementOrderListPage() {
             header: "状态",
             cell: (so) => <B2Badge status={so.status} labels={SettlementOrderStatusLabels} />,
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

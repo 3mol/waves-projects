@@ -18,9 +18,13 @@ class InMemoryProductPublishRecordRepository : ProductPublishRecordRepository {
     private val seq = AtomicLong(1L)
 
     override fun save(entity: ProductPublishRecord): ProductPublishRecord {
-        val id = entity.id ?: seq.getAndIncrement()
-        entity.id = id
-        store[id] = entity
+        if (entity.id == null) {
+            entity.id = seq.getAndIncrement()
+            entity.prePersist()
+        } else {
+            entity.preUpdate()
+        }
+        store[entity.id!!] = entity
         return entity
     }
 

@@ -577,6 +577,8 @@ class PurchaseCostChargeService(
         operatorId = charge.operatorId,
         postedAt = charge.postedAt,
         allocations = charge.allocations.map(::toAllocationResponse),
+        createdAt = charge.createdAt,
+        updatedAt = charge.updatedAt,
     )
 
     private fun toAllocationResponse(allocation: PurchaseCostChargeAllocation) = PurchaseCostChargeAllocationResponse(

@@ -1,6 +1,6 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2PageHeader, B2Table } from "@/features/common/b2"
+import { B2PageHeader, B2Table, auditTimeColumn } from "@/features/common/b2"
 import { FreightCalculateDialog } from "@/features/logistics/freight-calculate-dialog"
 import { FreightTemplateDialog } from "@/features/logistics/freight-template-dialog"
 import { useFreightTemplateList } from "@/lib/queries/use-logistics"
@@ -88,6 +88,7 @@ function FreightTemplateListPage() {
             className: "text-right",
             cell: (t) => <span className="font-mono">{formatMoney(t.additionalWeightPrice)}</span>,
           },
+          auditTimeColumn(),
           {
             key: "actions",
             header: "",

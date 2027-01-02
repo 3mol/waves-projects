@@ -245,6 +245,8 @@ class ExchangeRateService(
         source = entity.source,
         remark = entity.remark,
         status = entity.status,
+        createdAt = entity.createdAt,
+        updatedAt = entity.updatedAt,
     )
 
     /** 汇率解析的命中依据。 */

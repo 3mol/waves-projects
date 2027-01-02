@@ -234,7 +234,7 @@ function SpuDetailPage() {
           <B2Badge status={spu.status === 1 ? "ENABLED" : "DISABLED"} labels={STATUS_LABELS} />
         </InfoCard>
         <InfoCard label="创建时间">{formatDateTime(spu.createdAt)}</InfoCard>
-        <InfoCard label="更新时间">{formatDateTime(spu.updatedAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(spu.updatedAt)}</InfoCard>
         {spu.description && <InfoCard label="描述">{spu.description}</InfoCard>}
       </div>
 

@@ -168,6 +168,8 @@ describe("阶段 3 第 3 站 .strict() schemas", () => {
       source: "MANUAL",
       remark: null,
       status: 1,
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(ExchangeRateResponseSchema.safeParse(rate).success).toBe(true)
     expect(ExchangeRateResponseSchema.safeParse({ ...rate, extra: 1 }).success).toBe(false)
@@ -204,6 +206,8 @@ describe("阶段 3 第 3 站 .strict() schemas", () => {
       operatorId: "u1",
       postedAt: null,
       allocations: [{ skuCode: "SKU-1", weightBasis: 1000, allocatedAmountBase: 100 }],
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(PurchaseCostChargeResponseSchema.safeParse(charge).success).toBe(true)
     expect(PurchaseCostChargeResponseSchema.safeParse({ ...charge, unknown: 1 }).success).toBe(
@@ -251,6 +255,8 @@ describe("阶段 3 第 3 站 .strict() schemas", () => {
           deltaCostBase: -50,
         },
       ],
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(PurchasePriceAdjustmentResponseSchema.safeParse(ppa).success).toBe(true)
 
@@ -265,6 +271,8 @@ describe("阶段 3 第 3 站 .strict() schemas", () => {
       snapshotVersion: 1,
       projectionEpoch: 1,
       lastCostChangeAt: "2026-12-19T10:00:00",
+      createdAt: "2026-12-19T10:00:00",
+      updatedAt: "2026-12-19T10:00:00",
     }
     expect(InventoryCostSnapshotResponseSchema.safeParse(snap).success).toBe(true)
     expect(InventoryCostSnapshotResponseSchema.safeParse({ ...snap, bad: true }).success).toBe(
@@ -316,6 +324,8 @@ describe("阶段 3 第 3 站 .strict() schemas", () => {
         closedAt: null,
         snapshotCount: 1,
         totalInventoryValueBase: 100,
+        createdAt: "2026-12-01T00:00:00",
+        updatedAt: "2026-12-01T00:00:00",
       }).success,
     ).toBe(true)
 
@@ -458,6 +468,8 @@ describe("阶段 3 第 3 站 API 路由与方法封装", () => {
       effectiveDate: "2026-12-19",
       source: "MANUAL",
       status: 1,
+      createdAt: "2026-12-19T10:00:00",
+      updatedAt: "2026-12-19T10:00:00",
     }
     const postMock = stubFetchOk(erObj)
     await createExchangeRate({
@@ -501,6 +513,8 @@ describe("阶段 3 第 3 站 API 路由与方法封装", () => {
       operatorId: null,
       postedAt: null,
       allocations: [],
+      createdAt: "2026-12-19T10:00:00",
+      updatedAt: "2026-12-19T10:00:00",
     }
     const mPost = stubFetchOk(chargeObj)
     await createPurchaseCostCharge({
@@ -558,6 +572,8 @@ describe("阶段 3 第 3 站 API 路由与方法封装", () => {
       operatorId: null,
       postedAt: null,
       items: [],
+      createdAt: "2026-12-19T10:00:00",
+      updatedAt: "2026-12-19T10:00:00",
     }
     const mPpa = stubFetchOk(ppaObj)
     await createPurchasePriceAdjustment({
@@ -655,6 +671,8 @@ describe("阶段 3 第 3 站 API 路由与方法封装", () => {
       closedAt: "2026-12-31T23:59:59",
       snapshotCount: 1,
       totalInventoryValueBase: 90,
+      createdAt: "2026-12-01T00:00:00",
+      updatedAt: "2026-12-31T23:59:59",
     })
     await closeCostAccountingPeriod("2026-12")
     stubFetchOk({ warehouseCode: "WH-1", skuCode: "SKU-1", valid: true, recordCount: 1 })
@@ -751,6 +769,8 @@ describe("阶段 3 第 3 站 API 路由与方法封装", () => {
       totalRows: 0,
       processedRows: 0,
       failedRows: 0,
+      createdAt: "2026-12-25T10:00:00",
+      updatedAt: "2026-12-25T10:00:00",
     })
     await exportReconciliationStatement("REC-1")
     expect(String(exportMock.mock.calls[0]?.[0])).toBe("/api/task/export")

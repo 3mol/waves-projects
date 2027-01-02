@@ -26,6 +26,8 @@ const warehousePayload = {
   address: "上海市",
   type: "SELF_OWNED",
   status: 1,
+  createdAt: "2027-01-01T10:00:00",
+  updatedAt: "2027-01-01T10:00:00",
 }
 
 const warehousePagePayload = { content: [warehousePayload], total: 1, page: 0, size: 20 }
@@ -40,6 +42,8 @@ const inboundPagePayload = {
       sourceCode: "PO-001",
       status: "PROCESSING",
       items: [{ skuCode: "SKU-001", quantity: 20 }],
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     },
   ],
   total: 1,
@@ -90,6 +94,8 @@ describe("inventory API 查询参数过滤", () => {
       inTransitQty: 0,
       unavailableQty: 0,
       totalQty: 100,
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     const fetchMock = stubFetchOk(inventoryPayload)
     await expect(getInventory("WH-001", "SKU-001")).resolves.toEqual(inventoryPayload)
@@ -137,6 +143,8 @@ describe("inventory 店铺库存规则与仓库国家/区域 API", () => {
       safetyStock: 5,
       reportEnabled: true,
       configured: true,
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     const listMock = stubFetchOk([rule])
     expect(await listShopInventoryRules()).toHaveLength(1)

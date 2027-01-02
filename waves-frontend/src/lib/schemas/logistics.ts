@@ -31,6 +31,8 @@ export const ShipmentResponseSchema = z
     weight: BigDecimal.nullable(),
     logisticsAttributes: z.array(z.string()),
     events: z.array(ShipmentEventResponseSchema),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type ShipmentResponse = z.infer<typeof ShipmentResponseSchema>
@@ -84,6 +86,8 @@ export const MultiPackageShipmentResponseSchema = z
     boxes: z.array(MultiPackageShipmentBoxSchema),
     dispatchedAt: z.string().nullable(),
     completedAt: z.string().nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type MultiPackageShipmentResponse = z.infer<typeof MultiPackageShipmentResponseSchema>
@@ -100,6 +104,8 @@ export const LogisticsChannelResponseSchema = z
     type: ChannelTypeSchema,
     supportedLogisticsAttributes: z.array(z.string()),
     enabled: z.boolean(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type LogisticsChannelResponse = z.infer<typeof LogisticsChannelResponseSchema>
@@ -133,6 +139,8 @@ export const FreightTemplateResponseSchema = z
     firstWeightPrice: BigDecimal,
     additionalWeight: BigDecimal,
     additionalWeightPrice: BigDecimal,
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type FreightTemplateResponse = z.infer<typeof FreightTemplateResponseSchema>

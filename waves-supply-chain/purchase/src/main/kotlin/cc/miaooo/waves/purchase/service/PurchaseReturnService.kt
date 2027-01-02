@@ -429,7 +429,9 @@ class PurchaseReturnService(
                     quantity = it.quantity,
                     unitPrice = it.unitPrice
                 )
-            }
+            },
+            createdAt = pr.createdAt,
+            updatedAt = pr.updatedAt,
         )
     }
 }

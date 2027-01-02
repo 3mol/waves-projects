@@ -25,6 +25,7 @@ const SAMPLE_ASSET = {
   tags: "主图",
   createdBy: "admin",
   createdAt: "2026-12-29T12:00:00",
+  updatedAt: "2026-12-29T12:00:00",
   accessPath: "/storage/public/goods/2026/12/abc.png",
   accessUrl: "http://work-pc:30080/storage/public/goods/2026/12/abc.png",
 }

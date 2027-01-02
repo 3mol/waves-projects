@@ -295,7 +295,9 @@ class MultiPackageShipmentService(
         status = s.status,
         boxes = s.boxes.map { toBoxResponse(it) },
         dispatchedAt = s.dispatchedAt,
-        completedAt = s.completedAt
+        completedAt = s.completedAt,
+        createdAt = s.createdAt,
+        updatedAt = s.updatedAt,
     )
 
     private fun toBoxResponse(b: MultiPackageShipmentBox): MultiPackageShipmentBoxResponse =

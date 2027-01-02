@@ -232,6 +232,8 @@ function ShipmentDetailPage() {
         <InfoCard label="状态">
           <B2Badge status={data.status} labels={ShipmentStatusLabels} />
         </InfoCard>
+        <InfoCard label="创建时间">{formatDateTime(data.createdAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(data.updatedAt)}</InfoCard>
       </div>
 
       <SectionTitle note={`${timeline.length} 条`}>物流轨迹</SectionTitle>

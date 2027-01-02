@@ -16,6 +16,8 @@ const fulfillmentPayload = {
   boxes: [],
   inboundLinks: [],
   allocations: [],
+  createdAt: "2027-01-01T10:00:00",
+  updatedAt: "2027-01-01T10:00:00",
 }
 
 const transferOrderPagePayload = {
@@ -44,6 +46,8 @@ const transferOrderPagePayload = {
       confirmedAt: null,
       completedAt: null,
       cancelledAt: null,
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     },
   ],
   total: 1,

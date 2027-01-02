@@ -18,6 +18,8 @@ describe("order 域响应契约", () => {
       status: "CONFIRMED",
       totalAmount: "299.90",
       items: [{ platformSku: "PSKU-1", productSku: "SKU-1", quantity: 2, unitPrice: "149.95" }],
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(SalesOrderResponseSchema.parse(payload)).toEqual(payload)
     expect(SalesOrderResponseSchema.safeParse({ ...payload, extra: 1 }).success).toBe(false)
@@ -34,6 +36,8 @@ describe("order 域响应契约", () => {
       shipmentCode: null,
       status: "CREATED",
       items: [{ skuCode: "SKU-1", quantity: 2 }],
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     const payload = {
       id: 5,
@@ -44,6 +48,8 @@ describe("order 域响应契约", () => {
       status: "PICKING",
       items: [{ skuCode: "SKU-1", quantity: 2 }],
       packages: [pkg],
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(FulfillmentOrderResponseSchema.parse(payload)).toEqual(payload)
     expect(FulfillmentOrderListSchema.parse([payload])).toEqual([payload])
@@ -61,6 +67,8 @@ describe("order 域响应契约", () => {
       shipmentCode: "SHP-PKG-002",
       status: "HANDED_OVER",
       items: [{ skuCode: "SKU-1", quantity: 1 }],
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(PackageResponseSchema.parse(payload)).toEqual(payload)
     expect(PackageListSchema.parse([payload])).toEqual([payload])

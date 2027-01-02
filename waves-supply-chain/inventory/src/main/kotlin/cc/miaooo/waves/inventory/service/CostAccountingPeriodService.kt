@@ -157,6 +157,8 @@ class CostAccountingPeriodService(
         closedAt = closedAt,
         snapshotCount = snapshotCount,
         totalInventoryValueBase = totalInventoryValueBase,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
     )
 
     companion object {

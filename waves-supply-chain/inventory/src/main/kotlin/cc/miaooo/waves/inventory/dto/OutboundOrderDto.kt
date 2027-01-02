@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.NotNull
 import java.math.BigDecimal
+import java.time.LocalDateTime
 
 data class CreateOutboundOrderRequest(
     @field:NotBlank(message = "出库单编码不能为空")
@@ -46,7 +47,9 @@ data class OutboundOrderResponse(
     val sourceType: OutboundSourceType,
     val sourceCode: String,
     val status: OutboundOrderStatus,
-    val items: List<OutboundOrderItemResponse>
+    val items: List<OutboundOrderItemResponse>,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class OutboundOrderItemResponse(

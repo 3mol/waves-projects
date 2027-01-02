@@ -62,6 +62,8 @@ export const TaskResponseSchema = z.object({
   finishedAt: z.string().nullable().optional(),
   errorMessage: z.string().nullable().optional(),
   cancelledBy: z.string().nullable().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
 })
 export type TaskResponse = z.infer<typeof TaskResponseSchema>
 

@@ -7,6 +7,7 @@ import {
   B2Table,
   FilterChips,
   KpiCard,
+  auditTimeColumn,
 } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { TransferOrderCreateDialog } from "@/features/transfers/transfer-order-create-dialog"
@@ -147,6 +148,7 @@ function TransferOrderListPage() {
             header: "状态",
             cell: (o) => <B2Badge status={o.status} labels={TransferStatusLabels} />,
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

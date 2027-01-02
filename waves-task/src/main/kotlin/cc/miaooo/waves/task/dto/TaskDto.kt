@@ -60,6 +60,8 @@ data class TaskResponse(
     val startedAt: LocalDateTime?,
     val finishedAt: LocalDateTime?,
     val errorMessage: String?,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 ) {
     companion object {
         fun from(task: Task): TaskResponse = TaskResponse(
@@ -77,6 +79,8 @@ data class TaskResponse(
             startedAt = task.startedAt,
             finishedAt = task.finishedAt,
             errorMessage = task.errorMessage,
+            createdAt = task.createdAt,
+            updatedAt = task.updatedAt,
         )
     }
 }

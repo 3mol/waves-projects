@@ -1,6 +1,6 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import { B2Badge, B2PageHeader, B2Table, auditTimeColumn } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { PaymentDialog } from "@/features/settlements/payment-dialog"
 import { usePaymentList } from "@/lib/queries/use-settlement"
@@ -73,6 +73,7 @@ function PaymentListPage() {
               </span>
             ),
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

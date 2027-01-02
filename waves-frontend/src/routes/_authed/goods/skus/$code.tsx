@@ -146,6 +146,8 @@ function SkuDetailPage() {
         <InfoCard label="状态">
           <B2Badge status={sku.status === 1 ? "ENABLED" : "DISABLED"} labels={STATUS_LABELS} />
         </InfoCard>
+        <InfoCard label="创建时间">{formatDateTime(sku.createdAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(sku.updatedAt)}</InfoCard>
       </div>
 
       <SectionTitle note={`${splitImageUrlList(sku.images).length} 张`}>SKU 图片</SectionTitle>

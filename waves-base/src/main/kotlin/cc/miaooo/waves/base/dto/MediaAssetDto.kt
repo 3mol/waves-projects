@@ -23,6 +23,7 @@ data class MediaAssetResponse(
     val createdAt: LocalDateTime,
     val accessPath: String,
     val accessUrl: String,
+    val updatedAt: LocalDateTime = createdAt,
 )
 
 data class PresignUploadRequest(

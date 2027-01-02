@@ -186,6 +186,7 @@ data class SourcingDraftSummaryResponse(
     val supplierCompanyName: String?,
     val importedSpuCode: String?,
     val updatedAt: LocalDateTime,
+    val createdAt: LocalDateTime = updatedAt,
 )
 
 data class SourcingDraftDetailResponse(

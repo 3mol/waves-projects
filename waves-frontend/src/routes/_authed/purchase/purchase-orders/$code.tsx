@@ -26,7 +26,7 @@ import {
 import { usePurchaseOrder } from "@/lib/queries/use-purchase"
 import { PurchaseOrderStatusLabels } from "@/lib/schemas/common"
 import type { PurchaseOrderItem } from "@/lib/schemas/purchase"
-import { formatMoney } from "@/lib/utils"
+import { formatDateTime, formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
@@ -175,6 +175,8 @@ function PurchaseOrderDetailPage() {
           {data.extraCostTotalBase != null ? formatMoney(data.extraCostTotalBase) : "—"}
         </InfoCard>
         <InfoCard label="明细数">{data.items.length} 项</InfoCard>
+        <InfoCard label="创建时间">{formatDateTime(data.createdAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(data.updatedAt)}</InfoCard>
       </div>
 
       <SectionTitle note={`${data.items.length} 项`}>采购明细</SectionTitle>

@@ -55,6 +55,8 @@ export const TransferOrderResponseSchema = z
     confirmedAt: z.string().nullable(),
     completedAt: z.string().nullable(),
     cancelledAt: z.string().nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type TransferOrderResponse = z.infer<typeof TransferOrderResponseSchema>
@@ -127,6 +129,8 @@ export const TransferPlanResponseSchema = z
     status: z.string(),
     remark: z.string().nullable(),
     batches: z.array(QuotaBatchResponseSchema),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type TransferPlanResponse = z.infer<typeof TransferPlanResponseSchema>
@@ -186,6 +190,8 @@ export const FulfillmentResponseSchema = z
     boxes: z.array(BoxResponseSchema),
     inboundLinks: z.array(InboundLinkResponseSchema),
     allocations: z.array(AllocationResponseSchema),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type FulfillmentResponse = z.infer<typeof FulfillmentResponseSchema>

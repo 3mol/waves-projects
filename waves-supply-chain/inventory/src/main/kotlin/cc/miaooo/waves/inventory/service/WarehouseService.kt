@@ -139,6 +139,8 @@ class WarehouseService @Autowired constructor(
             status = w.status,
             countryCode = w.countryCode,
             regionCode = w.regionCode,
+            createdAt = w.createdAt,
+            updatedAt = w.updatedAt,
         )
     }
 

@@ -3,6 +3,7 @@ package cc.miaooo.waves.base.dto
 import cc.miaooo.waves.common.enum.ExchangeRateSource
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /**
  * 新建汇率请求。
@@ -46,6 +47,8 @@ data class ExchangeRateResponse(
     val source: ExchangeRateSource,
     val remark: String?,
     val status: Int,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class ResolvedExchangeRateResponse(

@@ -140,5 +140,7 @@ class SettlementItemService(private val settlementItemRepository: SettlementItem
         amountBase = it.amountBase,
         taxAmount = it.taxAmount,
         skuCode = it.skuCode,
+        createdAt = it.createdAt,
+        updatedAt = it.updatedAt,
     )
 }

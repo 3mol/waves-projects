@@ -48,4 +48,5 @@ data class SettlementOrderResponse(
     val fxGainLossBase: BigDecimal = BigDecimal.ZERO,
     val dueDate: LocalDate? = null,
     val creditTermCode: String? = null,
+    val updatedAt: LocalDateTime = createdAt,
 )

@@ -1,6 +1,6 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import { B2Badge, B2PageHeader, B2Table, auditTimeColumn } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { BundleSkuDialog } from "@/features/goods/bundle-sku-dialog"
 import { GoodsThumbnail } from "@/features/goods/goods-image-gallery"
@@ -211,6 +211,7 @@ function SkuListPage() {
               <B2Badge status={s.status === 1 ? "ENABLED" : "DISABLED"} labels={STATUS_LABELS} />
             ),
           },
+          auditTimeColumn<SkuResponse>(),
           {
             key: "actions",
             header: "",

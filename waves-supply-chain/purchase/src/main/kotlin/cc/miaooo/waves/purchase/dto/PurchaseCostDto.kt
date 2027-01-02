@@ -145,6 +145,8 @@ data class PurchaseCostChargeResponse(
     val operatorId: String?,
     val postedAt: LocalDateTime?,
     val allocations: List<PurchaseCostChargeAllocationResponse>,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class PurchaseCostChargeAllocationResponse(
@@ -251,6 +253,8 @@ data class PurchasePriceAdjustmentResponse(
     val operatorId: String?,
     val postedAt: LocalDateTime?,
     val items: List<PurchasePriceAdjustmentItemResponse>,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class PurchasePriceAdjustmentItemResponse(

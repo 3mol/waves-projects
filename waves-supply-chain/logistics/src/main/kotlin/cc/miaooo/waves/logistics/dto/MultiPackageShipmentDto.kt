@@ -67,7 +67,9 @@ data class MultiPackageShipmentResponse(
     val status: ShipmentStatus,
     val boxes: List<MultiPackageShipmentBoxResponse>,
     val dispatchedAt: LocalDateTime?,
-    val completedAt: LocalDateTime?
+    val completedAt: LocalDateTime?,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class MultiPackageShipmentBoxResponse(

@@ -238,7 +238,9 @@ class SkuService(
             status = sku.status,
             attributes = attrResponses,
             components = componentResponses,
-            images = sku.images
+            images = sku.images,
+            createdAt = sku.createdAt,
+            updatedAt = sku.updatedAt,
         )
     }
 

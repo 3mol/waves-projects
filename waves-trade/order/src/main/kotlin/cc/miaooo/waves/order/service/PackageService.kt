@@ -364,7 +364,9 @@ class PackageService protected constructor(
             weight = p.weight,
             shipmentCode = p.shipmentCode,
             status = p.status,
-            items = p.items.map { PackageItemResponse(it.skuCode, it.quantity) }
+            items = p.items.map { PackageItemResponse(it.skuCode, it.quantity) },
+            createdAt = p.createdAt,
+            updatedAt = p.updatedAt,
         )
     }
 }

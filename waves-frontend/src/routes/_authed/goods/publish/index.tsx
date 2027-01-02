@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import { B2Badge, B2PageHeader, B2Table, auditTimeColumn } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { useActiveShops } from "@/lib/queries/use-base"
 import { useSpuListingList } from "@/lib/queries/use-spu-publish"
@@ -11,7 +11,6 @@ import {
   SpuPublishStatusSchema,
 } from "@/lib/schemas/spu-publish"
 import { paginationSearchSchema } from "@/lib/search"
-import { formatDateTime } from "@/lib/utils"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 import { z } from "zod"
@@ -165,13 +164,7 @@ function SpuPublishListPage() {
                 <span className="text-muted-foreground">—</span>
               ),
           },
-          {
-            key: "updatedAt",
-            header: "更新时间",
-            cell: (row) => (
-              <span className="text-muted-foreground text-xs">{formatDateTime(row.updatedAt)}</span>
-            ),
-          },
+          auditTimeColumn(),
           {
             key: "actions",
             header: "",

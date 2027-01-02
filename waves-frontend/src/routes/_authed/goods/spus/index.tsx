@@ -1,6 +1,6 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import { B2Badge, B2PageHeader, B2Table, auditTimeColumn } from "@/features/common/b2"
 import { GoodsThumbnail } from "@/features/goods/goods-image-gallery"
 import { SpuDialog } from "@/features/goods/spu-dialog"
 import { ApiError } from "@/lib/api/client"
@@ -12,7 +12,6 @@ import {
   useSpuList,
 } from "@/lib/queries/use-goods"
 import type { SpuResponse } from "@/lib/schemas/goods"
-import { formatDateTime } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
@@ -194,13 +193,7 @@ function SpuListPage() {
               <B2Badge status={s.status === 1 ? "ENABLED" : "DISABLED"} labels={STATUS_LABELS} />
             ),
           },
-          {
-            key: "updatedAt",
-            header: "更新时间",
-            cell: (s) => (
-              <span className="text-muted-foreground text-xs">{formatDateTime(s.updatedAt)}</span>
-            ),
-          },
+          auditTimeColumn<SpuResponse>(),
           {
             key: "actions",
             header: "",
