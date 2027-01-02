@@ -43,6 +43,7 @@ global:
         timeoutSeconds: 3
     jvm:
       startup:
+        initialDelaySeconds: 20
         periodSeconds: 5
         failureThreshold: 30
         timeoutSeconds: 5
