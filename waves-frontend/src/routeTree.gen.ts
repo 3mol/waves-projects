@@ -55,6 +55,7 @@ import { Route as AuthedInventoryInboundOrdersIndexRouteImport } from './routes/
 import { Route as AuthedInventoryCostLedgerIndexRouteImport } from './routes/_authed/inventory/cost-ledger/index'
 import { Route as AuthedInventoryChannelStockIndexRouteImport } from './routes/_authed/inventory/channel-stock/index'
 import { Route as AuthedGoodsSpusIndexRouteImport } from './routes/_authed/goods/spus/index'
+import { Route as AuthedGoodsSourcingIndexRouteImport } from './routes/_authed/goods/sourcing/index'
 import { Route as AuthedGoodsSkusIndexRouteImport } from './routes/_authed/goods/skus/index'
 import { Route as AuthedGoodsPublishIndexRouteImport } from './routes/_authed/goods/publish/index'
 import { Route as AuthedGoodsCategoriesIndexRouteImport } from './routes/_authed/goods/categories/index'
@@ -79,6 +80,7 @@ import { Route as AuthedLogisticsMultiPackageShipmentsCodeRouteImport } from './
 import { Route as AuthedInventoryOutboundOrdersCodeRouteImport } from './routes/_authed/inventory/outbound-orders/$code'
 import { Route as AuthedInventoryInboundOrdersCodeRouteImport } from './routes/_authed/inventory/inbound-orders/$code'
 import { Route as AuthedGoodsSpusCodeRouteImport } from './routes/_authed/goods/spus/$code'
+import { Route as AuthedGoodsSourcingDraftCodeRouteImport } from './routes/_authed/goods/sourcing/$draftCode'
 import { Route as AuthedGoodsSkusCodeRouteImport } from './routes/_authed/goods/skus/$code'
 import { Route as AuthedGoodsSpusCodePublishRouteImport } from './routes/_authed/goods/spus/$code_.publish'
 
@@ -337,6 +339,12 @@ const AuthedGoodsSpusIndexRoute = AuthedGoodsSpusIndexRouteImport.update({
   path: '/goods/spus/',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedGoodsSourcingIndexRoute =
+  AuthedGoodsSourcingIndexRouteImport.update({
+    id: '/goods/sourcing/',
+    path: '/goods/sourcing/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedGoodsSkusIndexRoute = AuthedGoodsSkusIndexRouteImport.update({
   id: '/goods/skus/',
   path: '/goods/skus/',
@@ -475,6 +483,12 @@ const AuthedGoodsSpusCodeRoute = AuthedGoodsSpusCodeRouteImport.update({
   path: '/goods/spus/$code',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedGoodsSourcingDraftCodeRoute =
+  AuthedGoodsSourcingDraftCodeRouteImport.update({
+    id: '/goods/sourcing/$draftCode',
+    path: '/goods/sourcing/$draftCode',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedGoodsSkusCodeRoute = AuthedGoodsSkusCodeRouteImport.update({
   id: '/goods/skus/$code',
   path: '/goods/skus/$code',
@@ -503,6 +517,7 @@ export interface FileRoutesByFullPath {
   '/tasks/': typeof AuthedTasksIndexRoute
   '/transfers/': typeof AuthedTransfersIndexRoute
   '/goods/skus/$code': typeof AuthedGoodsSkusCodeRoute
+  '/goods/sourcing/$draftCode': typeof AuthedGoodsSourcingDraftCodeRoute
   '/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
   '/inventory/inbound-orders/$code': typeof AuthedInventoryInboundOrdersCodeRoute
   '/inventory/outbound-orders/$code': typeof AuthedInventoryOutboundOrdersCodeRoute
@@ -527,6 +542,7 @@ export interface FileRoutesByFullPath {
   '/goods/categories/': typeof AuthedGoodsCategoriesIndexRoute
   '/goods/publish/': typeof AuthedGoodsPublishIndexRoute
   '/goods/skus/': typeof AuthedGoodsSkusIndexRoute
+  '/goods/sourcing/': typeof AuthedGoodsSourcingIndexRoute
   '/goods/spus/': typeof AuthedGoodsSpusIndexRoute
   '/inventory/channel-stock/': typeof AuthedInventoryChannelStockIndexRoute
   '/inventory/cost-ledger/': typeof AuthedInventoryCostLedgerIndexRoute
@@ -576,6 +592,7 @@ export interface FileRoutesByTo {
   '/tasks': typeof AuthedTasksIndexRoute
   '/transfers': typeof AuthedTransfersIndexRoute
   '/goods/skus/$code': typeof AuthedGoodsSkusCodeRoute
+  '/goods/sourcing/$draftCode': typeof AuthedGoodsSourcingDraftCodeRoute
   '/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
   '/inventory/inbound-orders/$code': typeof AuthedInventoryInboundOrdersCodeRoute
   '/inventory/outbound-orders/$code': typeof AuthedInventoryOutboundOrdersCodeRoute
@@ -600,6 +617,7 @@ export interface FileRoutesByTo {
   '/goods/categories': typeof AuthedGoodsCategoriesIndexRoute
   '/goods/publish': typeof AuthedGoodsPublishIndexRoute
   '/goods/skus': typeof AuthedGoodsSkusIndexRoute
+  '/goods/sourcing': typeof AuthedGoodsSourcingIndexRoute
   '/goods/spus': typeof AuthedGoodsSpusIndexRoute
   '/inventory/channel-stock': typeof AuthedInventoryChannelStockIndexRoute
   '/inventory/cost-ledger': typeof AuthedInventoryCostLedgerIndexRoute
@@ -651,6 +669,7 @@ export interface FileRoutesById {
   '/_authed/tasks/': typeof AuthedTasksIndexRoute
   '/_authed/transfers/': typeof AuthedTransfersIndexRoute
   '/_authed/goods/skus/$code': typeof AuthedGoodsSkusCodeRoute
+  '/_authed/goods/sourcing/$draftCode': typeof AuthedGoodsSourcingDraftCodeRoute
   '/_authed/goods/spus/$code': typeof AuthedGoodsSpusCodeRoute
   '/_authed/inventory/inbound-orders/$code': typeof AuthedInventoryInboundOrdersCodeRoute
   '/_authed/inventory/outbound-orders/$code': typeof AuthedInventoryOutboundOrdersCodeRoute
@@ -675,6 +694,7 @@ export interface FileRoutesById {
   '/_authed/goods/categories/': typeof AuthedGoodsCategoriesIndexRoute
   '/_authed/goods/publish/': typeof AuthedGoodsPublishIndexRoute
   '/_authed/goods/skus/': typeof AuthedGoodsSkusIndexRoute
+  '/_authed/goods/sourcing/': typeof AuthedGoodsSourcingIndexRoute
   '/_authed/goods/spus/': typeof AuthedGoodsSpusIndexRoute
   '/_authed/inventory/channel-stock/': typeof AuthedInventoryChannelStockIndexRoute
   '/_authed/inventory/cost-ledger/': typeof AuthedInventoryCostLedgerIndexRoute
@@ -726,6 +746,7 @@ export interface FileRouteTypes {
     | '/tasks/'
     | '/transfers/'
     | '/goods/skus/$code'
+    | '/goods/sourcing/$draftCode'
     | '/goods/spus/$code'
     | '/inventory/inbound-orders/$code'
     | '/inventory/outbound-orders/$code'
@@ -750,6 +771,7 @@ export interface FileRouteTypes {
     | '/goods/categories/'
     | '/goods/publish/'
     | '/goods/skus/'
+    | '/goods/sourcing/'
     | '/goods/spus/'
     | '/inventory/channel-stock/'
     | '/inventory/cost-ledger/'
@@ -799,6 +821,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/transfers'
     | '/goods/skus/$code'
+    | '/goods/sourcing/$draftCode'
     | '/goods/spus/$code'
     | '/inventory/inbound-orders/$code'
     | '/inventory/outbound-orders/$code'
@@ -823,6 +846,7 @@ export interface FileRouteTypes {
     | '/goods/categories'
     | '/goods/publish'
     | '/goods/skus'
+    | '/goods/sourcing'
     | '/goods/spus'
     | '/inventory/channel-stock'
     | '/inventory/cost-ledger'
@@ -873,6 +897,7 @@ export interface FileRouteTypes {
     | '/_authed/tasks/'
     | '/_authed/transfers/'
     | '/_authed/goods/skus/$code'
+    | '/_authed/goods/sourcing/$draftCode'
     | '/_authed/goods/spus/$code'
     | '/_authed/inventory/inbound-orders/$code'
     | '/_authed/inventory/outbound-orders/$code'
@@ -897,6 +922,7 @@ export interface FileRouteTypes {
     | '/_authed/goods/categories/'
     | '/_authed/goods/publish/'
     | '/_authed/goods/skus/'
+    | '/_authed/goods/sourcing/'
     | '/_authed/goods/spus/'
     | '/_authed/inventory/channel-stock/'
     | '/_authed/inventory/cost-ledger/'
@@ -1262,6 +1288,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedGoodsSpusIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/goods/sourcing/': {
+      id: '/_authed/goods/sourcing/'
+      path: '/goods/sourcing'
+      fullPath: '/goods/sourcing/'
+      preLoaderRoute: typeof AuthedGoodsSourcingIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/goods/skus/': {
       id: '/_authed/goods/skus/'
       path: '/goods/skus'
@@ -1430,6 +1463,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedGoodsSpusCodeRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/goods/sourcing/$draftCode': {
+      id: '/_authed/goods/sourcing/$draftCode'
+      path: '/goods/sourcing/$draftCode'
+      fullPath: '/goods/sourcing/$draftCode'
+      preLoaderRoute: typeof AuthedGoodsSourcingDraftCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/goods/skus/$code': {
       id: '/_authed/goods/skus/$code'
       path: '/goods/skus/$code'
@@ -1460,6 +1500,7 @@ interface AuthedRouteChildren {
   AuthedTasksIndexRoute: typeof AuthedTasksIndexRoute
   AuthedTransfersIndexRoute: typeof AuthedTransfersIndexRoute
   AuthedGoodsSkusCodeRoute: typeof AuthedGoodsSkusCodeRoute
+  AuthedGoodsSourcingDraftCodeRoute: typeof AuthedGoodsSourcingDraftCodeRoute
   AuthedGoodsSpusCodeRoute: typeof AuthedGoodsSpusCodeRoute
   AuthedInventoryInboundOrdersCodeRoute: typeof AuthedInventoryInboundOrdersCodeRoute
   AuthedInventoryOutboundOrdersCodeRoute: typeof AuthedInventoryOutboundOrdersCodeRoute
@@ -1484,6 +1525,7 @@ interface AuthedRouteChildren {
   AuthedGoodsCategoriesIndexRoute: typeof AuthedGoodsCategoriesIndexRoute
   AuthedGoodsPublishIndexRoute: typeof AuthedGoodsPublishIndexRoute
   AuthedGoodsSkusIndexRoute: typeof AuthedGoodsSkusIndexRoute
+  AuthedGoodsSourcingIndexRoute: typeof AuthedGoodsSourcingIndexRoute
   AuthedGoodsSpusIndexRoute: typeof AuthedGoodsSpusIndexRoute
   AuthedInventoryChannelStockIndexRoute: typeof AuthedInventoryChannelStockIndexRoute
   AuthedInventoryCostLedgerIndexRoute: typeof AuthedInventoryCostLedgerIndexRoute
@@ -1531,6 +1573,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedTasksIndexRoute: AuthedTasksIndexRoute,
   AuthedTransfersIndexRoute: AuthedTransfersIndexRoute,
   AuthedGoodsSkusCodeRoute: AuthedGoodsSkusCodeRoute,
+  AuthedGoodsSourcingDraftCodeRoute: AuthedGoodsSourcingDraftCodeRoute,
   AuthedGoodsSpusCodeRoute: AuthedGoodsSpusCodeRoute,
   AuthedInventoryInboundOrdersCodeRoute: AuthedInventoryInboundOrdersCodeRoute,
   AuthedInventoryOutboundOrdersCodeRoute:
@@ -1560,6 +1603,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedGoodsCategoriesIndexRoute: AuthedGoodsCategoriesIndexRoute,
   AuthedGoodsPublishIndexRoute: AuthedGoodsPublishIndexRoute,
   AuthedGoodsSkusIndexRoute: AuthedGoodsSkusIndexRoute,
+  AuthedGoodsSourcingIndexRoute: AuthedGoodsSourcingIndexRoute,
   AuthedGoodsSpusIndexRoute: AuthedGoodsSpusIndexRoute,
   AuthedInventoryChannelStockIndexRoute: AuthedInventoryChannelStockIndexRoute,
   AuthedInventoryCostLedgerIndexRoute: AuthedInventoryCostLedgerIndexRoute,

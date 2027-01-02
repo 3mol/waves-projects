@@ -95,6 +95,19 @@ describe("filterNavSections & findFirstPermittedRoute", () => {
       "/settlements/credit-terms",
       "/base/exchange-rates",
     ])
+
+    const sourcingViewer = {
+      userCode: "U-SRC",
+      username: "sourcing_viewer",
+      displayName: "采集查看",
+      roles: ["CUSTOM"],
+      permissions: ["goods:sourcing:read"],
+    }
+    const sourcingRoutes = filterNavSections(navSections, sourcingViewer).flatMap((s) =>
+      s.groups.flatMap((g) => g.children.map((c) => c.to)),
+    )
+    expect(sourcingRoutes).toEqual(["/goods/sourcing"])
+    expect(findFirstPermittedRoute(sourcingViewer)).toBe("/goods/sourcing")
   })
 
   it("returns empty list and /403 fallback for unauthenticated or zero-permission users", () => {

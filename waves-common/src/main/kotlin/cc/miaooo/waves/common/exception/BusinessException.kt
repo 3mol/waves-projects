@@ -30,6 +30,12 @@ class BusinessException(
         const val SPU_LISTING_NOT_FOUND = 1022
         const val SPU_LISTING_STATUS_INVALID = 1023
         const val SPU_LISTING_PRECHECK_FAILED = 1024
+        const val SOURCING_PROVIDER_UNAVAILABLE = 1025
+        const val SOURCING_JOB_NOT_FOUND = 1026
+        const val SOURCING_DRAFT_NOT_FOUND = 1027
+        const val SOURCING_DRAFT_STATUS_INVALID = 1028
+        const val SOURCING_REQUEST_LIMIT_EXCEEDED = 1029
+        const val SOURCING_UPSTREAM_FAILED = 1030
 
         const val SALES_ORDER_NOT_FOUND = 2001
         const val SALES_ORDER_CODE_DUPLICATE = 2002

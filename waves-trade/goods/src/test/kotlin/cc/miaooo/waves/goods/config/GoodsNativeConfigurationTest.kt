@@ -1,6 +1,10 @@
 package cc.miaooo.waves.goods.config
 
 import cc.miaooo.waves.goods.security.GoodsPermission
+import cc.miaooo.waves.goods.sourcing.dto.CreateSourcingJobRequest
+import cc.miaooo.waves.goods.sourcing.dto.SourcingDraftDetailResponse
+import cc.miaooo.waves.goods.sourcing.dto.SourcingImportResponse
+import cc.miaooo.waves.goods.sourcing.dto.SourcingMediaAssetDto
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.aot.hint.RuntimeHints
@@ -18,5 +22,9 @@ class GoodsNativeConfigurationTest {
         GoodsRuntimeHints().registerHints(hints, javaClass.classLoader)
 
         assertThat(RuntimeHintsPredicates.reflection().onType(GoodsPermission::class.java)).accepts(hints)
+        assertThat(RuntimeHintsPredicates.reflection().onType(CreateSourcingJobRequest::class.java)).accepts(hints)
+        assertThat(RuntimeHintsPredicates.reflection().onType(SourcingDraftDetailResponse::class.java)).accepts(hints)
+        assertThat(RuntimeHintsPredicates.reflection().onType(SourcingImportResponse::class.java)).accepts(hints)
+        assertThat(RuntimeHintsPredicates.reflection().onType(SourcingMediaAssetDto::class.java)).accepts(hints)
     }
 }

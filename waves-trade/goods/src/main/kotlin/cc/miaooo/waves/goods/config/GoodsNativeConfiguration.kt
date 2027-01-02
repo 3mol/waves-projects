@@ -15,6 +15,30 @@ import cc.miaooo.waves.goods.publish.dto.SaveSpuListingRequest
 import cc.miaooo.waves.goods.publish.dto.SpuChannelListingResponse
 import cc.miaooo.waves.goods.publish.dto.SpuPublishLogResponse
 import cc.miaooo.waves.goods.security.GoodsPermission
+import cc.miaooo.waves.goods.sourcing.dto.CreateSourcingJobRequest
+import cc.miaooo.waves.goods.sourcing.dto.PriceTierDto
+import cc.miaooo.waves.goods.sourcing.dto.SourcingAttributeDto
+import cc.miaooo.waves.goods.sourcing.dto.SourcingDraftDetailResponse
+import cc.miaooo.waves.goods.sourcing.dto.SourcingDraftSummaryResponse
+import cc.miaooo.waves.goods.sourcing.dto.SourcingImportResponse
+import cc.miaooo.waves.goods.sourcing.dto.SourcingJobItemResultDto
+import cc.miaooo.waves.goods.sourcing.dto.SourcingJobResponse
+import cc.miaooo.waves.goods.sourcing.dto.SourcingJobResultSummaryDto
+import cc.miaooo.waves.goods.sourcing.dto.SourcingMediaAssetDto
+import cc.miaooo.waves.goods.sourcing.dto.SourcingMediaRole
+import cc.miaooo.waves.goods.sourcing.dto.SourcingMediaStatus
+import cc.miaooo.waves.goods.sourcing.dto.SourcingMediaUploaderInfoDto
+import cc.miaooo.waves.goods.sourcing.dto.SourcingProviderInfoDto
+import cc.miaooo.waves.goods.sourcing.dto.SourcingProvidersResponse
+import cc.miaooo.waves.goods.sourcing.dto.SourcingSkuDraftDto
+import cc.miaooo.waves.goods.sourcing.dto.SpecMappingDto
+import cc.miaooo.waves.goods.sourcing.dto.SupplierSummaryDto
+import cc.miaooo.waves.goods.sourcing.dto.UpdateSourcingDraftRequest
+import cc.miaooo.waves.goods.sourcing.dto.VariantOptionDto
+import cc.miaooo.waves.goods.sourcing.entity.SourcingDraftStatus
+import cc.miaooo.waves.goods.sourcing.entity.SourcingJobStatus
+import cc.miaooo.waves.goods.sourcing.entity.SourcingTriggerMode
+import cc.miaooo.waves.goods.sourcing.entity.SpecMappingMode
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar
 import org.springframework.aot.hint.RuntimeHints
 import org.springframework.aot.hint.RuntimeHintsRegistrar
@@ -55,6 +79,30 @@ class GoodsRuntimeHints : RuntimeHintsRegistrar {
             PublishPrecheckResponse::class.java,
             SpuChannelListingResponse::class.java,
             SpuPublishLogResponse::class.java,
+            SourcingTriggerMode::class.java,
+            SourcingJobStatus::class.java,
+            SourcingDraftStatus::class.java,
+            SpecMappingMode::class.java,
+            SourcingMediaRole::class.java,
+            SourcingMediaStatus::class.java,
+            SourcingMediaAssetDto::class.java,
+            SourcingMediaUploaderInfoDto::class.java,
+            PriceTierDto::class.java,
+            SourcingAttributeDto::class.java,
+            VariantOptionDto::class.java,
+            SpecMappingDto::class.java,
+            SourcingSkuDraftDto::class.java,
+            SupplierSummaryDto::class.java,
+            CreateSourcingJobRequest::class.java,
+            SourcingProviderInfoDto::class.java,
+            SourcingProvidersResponse::class.java,
+            SourcingJobItemResultDto::class.java,
+            SourcingJobResultSummaryDto::class.java,
+            SourcingJobResponse::class.java,
+            SourcingDraftSummaryResponse::class.java,
+            SourcingDraftDetailResponse::class.java,
+            UpdateSourcingDraftRequest::class.java,
+            SourcingImportResponse::class.java,
         )
     }
 }
