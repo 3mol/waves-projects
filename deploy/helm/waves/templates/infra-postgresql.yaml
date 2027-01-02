@@ -79,7 +79,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "waves.componentLabels" (dict "root" . "name" "waves-postgres" "component" "database") | nindent 8 }}
+        {{- include "waves.podLabels" (dict "root" . "name" "waves-postgres" "component" "database" "imageTag" (include "waves.imageTagFromRef" $pg.image)) | nindent 8 }}
     spec:
       terminationGracePeriodSeconds: 30
       containers:

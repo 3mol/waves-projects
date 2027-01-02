@@ -33,6 +33,24 @@ app.kubernetes.io/version: {{ $ver | quote }}
 {{- end -}}
 
 {{/*
+从完整镜像地址提取稳定的镜像标签（用于基础组件 PodTemplate 的 app.kubernetes.io/version）。
+处理 registry:port/repo:tag、repo:tag@sha256:...、仅 digest 或无显式 tag 等形态；始终返回非空合法标签值，
+避免回退到 Chart.AppVersion 导致基础组件随 Chart 版本递增发生无关滚动重启。
+*/}}
+{{- define "waves.imageTagFromRef" -}}
+{{- $noDigest := (splitList "@" (toString .)) | first -}}
+{{- $lastSeg := (splitList "/" $noDigest) | last -}}
+{{- $tag := "latest" -}}
+{{- if contains ":" $lastSeg -}}
+  {{- $parsed := (splitList ":" $lastSeg) | last | trim -}}
+  {{- if $parsed -}}
+    {{- $tag = $parsed -}}
+  {{- end -}}
+{{- end -}}
+{{- $tag | trunc 63 | trimSuffix "-" | trimSuffix "_" | trimSuffix "." -}}
+{{- end -}}
+
+{{/*
 组件选择器标签
 */}}
 {{- define "waves.selectorLabels" -}}

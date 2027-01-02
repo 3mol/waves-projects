@@ -5,7 +5,7 @@
 - **命名空间隔离**：使用独立命名空间 `waves-dev`（避开集群已有的 `dev` 与正式环境 `waves`）。
 - **独立 OCI Chart 与版本范围**：跟踪 `oci://ghcr.io/3mol/charts/waves-dev`，SemVer 限定 `>=0.1.0 <1.0.0`（`0.1.${GITHUB_RUN_NUMBER}`），每 `1m` 轮询。
 - **独立入口与存储桶**：前端固定 `NodePort: 30081`（正式环境为 `30080`），RustFS 对象存储 Bucket 固定 `waves-dev-public` / `waves-dev-private`。
-- **通知策略**：成功发布由 [`.github/workflows/deploy-dev.yml`](../../.github/workflows/deploy-dev.yml) 发送 `[waves-dev]` 卡片；Flux Alert 仅推送 `error` 级别异常告警。
+- **通知策略**：CI（[`.github/workflows/deploy-dev.yml`](../../.github/workflows/deploy-dev.yml)）仅发送「镜像与 Chart 构建完成（待 Flux 部署）」提示卡片；Flux Alert 仅监听 `HelmRelease`（`eventSeverity: info`），在集群真实完成 Helm 安装/升级、失败或回滚后推送「Flux 实际部署结果」通知（不监听 `OCIRepository` 避免 `ghcr.io` 轮询抖动刷屏）。
 
 ---
 
