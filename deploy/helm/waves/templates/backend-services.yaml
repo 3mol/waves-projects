@@ -216,6 +216,9 @@ spec:
             httpGet:
               path: {{ $probePath | quote }}
               port: http
+            {{- if $probeCfg.startup.initialDelaySeconds }}
+            initialDelaySeconds: {{ $probeCfg.startup.initialDelaySeconds }}
+            {{- end }}
             periodSeconds: {{ $probeCfg.startup.periodSeconds }}
             timeoutSeconds: {{ $probeCfg.startup.timeoutSeconds }}
             failureThreshold: {{ $probeCfg.startup.failureThreshold }}
