@@ -17,6 +17,8 @@ import cc.miaooo.waves.goods.sourcing.entity.SourcingJobStatus
 import cc.miaooo.waves.goods.sourcing.service.SourcingDraftService
 import cc.miaooo.waves.goods.sourcing.service.SourcingImportService
 import cc.miaooo.waves.goods.sourcing.service.SourcingJobService
+import cc.miaooo.waves.goods.util.AssetUrlResolver
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.GetMapping
@@ -108,8 +110,11 @@ class SourcingController(
         logical = LogicalMode.AND,
     )
     @PostMapping("/drafts/{draftCode}/import")
-    fun importDraft(@PathVariable draftCode: String): ResponseDto<SourcingImportResponse> =
-        ResponseDto.success(importService.importDraft(draftCode))
+    fun importDraft(
+        @PathVariable draftCode: String,
+        httpRequest: HttpServletRequest? = null,
+    ): ResponseDto<SourcingImportResponse> =
+        ResponseDto.success(importService.importDraft(draftCode, AssetUrlResolver.extractRequestOrigin(httpRequest)))
 
     @RequirePermission(GoodsPermission.SOURCING_WRITE)
     @PostMapping("/drafts/{draftCode}/ignore")

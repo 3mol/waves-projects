@@ -12,6 +12,19 @@ export const HANDLE_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const HTTP_URL_REGEX = /^https?:\/\/.+/i
 export const DEFAULT_REGION_CURRENCIES = ["USD", "EUR"] as const
 
+export function resolvePublishImageUrl(url: string, origin?: string): string {
+  const trimmed = url.trim()
+  if (!trimmed) return ""
+  if (HTTP_URL_REGEX.test(trimmed)) return trimmed
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !/\s/.test(trimmed)) {
+    const base =
+      origin?.trim().replace(/\/+$/, "") ||
+      (typeof window !== "undefined" ? window.location.origin.replace(/\/+$/, "") : "")
+    return base ? `${base}${trimmed}` : trimmed
+  }
+  return trimmed
+}
+
 export function generateSlugHandle(shopCode: string, spuCode: string): string {
   const raw = `waves-${shopCode}-${spuCode}`.toLowerCase()
   const normalized = raw
@@ -538,7 +551,8 @@ export function computeLocalPrecheck(
   }
 
   draft.imageUrls.forEach((url, idx) => {
-    if (!HTTP_URL_REGEX.test(url.trim())) {
+    const resolved = resolvePublishImageUrl(url)
+    if (!HTTP_URL_REGEX.test(resolved)) {
       issues.push({
         code: "IMAGE_URL_INVALID",
         severity: "ERROR",

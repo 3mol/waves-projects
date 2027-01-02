@@ -708,4 +708,83 @@ class SpuPublishServiceTest {
         assertThat(reAdded.variants.map { it.skuCode }).containsExactly("TEE-BLK-S", "TEE-BLK-M")
         assertThat(service.precheck(draft.id!!, readySnapshot()).publishable).isTrue()
     }
+
+    @Test
+    fun `relative asset paths resolve against requestOrigin during prepare precheck and publish`() {
+        val spu = seedSpuWithTwoSkus("SPU-REL-IMG")
+        spu.images = "/storage/waves-dev-public/main.png,/api/base/assets/public/AST-2"
+        spuRepo.save(spu)
+
+        val origin = "http://dev.waves.local:30081"
+        val prepared = service.prepare("SPU-REL-IMG", "MEDUSA", requestOrigin = origin)
+        assertThat(prepared.thumbnailUrl).isEqualTo("$origin/storage/waves-dev-public/main.png")
+        assertThat(prepared.imageUrls).containsExactly(
+            "$origin/storage/waves-dev-public/main.png",
+            "$origin/api/base/assets/public/AST-2",
+        )
+
+        // Simulate legacy listing storing relative paths directly
+        val savedLegacy = service.saveDraft(
+            prepared.id!!,
+            SaveSpuListingRequest(
+                title = "Legacy Relative Img",
+                handle = "legacy-rel-img",
+                thumbnailUrl = "/storage/waves-dev-public/main.png",
+                imageUrls = listOf("/storage/waves-dev-public/main.png", "/api/base/assets/public/AST-2"),
+                options = prepared.options,
+                channelConfig = PublishChannelConfigDto(
+                    salesChannelIds = listOf("sc_default"),
+                    shippingProfileId = "sp_default",
+                ),
+                variants = prepared.variants.map {
+                    it.copy(prices = listOf(PublishPriceDto("usd", BigDecimal("29.50"))))
+                },
+            ),
+            requestOrigin = null,
+        )
+        // Without requestOrigin, relative paths still fail strict http(s) precheck
+        assertThat(service.precheck(savedLegacy.id!!, readySnapshot(), requestOrigin = null).issues.map { it.code })
+            .contains("IMAGE_URL_INVALID")
+
+        // With requestOrigin, relative paths pass precheck and publish normalized absolute URLs
+        val precheck = service.precheck(savedLegacy.id!!, readySnapshot(), requestOrigin = origin)
+        assertThat(precheck.publishable).isTrue()
+        assertThat(precheck.issues.map { it.code }).doesNotContain("IMAGE_URL_INVALID")
+
+        val published = service.publish(savedLegacy.id!!, readySnapshot(), requestOrigin = origin)
+        assertThat(published.thumbnailUrl).isEqualTo("$origin/storage/waves-dev-public/main.png")
+        assertThat(published.imageUrls).containsExactly(
+            "$origin/storage/waves-dev-public/main.png",
+            "$origin/api/base/assets/public/AST-2",
+        )
+        val publishEvent = publishedEvents.filterIsInstance<GoodsPublishRequested>().last()
+        assertThat(publishEvent.payload.thumbnailUrl).isEqualTo("$origin/storage/waves-dev-public/main.png")
+        assertThat(publishEvent.payload.imageUrls).containsExactly(
+            "$origin/storage/waves-dev-public/main.png",
+            "$origin/api/base/assets/public/AST-2",
+        )
+
+        // Truly invalid non-path URLs remain blocked even with requestOrigin (on a fresh draft listing)
+        seedSpuWithTwoSkus("SPU-INVALID-IMG")
+        val invalidPrepared = service.prepare("SPU-INVALID-IMG", "MEDUSA", requestOrigin = origin)
+        val invalidListing = service.saveDraft(
+            invalidPrepared.id!!,
+            SaveSpuListingRequest(
+                title = "Invalid Img",
+                handle = "invalid-img",
+                imageUrls = listOf("ftp://bad.example/a.png"),
+                options = invalidPrepared.options,
+                channelConfig = PublishChannelConfigDto(
+                    salesChannelIds = listOf("sc_default"),
+                    shippingProfileId = "sp_default",
+                ),
+                variants = invalidPrepared.variants.map {
+                    it.copy(prices = listOf(PublishPriceDto("usd", BigDecimal("29.50"))))
+                },
+            ),
+            requestOrigin = origin,
+        )
+        assertThat(service.precheck(invalidListing.id!!, readySnapshot(), requestOrigin = origin).issues.map { it.code })
+            .contains("IMAGE_URL_INVALID")
+    }
 }

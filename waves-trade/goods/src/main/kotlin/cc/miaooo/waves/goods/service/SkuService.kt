@@ -43,6 +43,7 @@ class SkuService(
             name = request.name
             type = SkuType.SINGLE
             price = request.price
+            images = request.images.trim()
             this.attributes = attributes
         }
         skuRepository.save(sku)
@@ -78,6 +79,7 @@ class SkuService(
             name = request.name
             type = SkuType.BUNDLE
             price = request.price
+            images = request.images.trim()
             bundleComponents = components
         }
         skuRepository.save(sku)
@@ -107,7 +109,7 @@ class SkuService(
 
     fun listSkusBySpuCode(spuCode: String): List<SkuSummaryResponse> {
         return skuRepository.listBySpuCode(spuCode)
-            .map { SkuSummaryResponse(it.id, it.skuCode, it.name, it.type.name, it.price, it.status) }
+            .map { SkuSummaryResponse(it.id, it.skuCode, it.name, it.type.name, it.price, it.status, it.images) }
     }
 
     fun listSkuDetailsBySpuCode(spuCode: String): List<SkuResponse> =
@@ -132,6 +134,7 @@ class SkuService(
         sku.apply {
             name = request.name
             price = request.price
+            images = request.images.trim()
             this.attributes = attributes
         }
         skuRepository.save(sku)
@@ -234,7 +237,8 @@ class SkuService(
             price = sku.price,
             status = sku.status,
             attributes = attrResponses,
-            components = componentResponses
+            components = componentResponses,
+            images = sku.images
         )
     }
 

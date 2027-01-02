@@ -19,6 +19,7 @@ import cc.miaooo.waves.goods.sourcing.entity.SourcingDraftStatus
 import cc.miaooo.waves.goods.sourcing.entity.SpecMappingMode
 import cc.miaooo.waves.goods.sourcing.media.LocalMockMediaUploader
 import cc.miaooo.waves.goods.sourcing.repository.SourcingDraftRepository
+import cc.miaooo.waves.goods.util.AssetUrlResolver
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.springframework.stereotype.Service
@@ -48,7 +49,7 @@ class SourcingImportService(
 
     private val objectMapper: ObjectMapper = jacksonObjectMapper()
 
-    fun importDraft(draftCode: String): SourcingImportResponse {
+    fun importDraft(draftCode: String, requestOrigin: String? = null): SourcingImportResponse {
         val draft = draftService.requireDraft(draftCode)
 
         // 校验 1：草稿状态必须为 DRAFT
@@ -167,6 +168,8 @@ class SourcingImportService(
             }
         }
 
+        val resolvedSpuImages = imageUrls.map { AssetUrlResolver.resolveToAbsoluteUrl(it, requestOrigin) }
+
         spuService.createSpu(
             CreateSpuRequest(
                 spuCode = spuCode,
@@ -174,7 +177,7 @@ class SourcingImportService(
                 description = draft.description,
                 categoryCode = categoryCode,
                 brand = brand,
-                images = imageUrls.joinToString(","),
+                images = resolvedSpuImages.joinToString(","),
                 attributeGroupCodes = emptyList(),
                 extraAttributeCodes = attrCodesForSpu.toList(),
             ),
@@ -185,6 +188,11 @@ class SourcingImportService(
             val attrs = resolvedAxisToAttrCode.entries.map { (axis, attrCode) ->
                 AttributeRequest(code = attrCode, value = sku.specs[axis]?.trim().orEmpty())
             }
+            val resolvedSkuImages = sku.imageUrl
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { AssetUrlResolver.resolveToAbsoluteUrl(it, requestOrigin) }
+                .orEmpty()
             val created = skuService.createSingleSku(
                 CreateSingleSkuRequest(
                     spuCode = spuCode,
@@ -192,6 +200,7 @@ class SourcingImportService(
                     name = sku.name.trim(),
                     price = sku.salePrice,
                     attributes = attrs,
+                    images = resolvedSkuImages,
                 ),
                 spuService = spuService,
             )

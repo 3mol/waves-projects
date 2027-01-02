@@ -70,6 +70,7 @@ import {
   removeVariantFromDraft,
   renameOptionDimension,
   resolveIssueAnchorId,
+  resolvePublishImageUrl,
   setVariantOptionValue,
   setVariantPrice,
 } from "./publish-utils"
@@ -86,14 +87,16 @@ interface SpuPublishWorkbenchProps {
 }
 
 function toDraft(listing: SpuChannelListingResponse): SaveSpuListingRequest {
+  const imageUrls = listing.imageUrls.map((url) => resolvePublishImageUrl(url))
+  const rawThumb = listing.thumbnailUrl ? resolvePublishImageUrl(listing.thumbnailUrl) : null
   return {
     title: listing.title,
     subtitle: listing.subtitle ?? "",
     handle: listing.handle,
     description: listing.description,
     targetStatus: listing.targetStatus || "published",
-    thumbnailUrl: listing.thumbnailUrl ?? listing.imageUrls[0] ?? null,
-    imageUrls: [...listing.imageUrls],
+    thumbnailUrl: rawThumb ?? imageUrls[0] ?? null,
+    imageUrls,
     options: listing.options.map((o) => ({ title: o.title, values: [...o.values] })),
     channelConfig: {
       ...listing.channelConfig,
@@ -332,7 +335,7 @@ export function SpuPublishWorkbench({
   }
 
   function handleAddImage() {
-    const url = newImageUrl.trim()
+    const url = resolvePublishImageUrl(newImageUrl)
     if (!url || !draft) return
     if (draft.imageUrls.includes(url)) {
       toast.error("该图片地址已存在")
@@ -363,10 +366,19 @@ export function SpuPublishWorkbench({
     setDraft({ ...draft, imageUrls: nextUrls, thumbnailUrl: nextThumb })
   }
 
+  function normalizeDraftImages(src: SaveSpuListingRequest): SaveSpuListingRequest {
+    const imageUrls = src.imageUrls.map((u) => resolvePublishImageUrl(u)).filter(Boolean)
+    const thumbnailUrl = src.thumbnailUrl
+      ? resolvePublishImageUrl(src.thumbnailUrl)
+      : (imageUrls[0] ?? null)
+    return { ...src, imageUrls, thumbnailUrl }
+  }
+
   async function handleSaveDraft(): Promise<SpuChannelListingResponse | null> {
     if (!listing?.id || !draft) return null
     try {
-      const saved = await saveMutation.mutateAsync({ id: listing.id, body: draft })
+      const normalized = normalizeDraftImages(draft)
+      const saved = await saveMutation.mutateAsync({ id: listing.id, body: normalized })
       const precheck = await precheckMutation.mutateAsync({
         id: listing.id,
         channelSnapshot,
@@ -471,7 +483,8 @@ export function SpuPublishWorkbench({
   async function handlePublish() {
     if (!listing?.id || !draft) return
     try {
-      await saveMutation.mutateAsync({ id: listing.id, body: draft })
+      const normalized = normalizeDraftImages(draft)
+      await saveMutation.mutateAsync({ id: listing.id, body: normalized })
       const precheck = await precheckMutation.mutateAsync({
         id: listing.id,
         channelSnapshot,

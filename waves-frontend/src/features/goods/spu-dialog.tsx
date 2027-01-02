@@ -10,11 +10,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { AssetUploadPicker } from "@/features/base/asset-upload-picker"
 import { ApiError } from "@/lib/api/client"
-import { joinImageUrlList, splitImageUrlList } from "@/lib/schemas/asset"
-import { ImagePlusIcon, XIcon } from "lucide-react"
 import { useEffect, useState } from "react"
+import { GoodsImageField } from "./goods-image-field"
 
 interface SpuDialogProps {
   open: boolean
@@ -75,7 +73,6 @@ export function SpuDialog({
   const [values, setValues] = useState(EMPTY)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [pickerOpen, setPickerOpen] = useState(false)
 
   useEffect(() => {
     if (open) {
@@ -165,54 +162,12 @@ export function SpuDialog({
             value={values.description}
             onChange={(v) => update("description", v)}
           />
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">图片（逗号分隔 URL）</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 gap-1 px-2.5 text-xs"
-                onClick={() => setPickerOpen(true)}
-              >
-                <ImagePlusIcon className="size-3.5" />
-                上传 / 素材库选图
-              </Button>
-            </div>
-            <Field
-              id="images"
-              label=""
-              value={values.images}
-              onChange={(v) => update("images", v)}
-            />
-            {splitImageUrlList(values.images).length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {splitImageUrlList(values.images).map((url) => (
-                  <div
-                    key={url}
-                    className="group relative size-16 overflow-hidden rounded-md border"
-                  >
-                    <img src={url} alt="" className="size-full object-cover" />
-                    <button
-                      type="button"
-                      title="移除"
-                      onClick={() =>
-                        update(
-                          "images",
-                          joinImageUrlList(
-                            splitImageUrlList(values.images).filter((item) => item !== url),
-                          ),
-                        )
-                      }
-                      className="bg-background/90 text-foreground absolute top-0.5 right-0.5 rounded-full p-0.5 opacity-80 hover:opacity-100"
-                    >
-                      <XIcon className="size-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <GoodsImageField
+            id="images"
+            label="图片（逗号分隔 URL）"
+            value={values.images}
+            onChange={(v) => update("images", v)}
+          />
 
           <div className="space-y-1.5">
             <span className="text-sm font-medium">属性组</span>
@@ -253,18 +208,6 @@ export function SpuDialog({
           </DialogFooter>
         </form>
       </DialogContent>
-      <AssetUploadPicker
-        open={pickerOpen}
-        onOpenChange={setPickerOpen}
-        assetType="IMAGE"
-        bizScope="GOODS"
-        multiple
-        onSelect={(urls) => {
-          const existing = splitImageUrlList(values.images)
-          const merged = [...existing, ...urls.filter((u) => !existing.includes(u))]
-          update("images", joinImageUrlList(merged))
-        }}
-      />
     </Dialog>
   )
 }

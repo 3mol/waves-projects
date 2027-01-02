@@ -36,6 +36,7 @@ const skuPayload = {
   status: 1,
   attributes: [],
   components: null,
+  images: "https://cdn.example/sku-1.png,https://cdn.example/sku-2.png",
 }
 
 describe("goods 域响应契约", () => {
@@ -108,6 +109,7 @@ describe("goods 域响应契约", () => {
       type: "SINGLE",
       price: 12.5,
       status: 1,
+      images: "https://cdn.example/sku-1.png",
     }
     expect(SkuSummaryListSchema.parse([summary])).toEqual([summary])
     expect(SkuSummaryListSchema.safeParse([{ ...summary, extra: true }]).success).toBe(false)

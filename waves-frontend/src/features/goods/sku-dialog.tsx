@@ -13,6 +13,7 @@ import { ApiError } from "@/lib/api/client"
 import { useSpu } from "@/lib/queries/use-goods"
 import { AttributeValueTypeLabels } from "@/lib/schemas/common"
 import { useEffect, useState } from "react"
+import { GoodsImageField } from "./goods-image-field"
 
 interface SkuDialogProps {
   open: boolean
@@ -29,6 +30,7 @@ interface SkuDialogProps {
     name: string
     price: number
     attributes: { code: string; value: string }[]
+    images: string
   }) => Promise<void>
   submitLabel?: string
   defaultValues?: {
@@ -36,6 +38,7 @@ interface SkuDialogProps {
     name?: string
     price?: string
     attributes?: { code: string; value: string }[]
+    images?: string
   }
 }
 
@@ -56,6 +59,7 @@ export function SkuDialog({
   const [skuCode, setSkuCode] = useState("")
   const [name, setName] = useState("")
   const [price, setPrice] = useState("")
+  const [images, setImages] = useState("")
   const [attrValues, setAttrValues] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -68,6 +72,7 @@ export function SkuDialog({
       setSkuCode(defaultValues?.skuCode ?? "")
       setName(defaultValues?.name ?? "")
       setPrice(defaultValues?.price ?? "")
+      setImages(defaultValues?.images ?? "")
       setAttrValues(
         Object.fromEntries((defaultValues?.attributes ?? []).map((a) => [a.code, a.value])),
       )
@@ -95,6 +100,7 @@ export function SkuDialog({
         name: name.trim(),
         price: parsedPrice,
         attributes,
+        images: images.trim(),
       })
       onOpenChange(false)
     } catch (err) {
@@ -146,6 +152,13 @@ export function SkuDialog({
             step="0.01"
             value={price}
             onChange={setPrice}
+          />
+
+          <GoodsImageField
+            id="sku-images"
+            label="SKU 图片（可填多个，逗号分隔 URL）"
+            value={images}
+            onChange={setImages}
           />
 
           {spuCode && spuLoading && (

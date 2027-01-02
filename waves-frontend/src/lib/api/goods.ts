@@ -187,6 +187,7 @@ export function createSingleSku(body: {
   name: string
   price: number
   attributes?: { code: string; value: string }[]
+  images?: string
 }): Promise<SkuResponse> {
   return apiPost("/sku/single", SkuResponseSchema, body)
 }

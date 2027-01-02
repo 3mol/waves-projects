@@ -10,10 +10,12 @@ import {
   SectionTitle,
 } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
+import { GoodsImageGallery } from "@/features/goods/goods-image-gallery"
 import { SkuDialog } from "@/features/goods/sku-dialog"
 import { SkuPriceDialog } from "@/features/goods/sku-price-dialog"
 import { updateSkuByCode } from "@/lib/api/goods"
 import { useGoodsBySku, useSku, useSpu, useSpuOptions } from "@/lib/queries/use-goods"
+import { splitImageUrlList } from "@/lib/schemas/asset"
 import {
   AttributeValueTypeLabels,
   SalesPlatformLabels,
@@ -61,6 +63,7 @@ function SkuDetailPage() {
             name: sku.name,
             price: String(sku.price),
             attributes: sku.attributes.map((a) => ({ code: a.code, value: a.value })),
+            images: sku.images,
           }
         : undefined,
     [sku],
@@ -72,12 +75,14 @@ function SkuDetailPage() {
     name: string
     price: number
     attributes: { code: string; value: string }[]
+    images: string
   }) {
     if (!sku) return
     await updateSkuByCode(sku.skuCode, {
       name: v.name,
       price: v.price,
       attributes: v.attributes,
+      images: v.images,
     })
     toast.success("SKU 已更新")
     await queryClient.invalidateQueries({ queryKey: ["sku"] })
@@ -142,6 +147,9 @@ function SkuDetailPage() {
           <B2Badge status={sku.status === 1 ? "ENABLED" : "DISABLED"} labels={STATUS_LABELS} />
         </InfoCard>
       </div>
+
+      <SectionTitle note={`${splitImageUrlList(sku.images).length} 张`}>SKU 图片</SectionTitle>
+      <GoodsImageGallery images={sku.images} />
 
       {(sku.type === "SINGLE" || sku.attributes.length > 0) && (
         <>

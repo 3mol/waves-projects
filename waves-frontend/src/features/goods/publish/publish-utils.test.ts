@@ -1,6 +1,6 @@
 import type { SaveSpuListingRequest } from "@/lib/schemas/spu-publish"
 import type { PublishMetadataResponse } from "@/lib/schemas/sync"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import {
   addOptionDimension,
   addOptionValue,
@@ -16,6 +16,7 @@ import {
   removeVariantFromDraft,
   renameOptionDimension,
   resolveIssueAnchorId,
+  resolvePublishImageUrl,
   setVariantOptionValue,
 } from "./publish-utils"
 
@@ -282,5 +283,40 @@ describe("publish-utils", () => {
       {},
     ).map((i) => i.code)
     expect(noOptCodes).toContain("OPTIONS_REQUIRED_FOR_MULTI_VARIANT")
+  })
+
+  it("resolvePublishImageUrl 与 computeLocalPrecheck 兼容站内相对素材路径并拦截非法链接", () => {
+    expect(
+      resolvePublishImageUrl("/storage/waves-dev-public/a.png", "http://dev.local:30081"),
+    ).toBe("http://dev.local:30081/storage/waves-dev-public/a.png")
+    expect(resolvePublishImageUrl("https://cdn.example.com/a.png", "http://dev.local:30081")).toBe(
+      "https://cdn.example.com/a.png",
+    )
+    expect(resolvePublishImageUrl("//evil.example/a.png", "http://dev.local:30081")).toBe(
+      "//evil.example/a.png",
+    )
+
+    vi.stubGlobal("window", { location: { origin: "http://dev.local:30081" } })
+    try {
+      const validRelCodes = computeLocalPrecheck(
+        makeDraft({
+          imageUrls: ["/storage/waves-dev-public/main.png", "https://cdn.example.com/alt.png"],
+        }),
+        "MEDUSA",
+        sampleMetadata,
+        {},
+      ).map((i) => i.code)
+      expect(validRelCodes).not.toContain("IMAGE_URL_INVALID")
+
+      const invalidCodes = computeLocalPrecheck(
+        makeDraft({ imageUrls: ["ftp://bad.example/a.png", "//evil.example/b.png"] }),
+        "MEDUSA",
+        sampleMetadata,
+        {},
+      ).map((i) => i.code)
+      expect(invalidCodes).toContain("IMAGE_URL_INVALID")
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
