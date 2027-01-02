@@ -67,6 +67,8 @@ auth:
 
 secrets:
   existingSecret: ""
+  # 独立非托管 Secret（不由 Helm 创建，避免 Flux driftDetection 覆盖），用于挂载 WAVES_SOURCING_APIFY_TOKEN 等第三方采集凭据
+  sourcingExistingSecret: "waves-sourcing-secrets"
   authInternalSecret: "waves-dev-internal-secret-change-in-prod-32bytes"
   bootstrapPasswords:
     admin: "Admin@123456"

@@ -123,7 +123,7 @@ spec:
             - name: WAVES_SOURCING_APIFY_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: {{ $secretName | quote }}
+                  name: {{ $root.Values.secrets.sourcingExistingSecret | default "waves-sourcing-secrets" | quote }}
                   key: WAVES_SOURCING_APIFY_TOKEN
                   optional: true
             {{- end }}

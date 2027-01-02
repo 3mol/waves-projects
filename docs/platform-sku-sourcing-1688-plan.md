@@ -12,14 +12,15 @@
 | **Flyway 迁移 `V4`** | `db/migration/waves-goods/V4__sourcing_job_and_draft.sql` | 仅新增 `sourcing_job` 与 `sourcing_draft`（含 `media_collection_name` 与 `media_assets_json`），存量表零改动 |
 | **1688 采集后端** | `waves-trade/goods/.../sourcing/` | Apify `offerUrls` 通道（自动开启 `includeDetails` + `includeSkuDetails`）+ Mock 通道、真实样本 `1016049101328` 解析器（兼容 `variantOptions` 展开、`supplier.*` 扁平键、`skuDetails[].options` 对象/数组双形态）、双 Profile 仓储、人工确认 8 项阻断校验入库 |
 | **图片落 RustFS 与归档** | `waves-trade/goods/.../sourcing/media/` | SSRF 防护拉取器 + `BaseAssetMediaUploader`（带 `X-Waves-Internal-Token` 调 `POST {base.service.url}/api/base/assets/upload`，`bizScope=GOODS`、`visibility=PUBLIC`、`tags="{platform}-{offerId}-{title}"`）+ `LocalMockMediaUploader`；草稿内按 `sourceUrlHash` 去重，单图失败降级 `FAILED` 并支持一键重试 |
-| **Helm / `dev` 密钥注入** | `deploy/helm/waves/templates/backend-services.yaml` | `waves-trade` 挂载可选 `secretKeyRef` `WAVES_SOURCING_APIFY_TOKEN`（`optional: true`），从 `waves-dev-secrets` 安全注入 |
+| **Helm / `dev` 密钥注入** | `deploy/helm/waves/templates/backend-services.yaml` | `waves-trade` 挂载可选 `secretKeyRef` `WAVES_SOURCING_APIFY_TOKEN`（`optional: true`），从独立非托管 Secret `waves-sourcing-secrets`（可通过 `secrets.sourcingExistingSecret` 覆盖）注入，不受 Flux `driftDetection` 影响 |
 | **前端工作台** | `waves-frontend/src/routes/_authed/goods/sourcing/` | 采集箱列表、新建采集弹窗（含费用估算/翻译开关/详情图开关）、清洗确认工作台（一键公式算价/属性映射/直达 `/base/assets?bizScope=GOODS&keyword={mediaCollectionName}` 与重试失败图片） |
 
 ## `waves-dev` 环境配置 Apify Token
 
 ```bash
-kubectl patch secret waves-dev-secrets -n waves-dev \
-  --type merge -p '{"stringData":{"WAVES_SOURCING_APIFY_TOKEN":"apify_api_你的Token"}}'
+kubectl create secret generic waves-sourcing-secrets -n waves-dev \
+  --from-literal=WAVES_SOURCING_APIFY_TOKEN="apify_api_你的Token" \
+  --dry-run=client -o yaml | kubectl apply -f -
 kubectl rollout restart deploy/waves-trade -n waves-dev
 ```
 
