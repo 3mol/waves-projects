@@ -2,11 +2,13 @@ import type { SaveSpuListingRequest } from "@/lib/schemas/spu-publish"
 import type { PublishMetadataResponse } from "@/lib/schemas/sync"
 import { describe, expect, it, vi } from "vitest"
 import {
+  DEFAULT_MARKUP_MULTIPLIER,
   addOptionDimension,
   addOptionValue,
   addVariantToDraft,
   applyBatchFillPrices,
   applyDefaultChannelConfig,
+  applyMarkupPricing,
   buildChannelSnapshot,
   computeLocalPrecheck,
   generateSlugHandle,
@@ -318,5 +320,31 @@ describe("publish-utils", () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it("applyMarkupPricing 按汇率与加价倍率批量计算多币种售价并跳过未勾选 SKU", () => {
+    expect(DEFAULT_MARKUP_MULTIPLIER).toBe(2.5)
+    const variants = [
+      { ...makeDraft().variants[0], skuCode: "SKU-A", selected: true, prices: [] },
+      { ...makeDraft().variants[1], skuCode: "SKU-B", selected: false, prices: [] },
+    ]
+    const basePrices = { "SKU-A": 2.65, "SKU-B": 10 }
+    const rates = { USD: 0.138889, EUR: 0.127389 }
+
+    const priced = applyMarkupPricing(variants, basePrices, rates, 2.5)
+    expect(priced[0].prices).toEqual([
+      { currencyCode: "usd", amount: 0.92 },
+      { currencyCode: "eur", amount: 0.84 },
+    ])
+    expect(priced[1].prices).toEqual([])
+
+    const repriced = applyMarkupPricing(priced, basePrices, rates, 3)
+    expect(repriced[0].prices).toEqual([
+      { currencyCode: "usd", amount: 1.1 },
+      { currencyCode: "eur", amount: 1.01 },
+    ])
+
+    expect(applyMarkupPricing(priced, basePrices, rates, 0)).toBe(priced)
+    expect(applyMarkupPricing(priced, basePrices, rates, Number.NaN)).toBe(priced)
   })
 })

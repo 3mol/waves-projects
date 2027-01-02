@@ -11,6 +11,9 @@ import type { PublishMetadataResponse } from "@/lib/schemas/sync"
 export const HANDLE_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const HTTP_URL_REGEX = /^https?:\/\/.+/i
 export const DEFAULT_REGION_CURRENCIES = ["USD", "EUR"] as const
+export const DEFAULT_MARKUP_MULTIPLIER = 2.5
+export const DEFAULT_COST_CURRENCY = "CNY"
+export const COST_CURRENCY_OPTIONS = ["CNY", "USD", "EUR", "GBP", "JPY", "CAD", "AUD"] as const
 
 export function resolvePublishImageUrl(url: string, origin?: string): string {
   const trimmed = url.trim()
@@ -120,6 +123,23 @@ export function applyBatchFillPrices(
       : [...v.prices, { currencyCode: normCurrency, amount: nextAmount }]
     return { ...v, prices: nextPrices }
   })
+}
+
+export function applyMarkupPricing(
+  variants: PublishVariantDto[],
+  basePriceBySku: Record<string, number>,
+  rateByCurrency: Record<string, number>,
+  multiplier: number,
+): PublishVariantDto[] {
+  if (!Number.isFinite(multiplier) || multiplier <= 0) {
+    return variants
+  }
+  let nextVariants = variants
+  for (const [currency, rate] of Object.entries(rateByCurrency)) {
+    if (!Number.isFinite(rate) || rate <= 0) continue
+    nextVariants = applyBatchFillPrices(nextVariants, basePriceBySku, currency, rate * multiplier)
+  }
+  return nextVariants
 }
 
 export function getVariantPrice(variant: PublishVariantDto, currencyCode: string): string {
