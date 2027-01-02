@@ -41,7 +41,7 @@ cd waves-frontend && pnpm typecheck && pnpm lint && pnpm test
 3. **模块化单体边界**: 领域模块（`waves-trade/{goods,order}` 与 `waves-supply-chain/{inventory,purchase,transfer,logistics,settlement}`）的 `jar` 任务排除 `application*.properties`/`yml`，仅由薄壳启动模块（`waves-trade` / `waves-supply-chain`）持有单一配置与多流 Flyway（各自独立 `flyway_<domain>_schema_history`；迁移 SQL 路径仍保留 `db/migration/waves-<domain>/`）。
 4. **DDD 聚合边界（`waves-transfer`）**: `TransferPlan` / `TransferOrder` / `TransferFulfillment` 状态迁移收口聚合根内，跨聚合异步事件驱动，严禁同事务双写多聚合。
 5. **声明式导入/导出（`waves-task`）**: 由 `@SheetModel` / `@SheetField` 单一事实源派生模板，经网关 REST 解耦调用下游 save / list / 批量校验接口。
-6. **Flyway 唯一 Schema 真相**: `db` profile 统一 `ddl-auto=validate`，表结构只在 `db/migration/<domain>/V*.sql` 演进；`InventoryRepository` 按 `(warehouseCode, skuCode)` 语义键存取。
+6. **Flyway 唯一 Schema 真相与 PostgreSQL JPQL 避坑**: `db` profile 统一 `ddl-auto=validate`，表结构只在 `db/migration/<domain>/V*.sql` 演进；`InventoryRepository` 按 `(warehouseCode, skuCode)` 语义键存取；**PostgreSQL + Hibernate 6 严禁在 JPQL 的 `LIKE` / `CONCAT` / `LOWER` / `UPPER` 等字符串表达式中使用可空 `String?` 参数**（如 `:keyword IS NULL OR ... LIKE CONCAT('%', :keyword, '%')`），否则传入 `null` 时会被绑定为 `bytea` 并报 `operator does not exist: text ~~ bytea`——所有可选字符串筛选参数一律声明为非空 `String`、以空串 `''` 作为哨兵（`:keyword = '' OR LOWER(...) LIKE LOWER(CONCAT('%', :keyword, '%'))`），并在 Repository Adapter 中使用 `.orEmpty()` 归一化。
 7. **前端只走网关**: 一律经 `/api/*` 访问网关 `:8080`，禁止硬编码后端端口；响应 Zod schema 使用 `.strict()`。
 8. **GraalVM Native 双轨与差异化发布（方案二）**: 5 个 Native 服务同时保留 `Dockerfile`（JVM）与 `Dockerfile.native`（GraalVM `-Os`，容器端口 `8080`）；`release-images.yml` 按 tag 差异仅重建受影响镜像，并通过 `merge-helm-image-tags.py` 在 Helm `values.yaml` 中按服务锁定 `image.tag`（`waves.podLabels` 确保未变更服务 PodTemplate 零变化）。
 

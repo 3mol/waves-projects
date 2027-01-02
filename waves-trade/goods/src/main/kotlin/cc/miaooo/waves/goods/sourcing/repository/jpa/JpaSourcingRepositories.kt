@@ -23,13 +23,13 @@ interface JpaSourcingJobInner : JpaRepository<SourcingJob, Long> {
         """
         SELECT j FROM SourcingJob j
         WHERE (:status IS NULL OR j.status = :status)
-          AND (:provider IS NULL OR UPPER(j.provider) = :provider)
+          AND (:provider = '' OR UPPER(j.provider) = :provider)
         ORDER BY j.updatedAt DESC
         """,
     )
     fun search(
         @Param("status") status: SourcingJobStatus?,
-        @Param("provider") provider: String?,
+        @Param("provider") provider: String,
         pageable: Pageable,
     ): Page<SourcingJob>
 }
@@ -60,7 +60,7 @@ class JpaSourcingJobRepositoryAdapter(
         pageable: Pageable,
     ): Page<SourcingJob> = inner.search(
         status = status,
-        provider = provider?.trim()?.uppercase()?.takeIf { it.isNotEmpty() },
+        provider = provider?.trim()?.uppercase().orEmpty(),
         pageable = pageable,
     )
 }
@@ -74,23 +74,23 @@ interface JpaSourcingDraftInner : JpaRepository<SourcingDraft, Long> {
         """
         SELECT d FROM SourcingDraft d
         WHERE (:draftStatus IS NULL OR d.draftStatus = :draftStatus)
-          AND (:sourceOfferId IS NULL OR d.sourceOfferId = :sourceOfferId)
-          AND (:jobCode IS NULL OR d.latestJobCode = :jobCode)
+          AND (:sourceOfferId = '' OR d.sourceOfferId = :sourceOfferId)
+          AND (:jobCode = '' OR d.latestJobCode = :jobCode)
           AND (
-            :keyword IS NULL
-            OR LOWER(d.title) LIKE CONCAT('%', :keyword, '%')
-            OR LOWER(COALESCE(d.titleTranslated, '')) LIKE CONCAT('%', :keyword, '%')
-            OR LOWER(d.sourceOfferId) LIKE CONCAT('%', :keyword, '%')
-            OR LOWER(d.draftCode) LIKE CONCAT('%', :keyword, '%')
+            :keyword = ''
+            OR LOWER(d.title) LIKE LOWER(CONCAT('%', :keyword, '%'))
+            OR LOWER(COALESCE(d.titleTranslated, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
+            OR LOWER(d.sourceOfferId) LIKE LOWER(CONCAT('%', :keyword, '%'))
+            OR LOWER(d.draftCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
           )
         ORDER BY d.updatedAt DESC
         """,
     )
     fun search(
         @Param("draftStatus") draftStatus: SourcingDraftStatus?,
-        @Param("keyword") keyword: String?,
-        @Param("sourceOfferId") sourceOfferId: String?,
-        @Param("jobCode") jobCode: String?,
+        @Param("keyword") keyword: String,
+        @Param("sourceOfferId") sourceOfferId: String,
+        @Param("jobCode") jobCode: String,
         pageable: Pageable,
     ): Page<SourcingDraft>
 }
@@ -123,9 +123,9 @@ class JpaSourcingDraftRepositoryAdapter(
         pageable: Pageable,
     ): Page<SourcingDraft> = inner.search(
         draftStatus = draftStatus,
-        keyword = keyword?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
-        sourceOfferId = sourceOfferId?.trim()?.takeIf { it.isNotEmpty() },
-        jobCode = jobCode?.trim()?.takeIf { it.isNotEmpty() },
+        keyword = keyword?.trim()?.lowercase().orEmpty(),
+        sourceOfferId = sourceOfferId?.trim().orEmpty(),
+        jobCode = jobCode?.trim().orEmpty(),
         pageable = pageable,
     )
 }

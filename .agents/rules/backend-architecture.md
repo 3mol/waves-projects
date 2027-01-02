@@ -21,6 +21,9 @@ description: 设计或修改后端业务域代码、错误码、Repository/JPA/F
   - 各领域库 `build.gradle.kts` 在 `jar` 任务中排除 `application*.properties`/`yml`，确保启动壳拥有单一配置源。
   - `@EntityScan` 与 `@EnableJpaRepositories` 放在 `@Profile("db")` 配置类中，保证 `in-memory` 不实例化 JPA Repository。
 - **特殊约定**：`InventoryRepository` 按语义键 `(warehouseCode, skuCode)` 存取，不继承 `Repository<T, Long>`；`AggregateLockRegistry` 在 `inventory` 与 `transfer` 中已区分 Bean 名。
+- **PostgreSQL + Hibernate 6 JPQL 字符串筛选约定**：
+  - 禁止在 `@Query` 中写 `(:keyword IS NULL OR ... LIKE CONCAT('%', :keyword, '%'))` 等可空 `String?` 参数参与 `LIKE` / `CONCAT` / `LOWER` / `UPPER` 的写法（PostgreSQL 会将未定型 `null` 推断为 `bytea`，触发 `ERROR: operator does not exist: text ~~ bytea`）。
+  - 统一改用非空 `String` 参数 + `:param = ''` 空串哨兵，并在 `Jpa*RepositoryAdapter` 中通过 `param?.trim().orEmpty()`（按需 `.lowercase()` / `.uppercase()`）归一化，示例参见 `JpaMediaAssetRepository` 与 `JpaSourcingRepositories`；新增此类查询必须配单测校验 `@Query` 哨兵与空参归一化。
 
 ## 3. Kafka 领域事件与 DLT 多消费组归档
 
