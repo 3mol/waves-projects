@@ -138,6 +138,31 @@ vi.mock("@/lib/api/inventory", () => ({
 
 vi.mock("@/lib/queries/use-base", () => ({
   useActiveShops: () => ({ data: [{ shopCode: "MEDUSA", shopName: "Medusa" }] }),
+  useResolvedExchangeRates: (fromCurrency: string, targets: string[]) => {
+    const table: Record<string, number> = {
+      "CNY->USD": 0.138889,
+      "CNY->EUR": 0.127389,
+      "USD->USD": 1,
+      "USD->EUR": 0.917197,
+    }
+    const items = targets.map((to) => {
+      const rate = table[`${fromCurrency}->${to}`] ?? null
+      return {
+        fromCurrency,
+        toCurrency: to,
+        rate,
+        effectiveDate: "2026-01-01",
+        triangulated: fromCurrency !== "CNY" && to !== "CNY" && fromCurrency !== to,
+        isLoading: false,
+        error: rate == null ? "missing" : null,
+      }
+    })
+    const rateByCurrency: Record<string, number> = {}
+    for (const item of items) {
+      if (item.rate != null) rateByCurrency[item.toCurrency] = item.rate
+    }
+    return { items, rateByCurrency, isLoading: false }
+  },
 }))
 
 vi.mock("@/lib/queries/use-goods", () => ({
@@ -415,5 +440,48 @@ describe("SpuPublishWorkbench", () => {
     expect(await screen.findByLabelText("TEE-M 平台 SKU")).toBeTruthy()
     expect((screen.getByLabelText("TEE-M 平台 SKU") as HTMLInputElement).value).toBe("TEE-M")
     expect((screen.getByLabelText("TEE-M USD 售价") as HTMLInputElement).value).toBe("32")
+  })
+
+  it("removes raw price buttons, displays FX rates, and recalculates SKU prices when markup multiplier changes", async () => {
+    mocks.listing = {
+      ...structuredClone(defaultListing),
+      variants: [
+        {
+          ...structuredClone(defaultListing.variants[0]),
+          prices: [{ currencyCode: "usd", amount: 29.5 }],
+        },
+        { ...structuredClone(defaultListing.variants[1]), prices: [] },
+      ],
+    }
+
+    renderWorkbench()
+
+    // 旧按钮已移除
+    expect(screen.queryByRole("button", { name: /填入原价/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /按原价换算 EUR/ })).toBeNull()
+
+    // 默认倍率 2.5，展示实时汇率，且首次加载不覆盖已保存售价
+    const multiplierInput = (await screen.findByLabelText("加价倍率")) as HTMLInputElement
+    expect(multiplierInput.value).toBe("2.5")
+    expect(screen.getByText("1 CNY = 0.138889 USD")).toBeTruthy()
+    expect(screen.getByText("1 CNY = 0.127389 EUR")).toBeTruthy()
+    expect((screen.getByLabelText("TEE-S USD 售价") as HTMLInputElement).value).toBe("29.5")
+
+    // 修改加价倍率为 3，联动重算所有已勾选 SKU 售价：TEE-S=29.5, TEE-M=32
+    fireEvent.change(multiplierInput, { target: { value: "3" } })
+    await waitFor(() => {
+      expect((screen.getByLabelText("TEE-S USD 售价") as HTMLInputElement).value).toBe(
+        String(Number((29.5 * 0.138889 * 3).toFixed(2))),
+      )
+      expect((screen.getByLabelText("TEE-S EUR 售价") as HTMLInputElement).value).toBe(
+        String(Number((29.5 * 0.127389 * 3).toFixed(2))),
+      )
+      expect((screen.getByLabelText("TEE-M USD 售价") as HTMLInputElement).value).toBe(
+        String(Number((32 * 0.138889 * 3).toFixed(2))),
+      )
+      expect((screen.getByLabelText("TEE-M EUR 售价") as HTMLInputElement).value).toBe(
+        String(Number((32 * 0.127389 * 3).toFixed(2))),
+      )
+    })
   })
 })

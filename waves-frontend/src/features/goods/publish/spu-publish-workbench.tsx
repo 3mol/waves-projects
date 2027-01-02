@@ -6,7 +6,7 @@ import { AssetUploadPicker } from "@/features/base/asset-upload-picker"
 import { B2Badge, B2DetailSkeleton, B2ErrorCard, ConfirmActionButton } from "@/features/common/b2"
 import { ApiError } from "@/lib/api/client"
 import { listSellableInventory } from "@/lib/api/inventory"
-import { useActiveShops } from "@/lib/queries/use-base"
+import { useActiveShops, useResolvedExchangeRates } from "@/lib/queries/use-base"
 import { useSkuDetailsBySpu, useSkusBySpu, useSpu } from "@/lib/queries/use-goods"
 import {
   usePrecheckSpuListing,
@@ -54,11 +54,14 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import {
   type AddableSpuSku,
+  COST_CURRENCY_OPTIONS,
+  DEFAULT_COST_CURRENCY,
+  DEFAULT_MARKUP_MULTIPLIER,
   addOptionDimension,
   addOptionValue,
   addVariantToDraft,
-  applyBatchFillPrices,
   applyDefaultChannelConfig,
+  applyMarkupPricing,
   buildChannelSnapshot,
   computeLocalPrecheck,
   generateSlugHandle,
@@ -149,6 +152,10 @@ export function SpuPublishWorkbench({
   const [rightTab, setRightTab] = useState<RightTab>("preview")
   const [newImageUrl, setNewImageUrl] = useState("")
   const [newOptionTitle, setNewOptionTitle] = useState("")
+  const [costCurrency, setCostCurrency] = useState<string>(DEFAULT_COST_CURRENCY)
+  const [markupMultiplier, setMarkupMultiplier] = useState<string>(
+    String(DEFAULT_MARKUP_MULTIPLIER),
+  )
   const [addSkuOpen, setAddSkuOpen] = useState(false)
   const [assetPickerOpen, setAssetPickerOpen] = useState(false)
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({})
@@ -160,6 +167,7 @@ export function SpuPublishWorkbench({
   const prevStatusRef = useRef<string | null>(null)
   const defaultAppliedRef = useRef<string>("")
   const removedVariantsRef = useRef<Map<string, PublishVariantDto>>(new Map())
+  const pendingRecalcCurrencyRef = useRef<string | null>(null)
 
   // 当后端返回的 listing 切换到新 SPU/店铺时初始化表单
   useEffect(() => {
@@ -295,6 +303,44 @@ export function SpuPublishWorkbench({
   }, [sellableQuery.data])
 
   const currencies = useMemo(() => getRegionCurrencies(metadata), [metadata])
+  const parsedMultiplier = Number(markupMultiplier)
+  const multiplierValid =
+    markupMultiplier.trim() !== "" && Number.isFinite(parsedMultiplier) && parsedMultiplier > 0
+  const {
+    items: fxItems,
+    rateByCurrency,
+    isLoading: fxLoading,
+  } = useResolvedExchangeRates(costCurrency, currencies, Boolean(draft))
+
+  useEffect(() => {
+    const pendingCurrency = pendingRecalcCurrencyRef.current
+    if (!pendingCurrency || pendingCurrency !== costCurrency || fxLoading || !draft) return
+    if (fxItems.length === 0 || !fxItems.every((item) => item.fromCurrency === costCurrency)) return
+    pendingRecalcCurrencyRef.current = null
+    if (!multiplierValid || Object.keys(rateByCurrency).length === 0) return
+    setDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            variants: applyMarkupPricing(
+              prev.variants,
+              basePriceBySku,
+              rateByCurrency,
+              parsedMultiplier,
+            ),
+          }
+        : prev,
+    )
+  }, [
+    costCurrency,
+    fxLoading,
+    fxItems,
+    rateByCurrency,
+    draft,
+    multiplierValid,
+    parsedMultiplier,
+    basePriceBySku,
+  ])
 
   const channelSnapshot = useMemo(
     () => buildChannelSnapshot(metadata, sellableStockBySku),
@@ -1108,42 +1154,125 @@ export function SpuPublishWorkbench({
                   confirmLabel="确认同步"
                   onConfirm={handleSyncSkus}
                 />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-7 rounded-md px-2.5 text-xs"
-                  onClick={() =>
-                    setDraft({
-                      ...draft,
-                      variants: applyBatchFillPrices(
-                        draft.variants,
-                        basePriceBySku,
-                        currencies[0] ?? "USD",
-                        1,
-                      ),
-                    })
-                  }
+              </div>
+            </div>
+
+            {/* 加价倍率与实时汇率联动栏 */}
+            <div className="bg-muted/30 flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-xs">
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="cost-currency-select" className="text-muted-foreground shrink-0">
+                  原价币种
+                </label>
+                <select
+                  id="cost-currency-select"
+                  aria-label="原价币种"
+                  value={costCurrency}
+                  onChange={(e) => {
+                    const nextCurrency = e.target.value
+                    setCostCurrency(nextCurrency)
+                    pendingRecalcCurrencyRef.current = nextCurrency
+                  }}
+                  className="bg-background h-7 rounded-md border px-2 font-mono text-xs"
                 >
-                  填入原价 ({currencies[0] ?? "USD"})
-                </Button>
-                {currencies.includes("EUR") && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 rounded-md px-2.5 text-xs"
-                    onClick={() =>
+                  {COST_CURRENCY_OPTIONS.map((cur) => (
+                    <option key={cur} value={cur}>
+                      {cur}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="markup-multiplier-input" className="text-muted-foreground shrink-0">
+                  加价倍率
+                </label>
+                <Input
+                  id="markup-multiplier-input"
+                  aria-label="加价倍率"
+                  type="number"
+                  min={0.01}
+                  step="0.1"
+                  value={markupMultiplier}
+                  onChange={(e) => {
+                    const raw = e.target.value
+                    setMarkupMultiplier(raw)
+                    const nextMultiplier = Number(raw)
+                    if (
+                      raw.trim() !== "" &&
+                      Number.isFinite(nextMultiplier) &&
+                      nextMultiplier > 0 &&
+                      Object.keys(rateByCurrency).length > 0
+                    ) {
                       setDraft({
                         ...draft,
-                        variants: applyBatchFillPrices(draft.variants, basePriceBySku, "EUR", 0.92),
+                        variants: applyMarkupPricing(
+                          draft.variants,
+                          basePriceBySku,
+                          rateByCurrency,
+                          nextMultiplier,
+                        ),
                       })
                     }
-                  >
-                    按原价换算 EUR
-                  </Button>
+                  }}
+                  className="bg-background h-7 w-20 font-mono text-xs"
+                />
+                <span className="text-muted-foreground">×</span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 rounded-md px-2.5 text-xs"
+                disabled={fxLoading || !multiplierValid || Object.keys(rateByCurrency).length === 0}
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    variants: applyMarkupPricing(
+                      draft.variants,
+                      basePriceBySku,
+                      rateByCurrency,
+                      parsedMultiplier,
+                    ),
+                  })
+                }
+              >
+                按倍率重算
+              </Button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {fxLoading ? (
+                  <span className="text-muted-foreground inline-flex items-center gap-1">
+                    <Loader2Icon className="size-3 animate-spin" />
+                    汇率加载中…
+                  </span>
+                ) : (
+                  fxItems.map((item) =>
+                    item.rate != null ? (
+                      <span
+                        key={item.toCurrency}
+                        title={
+                          item.effectiveDate
+                            ? `生效日期：${item.effectiveDate}${item.triangulated ? "（经 CNY 换算）" : ""}`
+                            : undefined
+                        }
+                        className="bg-background rounded border px-2 py-0.5 font-mono text-[11px]"
+                      >
+                        1 {item.fromCurrency} = {item.rate} {item.toCurrency}
+                        {item.triangulated ? " (经CNY)" : ""}
+                      </span>
+                    ) : (
+                      <span
+                        key={item.toCurrency}
+                        title={item.error ?? undefined}
+                        className="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-800"
+                      >
+                        缺少 {item.fromCurrency}→{item.toCurrency} 汇率
+                      </span>
+                    ),
+                  )
                 )}
               </div>
+              <span className="text-muted-foreground ml-auto text-[11px]">
+                售价 = SKU 基准价 × 汇率 × 加价倍率
+              </span>
             </div>
 
             <div className="overflow-x-auto rounded-lg border">
