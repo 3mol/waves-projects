@@ -20,6 +20,8 @@ enum class GoodsPermission(
     CATEGORY_WRITE("goods:category:write", "管理类目", group = "类目"),
     ATTR_READ("goods:attr:read", "查看属性与属性组", group = "属性"),
     ATTR_WRITE("goods:attr:write", "管理属性与属性组", group = "属性"),
+    SOURCING_READ("goods:sourcing:read", "查看货源采集", group = "货源采集"),
+    SOURCING_WRITE("goods:sourcing:write", "管理货源采集", group = "货源采集"),
 }
 
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)

@@ -119,6 +119,14 @@ spec:
                 secretKeyRef:
                   name: {{ $secretName | quote }}
                   key: WAVES_AUTH_INTERNAL_SECRET
+            {{- if eq $name "waves-trade" }}
+            - name: WAVES_SOURCING_APIFY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: WAVES_SOURCING_APIFY_TOKEN
+                  optional: true
+            {{- end }}
             {{- if eq $name "waves-auth" }}
             - name: WAVES_AUTH_BOOTSTRAP_ADMIN_PASSWORD
               valueFrom:
