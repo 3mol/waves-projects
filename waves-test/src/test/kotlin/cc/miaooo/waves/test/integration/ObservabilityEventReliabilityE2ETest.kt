@@ -77,4 +77,37 @@ class ObservabilityEventReliabilityE2ETest {
             assertThat(page.content).isNotNull()
         }
     }
+
+    @Test
+    fun `ops events catalog enforces ADMIN-only RBAC and discovers enabled services with topics`() {
+        assertThat(anonGateway.raw(HttpMethod.GET, "/api/ops/events/catalog").statusCode)
+            .isEqualTo(401)
+
+        val operatorToken = TestAuth.loginBearer("operator", "Operator@123456", gatewayUrl)
+        val operatorGateway = TestClient.withBearer(gatewayUrl, operatorToken)
+        assertThat(operatorGateway.raw(HttpMethod.GET, "/api/ops/events/catalog").statusCode)
+            .isEqualTo(403)
+
+        val catalog = adminGateway.get<Map<String, List<Map<String, Any>>>>("/api/ops/events/catalog")
+        val dltServices = catalog["dltServices"].orEmpty()
+        val outboxServices = catalog["outboxServices"].orEmpty()
+
+        assertThat(dltServices.map { it["code"] }).contains(
+            "waves-trade",
+            "waves-supply-chain",
+            "waves-connector",
+            "waves-stats",
+        )
+        assertThat(outboxServices.map { it["code"] }).contains(
+            "waves-base",
+            "waves-trade",
+            "waves-supply-chain",
+            "waves-connector",
+        )
+        (dltServices + outboxServices).forEach { entry ->
+            assertThat(entry["label"] as? String).isNotBlank()
+            @Suppress("UNCHECKED_CAST")
+            assertThat(entry["topics"] as? List<String>).isNotEmpty()
+        }
+    }
 }

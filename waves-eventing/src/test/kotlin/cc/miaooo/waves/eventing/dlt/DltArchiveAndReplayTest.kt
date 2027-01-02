@@ -371,4 +371,35 @@ class DltArchiveAndReplayTest {
         assertThat(page.content.map { it.consumerGroup })
             .containsExactlyInAnyOrder("waves-inventory", "waves-transfer", "waves-settlement")
     }
+
+    @Test
+    fun `findDistinctTopics returns empty list when empty and sorted deduplicated original topics`() {
+        assertThat(store.findDistinctTopics()).isEmpty()
+
+        fun insertEvent(topic: String, offset: Long) {
+            store.insertIgnoreDuplicate(
+                NewDeadLetterEvent(
+                    originalTopic = topic,
+                    originalPartition = 0,
+                    originalOffset = offset,
+                    dltTopic = "$topic-dlt",
+                    consumerGroup = "waves-inventory",
+                    eventId = "evt-$offset",
+                    eventKey = "K-$offset",
+                    eventType = "type-$topic",
+                    payloadJson = "{}",
+                    traceparent = null,
+                    exceptionClass = null,
+                    exceptionMessage = null,
+                    stacktrace = null,
+                ),
+            )
+        }
+
+        insertEvent("TopicZ", 1L)
+        insertEvent("TopicA", 2L)
+        insertEvent("TopicZ", 3L)
+
+        assertThat(store.findDistinctTopics()).containsExactly("TopicA", "TopicZ")
+    }
 }

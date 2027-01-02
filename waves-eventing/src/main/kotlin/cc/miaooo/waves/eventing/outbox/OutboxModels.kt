@@ -46,4 +46,5 @@ interface OutboxStore {
     fun list(status: OutboxStatus?, topic: String?, page: Int, size: Int): PageResponse<OutboxRecord>
     fun resetToPending(id: Long, now: Instant = Instant.now()): Boolean
     fun deleteSentOlderThan(cutoff: Instant): Int
+    fun findDistinctTopics(): List<String> = emptyList()
 }

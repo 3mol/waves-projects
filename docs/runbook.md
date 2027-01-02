@@ -254,6 +254,10 @@ TOKEN=$(curl -fsS -X POST http://localhost:8080/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"Admin@123456"}' | jq -r '.data.token')
 
+# 1.1 动态发现已启用 Outbox/DLT 的服务与 Topic 清单（网关聚合各下游 /api/ops/<service>/metadata）
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/ops/events/catalog"
+
 # 2. 查看并重试 DEAD 状态 Outbox 事件（可选：waves-base / waves-trade / waves-supply-chain / waves-connector）
 curl -fsS -H "Authorization: Bearer $TOKEN" \
   "http://localhost:8080/api/ops/waves-trade/outbox?status=DEAD&page=0&size=20"

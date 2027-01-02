@@ -1,124 +1,21 @@
 import { z } from "zod"
 
-export const DLT_OPS_SERVICES = [
-  {
-    code: "waves-trade",
-    label: "交易服务",
-    topics: [
-      "PlatformProductSynced",
-      "GoodsPublishCompleted",
-      "PlatformOrderReceived",
-      "GoodsListingChanged",
-    ],
-  },
-  {
-    code: "waves-supply-chain",
-    label: "供应链服务",
-    topics: [
-      "ShipmentCompleted",
-      "InventoryAvailableChanged",
-      "GoodsListingChanged",
-      "TransferCompleted",
-      "PurchaseCostAdjusted",
-      "TransferOrderConfirmed",
-      "TransferFulfillmentCreated",
-      "TransferFulfillmentMemberAdded",
-      "TransferFulfillmentDispatched",
-      "TransferFulfillmentPacked",
-      "TransferFulfillmentTransported",
-      "TransferFulfillmentDelivered",
-      "TransferFulfillmentCancelled",
-      "TransferOrderCancelled",
-      "PurchaseInboundSettlementRequested",
-      "PurchaseReturnSettlementRequested",
-      "ShipmentFreightSettlementRequested",
-      "SalesOrderReceivableRequested",
-      "SettlementAdjustmentRequested",
-    ],
-  },
-  {
-    code: "waves-connector",
-    label: "平台连接器",
-    topics: [
-      "SellableInventoryReportRequested",
-      "SalesPackageHandedOver",
-      "SalesOrderCancelled",
-      "GoodsListingChanged",
-      "SalesOrderSkuMissing",
-      "GoodsPublishRequested",
-      "ShopSecretConfigChanged",
-    ],
-  },
-  {
-    code: "waves-stats",
-    label: "经营统计服务",
-    topics: [
-      "PlatformOrderReceived",
-      "SalesOrderReceivableRequested",
-      "InventoryCostChanged",
-      "PurchaseInboundSettlementRequested",
-      "PurchaseReturnSettlementRequested",
-      "SettlementAdjustmentRequested",
-      "ShipmentFreightSettlementRequested",
-      "ShipmentCompleted",
-      "TransferCompleted",
-    ],
-  },
-] as const
+export const OpsServiceEntrySchema = z
+  .object({
+    code: z.string(),
+    label: z.string(),
+    topics: z.array(z.string()),
+  })
+  .strict()
+export type OpsServiceEntry = z.infer<typeof OpsServiceEntrySchema>
 
-export const OUTBOX_OPS_SERVICES = [
-  {
-    code: "waves-base",
-    label: "基础数据服务",
-    topics: ["ShopSecretConfigChanged"],
-  },
-  {
-    code: "waves-trade",
-    label: "交易服务",
-    topics: [
-      "GoodsListingChanged",
-      "GoodsPublishRequested",
-      "SalesOrderReceivableRequested",
-      "SalesOrderSkuMissing",
-      "SalesPackageHandedOver",
-      "SalesOrderCancelled",
-    ],
-  },
-  {
-    code: "waves-supply-chain",
-    label: "供应链服务",
-    topics: [
-      "InventoryAvailableChanged",
-      "SellableInventoryReportRequested",
-      "InventoryCostChanged",
-      "PurchaseInboundSettlementRequested",
-      "PurchaseReturnSettlementRequested",
-      "PurchaseCostAdjusted",
-      "SettlementAdjustmentRequested",
-      "ShipmentCompleted",
-      "ShipmentFreightSettlementRequested",
-      "TransferOrderConfirmed",
-      "TransferFulfillmentCreated",
-      "TransferFulfillmentMemberAdded",
-      "TransferFulfillmentDispatched",
-      "TransferFulfillmentPacked",
-      "TransferFulfillmentTransported",
-      "TransferFulfillmentDelivered",
-      "TransferFulfillmentCancelled",
-      "TransferOrderCancelled",
-      "TransferCompleted",
-      "TransferPlanCancelled",
-    ],
-  },
-  {
-    code: "waves-connector",
-    label: "平台连接器",
-    topics: ["PlatformOrderReceived", "PlatformProductSynced", "GoodsPublishCompleted"],
-  },
-] as const
-
-export type DltServiceCode = (typeof DLT_OPS_SERVICES)[number]["code"]
-export type OutboxServiceCode = (typeof OUTBOX_OPS_SERVICES)[number]["code"]
+export const OpsEventsCatalogSchema = z
+  .object({
+    dltServices: z.array(OpsServiceEntrySchema),
+    outboxServices: z.array(OpsServiceEntrySchema),
+  })
+  .strict()
+export type OpsEventsCatalog = z.infer<typeof OpsEventsCatalogSchema>
 
 export const DltStatusSchema = z.enum(["OPEN", "REPLAYED", "IGNORED"])
 export type DltStatus = z.infer<typeof DltStatusSchema>

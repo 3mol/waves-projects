@@ -6,12 +6,15 @@ import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.common.security.AuthHeaders
 import cc.miaooo.waves.common.security.RequireRole
 import cc.miaooo.waves.eventing.dlt.DeadLetterRecord
+import cc.miaooo.waves.eventing.dlt.DltArchiveListener
+import cc.miaooo.waves.eventing.dlt.DltArchiveProperties
 import cc.miaooo.waves.eventing.dlt.DltArchiveStore
 import cc.miaooo.waves.eventing.dlt.DltIgnoreRequest
 import cc.miaooo.waves.eventing.dlt.DltReplayBatchRequest
 import cc.miaooo.waves.eventing.dlt.DltReplayBatchResult
 import cc.miaooo.waves.eventing.dlt.DltReplayService
 import cc.miaooo.waves.eventing.dlt.DltStatus
+import cc.miaooo.waves.eventing.outbox.OutboxProperties
 import cc.miaooo.waves.eventing.outbox.OutboxRecord
 import cc.miaooo.waves.eventing.outbox.OutboxRelay
 import cc.miaooo.waves.eventing.outbox.OutboxStatus
@@ -38,7 +41,57 @@ class EventOpsController(
     private val outboxRelay: OutboxRelay?,
     private val dltArchiveStore: DltArchiveStore?,
     private val dltReplayService: DltReplayService?,
+    private val serviceCode: String,
+    private val opsProperties: EventOpsProperties,
+    private val outboxProperties: OutboxProperties?,
+    private val dltArchiveProperties: DltArchiveProperties?,
 ) {
+
+    @GetMapping("/metadata")
+    fun metadata(): ResponseDto<EventOpsServiceMetadata> {
+        val code = serviceCode.trim().ifBlank { "waves-service" }
+        val label = opsProperties.serviceLabel.trim().ifBlank { code }
+        val currentOutboxStore = outboxStore
+        val outboxEnabled = currentOutboxStore != null
+        val outboxTopics = if (currentOutboxStore == null) {
+            emptyList()
+        } else {
+            val configured = outboxProperties?.topics.orEmpty()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            val observed = runCatching { currentOutboxStore.findDistinctTopics() }
+                .getOrDefault(emptyList())
+                .orEmpty()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            (configured + observed).distinct()
+        }
+        val currentDltStore = dltArchiveStore
+        val dltEnabled = currentDltStore != null
+        val dltTopics = if (currentDltStore == null) {
+            emptyList()
+        } else {
+            val configured = dltArchiveProperties?.topics.orEmpty()
+                .map { DltArchiveListener.stripDltSuffix(it.trim()) }
+                .filter { it.isNotEmpty() }
+            val observed = runCatching { currentDltStore.findDistinctTopics() }
+                .getOrDefault(emptyList())
+                .orEmpty()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            (configured + observed).distinct()
+        }
+        return ResponseDto.success(
+            EventOpsServiceMetadata(
+                code = code,
+                label = label,
+                outboxEnabled = outboxEnabled,
+                outboxTopics = outboxTopics,
+                dltEnabled = dltEnabled,
+                dltTopics = dltTopics,
+            ),
+        )
+    }
 
     @GetMapping("/outbox")
     fun listOutbox(
