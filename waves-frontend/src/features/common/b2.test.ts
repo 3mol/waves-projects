@@ -54,8 +54,8 @@ describe("AuditTimeCell / auditTimeColumn", () => {
     const html = renderToStaticMarkup(
       col.cell({ createdAt: "2027-01-01T10:00:00", updatedAt: "2027-01-02T12:30:00" }),
     )
-    expect(html).toContain("创")
-    expect(html).toContain("改")
+    expect(html).toContain(">C<")
+    expect(html).toContain(">U<")
     expect(html).toContain("创建时间：")
     expect(html).toContain("修改时间：")
     expect(html).toContain("2027/01/01")
