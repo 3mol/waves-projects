@@ -814,71 +814,73 @@ export function SourcingDraftWorkbench({ draftCode }: { draftCode: string }) {
         </CardContent>
       </Card>
 
-      {/* 底部校验与人工确认栏 */}
-      <Card className="sticky bottom-3 shadow-md">
-        <CardContent className="flex flex-wrap items-center gap-3 py-3.5">
-          {draft.draftStatus === "DRAFT" && validationIssues.length > 0 ? (
-            <div className="text-destructive flex-1 text-xs">
-              还需补齐：{validationIssues.slice(0, 3).join("；")}
-              {validationIssues.length > 3 ? ` 等 ${validationIssues.length} 项` : ""}
-            </div>
-          ) : (
-            <div className="text-muted-foreground flex-1 text-xs">
-              {draft.draftStatus === "DRAFT"
-                ? `校验通过：将创建 SPU ${targetSpuCode} 与 ${selectedSkuCount} 条 SKU`
-                : `当前草稿状态：${SourcingDraftStatusLabels[draft.draftStatus]}`}
-            </div>
-          )}
+      {/* 底部校验与人工确认栏（已入库状态顶部已有提示条与跳转入口，不重复渲染空操作栏） */}
+      {draft.draftStatus !== "IMPORTED" ? (
+        <Card className="sticky bottom-3 shadow-md">
+          <CardContent className="flex flex-wrap items-center gap-3 py-3.5">
+            {draft.draftStatus === "DRAFT" && validationIssues.length > 0 ? (
+              <div className="text-destructive flex-1 text-xs">
+                还需补齐：{validationIssues.slice(0, 3).join("；")}
+                {validationIssues.length > 3 ? ` 等 ${validationIssues.length} 项` : ""}
+              </div>
+            ) : (
+              <div className="text-muted-foreground flex-1 text-xs">
+                {draft.draftStatus === "DRAFT"
+                  ? `校验通过：将创建 SPU ${targetSpuCode} 与 ${selectedSkuCount} 条 SKU`
+                  : `当前草稿状态：${SourcingDraftStatusLabels[draft.draftStatus]}`}
+              </div>
+            )}
 
-          {draft.draftStatus === "DRAFT" ? (
-            <>
+            {draft.draftStatus === "DRAFT" ? (
+              <>
+                <PermissionGate permission="goods:sourcing:write">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={ignoreDraft.isPending}
+                    onClick={() => handleToggleIgnore(false)}
+                  >
+                    忽略草稿
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={updateDraft.isPending}
+                    onClick={handleSaveDraft}
+                  >
+                    {updateDraft.isPending ? "保存中..." : "暂存草稿"}
+                  </Button>
+                </PermissionGate>
+                <PermissionGate
+                  permission={["goods:sourcing:write", "goods:spu:write", "goods:sku:write"]}
+                  mode="all"
+                >
+                  <Button
+                    size="sm"
+                    disabled={validationIssues.length > 0 || importDraft.isPending}
+                    onClick={() => setConfirmOpen(true)}
+                  >
+                    确认创建 SPU & SKU
+                  </Button>
+                </PermissionGate>
+              </>
+            ) : null}
+
+            {draft.draftStatus === "IGNORED" ? (
               <PermissionGate permission="goods:sourcing:write">
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={ignoreDraft.isPending}
-                  onClick={() => handleToggleIgnore(false)}
+                  onClick={() => handleToggleIgnore(true)}
                 >
-                  忽略草稿
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={updateDraft.isPending}
-                  onClick={handleSaveDraft}
-                >
-                  {updateDraft.isPending ? "保存中..." : "暂存草稿"}
+                  恢复为待清洗草稿
                 </Button>
               </PermissionGate>
-              <PermissionGate
-                permission={["goods:sourcing:write", "goods:spu:write", "goods:sku:write"]}
-                mode="all"
-              >
-                <Button
-                  size="sm"
-                  disabled={validationIssues.length > 0 || importDraft.isPending}
-                  onClick={() => setConfirmOpen(true)}
-                >
-                  确认创建 SPU & SKU
-                </Button>
-              </PermissionGate>
-            </>
-          ) : null}
-
-          {draft.draftStatus === "IGNORED" ? (
-            <PermissionGate permission="goods:sourcing:write">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={ignoreDraft.isPending}
-                onClick={() => handleToggleIgnore(true)}
-              >
-                恢复为待清洗草稿
-              </Button>
-            </PermissionGate>
-          ) : null}
-        </CardContent>
-      </Card>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* 二次确认弹窗 */}
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
