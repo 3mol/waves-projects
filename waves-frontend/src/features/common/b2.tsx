@@ -364,7 +364,7 @@ export function InfoCard({ label, children }: { label: string; children: React.R
   )
 }
 
-/** 列表统一双时间单元格：单列纵向展示创建时间（创）与修改时间（改）。 */
+/** 列表统一双时间单元格：单列纵向展示创建时间（C）与修改时间（U）。 */
 export function AuditTimeCell({
   createdAt,
   updatedAt,
@@ -380,14 +380,14 @@ export function AuditTimeCell({
       title={`创建时间：${createdText}\n修改时间：${updatedText}`}
     >
       <div className="text-muted-foreground flex items-center gap-1.5">
-        <span className="bg-muted text-muted-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded font-sans text-[10px] font-medium">
-          创
+        <span className="text-muted-foreground/60 w-3 shrink-0 text-center text-[10px] font-semibold">
+          C
         </span>
         <span>{createdText}</span>
       </div>
       <div className="text-muted-foreground/80 flex items-center gap-1.5">
-        <span className="bg-muted text-muted-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded font-sans text-[10px] font-medium">
-          改
+        <span className="text-muted-foreground/60 w-3 shrink-0 text-center text-[10px] font-semibold">
+          U
         </span>
         <span>{updatedText}</span>
       </div>
