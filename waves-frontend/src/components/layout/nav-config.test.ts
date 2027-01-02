@@ -133,7 +133,7 @@ describe("filterNavSections & findFirstPermittedRoute", () => {
     const searched = filterNavSections(navSections, op, "采购")
     expect(searched.map((s) => s.title)).toEqual(["仓储与供应链"])
     expect(searched[0]?.groups.map((g) => g.label)).toEqual(["采购"])
-    expect(searched[0]?.groups[0]?.children.map((c) => c.label)).toEqual(["采购单"])
+    expect(searched[0]?.groups[0]?.children.map((c) => c.label)).toEqual(["采购草稿池", "采购单"])
 
     expect(filterNavSections(navSections, op, "死信")).toEqual([])
 

@@ -2,6 +2,7 @@ import {
   getPurchaseAnalysisBySku,
   getPurchaseAnalysisBySupplier,
   getPurchaseAnalysisSummary,
+  getPurchaseDraftPoolStats,
   getPurchaseOrder,
   getPurchaseOrderStats,
   getPurchaseReturn,
@@ -9,6 +10,7 @@ import {
   getReceiveOrder,
   getReceiveOrderStats,
   listPurchaseCostCharges,
+  listPurchaseDraftPools,
   listPurchaseOrders,
   listPurchasePriceAdjustments,
   listPurchaseReturns,
@@ -16,8 +18,10 @@ import {
   listSkuSuppliersBySku,
   listSkuSuppliersBySupplier,
   listSuppliers,
+  previewPurchaseDraftPoolConfirm,
 } from "@/lib/api/purchase"
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
+import type { PurchaseDraftPoolStatus } from "@/lib/schemas/purchase"
 import { useQuery } from "@tanstack/react-query"
 
 export function usePurchaseOrderList(statuses?: string[]) {
@@ -166,5 +170,35 @@ export function useSkuSuppliersBySupplier(supplierCode: string | undefined, enab
     queryKey: ["sku-supplier", "by-supplier", supplierCode],
     queryFn: () => listSkuSuppliersBySupplier(supplierCode as string),
     enabled: enabled && Boolean(supplierCode?.trim()),
+  })
+}
+
+export function usePurchaseDraftPoolList(params?: {
+  status?: PurchaseDraftPoolStatus
+  keyword?: string
+}) {
+  return usePagedQuery({
+    queryKey: ["purchase-draft-pool", "list", params?.status ?? "ALL", params?.keyword ?? ""],
+    fetcher: (page, size) => listPurchaseDraftPools(page, size, params),
+  })
+}
+
+export function usePurchaseDraftPoolStats() {
+  return useQuery({
+    queryKey: ["purchase-draft-pool", "stats"],
+    queryFn: () => getPurchaseDraftPoolStats(),
+  })
+}
+
+export function usePurchaseDraftPoolConfirmPreview(
+  draftCode: string | undefined,
+  respectMoq: boolean,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["purchase-draft-pool", "confirm-preview", draftCode, respectMoq],
+    queryFn: () => previewPurchaseDraftPoolConfirm(draftCode as string, respectMoq),
+    enabled: enabled && Boolean(draftCode),
+    staleTime: 0,
   })
 }

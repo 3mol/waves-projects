@@ -1,5 +1,6 @@
 package cc.miaooo.waves.inventory.client
 
+import cc.miaooo.waves.common.dto.PageResponse
 import cc.miaooo.waves.common.dto.ResponseDto
 import cc.miaooo.waves.inventory.client.dto.ConfirmPartialRequest
 import cc.miaooo.waves.inventory.client.dto.CreateInboundOrderRequest
@@ -14,12 +15,22 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
 
 @FeignClient(name = "waves-inventory", url = "\${inventory.service.url:http://waves-supply-chain:8080}")
 interface InventoryFeignClient {
 
+    @GetMapping("/api/warehouse")
+    fun listWarehouses(
+        @RequestParam("page") page: Int = 0,
+        @RequestParam("size") size: Int = 200,
+    ): ResponseDto<PageResponse<WarehouseClientResponse>>
+
     @GetMapping("/api/warehouse/code/{code}")
     fun getWarehouseByCode(@PathVariable("code") code: String): ResponseDto<WarehouseClientResponse>
+
+    @GetMapping("/api/inventory/by-sku/{skuCode}")
+    fun listBySku(@PathVariable("skuCode") skuCode: String): ResponseDto<List<InventoryClientResponse>>
 
     @GetMapping("/api/inventory/{warehouseCode}/{skuCode}")
     fun getInventory(

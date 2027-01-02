@@ -1,5 +1,10 @@
 import {
+  AddSkusToDraftPoolResponseSchema,
+  ConfirmPurchaseDraftResponseSchema,
   CreatePurchaseOrdersFromSkusResponseSchema,
+  PurchaseDraftConfirmPreviewResponseSchema,
+  PurchaseDraftPoolResponseSchema,
+  PurchaseDraftPoolStatsResponseSchema,
   PurchaseOrderResponseSchema,
   PurchaseReturnResponseSchema,
   PurchaseSummaryAnalysisSchema,
@@ -151,5 +156,111 @@ describe("purchase 域响应契约", () => {
 
     const autoPo = { orders: [], skippedSkuCodes: ["SKU-UNBOUND"] }
     expect(CreatePurchaseOrdersFromSkusResponseSchema.parse(autoPo)).toEqual(autoPo)
+  })
+
+  it("采购草稿池与全仓可用库存预览 schema 严格解析", () => {
+    const draft = {
+      id: 21,
+      draftCode: "PDP-20270102230000-AB12",
+      supplierCode: "SUP-A",
+      supplierName: "供应商A",
+      currencyCode: "CNY",
+      status: "OPEN",
+      convertedPurchaseOrderCode: null,
+      convertedAt: null,
+      remark: "",
+      totalPlannedQuantity: 12,
+      estimatedTotalAmount: "96.00",
+      items: [
+        {
+          skuCode: "SKU01",
+          demandQuantity: 12,
+          plannedQuantity: 12,
+          unitPrice: "8.00",
+          minOrderQuantity: 2,
+          sourceUrl: "https://detail.1688.com/offer/1001.html",
+          lineTotal: "96.00",
+        },
+      ],
+      sources: [
+        {
+          sourceType: "SALES_ORDER",
+          sourceCode: "SO-1001",
+          skuCode: "SKU01",
+          quantity: 6,
+          status: "ACTIVE",
+          createdAt: "2027-01-02T22:00:00",
+        },
+      ],
+      createdAt: "2027-01-02T22:00:00",
+      updatedAt: "2027-01-02T22:30:00",
+    }
+    expect(PurchaseDraftPoolResponseSchema.parse(draft)).toEqual(draft)
+    expect(PurchaseDraftPoolResponseSchema.safeParse({ ...draft, unknown: true }).success).toBe(
+      false,
+    )
+
+    const stats = { total: 3, byStatus: { OPEN: 2, CONVERTED: 1 }, stockWarnThreshold: 10 }
+    expect(PurchaseDraftPoolStatsResponseSchema.parse(stats)).toEqual(stats)
+
+    const added = {
+      drafts: [
+        {
+          draftCode: "PDP-20270102230000-AB12",
+          supplierCode: "SUP-A",
+          supplierName: "供应商A",
+          currencyCode: "CNY",
+          action: "MERGED",
+          affectedSkuCodes: ["SKU01"],
+        },
+      ],
+      skippedSkuCodes: [],
+      duplicateSkippedSkuCodes: [],
+    }
+    expect(AddSkusToDraftPoolResponseSchema.parse(added)).toEqual(added)
+
+    const preview = {
+      draftCode: "PDP-20270102230000-AB12",
+      supplierCode: "SUP-A",
+      supplierName: "供应商A",
+      currencyCode: "CNY",
+      status: "OPEN",
+      respectMoq: true,
+      stockWarnThreshold: 10,
+      hasHighStockWarning: true,
+      highStockSkuCodes: ["SKU01"],
+      estimatedTotalAmount: "96.00",
+      items: [
+        {
+          skuCode: "SKU01",
+          demandQuantity: 12,
+          plannedQuantity: 12,
+          effectiveQuantity: 12,
+          minOrderQuantity: 2,
+          belowMoq: false,
+          unitPrice: "8.00",
+          matchedTier: { minQuantity: 10, maxQuantity: null, price: "8.00" },
+          lineTotal: "96.00",
+          sourceUrl: "https://detail.1688.com/offer/1001.html",
+          totalAvailableQty: 15,
+          totalInTransitQty: 4,
+          highStockWarning: true,
+          warehouses: [
+            {
+              warehouseCode: "WH-CN",
+              warehouseName: "东莞中心仓",
+              availableQty: 15,
+              lockedQty: 1,
+              inTransitQty: 4,
+              totalQty: 20,
+            },
+          ],
+        },
+      ],
+    }
+    expect(PurchaseDraftConfirmPreviewResponseSchema.parse(preview)).toEqual(preview)
+    expect(
+      ConfirmPurchaseDraftResponseSchema.parse({ draft, purchaseOrder: null }).draft.draftCode,
+    ).toBe("PDP-20270102230000-AB12")
   })
 })

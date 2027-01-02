@@ -1,5 +1,11 @@
 import { type Page, type StatusStats, StatusStatsSchema } from "@/lib/schemas/common"
 import {
+  type AddSkusToDraftPoolRequest,
+  type AddSkusToDraftPoolResponse,
+  AddSkusToDraftPoolResponseSchema,
+  type ConfirmPurchaseDraftRequest,
+  type ConfirmPurchaseDraftResponse,
+  ConfirmPurchaseDraftResponseSchema,
   type CreatePurchaseCostChargeRequest,
   type CreatePurchaseOrderRequest,
   type CreatePurchaseOrdersFromSkusRequest,
@@ -15,6 +21,14 @@ import {
   PurchaseCostChargePageSchema,
   type PurchaseCostChargeResponse,
   PurchaseCostChargeResponseSchema,
+  type PurchaseDraftConfirmPreviewResponse,
+  PurchaseDraftConfirmPreviewResponseSchema,
+  PurchaseDraftPoolPageSchema,
+  type PurchaseDraftPoolResponse,
+  PurchaseDraftPoolResponseSchema,
+  type PurchaseDraftPoolStatsResponse,
+  PurchaseDraftPoolStatsResponseSchema,
+  type PurchaseDraftPoolStatus,
   PurchaseOrderPageSchema,
   type PurchaseOrderResponse,
   PurchaseOrderResponseSchema,
@@ -350,5 +364,90 @@ export function cancelPurchasePriceAdjustment(
   return apiPost(
     `/purchase-cost/adjustments/code/${encodeURIComponent(adjustmentCode)}/cancel`,
     PurchasePriceAdjustmentResponseSchema,
+  )
+}
+
+// ---- 采购草稿池（自动合单 + 全仓可用库存告警确认） ----
+
+export function listPurchaseDraftPools(
+  page = 0,
+  size = 20,
+  params?: { status?: PurchaseDraftPoolStatus; supplierCode?: string; keyword?: string },
+): Promise<Page<PurchaseDraftPoolResponse>> {
+  const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (params?.status) qs.set("status", params.status)
+  if (params?.supplierCode?.trim()) qs.set("supplierCode", params.supplierCode.trim())
+  if (params?.keyword?.trim()) qs.set("keyword", params.keyword.trim())
+  return apiGet(`/purchase-order/draft-pool?${qs}`, PurchaseDraftPoolPageSchema)
+}
+
+export function getPurchaseDraftPoolStats(): Promise<PurchaseDraftPoolStatsResponse> {
+  return apiGet("/purchase-order/draft-pool/stats", PurchaseDraftPoolStatsResponseSchema)
+}
+
+export function getPurchaseDraftPool(draftCode: string): Promise<PurchaseDraftPoolResponse> {
+  return apiGet(
+    `/purchase-order/draft-pool/${encodeURIComponent(draftCode)}`,
+    PurchaseDraftPoolResponseSchema,
+  )
+}
+
+export function previewPurchaseDraftPoolConfirm(
+  draftCode: string,
+  respectMoq = true,
+): Promise<PurchaseDraftConfirmPreviewResponse> {
+  return apiGet(
+    `/purchase-order/draft-pool/${encodeURIComponent(draftCode)}/confirm-preview?respectMoq=${respectMoq}`,
+    PurchaseDraftConfirmPreviewResponseSchema,
+  )
+}
+
+export function addSkusToDraftPool(
+  body: AddSkusToDraftPoolRequest,
+): Promise<AddSkusToDraftPoolResponse> {
+  return apiPost("/purchase-order/draft-pool/add-skus", AddSkusToDraftPoolResponseSchema, body)
+}
+
+export function updateDraftPoolItemQuantity(
+  draftCode: string,
+  skuCode: string,
+  plannedQuantity: number,
+): Promise<PurchaseDraftPoolResponse> {
+  return apiPut(
+    `/purchase-order/draft-pool/${encodeURIComponent(draftCode)}/items/${encodeURIComponent(skuCode)}`,
+    PurchaseDraftPoolResponseSchema,
+    { plannedQuantity },
+  )
+}
+
+export function removeDraftPoolItem(
+  draftCode: string,
+  skuCode: string,
+): Promise<PurchaseDraftPoolResponse> {
+  return apiDelete(
+    `/purchase-order/draft-pool/${encodeURIComponent(draftCode)}/items/${encodeURIComponent(skuCode)}`,
+    PurchaseDraftPoolResponseSchema,
+  )
+}
+
+export function confirmPurchaseDraftPool(
+  draftCode: string,
+  body: ConfirmPurchaseDraftRequest,
+): Promise<ConfirmPurchaseDraftResponse> {
+  return apiPost(
+    `/purchase-order/draft-pool/${encodeURIComponent(draftCode)}/confirm`,
+    ConfirmPurchaseDraftResponseSchema,
+    body,
+  )
+}
+
+export function discardPurchaseDraftPool(
+  draftCode: string,
+  remark = "",
+): Promise<PurchaseDraftPoolResponse> {
+  return apiPut(
+    `/purchase-order/draft-pool/${encodeURIComponent(draftCode)}/discard`,
+    PurchaseDraftPoolResponseSchema,
+    { remark },
   )
 }

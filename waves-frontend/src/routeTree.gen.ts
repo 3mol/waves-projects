@@ -38,6 +38,7 @@ import { Route as AuthedPurchaseSuppliersIndexRouteImport } from './routes/_auth
 import { Route as AuthedPurchaseReturnsIndexRouteImport } from './routes/_authed/purchase/returns/index'
 import { Route as AuthedPurchaseReceiveOrdersIndexRouteImport } from './routes/_authed/purchase/receive-orders/index'
 import { Route as AuthedPurchasePurchaseOrdersIndexRouteImport } from './routes/_authed/purchase/purchase-orders/index'
+import { Route as AuthedPurchaseDraftPoolIndexRouteImport } from './routes/_authed/purchase/draft-pool/index'
 import { Route as AuthedOrdersSyncIndexRouteImport } from './routes/_authed/orders/sync/index'
 import { Route as AuthedOrdersSalesOrdersIndexRouteImport } from './routes/_authed/orders/sales-orders/index'
 import { Route as AuthedOrdersPackagesIndexRouteImport } from './routes/_authed/orders/packages/index'
@@ -238,6 +239,12 @@ const AuthedPurchasePurchaseOrdersIndexRoute =
   AuthedPurchasePurchaseOrdersIndexRouteImport.update({
     id: '/purchase/purchase-orders/',
     path: '/purchase/purchase-orders/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedPurchaseDraftPoolIndexRoute =
+  AuthedPurchaseDraftPoolIndexRouteImport.update({
+    id: '/purchase/draft-pool/',
+    path: '/purchase/draft-pool/',
     getParentRoute: () => AuthedRoute,
   } as any)
 const AuthedOrdersSyncIndexRoute = AuthedOrdersSyncIndexRouteImport.update({
@@ -560,6 +567,7 @@ export interface FileRoutesByFullPath {
   '/orders/packages/': typeof AuthedOrdersPackagesIndexRoute
   '/orders/sales-orders/': typeof AuthedOrdersSalesOrdersIndexRoute
   '/orders/sync/': typeof AuthedOrdersSyncIndexRoute
+  '/purchase/draft-pool/': typeof AuthedPurchaseDraftPoolIndexRoute
   '/purchase/purchase-orders/': typeof AuthedPurchasePurchaseOrdersIndexRoute
   '/purchase/receive-orders/': typeof AuthedPurchaseReceiveOrdersIndexRoute
   '/purchase/returns/': typeof AuthedPurchaseReturnsIndexRoute
@@ -635,6 +643,7 @@ export interface FileRoutesByTo {
   '/orders/packages': typeof AuthedOrdersPackagesIndexRoute
   '/orders/sales-orders': typeof AuthedOrdersSalesOrdersIndexRoute
   '/orders/sync': typeof AuthedOrdersSyncIndexRoute
+  '/purchase/draft-pool': typeof AuthedPurchaseDraftPoolIndexRoute
   '/purchase/purchase-orders': typeof AuthedPurchasePurchaseOrdersIndexRoute
   '/purchase/receive-orders': typeof AuthedPurchaseReceiveOrdersIndexRoute
   '/purchase/returns': typeof AuthedPurchaseReturnsIndexRoute
@@ -712,6 +721,7 @@ export interface FileRoutesById {
   '/_authed/orders/packages/': typeof AuthedOrdersPackagesIndexRoute
   '/_authed/orders/sales-orders/': typeof AuthedOrdersSalesOrdersIndexRoute
   '/_authed/orders/sync/': typeof AuthedOrdersSyncIndexRoute
+  '/_authed/purchase/draft-pool/': typeof AuthedPurchaseDraftPoolIndexRoute
   '/_authed/purchase/purchase-orders/': typeof AuthedPurchasePurchaseOrdersIndexRoute
   '/_authed/purchase/receive-orders/': typeof AuthedPurchaseReceiveOrdersIndexRoute
   '/_authed/purchase/returns/': typeof AuthedPurchaseReturnsIndexRoute
@@ -789,6 +799,7 @@ export interface FileRouteTypes {
     | '/orders/packages/'
     | '/orders/sales-orders/'
     | '/orders/sync/'
+    | '/purchase/draft-pool/'
     | '/purchase/purchase-orders/'
     | '/purchase/receive-orders/'
     | '/purchase/returns/'
@@ -864,6 +875,7 @@ export interface FileRouteTypes {
     | '/orders/packages'
     | '/orders/sales-orders'
     | '/orders/sync'
+    | '/purchase/draft-pool'
     | '/purchase/purchase-orders'
     | '/purchase/receive-orders'
     | '/purchase/returns'
@@ -940,6 +952,7 @@ export interface FileRouteTypes {
     | '/_authed/orders/packages/'
     | '/_authed/orders/sales-orders/'
     | '/_authed/orders/sync/'
+    | '/_authed/purchase/draft-pool/'
     | '/_authed/purchase/purchase-orders/'
     | '/_authed/purchase/receive-orders/'
     | '/_authed/purchase/returns/'
@@ -1167,6 +1180,13 @@ declare module '@tanstack/react-router' {
       path: '/purchase/purchase-orders'
       fullPath: '/purchase/purchase-orders/'
       preLoaderRoute: typeof AuthedPurchasePurchaseOrdersIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/purchase/draft-pool/': {
+      id: '/_authed/purchase/draft-pool/'
+      path: '/purchase/draft-pool'
+      fullPath: '/purchase/draft-pool/'
+      preLoaderRoute: typeof AuthedPurchaseDraftPoolIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/orders/sync/': {
@@ -1543,6 +1563,7 @@ interface AuthedRouteChildren {
   AuthedOrdersPackagesIndexRoute: typeof AuthedOrdersPackagesIndexRoute
   AuthedOrdersSalesOrdersIndexRoute: typeof AuthedOrdersSalesOrdersIndexRoute
   AuthedOrdersSyncIndexRoute: typeof AuthedOrdersSyncIndexRoute
+  AuthedPurchaseDraftPoolIndexRoute: typeof AuthedPurchaseDraftPoolIndexRoute
   AuthedPurchasePurchaseOrdersIndexRoute: typeof AuthedPurchasePurchaseOrdersIndexRoute
   AuthedPurchaseReceiveOrdersIndexRoute: typeof AuthedPurchaseReceiveOrdersIndexRoute
   AuthedPurchaseReturnsIndexRoute: typeof AuthedPurchaseReturnsIndexRoute
@@ -1626,6 +1647,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedOrdersPackagesIndexRoute: AuthedOrdersPackagesIndexRoute,
   AuthedOrdersSalesOrdersIndexRoute: AuthedOrdersSalesOrdersIndexRoute,
   AuthedOrdersSyncIndexRoute: AuthedOrdersSyncIndexRoute,
+  AuthedPurchaseDraftPoolIndexRoute: AuthedPurchaseDraftPoolIndexRoute,
   AuthedPurchasePurchaseOrdersIndexRoute:
     AuthedPurchasePurchaseOrdersIndexRoute,
   AuthedPurchaseReceiveOrdersIndexRoute: AuthedPurchaseReceiveOrdersIndexRoute,
