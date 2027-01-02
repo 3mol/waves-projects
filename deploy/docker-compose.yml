@@ -237,6 +237,8 @@ services:
         condition: service_healthy
       waves-postgres:
         condition: service_healthy
+      waves-redis:
+        condition: service_healthy
     restart: unless-stopped
     mem_limit: 512m
     healthcheck:
@@ -305,6 +307,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_supply_chain
       SPRING_DATASOURCE_USERNAME: waves_supply_chain_app
       SPRING_DATASOURCE_PASSWORD: waves_supply_chain_pwd
+      SPRING_DATA_REDIS_HOST: waves-redis
+      SPRING_DATA_REDIS_PORT: "6379"
       WAVES_BASE_VALIDATION_ENABLED: "true"
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       WAVES_AUTH_ENFORCE: "true"
@@ -322,6 +326,8 @@ services:
       waves-trade:
         condition: service_healthy
       waves-postgres:
+        condition: service_healthy
+      waves-redis:
         condition: service_healthy
     restart: unless-stopped
     mem_limit: 1024m
@@ -346,6 +352,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://waves-postgres:5432/waves_connector
       SPRING_DATASOURCE_USERNAME: waves_connector_app
       SPRING_DATASOURCE_PASSWORD: waves_connector_pwd
+      SPRING_DATA_REDIS_HOST: waves-redis
+      SPRING_DATA_REDIS_PORT: "6379"
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       WAVES_SYNC_MOCK_ENABLED: "${WAVES_SYNC_MOCK_ENABLED:-true}"
       WAVES_SYNC_MOCK_BATCH_SIZE: "1"
@@ -368,6 +376,8 @@ services:
       kafka:
         condition: service_healthy
       waves-postgres:
+        condition: service_healthy
+      waves-redis:
         condition: service_healthy
     restart: unless-stopped
     mem_limit: 512m
@@ -446,6 +456,8 @@ services:
       waves-trade:
         condition: service_healthy
       waves-postgres:
+        condition: service_healthy
+      waves-redis:
         condition: service_healthy
     restart: unless-stopped
     mem_limit: 512m

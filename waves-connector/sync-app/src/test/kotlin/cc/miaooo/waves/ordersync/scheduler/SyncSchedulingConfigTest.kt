@@ -83,7 +83,17 @@ class SyncSchedulingConfigTest {
     }
 
     private fun registeredTasks(vararg synchronizers: OrderSynchronizer): List<Pair<Runnable, Trigger>> {
-        val config = SyncSchedulingConfig(synchronizers.toList(), publisher, stats)
+        val config = SyncSchedulingConfig(
+            synchronizers = synchronizers.toList(),
+            publisher = publisher,
+            stats = stats,
+            orderPullers = emptyList(),
+            orderDocumentSyncService = null,
+            productPullers = emptyList(),
+            productSyncService = null,
+            distributedLock = cc.miaooo.waves.common.lock.LocalDistributedLock(),
+            lockCadenceRatio = 0.0,
+        )
         val registrar = ScheduledTaskRegistrar().apply { setTaskScheduler(taskScheduler) }
         config.configureTasks(registrar)
         registrar.afterPropertiesSet()
@@ -295,5 +305,128 @@ class SyncSchedulingConfigTest {
         orderTick.run()
         productTick.run()
         verifyNoInteractions(orderDocSvc, prodDocSvc)
+    }
+
+    @Test
+    @DisplayName("分布式锁：双实例并发触发仅执行一次，冷却期内第二实例跳过且不污染 SyncStats")
+    fun shouldDeduplicateAcrossInstancesWithSharedDistributedLock() {
+        val sharedClock = object : Clock() {
+            var now: Instant = Instant.parse("2027-01-01T00:00:00Z")
+            override fun getZone() = java.time.ZoneOffset.UTC
+            override fun withZone(zone: java.time.ZoneId?) = this
+            override fun instant(): Instant = now
+        }
+        val sharedLock = cc.miaooo.waves.common.lock.LocalDistributedLock(clock = sharedClock)
+        val sync1 = StubSynchronizer(SalesPlatform.AMAZON, intervalMs = 10_000L, pulled = listOf(order("SO-1")))
+        val sync2 = StubSynchronizer(SalesPlatform.AMAZON, intervalMs = 10_000L, pulled = listOf(order("SO-2")))
+        `when`(publisher.publishAll(org.mockito.ArgumentMatchers.anyList())).thenReturn(1)
+
+        val stats1 = SyncStats()
+        val stats2 = SyncStats()
+        val cfg1 = SyncSchedulingConfig(
+            synchronizers = listOf(sync1),
+            publisher = publisher,
+            stats = stats1,
+            orderPullers = emptyList(),
+            orderDocumentSyncService = null,
+            productPullers = emptyList(),
+            productSyncService = null,
+            distributedLock = sharedLock,
+            orderPullLockTtlMs = 30_000L,
+            lockCadenceRatio = 0.8,
+        )
+        val cfg2 = SyncSchedulingConfig(
+            synchronizers = listOf(sync2),
+            publisher = publisher,
+            stats = stats2,
+            orderPullers = emptyList(),
+            orderDocumentSyncService = null,
+            productPullers = emptyList(),
+            productSyncService = null,
+            distributedLock = sharedLock,
+            orderPullLockTtlMs = 30_000L,
+            lockCadenceRatio = 0.8,
+        )
+
+        val scheduler1 = org.mockito.Mockito.mock(TaskScheduler::class.java)
+        val scheduler2 = org.mockito.Mockito.mock(TaskScheduler::class.java)
+        val cap1 = ArgumentCaptor.forClass(Runnable::class.java)
+        val cap2 = ArgumentCaptor.forClass(Runnable::class.java)
+        val trigCap = ArgumentCaptor.forClass(Trigger::class.java)
+
+        val r1 = ScheduledTaskRegistrar().apply { setTaskScheduler(scheduler1) }
+        cfg1.configureTasks(r1)
+        r1.afterPropertiesSet()
+        verify(scheduler1).schedule(cap1.capture() ?: Runnable {}, trigCap.capture() ?: Trigger { Instant.EPOCH })
+
+        val r2 = ScheduledTaskRegistrar().apply { setTaskScheduler(scheduler2) }
+        cfg2.configureTasks(r2)
+        r2.afterPropertiesSet()
+        verify(scheduler2).schedule(cap2.capture() ?: Runnable {}, trigCap.capture() ?: Trigger { Instant.EPOCH })
+
+        cap1.value.run()
+        cap2.value.run()
+
+        assertThat(sync1.pullCount).isEqualTo(1)
+        assertThat(sync2.pullCount).isEqualTo(0)
+        assertThat(stats1.snapshot().getValue(SalesPlatform.AMAZON).published).isEqualTo(1)
+        assertThat(stats2.snapshot()).doesNotContainKey(SalesPlatform.AMAZON)
+
+        // 冷却窗口到期后允许下一轮执行
+        sharedClock.now = sharedClock.now.plusSeconds(9)
+        cap2.value.run()
+        assertThat(sync2.pullCount).isEqualTo(1)
+    }
+
+    @Test
+    @DisplayName("分布式锁：多店铺订单拉取器按店铺独立加锁，互不阻塞")
+    fun shouldLockMultiShopOrderPullerPerShop() {
+        val sharedLock = cc.miaooo.waves.common.lock.LocalDistributedLock()
+        val multiOrder = object : cc.miaooo.waves.ordersync.spi.MultiShopOrderPuller {
+            override val platform: SalesPlatform = SalesPlatform.INDEPENDENT
+            override val enabled: Boolean = true
+            override val shopCode: String = "MEDUSA"
+            override val adapterKey: String = "medusa:orders:MEDUSA"
+            override val mapperVersion: Int = 1
+            override fun activeShopCodes(): List<String> = listOf("SHOP-A", "SHOP-B")
+            override fun isEnabledFor(platform: SalesPlatform, shopCode: String): Boolean = true
+            override fun adapterKeyFor(shopCode: String): String = "medusa:orders:$shopCode"
+            override fun pullOrders(cursor: cc.miaooo.waves.ordersync.spi.SyncCursor?, limit: Int) =
+                cc.miaooo.waves.ordersync.spi.OrderPullBatch(emptyList())
+            override fun pullOrders(shopCode: String, cursor: cc.miaooo.waves.ordersync.spi.SyncCursor?, limit: Int) =
+                cc.miaooo.waves.ordersync.spi.OrderPullBatch(emptyList())
+            override fun mapDocument(shopCode: String, rawPayloadJson: String) =
+                cc.miaooo.waves.ordersync.spi.OrderMapResult.Skipped("stub")
+        }
+        val orderDocSvc = org.mockito.Mockito.mock(cc.miaooo.waves.ordersync.document.OrderDocumentSyncService::class.java)
+        `when`(orderDocSvc.syncOnceForShop(multiOrder, "SHOP-B")).thenReturn(4)
+
+        // SHOP-A 被其他副本占用，SHOP-B 应正常执行
+        val heldA = sharedLock.tryLock(SyncLockKeys.orderPull(multiOrder.adapterName, "SHOP-A"), java.time.Duration.ofSeconds(30))
+        assertThat(heldA).isNotNull()
+
+        val config = SyncSchedulingConfig(
+            synchronizers = emptyList(),
+            publisher = publisher,
+            stats = stats,
+            orderPullers = listOf(multiOrder),
+            orderDocumentSyncService = orderDocSvc,
+            productPullers = emptyList(),
+            productSyncService = null,
+            distributedLock = sharedLock,
+        )
+        val registrar = ScheduledTaskRegistrar().apply { setTaskScheduler(taskScheduler) }
+        config.configureTasks(registrar)
+        registrar.afterPropertiesSet()
+
+        val runnableCaptor = ArgumentCaptor.forClass(Runnable::class.java)
+        val triggerCaptor = ArgumentCaptor.forClass(Trigger::class.java)
+        verify(taskScheduler).schedule(runnableCaptor.capture() ?: Runnable {}, triggerCaptor.capture() ?: Trigger { Instant.EPOCH })
+        runnableCaptor.value.run()
+
+        verify(orderDocSvc, org.mockito.Mockito.never()).syncOnceForShop(multiOrder, "SHOP-A")
+        verify(orderDocSvc).syncOnceForShop(multiOrder, "SHOP-B")
+        assertThat(stats.snapshot().getValue(SalesPlatform.INDEPENDENT).published).isEqualTo(4)
+        heldA!!.unlock()
     }
 }

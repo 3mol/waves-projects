@@ -24,8 +24,8 @@ Waves ({{ .Chart.AppVersion }}) has been deployed to namespace "{{ .Release.Name
    - viewer   / {{ if .Values.secrets.existingSecret }}(from Secret {{ .Values.secrets.existingSecret }}){{ else }}{{ .Values.secrets.bootstrapPasswords.viewer }}{{ end }}
 
 4. Important reminders:
-   - Keep replicas=1 for waves-task (local PVC storage), waves-connector (polling scheduler),
-     and waves-supply-chain (scheduled channel stock reconciliation) until S3 and distributed locking are added.
+   - waves-connector and waves-supply-chain use Redis distributed locks and support scaling replicas > 1
+     (default stays 1 for single-node k3s budgets). Keep replicas=1 for waves-task when using local PVC storage.
    - This chart uses fixed Service names (waves-*) to match gateway/OpenFeign defaults.
      Isolate multiple environments using separate Kubernetes namespaces.
    - For production, override secrets.authInternalSecret, dbPasswords, and bootstrapPasswords

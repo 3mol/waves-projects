@@ -75,6 +75,8 @@ import cc.miaooo.waves.common.event.TransferOrderConfirmed
 import cc.miaooo.waves.common.event.TransferOrderConfirmedPayload
 import cc.miaooo.waves.common.event.TransferPlanCancelled
 import cc.miaooo.waves.common.event.TransferPlanCancelledPayload
+import cc.miaooo.waves.common.lock.LockFailPolicy
+import cc.miaooo.waves.common.lock.WavesDistributedLockProperties
 import cc.miaooo.waves.common.secret.AmazonPlatformSecret
 import cc.miaooo.waves.common.secret.EbayPlatformSecret
 import cc.miaooo.waves.common.secret.MedusaPlatformSecret
@@ -107,6 +109,8 @@ class WavesCommonRuntimeHints : RuntimeHintsRegistrar {
             PageResponse::class.java,
             WavesAuthProperties::class.java,
             PermissionReportProperties::class.java,
+            WavesDistributedLockProperties::class.java,
+            LockFailPolicy::class.java,
             // 共享领域事件与 Payload（Outbox / Kafka JSON 序列化）
             DomainEvent::class.java,
             GoodsListingChanged::class.java,
@@ -194,6 +198,8 @@ class WavesCommonRuntimeHints : RuntimeHintsRegistrar {
         listOf(
             WavesAuthProperties::class.java,
             PermissionReportProperties::class.java,
+            WavesDistributedLockProperties::class.java,
+            LockFailPolicy::class.java,
             ShopSecretConfig::class.java,
             PlatformSecret::class.java,
             MedusaPlatformSecret::class.java,

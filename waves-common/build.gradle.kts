@@ -24,9 +24,11 @@ dependencies {
     compileOnly(libs.spring.boot.autoconfigure)
     compileOnly(libs.feign.core)
     compileOnly(libs.spring.orm)
+    compileOnly(libs.spring.boot.starter.data.redis)
 
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.spring.boot.starter.web)
     testImplementation(libs.feign.core)
     testImplementation(libs.spring.orm)
+    testImplementation(libs.spring.boot.starter.data.redis)
 }

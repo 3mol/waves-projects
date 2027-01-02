@@ -54,6 +54,6 @@ helm upgrade --install waves deploy/helm/waves \
 
 ## 三、注意事项
 
-1. **单副本约束**：`waves-task`（本地 PVC 存储导出文件）、`waves-connector`（无分布式锁定时拉单）、`waves-supply-chain`（渠道库存定时对账）在接入 S3 对象存储和分布式锁前请保持 `replicas: 1`。
+1. **副本与多副本扩缩容**：`waves-connector`（定时拉单）与 `waves-supply-chain`（渠道库存定时对账）已接入 Redis 分布式锁，默认保持 `replicas: 1`，可按需调高至 `2+` 实现多副本高可用；`waves-task` 在使用本地 PVC 存储（`storage.provider=local`）时请保持 `replicas: 1`。
 2. **查看日志**：`kubectl logs -f deploy/waves-trade -n waves`、`kubectl logs -f deploy/waves-supply-chain -n waves`。
 3. **自动更新与飞书通知**：请参见 [`deploy/flux/README.md`](../../flux/README.md)。

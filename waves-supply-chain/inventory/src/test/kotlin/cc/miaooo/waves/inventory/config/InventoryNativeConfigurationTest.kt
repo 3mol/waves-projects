@@ -1,6 +1,7 @@
 package cc.miaooo.waves.inventory.config
 
 import cc.miaooo.waves.inventory.security.InventoryPermission
+import cc.miaooo.waves.inventory.service.ChannelInventoryRecalcWorker
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.aot.hint.MemberCategory
@@ -32,5 +33,12 @@ class InventoryNativeConfigurationTest {
                     ),
             ).accepts(hints)
         }
+        assertThat(
+            RuntimeHintsPredicates.reflection().onType(ChannelInventoryRecalcWorker::class.java)
+                .withMemberCategories(
+                    MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+                    MemberCategory.INTROSPECT_DECLARED_CONSTRUCTORS,
+                ),
+        ).accepts(hints)
     }
 }

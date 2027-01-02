@@ -463,4 +463,92 @@ class ChannelInventoryRecalcWorkerTest {
             meterRegistry.counter("waves_channel_recalc_total", "reason", "MANUAL_RECONCILE", "outcome", "failure").count(),
         )
     }
+
+    @Test
+    fun `two worker replicas sharing distributed lock execute scheduled reconcile once and allow manual reconcile during cooldown`() {
+        val sharedLock = cc.miaooo.waves.common.lock.LocalDistributedLock(clock = clock)
+        val localProps = ChannelInventoryProperties(
+            debounceMs = 2000L,
+            maxWaitMs = 10000L,
+            workerBatchSize = 50,
+            workerEnabled = true,
+            zeroOnOffSale = false,
+            reconcile = ChannelInventoryProperties.ReconcileProperties(
+                enabled = true,
+                intervalMs = 60_000L,
+                lockTtlMs = 30_000L,
+                lockMaxHoldMs = 120_000L,
+                cadenceRatio = 0.8,
+            ),
+        )
+        val scopeResolver = WarehouseScopeResolver()
+        val centralService = CentralInventoryService(inventoryRepo, warehouseRepo, scopeResolver)
+        val skuRuleService = ShopSkuInventoryRuleService(skuRuleRepo, shopRuleRepo)
+
+        fun createWorker() = ChannelInventoryRecalcWorker(
+            properties = localProps,
+            queueRepository = queueRepo,
+            inventoryRepository = inventoryRepo,
+            warehouseRepository = warehouseRepo,
+            shopInventoryRuleRepository = shopRuleRepo,
+            shopSkuInventoryRuleRepository = skuRuleRepo,
+            logicalInventoryRepository = logicalRepo,
+            logicalInventoryFlowRepository = flowRepo,
+            snapshotRepository = snapshotRepo,
+            goodsFeignClient = goodsFeignClient,
+            activeShopProvider = NoOpActiveShopProvider,
+            warehouseScopeResolver = scopeResolver,
+            centralInventoryService = centralService,
+            shopSkuInventoryRuleService = skuRuleService,
+            logicalInventoryAllocator = LogicalInventoryAllocator(),
+            sellableQtyStrategy = DirectSkuSellableQtyStrategy(),
+            eventPublisher = publisher,
+            transactionTemplate = null,
+            meterRegistry = meterRegistry,
+            clock = clock,
+            distributedLock = sharedLock,
+        )
+
+        val replica1 = createWorker()
+        val replica2 = createWorker()
+
+        val enteredFeign = CountDownLatch(1)
+        val releaseFeign = CountDownLatch(1)
+        Mockito.`when`(goodsFeignClient.listGoodsBySkuCode("SKU-1")).thenAnswer {
+            enteredFeign.countDown()
+            releaseFeign.await(5, TimeUnit.SECONDS)
+            ResponseDto.success(listOf(listing("SHOP-A", "PSKU-A")))
+        }
+
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val f1 = executor.submit<ChannelReconcileResponse?> { replica1.scheduledReconcile() }
+            assertTrue(enteredFeign.await(5, TimeUnit.SECONDS))
+
+            // While replica1 holds lock, replica2 scheduled reconcile skips and manual full reconcile throws 5043
+            assertNull(replica2.scheduledReconcile())
+            val conflict = assertThrows(BusinessException::class.java) {
+                replica2.reconcile(ChannelReconcileRequest())
+            }
+            assertEquals(BusinessException.CHANNEL_RECONCILE_IN_PROGRESS, conflict.code)
+
+            releaseFeign.countDown()
+            assertEquals(1, f1.get(5, TimeUnit.SECONDS)!!.recalculatedSkus)
+        } finally {
+            executor.shutdownNow()
+        }
+
+        // During cadence cooldown, replica2 scheduled reconcile skips quietly
+        assertNull(replica2.scheduledReconcile())
+
+        // Manual full reconcile ignores cadence cooldown and succeeds immediately
+        Mockito.`when`(goodsFeignClient.listGoodsBySkuCode("SKU-1")).thenReturn(
+            ResponseDto.success(listOf(listing("SHOP-A", "PSKU-A"))),
+        )
+        assertEquals(1, replica2.reconcile(ChannelReconcileRequest()).recalculatedSkus)
+
+        // After cooldown expires (48s), scheduled reconcile runs again
+        clock.advanceSeconds(49)
+        assertEquals(1, replica2.scheduledReconcile()!!.recalculatedSkus)
+    }
 }
