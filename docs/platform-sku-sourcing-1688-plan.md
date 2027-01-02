@@ -27,3 +27,7 @@ kubectl rollout restart deploy/waves-trade -n waves-dev
 - 默认 Actor ID：`yHe7GnwvfbSjFsGfW`（`scrapewise/alibaba-1688-scraper`）
 - 默认单次上限：`WAVES_SOURCING_APIFY_MAX_URLS_PER_JOB=20`、`WAVES_SOURCING_APIFY_MAX_CHARGE_USD=0.20`
 - 图片存储直接复用 `waves-dev` 现有 `waves-base` RustFS 配置（`waves-dev-public` / `/storage/waves-dev-public`），无需额外配置 S3 环境变量。
+
+## 下游闭环延伸：供应商与采购单直连
+
+确认入库生成 `SPU + SKU` 后，系统会通过 `EventPublisher` 发布 `SourcingDraftImported` 领域事件，由 `waves-supply-chain/purchase` 幂等消费并自动完成供应商建档与 `SkuSupplier` 货源绑定（含 1688 链接、采购价/阶梯价、MOQ 与默认供应商），从而支撑销售订单一键按默认供应商分单生成采购单草稿。详细架构、表结构、API 契约与前端交互见 [sourcing-supplier-purchase-design.md](./sourcing-supplier-purchase-design.md)。

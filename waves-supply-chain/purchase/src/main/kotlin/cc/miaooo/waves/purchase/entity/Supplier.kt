@@ -30,4 +30,13 @@ class Supplier : BaseEntity() {
 
     @Column(nullable = false)
     var status: Int = 1
+
+    @Column(name = "source_platform", nullable = false, length = 32)
+    var sourcePlatform: String = ""
+
+    @Column(name = "external_member_id", nullable = false, length = 128)
+    var externalMemberId: String = ""
+
+    @Column(name = "shop_url", nullable = false, columnDefinition = "text")
+    var shopUrl: String = ""
 }

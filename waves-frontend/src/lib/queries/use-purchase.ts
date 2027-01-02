@@ -2,6 +2,7 @@ import {
   getPurchaseAnalysisBySku,
   getPurchaseAnalysisBySupplier,
   getPurchaseAnalysisSummary,
+  getPurchaseDraftPoolStats,
   getPurchaseOrder,
   getPurchaseOrderStats,
   getPurchaseReturn,
@@ -9,13 +10,18 @@ import {
   getReceiveOrder,
   getReceiveOrderStats,
   listPurchaseCostCharges,
+  listPurchaseDraftPools,
   listPurchaseOrders,
   listPurchasePriceAdjustments,
   listPurchaseReturns,
   listReceiveOrders,
+  listSkuSuppliersBySku,
+  listSkuSuppliersBySupplier,
   listSuppliers,
+  previewPurchaseDraftPoolConfirm,
 } from "@/lib/api/purchase"
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
+import type { PurchaseDraftPoolStatus } from "@/lib/schemas/purchase"
 import { useQuery } from "@tanstack/react-query"
 
 export function usePurchaseOrderList(statuses?: string[]) {
@@ -148,5 +154,51 @@ export function usePurchasePriceAdjustments(purchaseOrderCode: string | undefine
     queryFn: () => listPurchasePriceAdjustments(0, 100, { purchaseOrderCode }),
     select: (p) => p.content,
     enabled: Boolean(purchaseOrderCode),
+  })
+}
+
+export function useSkuSuppliersBySku(skuCode: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["sku-supplier", "by-sku", skuCode],
+    queryFn: () => listSkuSuppliersBySku(skuCode as string),
+    enabled: enabled && Boolean(skuCode?.trim()),
+  })
+}
+
+export function useSkuSuppliersBySupplier(supplierCode: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["sku-supplier", "by-supplier", supplierCode],
+    queryFn: () => listSkuSuppliersBySupplier(supplierCode as string),
+    enabled: enabled && Boolean(supplierCode?.trim()),
+  })
+}
+
+export function usePurchaseDraftPoolList(params?: {
+  status?: PurchaseDraftPoolStatus
+  keyword?: string
+}) {
+  return usePagedQuery({
+    queryKey: ["purchase-draft-pool", "list", params?.status ?? "ALL", params?.keyword ?? ""],
+    fetcher: (page, size) => listPurchaseDraftPools(page, size, params),
+  })
+}
+
+export function usePurchaseDraftPoolStats() {
+  return useQuery({
+    queryKey: ["purchase-draft-pool", "stats"],
+    queryFn: () => getPurchaseDraftPoolStats(),
+  })
+}
+
+export function usePurchaseDraftPoolConfirmPreview(
+  draftCode: string | undefined,
+  respectMoq: boolean,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["purchase-draft-pool", "confirm-preview", draftCode, respectMoq],
+    queryFn: () => previewPurchaseDraftPoolConfirm(draftCode as string, respectMoq),
+    enabled: enabled && Boolean(draftCode),
+    staleTime: 0,
   })
 }

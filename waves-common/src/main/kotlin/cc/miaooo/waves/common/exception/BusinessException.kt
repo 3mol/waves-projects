@@ -91,6 +91,15 @@ class BusinessException(
         const val PURCHASE_PRICE_ADJUSTMENT_NOT_FOUND = 4018
         const val PURCHASE_PRICE_ADJUSTMENT_DUPLICATE = 4019
         const val PURCHASE_PRICE_ADJUSTMENT_INVALID = 4020
+        // SKU 货源绑定（1688 采集直连采购单）
+        const val SKU_SUPPLIER_NOT_FOUND = 4021
+        const val SKU_SUPPLIER_DUPLICATE = 4022
+        const val SKU_SUPPLIER_INVALID = 4023
+        // 采购草稿池（自动合单 + 全仓可用库存告警确认）
+        const val PURCHASE_DRAFT_NOT_FOUND = 4024
+        const val PURCHASE_DRAFT_STATUS_INVALID = 4025
+        const val PURCHASE_DRAFT_HIGH_STOCK_CONFIRM_REQUIRED = 4026
+        const val PURCHASE_DRAFT_INVALID = 4027
 
         const val WAREHOUSE_NOT_FOUND = 5001
         const val WAREHOUSE_CODE_DUPLICATE = 5002

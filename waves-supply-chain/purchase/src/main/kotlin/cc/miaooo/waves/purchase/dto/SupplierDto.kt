@@ -15,7 +15,13 @@ data class CreateSupplierRequest(
 
     val contactPhone: String = "",
 
-    val address: String = ""
+    val address: String = "",
+
+    val sourcePlatform: String = "",
+
+    val externalMemberId: String = "",
+
+    val shopUrl: String = "",
 )
 
 data class UpdateSupplierRequest(
@@ -29,7 +35,13 @@ data class UpdateSupplierRequest(
     val address: String = "",
 
     @field:Min(value = 0, message = "status必须为0或1")
-    val status: Int = 1
+    val status: Int = 1,
+
+    val sourcePlatform: String = "",
+
+    val externalMemberId: String = "",
+
+    val shopUrl: String = "",
 )
 
 data class SupplierResponse(
@@ -40,6 +52,9 @@ data class SupplierResponse(
     val contactPhone: String,
     val address: String,
     val status: Int,
+    val sourcePlatform: String = "",
+    val externalMemberId: String = "",
+    val shopUrl: String = "",
     val createdAt: LocalDateTime = LocalDateTime.now(),
     val updatedAt: LocalDateTime = LocalDateTime.now(),
 )

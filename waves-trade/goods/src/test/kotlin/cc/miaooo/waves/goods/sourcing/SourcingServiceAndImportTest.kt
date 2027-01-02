@@ -2,6 +2,9 @@ package cc.miaooo.waves.goods.sourcing
 
 import cc.miaooo.waves.common.enum.AttributeValueType
 import cc.miaooo.waves.common.enum.SalesPlatform
+import cc.miaooo.waves.common.event.DomainEvent
+import cc.miaooo.waves.common.event.EventPublisher
+import cc.miaooo.waves.common.event.SourcingDraftImported
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.CreateAttributeDefRequest
 import cc.miaooo.waves.goods.dto.CreateCategoryRequest
@@ -89,6 +92,13 @@ class SourcingServiceAndImportTest {
             sourcingProps,
         )
         val draftService = SourcingDraftService(draftRepo, mediaIngest)
+        val publishedEvents = mutableListOf<DomainEvent<*, *>>()
+        val eventPublisher = object : EventPublisher {
+            override val isTransactional: Boolean = true
+            override fun publish(event: DomainEvent<*, *>) {
+                publishedEvents.add(event)
+            }
+        }
         val importService = SourcingImportService(
             draftRepo,
             draftService,
@@ -98,6 +108,7 @@ class SourcingServiceAndImportTest {
             skuRepo,
             spuService,
             skuService,
+            eventPublisher,
         )
     }
 
@@ -172,6 +183,14 @@ class SourcingServiceAndImportTest {
         if (detail.skuDrafts[0].imageUrl?.isNotBlank() == true) {
             assertThat(createdSku.images).startsWith("$origin/mock-assets/")
         }
+
+        // SourcingDraftImported domain event carries supplier, tiers, MOQ and SKU cost price
+        val importedEvents = h.publishedEvents.filterIsInstance<SourcingDraftImported>()
+        assertThat(importedEvents).hasSize(1)
+        assertThat(importedEvents[0].payload.spuCode).isEqualTo("SPU-CLEAN-001")
+        assertThat(importedEvents[0].payload.skus).hasSize(1)
+        assertThat(importedEvents[0].payload.skus[0].skuCode).isEqualTo(imported.skuCodes.first())
+        assertThat(importedEvents[0].payload.sourcePlatform).isEqualTo("1688")
 
         // Seamless integration with existing SpuPublishService.prepare
         val listing = h.publishService.prepare("SPU-CLEAN-001", "MEDUSA", SalesPlatform.INDEPENDENT)

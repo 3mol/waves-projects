@@ -155,6 +155,9 @@ export const SupplierResponseSchema = z
     contactPhone: z.string(),
     address: z.string(),
     status: z.number(),
+    sourcePlatform: z.string(),
+    externalMemberId: z.string(),
+    shopUrl: z.string(),
     createdAt: z.string(),
     updatedAt: z.string(),
   })
@@ -168,6 +171,9 @@ export type CreateSupplierRequest = {
   contactName?: string
   contactPhone?: string
   address?: string
+  sourcePlatform?: string
+  externalMemberId?: string
+  shopUrl?: string
 }
 
 export type UpdateSupplierRequest = {
@@ -176,7 +182,271 @@ export type UpdateSupplierRequest = {
   contactPhone?: string
   address?: string
   status?: number
+  sourcePlatform?: string
+  externalMemberId?: string
+  shopUrl?: string
 }
+
+// SKU 货源绑定（1688 采集直连采购单）
+export const SupplierPriceTierSchema = z
+  .object({
+    minQuantity: z.number(),
+    maxQuantity: z.number().nullable(),
+    price: BigDecimal,
+  })
+  .strict()
+export type SupplierPriceTier = z.infer<typeof SupplierPriceTierSchema>
+
+export const SkuSupplierResponseSchema = z
+  .object({
+    id: z.number().nullable(),
+    skuCode: z.string(),
+    supplierCode: z.string(),
+    supplierName: z.string(),
+    sourcePlatform: z.string(),
+    sourceOfferId: z.string(),
+    sourceSkuId: z.string(),
+    sourceUrl: z.string(),
+    currencyCode: z.string(),
+    unitPrice: BigDecimal,
+    priceTiers: z.array(SupplierPriceTierSchema),
+    minOrderQuantity: z.number(),
+    leadTimeDays: z.number().nullable(),
+    shippingFee: BigDecimal.nullable(),
+    isDefault: z.boolean(),
+    status: z.number(),
+    remark: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .strict()
+export type SkuSupplierResponse = z.infer<typeof SkuSupplierResponseSchema>
+export const SkuSupplierListSchema = z.array(SkuSupplierResponseSchema)
+export const SkuSupplierPageSchema = pageSchema(SkuSupplierResponseSchema)
+
+export type UpsertSkuSupplierRequest = {
+  skuCode: string
+  supplierCode: string
+  sourcePlatform?: string
+  sourceOfferId?: string
+  sourceSkuId?: string
+  sourceUrl?: string
+  currencyCode?: string
+  unitPrice: number
+  priceTiers?: { minQuantity: number; maxQuantity: number | null; price: number }[]
+  minOrderQuantity?: number
+  leadTimeDays?: number | null
+  shippingFee?: number | null
+  isDefault?: boolean
+  status?: number
+  remark?: string
+}
+
+export type SkuQuoteItemRequest = {
+  skuCode: string
+  quantity: number
+  supplierCode?: string | null
+}
+
+export const SkuQuoteItemResponseSchema = z
+  .object({
+    skuCode: z.string(),
+    quantity: z.number(),
+    effectiveQuantity: z.number(),
+    matched: z.boolean(),
+    supplierCode: z.string().nullable(),
+    supplierName: z.string().nullable(),
+    sourcePlatform: z.string().nullable(),
+    sourceUrl: z.string().nullable(),
+    currencyCode: z.string(),
+    baseUnitPrice: BigDecimal.nullable(),
+    resolvedUnitPrice: BigDecimal.nullable(),
+    matchedTier: SupplierPriceTierSchema.nullable(),
+    minOrderQuantity: z.number(),
+    belowMoq: z.boolean(),
+    isDefault: z.boolean(),
+    shippingFee: BigDecimal.nullable(),
+  })
+  .strict()
+export type SkuQuoteItemResponse = z.infer<typeof SkuQuoteItemResponseSchema>
+
+export const SkuQuoteBatchResponseSchema = z
+  .object({
+    items: z.array(SkuQuoteItemResponseSchema),
+    unboundSkuCodes: z.array(z.string()),
+  })
+  .strict()
+export type SkuQuoteBatchResponse = z.infer<typeof SkuQuoteBatchResponseSchema>
+
+export type CreatePurchaseOrdersFromSkusRequest = {
+  sourceOrderCode?: string | null
+  respectMoq?: boolean
+  items: SkuQuoteItemRequest[]
+}
+
+export const CreatePurchaseOrdersFromSkusResponseSchema = z
+  .object({
+    orders: z.array(PurchaseOrderResponseSchema),
+    skippedSkuCodes: z.array(z.string()),
+  })
+  .strict()
+export type CreatePurchaseOrdersFromSkusResponse = z.infer<
+  typeof CreatePurchaseOrdersFromSkusResponseSchema
+>
+
+// 采购草稿池（自动合单 + 全仓可用库存告警确认）
+export const PurchaseDraftPoolStatusSchema = z.enum(["OPEN", "CONVERTED", "DISCARDED"])
+export type PurchaseDraftPoolStatus = z.infer<typeof PurchaseDraftPoolStatusSchema>
+
+export const PurchaseDraftSourceStatusSchema = z.enum(["ACTIVE", "CANCELLED"])
+export type PurchaseDraftSourceStatus = z.infer<typeof PurchaseDraftSourceStatusSchema>
+
+export const PurchaseDraftPoolItemResponseSchema = z
+  .object({
+    skuCode: z.string(),
+    demandQuantity: z.number(),
+    plannedQuantity: z.number(),
+    unitPrice: BigDecimal,
+    minOrderQuantity: z.number(),
+    sourceUrl: z.string(),
+    lineTotal: BigDecimal,
+  })
+  .strict()
+export type PurchaseDraftPoolItemResponse = z.infer<typeof PurchaseDraftPoolItemResponseSchema>
+
+export const PurchaseDraftPoolSourceResponseSchema = z
+  .object({
+    sourceType: z.string(),
+    sourceCode: z.string(),
+    skuCode: z.string(),
+    quantity: z.number(),
+    status: PurchaseDraftSourceStatusSchema,
+    createdAt: z.string(),
+  })
+  .strict()
+export type PurchaseDraftPoolSourceResponse = z.infer<typeof PurchaseDraftPoolSourceResponseSchema>
+
+export const PurchaseDraftPoolResponseSchema = z
+  .object({
+    id: z.number().nullable(),
+    draftCode: z.string(),
+    supplierCode: z.string(),
+    supplierName: z.string(),
+    currencyCode: z.string(),
+    status: PurchaseDraftPoolStatusSchema,
+    convertedPurchaseOrderCode: z.string().nullable(),
+    convertedAt: z.string().nullable(),
+    remark: z.string(),
+    totalPlannedQuantity: z.number(),
+    estimatedTotalAmount: BigDecimal,
+    items: z.array(PurchaseDraftPoolItemResponseSchema),
+    sources: z.array(PurchaseDraftPoolSourceResponseSchema),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .strict()
+export type PurchaseDraftPoolResponse = z.infer<typeof PurchaseDraftPoolResponseSchema>
+export const PurchaseDraftPoolPageSchema = pageSchema(PurchaseDraftPoolResponseSchema)
+
+export const PurchaseDraftPoolStatsResponseSchema = z
+  .object({
+    total: z.number(),
+    byStatus: z.record(z.number()),
+    stockWarnThreshold: z.number(),
+  })
+  .strict()
+export type PurchaseDraftPoolStatsResponse = z.infer<typeof PurchaseDraftPoolStatsResponseSchema>
+
+export type AddSkusToDraftPoolRequest = {
+  sourceOrderCode?: string | null
+  items: SkuQuoteItemRequest[]
+}
+
+export const DraftPoolTouchedEntrySchema = z
+  .object({
+    draftCode: z.string(),
+    supplierCode: z.string(),
+    supplierName: z.string(),
+    currencyCode: z.string(),
+    action: z.string(),
+    affectedSkuCodes: z.array(z.string()),
+  })
+  .strict()
+export type DraftPoolTouchedEntry = z.infer<typeof DraftPoolTouchedEntrySchema>
+
+export const AddSkusToDraftPoolResponseSchema = z
+  .object({
+    drafts: z.array(DraftPoolTouchedEntrySchema),
+    skippedSkuCodes: z.array(z.string()),
+    duplicateSkippedSkuCodes: z.array(z.string()),
+  })
+  .strict()
+export type AddSkusToDraftPoolResponse = z.infer<typeof AddSkusToDraftPoolResponseSchema>
+
+export const WarehouseStockSnapshotSchema = z
+  .object({
+    warehouseCode: z.string(),
+    warehouseName: z.string(),
+    availableQty: z.number(),
+    lockedQty: z.number(),
+    inTransitQty: z.number(),
+    totalQty: z.number(),
+  })
+  .strict()
+export type WarehouseStockSnapshot = z.infer<typeof WarehouseStockSnapshotSchema>
+
+export const PurchaseDraftConfirmPreviewItemSchema = z
+  .object({
+    skuCode: z.string(),
+    demandQuantity: z.number(),
+    plannedQuantity: z.number(),
+    effectiveQuantity: z.number(),
+    minOrderQuantity: z.number(),
+    belowMoq: z.boolean(),
+    unitPrice: BigDecimal,
+    matchedTier: SupplierPriceTierSchema.nullable(),
+    lineTotal: BigDecimal,
+    sourceUrl: z.string(),
+    totalAvailableQty: z.number(),
+    totalInTransitQty: z.number(),
+    highStockWarning: z.boolean(),
+    warehouses: z.array(WarehouseStockSnapshotSchema),
+  })
+  .strict()
+export type PurchaseDraftConfirmPreviewItem = z.infer<typeof PurchaseDraftConfirmPreviewItemSchema>
+
+export const PurchaseDraftConfirmPreviewResponseSchema = z
+  .object({
+    draftCode: z.string(),
+    supplierCode: z.string(),
+    supplierName: z.string(),
+    currencyCode: z.string(),
+    status: PurchaseDraftPoolStatusSchema,
+    respectMoq: z.boolean(),
+    stockWarnThreshold: z.number(),
+    hasHighStockWarning: z.boolean(),
+    highStockSkuCodes: z.array(z.string()),
+    estimatedTotalAmount: BigDecimal,
+    items: z.array(PurchaseDraftConfirmPreviewItemSchema),
+  })
+  .strict()
+export type PurchaseDraftConfirmPreviewResponse = z.infer<
+  typeof PurchaseDraftConfirmPreviewResponseSchema
+>
+
+export type ConfirmPurchaseDraftRequest = {
+  respectMoq?: boolean
+  confirmHighStock?: boolean
+  items?: { skuCode: string; quantity: number }[]
+}
+
+export const ConfirmPurchaseDraftResponseSchema = z
+  .object({
+    draft: PurchaseDraftPoolResponseSchema,
+    purchaseOrder: PurchaseOrderResponseSchema.nullable(),
+  })
+  .strict()
+export type ConfirmPurchaseDraftResponse = z.infer<typeof ConfirmPurchaseDraftResponseSchema>
 
 // 采购分析
 export const SupplierPurchaseAnalysisSchema = z

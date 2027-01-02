@@ -136,6 +136,11 @@ export const navSections: NavSection[] = [
         icon: ShoppingCart,
         prefix: "/purchase",
         children: [
+          {
+            label: "采购草稿池",
+            to: "/purchase/draft-pool",
+            permission: "purchase:order:read",
+          },
           { label: "采购单", to: "/purchase/purchase-orders", permission: "purchase:order:read" },
           { label: "收货单", to: "/purchase/receive-orders", permission: "purchase:receive:read" },
           { label: "采购退货", to: "/purchase/returns", permission: "purchase:return:read" },

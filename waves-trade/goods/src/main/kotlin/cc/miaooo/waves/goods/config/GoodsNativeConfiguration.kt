@@ -1,5 +1,10 @@
 package cc.miaooo.waves.goods.config
 
+import cc.miaooo.waves.common.event.SourcingDraftImported
+import cc.miaooo.waves.common.event.SourcingDraftImportedPayload
+import cc.miaooo.waves.common.event.SourcingImportedSkuPayload
+import cc.miaooo.waves.common.event.SourcingPriceTierPayload
+import cc.miaooo.waves.common.event.SourcingSupplierPayload
 import cc.miaooo.waves.common.security.BasePermissionProvider
 import cc.miaooo.waves.goods.publish.dto.PrecheckChannelSnapshot
 import cc.miaooo.waves.goods.publish.dto.PrecheckSpuListingRequest
@@ -103,6 +108,11 @@ class GoodsRuntimeHints : RuntimeHintsRegistrar {
             SourcingDraftDetailResponse::class.java,
             UpdateSourcingDraftRequest::class.java,
             SourcingImportResponse::class.java,
+            SourcingDraftImported::class.java,
+            SourcingDraftImportedPayload::class.java,
+            SourcingSupplierPayload::class.java,
+            SourcingPriceTierPayload::class.java,
+            SourcingImportedSkuPayload::class.java,
         )
     }
 }

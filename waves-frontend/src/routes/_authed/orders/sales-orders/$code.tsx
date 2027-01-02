@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import {
   ActionButton,
@@ -13,6 +14,7 @@ import {
 } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { FulfillmentCreateDialog } from "@/features/orders/fulfillment-create-dialog"
+import { OrderToPurchaseDialog } from "@/features/purchase/order-to-purchase-dialog"
 import { ApiError } from "@/lib/api/client"
 import {
   cancelSalesOrder,
@@ -43,6 +45,7 @@ function SalesOrderDetailPage() {
   const { data, isLoading, error } = useSalesOrder(code)
   const { data: fulfillments } = useFulfillmentsBySalesOrder(code)
   const [foCreateOpen, setFoCreateOpen] = useState(false)
+  const [autoPoOpen, setAutoPoOpen] = useState(false)
   const { data: warehousePage } = useWarehouseOptions(foCreateOpen)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -123,6 +126,14 @@ function SalesOrderDetailPage() {
     })
   }
 
+  const matchedPurchaseItems = useMemo(
+    () =>
+      (data?.items ?? [])
+        .filter((it): it is typeof it & { productSku: string } => Boolean(it.productSku))
+        .map((it) => ({ skuCode: it.productSku, quantity: it.quantity })),
+    [data],
+  )
+
   if (isLoading) return <B2DetailSkeleton cards={5} />
   if (error || !data) return <B2ErrorCard message={(error as Error | null)?.message} />
 
@@ -157,6 +168,19 @@ function SalesOrderDetailPage() {
                 disabled={pending !== null}
                 onClick={() => run("确认", () => confirmSalesOrder(code))}
               />
+            )}
+            {matchedPurchaseItems.length > 0 && (
+              <PermissionGate permission="purchase:order:write">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-lg"
+                  disabled={pending !== null}
+                  onClick={() => setAutoPoOpen(true)}
+                >
+                  一键生成采购单
+                </Button>
+              </PermissionGate>
             )}
             {canCreateFulfillment && (
               <Button
@@ -303,6 +327,13 @@ function SalesOrderDetailPage() {
           onSubmit={handleCreateFulfillment}
         />
       )}
+
+      <OrderToPurchaseDialog
+        open={autoPoOpen}
+        onOpenChange={setAutoPoOpen}
+        salesOrderCode={data.salesOrderCode}
+        initialItems={matchedPurchaseItems}
+      />
     </div>
   )
 }

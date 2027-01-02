@@ -33,6 +33,7 @@ export function SupplierDialog({
   const [contactName, setContactName] = useState("")
   const [contactPhone, setContactPhone] = useState("")
   const [address, setAddress] = useState("")
+  const [shopUrl, setShopUrl] = useState("")
   const [status, setStatus] = useState(1)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -46,6 +47,7 @@ export function SupplierDialog({
       setContactName(initial.contactName)
       setContactPhone(initial.contactPhone)
       setAddress(initial.address)
+      setShopUrl(initial.shopUrl)
       setStatus(initial.status)
     } else {
       setCode("")
@@ -53,6 +55,7 @@ export function SupplierDialog({
       setContactName("")
       setContactPhone("")
       setAddress("")
+      setShopUrl("")
       setStatus(1)
     }
   }, [open, initial])
@@ -71,6 +74,7 @@ export function SupplierDialog({
           contactName: contactName.trim(),
           contactPhone: contactPhone.trim(),
           address: address.trim(),
+          shopUrl: shopUrl.trim(),
           status,
         })
         toast.success(`供应商 ${initial.code} 已更新`)
@@ -81,6 +85,7 @@ export function SupplierDialog({
           contactName: contactName.trim(),
           contactPhone: contactPhone.trim(),
           address: address.trim(),
+          shopUrl: shopUrl.trim(),
         })
         toast.success(`供应商 ${code.trim()} 已创建`)
       }
@@ -152,6 +157,14 @@ export function SupplierDialog({
             value={address}
             onChange={setAddress}
             placeholder="广东省深圳市..."
+          />
+
+          <Field
+            id="supplier-shop-url"
+            label="店铺链接（如 1688 旺铺）"
+            value={shopUrl}
+            onChange={setShopUrl}
+            placeholder="https://m.1688.com/winport/..."
           />
 
           {isEdit && (
