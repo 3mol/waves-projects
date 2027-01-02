@@ -1,0 +1,592 @@
+name: Deploy Dev Environment (All JVM)
+
+on:
+  push:
+    branches:
+      - dev
+  workflow_dispatch:
+    inputs:
+      force_rebuild_all:
+        description: "Rebuild all 9 images ignoring previous waves-dev chart baseline"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan incremental dev deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      owner: ${{ steps.meta.outputs.owner }}
+      tag: ${{ steps.meta.outputs.tag }}
+      git_sha: ${{ steps.meta.outputs.git_sha }}
+      chart_version: ${{ steps.meta.outputs.chart_version }}
+      full_rebuild: ${{ steps.plan.outputs.full_rebuild }}
+      prev_sha: ${{ steps.plan.outputs.prev_sha }}
+      prev_chart_version: ${{ steps.plan.outputs.prev_chart_version }}
+      jvm_matrix: ${{ steps.plan.outputs.jvm_matrix }}
+      build_frontend: ${{ steps.plan.outputs.build_frontend }}
+      rebuilt_services: ${{ steps.plan.outputs.rebuilt_services }}
+      helm_changed: ${{ steps.plan.outputs.helm_changed }}
+      publish_chart: ${{ steps.plan.outputs.publish_chart }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: "v3.17.3"
+
+      - name: Resolve owner, dev image tag, and chart version
+        id: meta
+        run: |
+          set -euo pipefail
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          TAG="dev-${SHORT_SHA}"
+          CHART_VERSION="0.1.${GITHUB_RUN_NUMBER}"
+          echo "owner=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "git_sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "chart_version=${CHART_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR (Helm OCI)
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io \
+            --username "${{ github.actor }}" \
+            --password-stdin
+
+      - name: Compute affected services from previous waves-dev chart
+        id: plan
+        env:
+          OWNER: ${{ steps.meta.outputs.owner }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
+          FORCE_ALL: ${{ github.event_name == 'workflow_dispatch' && inputs.force_rebuild_all == true && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          ALL_BACKEND="waves-auth,waves-base,waves-trade,waves-supply-chain,waves-connector,waves-stats,waves-task,waves-gateway"
+          ALL_SERVICES="${ALL_BACKEND},waves-frontend"
+
+          emit_full() {
+            local reason="$1"
+            echo "Falling back to FULL rebuild: ${reason}"
+            echo "full_rebuild=true" >> "$GITHUB_OUTPUT"
+            echo "prev_sha=" >> "$GITHUB_OUTPUT"
+            echo "prev_chart_version=" >> "$GITHUB_OUTPUT"
+            echo 'jvm_matrix=["waves-auth","waves-base","waves-trade","waves-supply-chain","waves-connector","waves-stats","waves-task","waves-gateway"]' >> "$GITHUB_OUTPUT"
+            echo "build_frontend=true" >> "$GITHUB_OUTPUT"
+            echo "rebuilt_services=${ALL_SERVICES}" >> "$GITHUB_OUTPUT"
+            echo "helm_changed=true" >> "$GITHUB_OUTPUT"
+            echo "publish_chart=true" >> "$GITHUB_OUTPUT"
+          }
+
+          if [ "${FORCE_ALL}" = "true" ]; then
+            emit_full "force_rebuild_all=true"
+            exit 0
+          fi
+
+          rm -rf /tmp/prev-chart && mkdir -p /tmp/prev-chart
+          if ! helm pull "oci://ghcr.io/${OWNER}/charts/waves-dev" \
+            --untar --untardir /tmp/prev-chart; then
+            emit_full "failed to pull previous OCI chart waves-dev"
+            exit 0
+          fi
+
+          PREV_CHART_DIR="/tmp/prev-chart/waves-dev"
+          if [ ! -f "${PREV_CHART_DIR}/Chart.yaml" ] || [ ! -f "${PREV_CHART_DIR}/values.yaml" ]; then
+            emit_full "previous chart archive missing Chart.yaml or values.yaml"
+            exit 0
+          fi
+
+          PREV_CHART_VERSION="$(grep -E '^version:' "${PREV_CHART_DIR}/Chart.yaml" | head -n 1 | sed -E 's/^version:[[:space:]]*"?([^"]*)"?/\1/' || true)"
+          BASELINE_APP_VERSION="$(grep -E '^appVersion:' "${PREV_CHART_DIR}/Chart.yaml" | head -n 1 | sed -E 's/^appVersion:[[:space:]]*"?([^"]*)"?/\1/' || true)"
+          PREV_SHA="$(python3 - "${PREV_CHART_DIR}/Chart.yaml" <<'PYEOF'
+          import re
+          import sys
+
+          text = open(sys.argv[1], encoding="utf-8").read()
+          in_annotations = False
+          sha = ""
+          for line in text.splitlines():
+              stripped = line.strip()
+              if not stripped or stripped.startswith("#"):
+                  continue
+              indent = len(line) - len(line.lstrip(" "))
+              if indent == 0:
+                  in_annotations = stripped == "annotations:"
+                  continue
+              if in_annotations and indent >= 2:
+                  m = re.match(r'^["\']?waves\.dev/git-sha["\']?\s*:\s*["\']?([0-9a-fA-F]{7,40})["\']?\s*$', stripped)
+                  if m:
+                      sha = m.group(1)
+                      break
+          print(sha)
+          PYEOF
+          )"
+
+          if [ -z "${PREV_SHA}" ]; then
+            emit_full "baseline Chart.yaml missing annotations['waves.dev/git-sha']"
+            exit 0
+          fi
+
+          if ! git cat-file -e "${PREV_SHA}^{commit}" 2>/dev/null; then
+            emit_full "baseline git sha ${PREV_SHA} is unreachable in repository history"
+            exit 0
+          fi
+
+          echo "Baseline waves-dev chart: ${PREV_CHART_VERSION} (sha=${PREV_SHA})"
+
+          python3 .github/scripts/affected-modules.py . "${PREV_SHA}" HEAD > /tmp/affected.env
+          cat /tmp/affected.env
+          ALL_BACKEND_FLAG="$(grep '^all_backend=' /tmp/affected.env | cut -d= -f2-)"
+          REL_NATIVE="$(grep '^release_native=' /tmp/affected.env | cut -d= -f2-)"
+          REL_JVM="$(grep '^release_jvm=' /tmp/affected.env | cut -d= -f2-)"
+          REL_FE="$(grep '^release_frontend=' /tmp/affected.env | cut -d= -f2-)"
+          REL_ALL="$(grep '^release_services=' /tmp/affected.env | cut -d= -f2-)"
+
+          if [ "${ALL_BACKEND_FLAG}" = "true" ] && [ "${REL_FE}" = "true" ]; then
+            emit_full "global build/script file changed since ${PREV_SHA}"
+            exit 0
+          fi
+
+          HELM_DIFF="$(git diff --name-only "${PREV_SHA}...HEAD" -- deploy/helm/waves/ ':!deploy/helm/waves/*.md' || true)"
+          if [ -n "${HELM_DIFF}" ]; then
+            HELM_CHANGED="true"
+            echo "Helm chart changes detected:"
+            echo "${HELM_DIFF}"
+          else
+            HELM_CHANGED="false"
+          fi
+
+          if [ -z "${REL_ALL}" ] && [ "${HELM_CHANGED}" = "false" ]; then
+            echo "No service or Helm chart changes since ${PREV_SHA}; skipping dev deploy."
+            echo "full_rebuild=false" >> "$GITHUB_OUTPUT"
+            echo "prev_sha=${PREV_SHA}" >> "$GITHUB_OUTPUT"
+            echo "prev_chart_version=${PREV_CHART_VERSION}" >> "$GITHUB_OUTPUT"
+            echo 'jvm_matrix=[]' >> "$GITHUB_OUTPUT"
+            echo "build_frontend=false" >> "$GITHUB_OUTPUT"
+            echo "rebuilt_services=" >> "$GITHUB_OUTPUT"
+            echo "helm_changed=false" >> "$GITHUB_OUTPUT"
+            echo "publish_chart=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Dev Deploy Skipped"
+              echo ""
+              echo "- Baseline: \`waves-dev:${PREV_CHART_VERSION}\` (\`${PREV_SHA}\`)"
+              echo "- Reason: no service or \`deploy/helm/waves/\` changes detected (docs-only / unrelated change)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if ! python3 .github/scripts/merge-helm-image-tags.py \
+            --values deploy/helm/waves/values.yaml \
+            --baseline-values "${PREV_CHART_DIR}/values.yaml" \
+            --baseline-app-version "${BASELINE_APP_VERSION}" \
+            --rebuilt "${REL_ALL}" \
+            --check-only; then
+            emit_full "baseline chart ${PREV_CHART_VERSION} cannot resolve all unchanged service tags"
+            exit 0
+          fi
+
+          mkdir -p /tmp/baseline-artifact
+          cp "${PREV_CHART_DIR}/values.yaml" /tmp/baseline-artifact/values.yaml
+          printf "BASELINE_APP_VERSION=%s\n" "${BASELINE_APP_VERSION}" > /tmp/baseline-artifact/meta.env
+
+          JVM_JSON="$(python3 - "${ALL_BACKEND}" "${REL_NATIVE}" "${REL_JVM}" <<'PYEOF'
+          import json
+          import sys
+
+          order = [x for x in sys.argv[1].split(",") if x]
+          hit = {x for x in (sys.argv[2] + "," + sys.argv[3]).split(",") if x}
+          print(json.dumps([svc for svc in order if svc in hit]))
+          PYEOF
+          )"
+
+          echo "full_rebuild=false" >> "$GITHUB_OUTPUT"
+          echo "prev_sha=${PREV_SHA}" >> "$GITHUB_OUTPUT"
+          echo "prev_chart_version=${PREV_CHART_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "jvm_matrix=${JVM_JSON}" >> "$GITHUB_OUTPUT"
+          echo "build_frontend=${REL_FE}" >> "$GITHUB_OUTPUT"
+          echo "rebuilt_services=${REL_ALL}" >> "$GITHUB_OUTPUT"
+          echo "helm_changed=${HELM_CHANGED}" >> "$GITHUB_OUTPUT"
+          echo "publish_chart=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload previous waves-dev chart baseline
+        if: steps.plan.outputs.full_rebuild == 'false' && steps.plan.outputs.publish_chart == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: prev-dev-chart-baseline
+          path: /tmp/baseline-artifact/**
+          retention-days: 1
+
+  build-jvm:
+    name: JVM (${{ matrix.service }})
+    needs: plan
+    if: needs.plan.outputs.jvm_matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJson(needs.plan.outputs.jvm_matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.service }} (JVM)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.service }}/Dockerfile
+          push: true
+          provenance: false
+          tags: ghcr.io/${{ needs.plan.outputs.owner }}/${{ matrix.service }}:${{ needs.plan.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=dev-jvm-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=dev-jvm-${{ matrix.service }}
+
+  build-frontend:
+    name: Frontend (waves-frontend)
+    needs: plan
+    if: needs.plan.outputs.build_frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push waves-frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: waves-frontend
+          file: waves-frontend/Dockerfile
+          push: true
+          provenance: false
+          tags: ghcr.io/${{ needs.plan.outputs.owner }}/waves-frontend:${{ needs.plan.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=dev-frontend
+          cache-to: type=gha,mode=max,scope=dev-frontend
+
+  sync-acr:
+    name: Sync rebuilt dev images to ACR (optional)
+    needs:
+      - plan
+      - build-jvm
+      - build-frontend
+    if: >-
+      always() &&
+      needs.plan.result == 'success' &&
+      (needs.build-jvm.result == 'success' || needs.build-jvm.result == 'skipped') &&
+      (needs.build-frontend.result == 'success' || needs.build-frontend.result == 'skipped') &&
+      needs.plan.outputs.rebuilt_services != ''
+    uses: ./.github/workflows/sync-images-acr.yml
+    with:
+      tag: ${{ needs.plan.outputs.tag }}
+      services: ${{ needs.plan.outputs.rebuilt_services }}
+      sync_latest: false
+      skip_if_unconfigured: true
+    secrets: inherit
+
+  release-helm-chart:
+    name: Helm Chart waves-dev (GHCR OCI)
+    needs:
+      - plan
+      - build-jvm
+      - build-frontend
+      - sync-acr
+    if: >-
+      always() &&
+      needs.plan.result == 'success' &&
+      needs.plan.outputs.publish_chart == 'true' &&
+      (needs.build-jvm.result == 'success' || needs.build-jvm.result == 'skipped') &&
+      (needs.build-frontend.result == 'success' || needs.build-frontend.result == 'skipped') &&
+      (needs.sync-acr.result == 'success' || needs.sync-acr.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: "v3.17.3"
+
+      - name: Download previous waves-dev chart baseline (incremental mode)
+        if: needs.plan.outputs.full_rebuild == 'false'
+        uses: actions/download-artifact@v7
+        with:
+          name: prev-dev-chart-baseline
+          path: /tmp/baseline-artifact
+
+      - name: Prepare waves-dev Chart.yaml and merge JVM values
+        env:
+          FULL_REBUILD: ${{ needs.plan.outputs.full_rebuild }}
+          REBUILT_SERVICES: ${{ needs.plan.outputs.rebuilt_services }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          GIT_SHA: ${{ needs.plan.outputs.git_sha }}
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/chart-build && mkdir -p /tmp/chart-build
+          cp -r deploy/helm/waves /tmp/chart-build/waves-dev
+
+          python3 - /tmp/chart-build/waves-dev/Chart.yaml "${GIT_SHA}" <<'PYEOF'
+          import re
+          import sys
+
+          chart_path, git_sha = sys.argv[1], sys.argv[2]
+          text = open(chart_path, encoding="utf-8").read()
+          text, count = re.subn(r'^name:\s*waves\s*$', 'name: waves-dev', text, count=1, flags=re.MULTILINE)
+          if count != 1:
+              raise SystemExit(f"Expected 'name: waves' in {chart_path}, replaced {count} occurrences")
+
+          annotation_line = f'  waves.dev/git-sha: "{git_sha}"'
+          lines = text.splitlines()
+          out = []
+          in_annotations = False
+          wrote = False
+          for line in lines:
+              stripped = line.strip()
+              indent = len(line) - len(line.lstrip(" "))
+              if indent == 0 and stripped.endswith(":"):
+                  if in_annotations and not wrote:
+                      out.append(annotation_line)
+                      wrote = True
+                  in_annotations = stripped == "annotations:"
+                  out.append(line)
+                  continue
+              if in_annotations and re.match(r'^["\']?waves\.dev/git-sha["\']?\s*:', stripped):
+                  out.append(annotation_line)
+                  wrote = True
+                  continue
+              out.append(line)
+
+          if in_annotations and not wrote:
+              out.append(annotation_line)
+              wrote = True
+          elif not wrote:
+              out.append("annotations:")
+              out.append(annotation_line)
+
+          with open(chart_path, "w", encoding="utf-8") as handle:
+              handle.write("\n".join(out) + "\n")
+          PYEOF
+
+          if [ "${FULL_REBUILD}" = "true" ]; then
+            python3 .github/scripts/merge-helm-image-tags.py \
+              --values /tmp/chart-build/waves-dev/values.yaml \
+              --all-rebuilt \
+              --jvm-all \
+              --new-tag "${TAG}" \
+              --summary-md /tmp/release-tags.md
+          else
+            # shellcheck disable=SC1091
+            source /tmp/baseline-artifact/meta.env
+            python3 .github/scripts/merge-helm-image-tags.py \
+              --values /tmp/chart-build/waves-dev/values.yaml \
+              --baseline-values /tmp/baseline-artifact/values.yaml \
+              --baseline-app-version "${BASELINE_APP_VERSION:-}" \
+              --rebuilt "${REBUILT_SERVICES}" \
+              --jvm-all \
+              --new-tag "${TAG}" \
+              --summary-md /tmp/release-tags.md
+          fi
+
+      - name: Lint and template-check waves-dev Helm chart
+        env:
+          OWNER: ${{ needs.plan.outputs.owner }}
+        run: |
+          set -euo pipefail
+          helm lint /tmp/chart-build/waves-dev --strict
+          helm template waves-dev /tmp/chart-build/waves-dev -n waves-dev \
+            --set "global.image.owner=${OWNER}" > /dev/null
+          helm template waves-dev /tmp/chart-build/waves-dev -n waves-dev \
+            -f /tmp/chart-build/waves-dev/values-external.yaml \
+            --set "global.image.owner=${OWNER}" > /dev/null
+
+      - name: Log in to GHCR (Helm OCI)
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io \
+            --username "${{ github.actor }}" \
+            --password-stdin
+
+      - name: Package and push waves-dev Helm chart to GHCR OCI
+        env:
+          OWNER: ${{ needs.plan.outputs.owner }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          CHART_VERSION: ${{ needs.plan.outputs.chart_version }}
+          FULL_REBUILD: ${{ needs.plan.outputs.full_rebuild }}
+          PREV_SHA: ${{ needs.plan.outputs.prev_sha }}
+          HELM_CHANGED: ${{ needs.plan.outputs.helm_changed }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/helm-dist
+          helm package /tmp/chart-build/waves-dev \
+            --version "${CHART_VERSION}" \
+            --app-version "${TAG}" \
+            --destination /tmp/helm-dist
+          PKG="/tmp/helm-dist/waves-dev-${CHART_VERSION}.tgz"
+          OCI_REPO="oci://ghcr.io/${OWNER}/charts"
+          for attempt in 1 2 3 4; do
+            if helm push "${PKG}" "${OCI_REPO}"; then
+              break
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Helm push failed after 4 attempts."
+              exit 1
+            fi
+            echo "Helm push failed (attempt ${attempt}/4); retrying in $((attempt * 5))s..."
+            sleep $((attempt * 5))
+          done
+          {
+            echo "### waves-dev Helm Chart Published (All JVM)"
+            echo ""
+            echo "- Chart: \`${OCI_REPO}/waves-dev:${CHART_VERSION}\` (\`appVersion=${TAG}\`)"
+            echo "- Mode: \`full_rebuild=${FULL_REBUILD}\`, \`helm_changed=${HELM_CHANGED}\` (baseline sha: \`${PREV_SHA:-none}\`)"
+            echo ""
+            cat /tmp/release-tags.md
+            echo ""
+            echo "\`\`\`bash"
+            echo "helm upgrade --install waves-dev ${OCI_REPO}/waves-dev --version ${CHART_VERSION} -n waves-dev --create-namespace"
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Notify Feishu (optional)
+        continue-on-error: true
+        env:
+          FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+          FEISHU_WEBHOOK_SECRET: ${{ secrets.FEISHU_WEBHOOK_SECRET }}
+          OWNER: ${{ needs.plan.outputs.owner }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          CHART_VERSION: ${{ needs.plan.outputs.chart_version }}
+          FULL_REBUILD: ${{ needs.plan.outputs.full_rebuild }}
+          REBUILT_SERVICES: ${{ needs.plan.outputs.rebuilt_services }}
+          HELM_CHANGED: ${{ needs.plan.outputs.helm_changed }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FEISHU_WEBHOOK_URL}" ]; then
+            echo "FEISHU_WEBHOOK_URL is not configured; skipping Feishu notification."
+            exit 0
+          fi
+          python3 - <<'PYEOF'
+          import base64
+          import hashlib
+          import hmac
+          import json
+          import os
+          import time
+          import urllib.request
+
+          url = os.environ["FEISHU_WEBHOOK_URL"]
+          secret = os.environ.get("FEISHU_WEBHOOK_SECRET", "")
+          owner = os.environ["OWNER"]
+          tag = os.environ["TAG"]
+          chart_version = os.environ["CHART_VERSION"]
+          full_rebuild = os.environ["FULL_REBUILD"]
+          rebuilt = os.environ.get("REBUILT_SERVICES") or "(none - chart only)"
+          helm_changed = os.environ["HELM_CHANGED"]
+          repo = os.environ["REPO"]
+          actor = os.environ["ACTOR"]
+          sha = os.environ["SHA"][:7]
+          run_url = os.environ["RUN_URL"]
+          chart_ref = f"oci://ghcr.io/{owner}/charts/waves-dev:{chart_version}"
+
+          payload = {
+              "msg_type": "interactive",
+              "card": {
+                  "config": {"wide_screen_mode": True},
+                  "header": {
+                      "template": "blue",
+                      "title": {
+                          "tag": "plain_text",
+                          "content": f"[waves-dev] 开发环境发布完成 {tag}",
+                      },
+                  },
+                  "elements": [
+                      {
+                          "tag": "div",
+                          "text": {
+                              "tag": "lark_md",
+                              "content": (
+                                  f"**仓库**：{repo}（分支 `dev`，全 JVM）\n"
+                                  f"**镜像标签**：`{tag}`（提交 `{sha}`，全量重建=`{full_rebuild}`，Chart变更=`{helm_changed}`）\n"
+                                  f"**本次重建服务**：`{rebuilt}`\n"
+                                  f"**Helm Chart**：`{chart_ref}`\n"
+                                  f"**触发人**：{actor}\n"
+                                  "Flux CD 将在约 1 分钟内自动拉取并仅滚动升级变更服务（命名空间 `waves-dev`）。"
+                              ),
+                          },
+                      },
+                      {
+                          "tag": "action",
+                          "actions": [
+                              {
+                                  "tag": "button",
+                                  "text": {"tag": "plain_text", "content": "查看 GitHub Actions"},
+                                  "type": "primary",
+                                  "url": run_url,
+                              }
+                          ],
+                      },
+                  ],
+              },
+          }
+
+          if secret:
+              ts = str(int(time.time()))
+              string_to_sign = f"{ts}\n{secret}".encode("utf-8")
+              sign = base64.b64encode(
+                  hmac.new(string_to_sign, digestmod=hashlib.sha256).digest()
+              ).decode("utf-8")
+              payload["timestamp"] = ts
+              payload["sign"] = sign
+
+          req = urllib.request.Request(
+              url,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=15) as resp:
+              body = resp.read().decode("utf-8")
+              print(f"Feishu response HTTP {resp.status}: {body}")
+              parsed = json.loads(body)
+              if parsed.get("code", parsed.get("StatusCode", -1)) != 0:
+                  raise SystemExit(f"Feishu returned non-zero code: {body}")
+          PYEOF

@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # waves-supply-chain 五合一模块化单体 JVM JAR 镜像（Gradle 9.6.1 双轨试点）。
 # 构建上下文必须是 repo 根：
 #   docker build -t waves-supply-chain:jvm -f waves-supply-chain/Dockerfile .
@@ -25,7 +26,7 @@ COPY waves-supply-chain/transfer/build.gradle.kts waves-supply-chain/transfer/bu
 COPY waves-supply-chain/logistics/build.gradle.kts waves-supply-chain/logistics/build.gradle.kts
 COPY waves-supply-chain/settlement/build.gradle.kts waves-supply-chain/settlement/build.gradle.kts
 COPY waves-supply-chain/build.gradle.kts waves-supply-chain/build.gradle.kts
-RUN chmod +x gradlew && \
+RUN --mount=type=cache,target=/root/.gradle chmod +x gradlew && \
     sed -n '/include(/,/)/p' settings.gradle.kts | grep -oE '":[^"]+"' | tr -d '"' | sed 's/^://' | tr ':' '/' | xargs mkdir -p && \
     ./gradlew --no-daemon :waves-supply-chain:dependencies --configuration compileClasspath >/dev/null && \
     ./gradlew --no-daemon :waves-supply-chain:dependencies --configuration runtimeClasspath >/dev/null
@@ -36,7 +37,7 @@ COPY waves-eventing waves-eventing
 COPY clients clients
 COPY waves-supply-chain waves-supply-chain
 
-RUN ./gradlew --no-daemon :waves-supply-chain:bootJar
+RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon :waves-supply-chain:bootJar
 
 # ---------- Runtime stage ----------
 FROM eclipse-temurin:25-jre
@@ -55,6 +56,6 @@ COPY db/migration/waves-settlement /app/db/migration/waves-settlement
 
 ENV TZ=Asia/Shanghai \
     SPRING_PROFILES_ACTIVE=db \
-    JAVA_OPTS="-XX:MaxRAMPercentage=75"
+    JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -Duser.timezone=Asia/Shanghai"
 EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/waves-supply-chain.jar"]

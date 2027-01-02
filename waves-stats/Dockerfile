@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # waves-stats JVM JAR 镜像（Gradle 9.6.1 双轨）。
 # 构建上下文必须是 repo 根：
 #   docker build -t waves-stats:jvm -f waves-stats/Dockerfile .
@@ -15,7 +16,7 @@ COPY waves-common/build.gradle.kts waves-common/build.gradle.kts
 COPY waves-logging-starter/build.gradle.kts waves-logging-starter/build.gradle.kts
 COPY waves-eventing/build.gradle.kts waves-eventing/build.gradle.kts
 COPY waves-stats/build.gradle.kts waves-stats/build.gradle.kts
-RUN chmod +x gradlew && \
+RUN --mount=type=cache,target=/root/.gradle chmod +x gradlew && \
     sed -n '/include(/,/)/p' settings.gradle.kts | grep -oE '":[^"]+"' | tr -d '"' | sed 's/^://' | tr ':' '/' | xargs mkdir -p && \
     ./gradlew --no-daemon :waves-stats:dependencies --configuration compileClasspath >/dev/null && \
     ./gradlew --no-daemon :waves-stats:dependencies --configuration runtimeClasspath >/dev/null
@@ -25,7 +26,7 @@ COPY waves-logging-starter waves-logging-starter
 COPY waves-eventing waves-eventing
 COPY waves-stats waves-stats
 
-RUN ./gradlew --no-daemon :waves-stats:bootJar
+RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon :waves-stats:bootJar
 
 # ---------- Runtime stage ----------
 FROM eclipse-temurin:25-jre

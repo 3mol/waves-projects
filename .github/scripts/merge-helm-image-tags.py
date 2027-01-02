@@ -28,7 +28,39 @@ BACKEND_SERVICES = [
 ]
 ALL_SERVICES = BACKEND_SERVICES + ["waves-frontend"]
 
+DUAL_TRACK_SERVICES = [
+    "waves-auth",
+    "waves-base",
+    "waves-trade",
+    "waves-supply-chain",
+    "waves-stats",
+]
+JVM_JAVA_OPTS = "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -Duser.timezone=Asia/Shanghai"
+JVM_RESOURCES: dict[str, dict[str, dict[str, str]]] = {
+    "waves-auth": {
+        "requests": {"cpu": "100m", "memory": "192Mi"},
+        "limits": {"cpu": "500m", "memory": "512Mi"},
+    },
+    "waves-base": {
+        "requests": {"cpu": "100m", "memory": "192Mi"},
+        "limits": {"cpu": "500m", "memory": "512Mi"},
+    },
+    "waves-stats": {
+        "requests": {"cpu": "100m", "memory": "192Mi"},
+        "limits": {"cpu": "500m", "memory": "512Mi"},
+    },
+    "waves-trade": {
+        "requests": {"cpu": "100m", "memory": "256Mi"},
+        "limits": {"cpu": "1000m", "memory": "640Mi"},
+    },
+    "waves-supply-chain": {
+        "requests": {"cpu": "100m", "memory": "256Mi"},
+        "limits": {"cpu": "1000m", "memory": "640Mi"},
+    },
+}
+
 _TAG_LINE_RE = re.compile(r'^(\s*tag:\s*)(?:"([^"]*)"|\'([^\']*)\'|([^\s#]*))(\s*(?:#.*)?)$')
+_KV_LINE_RE = re.compile(r'^(\s*)([A-Za-z0-9_]+)(:\s*)(?:"([^"]*)"|\'([^\']*)\'|([^\s#]*))(\s*(?:#.*)?)$')
 
 
 def _unquote(m: re.Match[str]) -> str:
@@ -152,6 +184,83 @@ def _rewrite_tags(text: str, final_tags: dict[str, str]) -> str:
     return "".join(out)
 
 
+def _rewrite_jvm_all(text: str) -> str:
+    """Switch all 5 dual-track services from native to JVM runtime, opts, and resources."""
+    lines = text.splitlines(keepends=True)
+    out: list[str] = []
+    updated: dict[str, set[str]] = {s: set() for s in DUAL_TRACK_SERVICES}
+    required_fields = {"runtime", "javaOpts", "requests.cpu", "requests.memory", "limits.cpu", "limits.memory"}
+
+    section: str | None = None
+    current_svc: str | None = None
+    in_resources = False
+    res_section: str | None = None
+
+    for line in lines:
+        raw = line.rstrip("\r\n")
+        nl = "\r\n" if line.endswith("\r\n") else ("\n" if line.endswith("\n") else "")
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            out.append(line)
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+
+        if indent == 0:
+            section = stripped.rstrip(":") if stripped.endswith(":") else None
+            current_svc = None
+            in_resources = False
+            res_section = None
+            out.append(line)
+            continue
+
+        if section == "services":
+            if indent == 2 and stripped.endswith(":"):
+                current_svc = stripped[:-1].strip()
+                in_resources = False
+                res_section = None
+            elif indent == 4 and current_svc in updated:
+                in_resources = stripped == "resources:"
+                res_section = None
+                m = _KV_LINE_RE.match(raw)
+                if m:
+                    lead, key, sep, _, _, _, comment = m.groups()
+                    if key == "runtime":
+                        line = f"{lead}runtime{sep}jvm{comment}{nl}"
+                        updated[current_svc].add("runtime")
+                    elif key in ("nativeOpts", "javaOpts"):
+                        if "javaOpts" in updated[current_svc]:
+                            continue
+                        line = f'{lead}javaOpts{sep}"{JVM_JAVA_OPTS}"{comment}{nl}'
+                        updated[current_svc].add("javaOpts")
+            elif indent == 6 and current_svc in updated and in_resources:
+                if stripped == "requests:":
+                    res_section = "requests"
+                elif stripped == "limits:":
+                    res_section = "limits"
+                else:
+                    res_section = None
+            elif indent == 8 and current_svc in updated and in_resources and res_section in ("requests", "limits"):
+                m = _KV_LINE_RE.match(raw)
+                if m:
+                    lead, key, sep, _, _, _, comment = m.groups()
+                    if key in ("cpu", "memory"):
+                        target_val = JVM_RESOURCES[current_svc][res_section][key]
+                        line = f'{lead}{key}{sep}"{target_val}"{comment}{nl}'
+                        updated[current_svc].add(f"{res_section}.{key}")
+
+        out.append(line)
+
+    problems: list[str] = []
+    for svc in DUAL_TRACK_SERVICES:
+        missing = sorted(required_fields - updated[svc])
+        if missing:
+            problems.append(f"{svc} 缺少 {missing}")
+    if problems:
+        raise ValueError(f"--jvm-all 覆写失败，目标 values.yaml 字段不完整: {'; '.join(problems)}")
+
+    return "".join(out)
+
+
 def resolve_final_tags(
     rebuilt: set[str],
     new_tag: str,
@@ -206,6 +315,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rebuilt", default="", help="Comma-separated list of rebuilt service names")
     parser.add_argument("--new-tag", default="", help="Image tag assigned to rebuilt services")
     parser.add_argument("--all-rebuilt", action="store_true", help="Assign --new-tag to all services")
+    parser.add_argument(
+        "--jvm-all",
+        action="store_true",
+        help="Switch all 5 dual-track services to runtime=jvm with JVM javaOpts and resources",
+    )
     parser.add_argument("--check-only", action="store_true", help="Validate baseline without writing output")
     parser.add_argument("--summary-md", help="Optional path to write Markdown tag summary table")
     args = parser.parse_args(argv)
@@ -216,7 +330,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: 未知服务名: {unknown}", file=sys.stderr)
         return 1
 
-    if not args.check_only and not args.new_tag:
+    if not args.check_only and not args.new_tag and not (args.baseline_values and not rebuilt):
         print("ERROR: 非 --check-only 模式必须指定 --new-tag", file=sys.stderr)
         return 1
 
@@ -250,6 +364,8 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.values, encoding="utf-8") as handle:
             target_text = handle.read()
         merged_text = _rewrite_tags(target_text, final_tags)
+        if args.jvm_all:
+            merged_text = _rewrite_jvm_all(merged_text)
     except (OSError, ValueError) as exc:
         print(f"ERROR: 更新 values.yaml 失败: {exc}", file=sys.stderr)
         return 1
@@ -266,6 +382,9 @@ def main(argv: list[str] | None = None) -> int:
         for svc in ALL_SERVICES:
             src_label = "本次重建" if sources[svc] == "rebuilt" else "基线锁定"
             lines.append(f"| `{svc}` | `{final_tags[svc]}` | {src_label} |")
+        if args.jvm_all:
+            lines.append("")
+            lines.append("> 运行时覆写：已通过 `--jvm-all` 将 5 个双轨服务切换为 `runtime: jvm`。")
         with open(args.summary_md, "w", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
 

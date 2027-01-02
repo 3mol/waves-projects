@@ -1,0 +1,30 @@
+# 仅在 GHCR Chart 包或容器镜像为 Private 时需要；推荐直接执行命令创建：
+#   kubectl create secret docker-registry ghcr-auth \
+#     -n waves-dev \
+#     --docker-server=ghcr.io \
+#     --docker-username=<github-user> \
+#     --docker-password=<PAT-with-read:packages>
+#
+# 创建后：
+#   1) 取消 ocirepository.yaml 中 secretRef 的注释；
+#   2) 通过 ConfigMap waves-dev-values-override 传入：
+#        global:
+#          imagePullSecrets:
+#            - name: ghcr-auth
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ghcr-auth
+  namespace: waves-dev
+type: kubernetes.io/dockerconfigjson
+stringData:
+  .dockerconfigjson: |
+    {
+      "auths": {
+        "ghcr.io": {
+          "username": "<github-user>",
+          "password": "<PAT-with-read:packages>",
+          "auth": "<base64(username:password)>"
+        }
+      }
+    }

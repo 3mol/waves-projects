@@ -1,0 +1,12 @@
+# 适配集群 Flux v2.3.0（notification-controller v1.3.0），使用 notification.toolkit.fluxcd.io/v1beta3
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Provider
+metadata:
+  name: feishu
+  namespace: waves-dev
+spec:
+  # 注意：该 Provider 仅使用 Secret 中的 address（Webhook URL），不支持飞书「签名校验」，
+  # 飞书机器人安全设置请选择「自定义关键词」（填入 waves）或「IP 白名单」。
+  type: lark
+  secretRef:
+    name: feishu-webhook

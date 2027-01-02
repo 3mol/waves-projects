@@ -1,0 +1,22 @@
+# 适配集群 Flux v2.3.0（notification-controller v1.3.0），使用 notification.toolkit.fluxcd.io/v1beta3
+# v1beta3 版本 summary 位于 spec 顶层，而非 eventMetadata.summary
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Alert
+metadata:
+  name: waves-dev-feishu
+  namespace: waves-dev
+spec:
+  providerRef:
+    name: feishu
+  # 开发环境仅在异常/失败时通过 Flux 发送飞书告警（成功发布由 CI [waves-dev] 卡片通知）
+  eventSeverity: error
+  summary: "[waves-dev] 开发环境自动部署异常告警"
+  eventMetadata:
+    cluster: "k3s"
+    app: "waves-dev"
+    env: "dev"
+  eventSources:
+    - kind: HelmRelease
+      name: waves-dev
+    - kind: OCIRepository
+      name: waves-dev-chart
