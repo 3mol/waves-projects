@@ -45,11 +45,14 @@ class InventoryClientContractTest {
         val methods = InventoryFeignClient::class.java.declaredMethods.associateBy { it.name }
 
         assertThat(methods.keys).containsExactlyInAnyOrder(
-            "getWarehouseByCode", "getInventory", "createInboundOrder", "confirmInboundOrder",
-            "createOutboundOrder", "getOutboundOrderByCode", "confirmOutboundOrder",
+            "listWarehouses", "getWarehouseByCode", "listBySku", "getInventory",
+            "createInboundOrder", "confirmInboundOrder", "createOutboundOrder",
+            "getOutboundOrderByCode", "confirmOutboundOrder",
             "confirmPartialOutboundOrder", "cancelOutboundOrder",
         )
+        assertThatEndpoint(methods, "listWarehouses", RequestMethod.GET, "/api/warehouse")
         assertThatEndpoint(methods, "getWarehouseByCode", RequestMethod.GET, "/api/warehouse/code/{code}")
+        assertThatEndpoint(methods, "listBySku", RequestMethod.GET, "/api/inventory/by-sku/{skuCode}")
         assertThatEndpoint(methods, "getInventory", RequestMethod.GET, "/api/inventory/{warehouseCode}/{skuCode}")
         assertThatEndpoint(methods, "createInboundOrder", RequestMethod.POST, "/api/inbound-order")
         assertThatEndpoint(methods, "confirmInboundOrder", RequestMethod.PUT, "/api/inbound-order/code/{code}/confirm")
@@ -68,6 +71,7 @@ class InventoryClientContractTest {
         val methods = InventoryFeignClient::class.java.declaredMethods.associateBy { it.name }
 
         assertThat(pathVariableNames(methods["getWarehouseByCode"]!!)).containsExactly("code")
+        assertThat(pathVariableNames(methods["listBySku"]!!)).containsExactly("skuCode")
         assertThat(pathVariableNames(methods["getInventory"]!!)).containsExactly("warehouseCode", "skuCode")
         assertThat(pathVariableNames(methods["confirmInboundOrder"]!!)).containsExactly("code")
         assertThat(pathVariableNames(methods["confirmPartialOutboundOrder"]!!)).containsExactly("code")
