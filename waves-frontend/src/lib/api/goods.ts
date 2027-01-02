@@ -165,6 +165,10 @@ export function listSkusBySpu(spuCode: string): Promise<SkuSummaryResponse[]> {
   return apiGet(`/sku/by-spu/${encodeURIComponent(spuCode)}`, SkuSummaryListSchema)
 }
 
+export function listSkuDetailsBySpu(spuCode: string): Promise<SkuResponse[]> {
+  return apiGet(`/sku/by-spu/${encodeURIComponent(spuCode)}/details`, SkuListSchema)
+}
+
 export function getSkuByCode(code: string): Promise<SkuResponse> {
   return apiGet(`/sku/code/${encodeURIComponent(code)}`, SkuResponseSchema)
 }

@@ -1,12 +1,13 @@
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { AssetUploadPicker } from "@/features/base/asset-upload-picker"
 import { B2Badge, B2DetailSkeleton, B2ErrorCard, ConfirmActionButton } from "@/features/common/b2"
 import { ApiError } from "@/lib/api/client"
 import { listSellableInventory } from "@/lib/api/inventory"
 import { useActiveShops } from "@/lib/queries/use-base"
-import { useSkusBySpu } from "@/lib/queries/use-goods"
+import { useSkuDetailsBySpu, useSkusBySpu, useSpu } from "@/lib/queries/use-goods"
 import {
   usePrecheckSpuListing,
   usePublishSpuListing,
@@ -18,7 +19,9 @@ import {
 } from "@/lib/queries/use-spu-publish"
 import { usePublishMetadata, useRetryProductPublish } from "@/lib/queries/use-sync"
 import {
+  type PublishOptionDto,
   type PublishValidationIssue,
+  type PublishVariantDto,
   type SaveSpuListingRequest,
   type SpuChannelListingResponse,
   SpuPublishStatusLabels,
@@ -31,6 +34,7 @@ import {
   AlertCircleIcon,
   AlertTriangleIcon,
   ArrowLeftIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -38,15 +42,21 @@ import {
   ImageOffIcon,
   ImagePlusIcon,
   Loader2Icon,
+  PlusIcon,
   RefreshCwIcon,
   SaveIcon,
   SendIcon,
   StarIcon,
   Trash2Icon,
+  XIcon,
 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import {
+  type AddableSpuSku,
+  addOptionDimension,
+  addOptionValue,
+  addVariantToDraft,
   applyBatchFillPrices,
   applyDefaultChannelConfig,
   buildChannelSnapshot,
@@ -55,7 +65,12 @@ import {
   getRegionCurrencies,
   getVariantPrice,
   mergeIssues,
+  removeOptionDimension,
+  removeOptionValue,
+  removeVariantFromDraft,
+  renameOptionDimension,
   resolveIssueAnchorId,
+  setVariantOptionValue,
   setVariantPrice,
 } from "./publish-utils"
 import { SpuPublishLogsPanel } from "./spu-publish-logs-panel"
@@ -107,6 +122,8 @@ export function SpuPublishWorkbench({
     isFetching: metaFetching,
     refetch: refetchMeta,
   } = usePublishMetadata(shopCode, salesPlatform, true)
+  const { data: spu } = useSpu(spuCode)
+  const { data: skuDetails } = useSkuDetailsBySpu(spuCode)
   const { data: spuSkus } = useSkusBySpu(spuCode)
   const sellableQuery = useQuery({
     queryKey: ["inventory", "sellable-for-publish", shopCode],
@@ -128,6 +145,8 @@ export function SpuPublishWorkbench({
   const [serverIssues, setServerIssues] = useState<PublishValidationIssue[]>([])
   const [rightTab, setRightTab] = useState<RightTab>("preview")
   const [newImageUrl, setNewImageUrl] = useState("")
+  const [newOptionTitle, setNewOptionTitle] = useState("")
+  const [addSkuOpen, setAddSkuOpen] = useState(false)
   const [assetPickerOpen, setAssetPickerOpen] = useState(false)
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({})
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -137,6 +156,7 @@ export function SpuPublishWorkbench({
   const hydratedKeyRef = useRef<string>("")
   const prevStatusRef = useRef<string | null>(null)
   const defaultAppliedRef = useRef<string>("")
+  const removedVariantsRef = useRef<Map<string, PublishVariantDto>>(new Map())
 
   // 当后端返回的 listing 切换到新 SPU/店铺时初始化表单
   useEffect(() => {
@@ -145,6 +165,7 @@ export function SpuPublishWorkbench({
     if (hydratedKeyRef.current !== key) {
       hydratedKeyRef.current = key
       defaultAppliedRef.current = ""
+      removedVariantsRef.current.clear()
       setDraft(toDraft(listing))
       setServerIssues([])
     }
@@ -181,16 +202,86 @@ export function SpuPublishWorkbench({
     }
   }, [listing, queryClient])
 
+  const allSpuSkus = useMemo<AddableSpuSku[]>(() => {
+    if (skuDetails && skuDetails.length > 0) {
+      return skuDetails.map((s) => ({
+        skuCode: s.skuCode,
+        name: s.name,
+        price: s.price,
+        status: s.status,
+        attributes: s.attributes.map((a) => ({ code: a.code, name: a.name, value: a.value })),
+      }))
+    }
+    return (spuSkus ?? []).map((s) => ({
+      skuCode: s.skuCode,
+      name: s.name ?? s.skuCode,
+      price: s.price,
+      status: s.status,
+      attributes: [],
+    }))
+  }, [skuDetails, spuSkus])
+
   const basePriceBySku = useMemo(() => {
     const map: Record<string, number> = {}
-    for (const sku of spuSkus ?? []) {
+    for (const sku of allSpuSkus) {
       const num = Number(sku.price)
       if (!Number.isNaN(num)) {
         map[sku.skuCode] = num
       }
     }
     return map
-  }, [spuSkus])
+  }, [allSpuSkus])
+
+  const importableSpuAttributes = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; title: string; enumOptions: string[]; valueBySku: Record<string, string> }
+    >()
+    const ensure = (title: string) => {
+      const norm = title.trim()
+      const lower = norm.toLowerCase()
+      let entry = map.get(lower)
+      if (!entry) {
+        entry = { key: lower, title: norm, enumOptions: [], valueBySku: {} }
+        map.set(lower, entry)
+      }
+      return entry
+    }
+    for (const attr of spu?.resolvedAttributes ?? []) {
+      const title = attr.name.trim() || attr.code.trim()
+      if (!title) continue
+      const entry = ensure(title)
+      for (const opt of attr.options ?? []) {
+        const trimmed = opt.trim()
+        if (trimmed && !entry.enumOptions.includes(trimmed)) {
+          entry.enumOptions.push(trimmed)
+        }
+      }
+    }
+    for (const sku of allSpuSkus) {
+      for (const attr of sku.attributes ?? []) {
+        const title = attr.name.trim() || attr.code.trim()
+        const val = attr.value.trim()
+        if (!title || !val) continue
+        const entry = ensure(title)
+        entry.valueBySku[sku.skuCode] = val
+        if (!entry.enumOptions.includes(val)) {
+          entry.enumOptions.push(val)
+        }
+      }
+    }
+    return Array.from(map.values())
+  }, [spu, allSpuSkus])
+
+  const draftVariantSkuSet = useMemo(
+    () => new Set((draft?.variants ?? []).map((v) => v.skuCode)),
+    [draft?.variants],
+  )
+
+  const availableSkusToAdd = useMemo(
+    () => allSpuSkus.filter((s) => !draftVariantSkuSet.has(s.skuCode)),
+    [allSpuSkus, draftVariantSkuSet],
+  )
 
   const sellableStockBySku = useMemo(() => {
     const map: Record<string, number> = {}
@@ -295,6 +386,7 @@ export function SpuPublishWorkbench({
       // 先保存当前未落库的表单编辑（如售价、渠道配置、标题），避免同步后丢失
       await saveMutation.mutateAsync({ id: listing.id, body: draft })
       const synced = await syncSkusMutation.mutateAsync(listing.id)
+      removedVariantsRef.current.clear()
       setDraft(toDraft(synced))
       const precheck = await precheckMutation.mutateAsync({
         id: listing.id,
@@ -305,6 +397,75 @@ export function SpuPublishWorkbench({
     } catch (e) {
       toast.error(e instanceof ApiError || e instanceof Error ? e.message : String(e))
     }
+  }
+
+  function handleAddCustomOption() {
+    if (!draft) return
+    const title = newOptionTitle.trim()
+    if (!title) return
+    if (draft.options.some((o) => o.title.trim().toLowerCase() === title.toLowerCase())) {
+      toast.error(`属性「${title}」已存在`)
+      return
+    }
+    setDraft(addOptionDimension(draft, title))
+    setNewOptionTitle("")
+  }
+
+  function handleImportSpuAttribute(attr: {
+    title: string
+    enumOptions: string[]
+    valueBySku: Record<string, string>
+  }) {
+    if (!draft) return
+    setDraft(addOptionDimension(draft, attr.title, attr.enumOptions, attr.valueBySku))
+  }
+
+  function handleRenameOption(oldTitle: string, nextTitle: string): boolean {
+    if (!draft) return false
+    const trimmed = nextTitle.trim()
+    if (!trimmed || trimmed === oldTitle) return false
+    const conflict = draft.options.some(
+      (o) =>
+        o.title.trim().toLowerCase() === trimmed.toLowerCase() &&
+        o.title.trim().toLowerCase() !== oldTitle.trim().toLowerCase(),
+    )
+    if (conflict) {
+      toast.error(`属性「${trimmed}」已存在`)
+      return false
+    }
+    setDraft(renameOptionDimension(draft, oldTitle, trimmed))
+    return true
+  }
+
+  function handleRemoveVariant(variant: PublishVariantDto) {
+    if (!draft) return
+    removedVariantsRef.current.set(variant.skuCode, {
+      ...variant,
+      options: { ...variant.options },
+      prices: variant.prices.map((p) => ({ ...p })),
+    })
+    setDraft(removeVariantFromDraft(draft, variant.skuCode))
+  }
+
+  function handleAddSkuBack(sku: AddableSpuSku) {
+    if (!draft) return
+    const cached = removedVariantsRef.current.get(sku.skuCode)
+    const defaultCurrency = currencies[0] ?? "USD"
+    setDraft(addVariantToDraft(draft, sku, cached, defaultCurrency))
+    removedVariantsRef.current.delete(sku.skuCode)
+  }
+
+  function handleAddAllSkusBack() {
+    if (!draft || availableSkusToAdd.length === 0) return
+    const defaultCurrency = currencies[0] ?? "USD"
+    let nextDraft = draft
+    for (const sku of availableSkusToAdd) {
+      const cached = removedVariantsRef.current.get(sku.skuCode)
+      nextDraft = addVariantToDraft(nextDraft, sku, cached, defaultCurrency)
+      removedVariantsRef.current.delete(sku.skuCode)
+    }
+    setDraft(nextDraft)
+    setAddSkuOpen(false)
   }
 
   async function handlePublish() {
@@ -736,8 +897,125 @@ export function SpuPublishWorkbench({
             </div>
           </section>
 
-          {/* 3. 规格与价格 */}
-          <section id="field-variants-section" className="bg-card space-y-3 rounded-xl border p-5">
+          {/* 3. 平台属性维度 & 规格与价格 */}
+          <section id="field-variants-section" className="bg-card space-y-4 rounded-xl border p-5">
+            <div
+              id="field-options-section"
+              className={cn(
+                "bg-muted/25 space-y-3 rounded-lg border p-3.5",
+                highlightedAnchor === "field-options-section" && "ring-2 ring-red-400",
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold">平台属性维度</h3>
+                  <p className="text-muted-foreground text-[11px]">
+                    用于 Medusa 前台选项展示，可自由增删改名属性与属性值，不影响 Waves 内部属性
+                  </p>
+                </div>
+                <span className="text-muted-foreground font-mono text-[11px]">
+                  {draft.options.length} 个维度
+                </span>
+              </div>
+
+              {importableSpuAttributes.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-muted-foreground text-[11px]">从 SPU 属性导入：</span>
+                  {importableSpuAttributes.map((attr) => {
+                    const imported = draft.options.some(
+                      (o) => o.title.trim().toLowerCase() === attr.key,
+                    )
+                    return (
+                      <button
+                        key={attr.key}
+                        type="button"
+                        disabled={imported}
+                        onClick={() => handleImportSpuAttribute(attr)}
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                          imported
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : "bg-background hover:border-primary hover:text-primary",
+                        )}
+                      >
+                        {imported ? (
+                          <CheckIcon className="size-3" />
+                        ) : (
+                          <PlusIcon className="size-3" />
+                        )}
+                        {attr.title}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              {draft.options.length === 0 ? (
+                <div className="text-muted-foreground rounded-md border border-dashed px-3 py-2 text-[11px]">
+                  {selectedCount > 1
+                    ? "当前勾选了多个 SKU，请至少添加一个属性名以区分规格"
+                    : "未配置属性维度，单变体刊登将自动使用默认选项 Default"}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {draft.options.map((opt) => {
+                    const matchedAttr = importableSpuAttributes.find(
+                      (a) => a.key === opt.title.trim().toLowerCase(),
+                    )
+                    const suggestions = (matchedAttr?.enumOptions ?? []).filter(
+                      (v) => !opt.values.includes(v),
+                    )
+                    return (
+                      <OptionDimensionCard
+                        key={opt.title}
+                        option={opt}
+                        suggestions={suggestions}
+                        onRename={(newTitle) => handleRenameOption(opt.title, newTitle)}
+                        onAddValue={(raw) =>
+                          setDraft((prev) => (prev ? addOptionValue(prev, opt.title, raw) : prev))
+                        }
+                        onRemoveValue={(val) =>
+                          setDraft((prev) =>
+                            prev ? removeOptionValue(prev, opt.title, val) : prev,
+                          )
+                        }
+                        onRemove={() =>
+                          setDraft((prev) => (prev ? removeOptionDimension(prev, opt.title) : prev))
+                        }
+                      />
+                    )
+                  })}
+                </div>
+              )}
+
+              <div className="flex gap-2">
+                <Input
+                  aria-label="新属性名"
+                  value={newOptionTitle}
+                  onChange={(e) => setNewOptionTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault()
+                      handleAddCustomOption()
+                    }
+                  }}
+                  placeholder="输入自定义属性名（如 Color、Size、Pack）"
+                  className="bg-background h-8 text-xs"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 shrink-0 gap-1 rounded-md px-3 text-xs"
+                  disabled={!newOptionTitle.trim()}
+                  onClick={handleAddCustomOption}
+                >
+                  <PlusIcon className="size-3.5" />
+                  添加属性
+                </Button>
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-bold">规格与价格</h2>
@@ -751,20 +1029,72 @@ export function SpuPublishWorkbench({
                 )}
               </div>
               <div className="flex flex-wrap gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
+                <Popover open={addSkuOpen} onOpenChange={setAddSkuOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 gap-1 rounded-md px-2.5 text-xs"
+                      disabled={busy || availableSkusToAdd.length === 0}
+                      title={
+                        availableSkusToAdd.length === 0
+                          ? "已包含全部 SKU"
+                          : "将已移除或新增的 SKU 重新加入列表"
+                      }
+                    >
+                      <PlusIcon className="size-3" />
+                      {availableSkusToAdd.length > 0
+                        ? `添加 SKU (${availableSkusToAdd.length})`
+                        : "添加 SKU"}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-72 p-2">
+                    <div className="mb-2 flex items-center justify-between px-1">
+                      <span className="text-xs font-semibold">可添加 SKU</span>
+                      {availableSkusToAdd.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={handleAddAllSkusBack}
+                          className="text-primary text-[11px] font-medium hover:underline"
+                        >
+                          全部添加
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-56 space-y-1 overflow-y-auto">
+                      {availableSkusToAdd.map((sku) => (
+                        <button
+                          key={sku.skuCode}
+                          type="button"
+                          onClick={() => handleAddSkuBack(sku)}
+                          className="hover:bg-accent flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate font-mono font-medium">{sku.skuCode}</div>
+                            <div className="text-muted-foreground truncate text-[11px]">
+                              {sku.name}
+                            </div>
+                          </div>
+                          <span className="text-muted-foreground shrink-0 font-mono text-[11px]">
+                            {sku.price}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+                <ConfirmActionButton
+                  label="同步 SKU 规格"
                   variant="outline"
-                  className="h-7 gap-1 rounded-md px-2.5 text-xs"
+                  className="h-7 rounded-md px-2.5 text-xs"
+                  pending={syncSkusMutation.isPending}
                   disabled={busy}
-                  title="从商品主数据重新拉取 SKU 列表与属性规格，保留已填写的售价与渠道配置"
-                  onClick={handleSyncSkus}
-                >
-                  <RefreshCwIcon
-                    className={cn("size-3", syncSkusMutation.isPending && "animate-spin")}
-                  />
-                  同步 SKU 规格
-                </Button>
+                  confirmTitle="确认从主数据同步 SKU 与规格？"
+                  confirmDescription="同步将重新拉取当前 SPU 下的全部 SKU，并清空你在本页自定义的属性名与属性值配置；已填写的平台 SKU、售价与渠道配置会保留。"
+                  confirmLabel="确认同步"
+                  onConfirm={handleSyncSkus}
+                />
                 <Button
                   type="button"
                   size="sm"
@@ -808,33 +1138,41 @@ export function SpuPublishWorkbench({
                 <thead className="bg-muted/50 border-b">
                   <tr>
                     <th className="w-9 px-2 py-2 text-center">选</th>
-                    <th className="px-2 py-2 text-left font-semibold">平台 SKU</th>
-                    <th className="px-2 py-2 text-left font-semibold">规格</th>
+                    <th className="min-w-36 px-2 py-2 text-left font-semibold">平台 SKU</th>
+                    {draft.options.length > 0 ? (
+                      draft.options.map((opt) => (
+                        <th key={opt.title} className="min-w-28 px-2 py-2 text-left font-semibold">
+                          {opt.title}
+                        </th>
+                      ))
+                    ) : (
+                      <th className="px-2 py-2 text-left font-semibold">SKU 名称</th>
+                    )}
                     {currencies.map((cur) => (
                       <th key={cur} className="w-24 px-2 py-2 text-left font-mono font-semibold">
                         {cur}
                       </th>
                     ))}
                     <th className="w-16 px-2 py-2 text-right font-semibold">库存</th>
+                    <th className="w-12 px-2 py-2 text-center font-semibold">操作</th>
                   </tr>
                 </thead>
                 <tbody>
                   {draft.variants.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={4 + currencies.length}
+                        colSpan={4 + Math.max(1, draft.options.length) + currencies.length}
                         className="text-muted-foreground px-4 py-6 text-center"
                       >
-                        当前 SPU 暂无 SKU
+                        {availableSkusToAdd.length > 0
+                          ? "当前列表为空，可点击上方「添加 SKU」重新加入"
+                          : "当前 SPU 暂无 SKU"}
                       </td>
                     </tr>
                   ) : (
                     draft.variants.map((v, idx) => {
                       const rowAnchor = `variant-row-${v.skuCode}`
                       const stock = sellableStockBySku[v.skuCode]
-                      const optionText = Object.entries(v.options)
-                        .map(([k, val]) => `${k}: ${val}`)
-                        .join(" / ")
                       return (
                         <tr
                           key={v.skuCode}
@@ -850,8 +1188,14 @@ export function SpuPublishWorkbench({
                               checked={v.selected}
                               aria-label={`选择变体 ${v.skuCode}`}
                               onCheckedChange={(checked) => {
+                                const isChecked = checked === true
                                 const next = [...draft.variants]
-                                next[idx] = { ...v, selected: checked === true }
+                                next[idx] = {
+                                  ...v,
+                                  selected: isChecked,
+                                  platformSku:
+                                    isChecked && !v.platformSku.trim() ? v.skuCode : v.platformSku,
+                                }
                                 setDraft({ ...draft, variants: next })
                               }}
                             />
@@ -867,13 +1211,48 @@ export function SpuPublishWorkbench({
                               }}
                               className="h-7 font-mono text-xs"
                             />
+                            <div className="mt-0.5 flex items-center justify-between gap-1 text-[10px]">
+                              <span className="text-muted-foreground truncate font-mono">
+                                SKU: {v.skuCode}
+                              </span>
+                              {!v.platformSku.trim() && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next = [...draft.variants]
+                                    next[idx] = { ...v, platformSku: v.skuCode }
+                                    setDraft({ ...draft, variants: next })
+                                  }}
+                                  className="text-primary shrink-0 font-medium hover:underline"
+                                >
+                                  恢复
+                                </button>
+                              )}
+                            </div>
                           </td>
-                          <td className="px-2 py-2">
-                            <div className="font-medium">{v.variantTitle || v.skuCode}</div>
-                            {optionText && (
-                              <div className="text-muted-foreground text-[11px]">{optionText}</div>
-                            )}
-                          </td>
+                          {draft.options.length > 0 ? (
+                            draft.options.map((opt) => (
+                              <td key={opt.title} className="px-2 py-2">
+                                <VariantOptionValueCell
+                                  skuCode={v.skuCode}
+                                  optionTitle={opt.title}
+                                  optionValues={opt.values}
+                                  currentValue={v.options[opt.title] ?? ""}
+                                  onChange={(val) =>
+                                    setDraft((prev) =>
+                                      prev
+                                        ? setVariantOptionValue(prev, v.skuCode, opt.title, val)
+                                        : prev,
+                                    )
+                                  }
+                                />
+                              </td>
+                            ))
+                          ) : (
+                            <td className="px-2 py-2">
+                              <div className="font-medium">{v.variantTitle || v.skuCode}</div>
+                            </td>
+                          )}
                           {currencies.map((cur) => (
                             <td key={cur} className="px-2 py-2">
                               <Input
@@ -899,6 +1278,17 @@ export function SpuPublishWorkbench({
                             )}
                           >
                             {stock == null ? "—" : stock}
+                          </td>
+                          <td className="px-2 py-2 text-center">
+                            <button
+                              type="button"
+                              aria-label={`移除变体 ${v.skuCode}`}
+                              title="从当前刊登列表移除（可通过「添加 SKU」加回）"
+                              onClick={() => handleRemoveVariant(v)}
+                              className="text-muted-foreground rounded p-1 hover:bg-red-50 hover:text-red-600"
+                            >
+                              <Trash2Icon className="size-3.5" />
+                            </button>
                           </td>
                         </tr>
                       )
@@ -1314,5 +1704,214 @@ export function SpuPublishWorkbench({
         }}
       />
     </div>
+  )
+}
+
+function OptionDimensionCard({
+  option,
+  suggestions,
+  onRename,
+  onAddValue,
+  onRemoveValue,
+  onRemove,
+}: {
+  option: PublishOptionDto
+  suggestions: string[]
+  onRename: (newTitle: string) => boolean
+  onAddValue: (raw: string) => void
+  onRemoveValue: (value: string) => void
+  onRemove: () => void
+}) {
+  const [titleInput, setTitleInput] = useState(option.title)
+  const [valueInput, setValueInput] = useState("")
+
+  useEffect(() => {
+    setTitleInput(option.title)
+  }, [option.title])
+
+  function commitRename() {
+    const trimmed = titleInput.trim()
+    if (!trimmed) {
+      setTitleInput(option.title)
+      return
+    }
+    if (trimmed === option.title) return
+    const ok = onRename(trimmed)
+    if (!ok) {
+      setTitleInput(option.title)
+    }
+  }
+
+  function submitValues() {
+    if (!valueInput.trim()) return
+    onAddValue(valueInput)
+    setValueInput("")
+  }
+
+  return (
+    <div className="bg-background space-y-2 rounded-lg border p-3">
+      <div className="flex items-center gap-2">
+        <Input
+          aria-label={`属性名 ${option.title}`}
+          value={titleInput}
+          onChange={(e) => setTitleInput(e.target.value)}
+          onBlur={commitRename}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault()
+              commitRename()
+            }
+          }}
+          className="h-7 max-w-44 text-xs font-semibold"
+        />
+        <span className="text-muted-foreground text-[11px]">{option.values.length} 个值</span>
+        <button
+          type="button"
+          aria-label={`删除属性 ${option.title}`}
+          onClick={onRemove}
+          className="text-muted-foreground ml-auto rounded p-1 hover:bg-red-50 hover:text-red-600"
+          title="删除属性维度"
+        >
+          <Trash2Icon className="size-3.5" />
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {option.values.map((val) => (
+          <span
+            key={val}
+            className="bg-muted inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+          >
+            {val}
+            <button
+              type="button"
+              aria-label={`移除属性值 ${option.title} ${val}`}
+              onClick={() => onRemoveValue(val)}
+              className="text-muted-foreground hover:text-foreground rounded-full"
+            >
+              <XIcon className="size-3" />
+            </button>
+          </span>
+        ))}
+        <div className="flex items-center gap-1">
+          <Input
+            aria-label={`为 ${option.title} 添加属性值`}
+            value={valueInput}
+            onChange={(e) => setValueInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault()
+                submitValues()
+              }
+            }}
+            placeholder="添加值，逗号分隔"
+            className="h-6 w-32 px-2 text-[11px]"
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-6 px-2 text-[11px]"
+            disabled={!valueInput.trim()}
+            onClick={submitValues}
+          >
+            添加
+          </Button>
+        </div>
+      </div>
+
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 pt-0.5">
+          <span className="text-muted-foreground text-[10px]">可选建议：</span>
+          {suggestions.map((val) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => onAddValue(val)}
+              className="text-muted-foreground hover:border-primary hover:text-primary rounded-full border border-dashed px-2 py-0.5 text-[10px]"
+            >
+              + {val}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const CUSTOM_OPTION_SENTINEL = "__CUSTOM__"
+
+function VariantOptionValueCell({
+  skuCode,
+  optionTitle,
+  optionValues,
+  currentValue,
+  onChange,
+}: {
+  skuCode: string
+  optionTitle: string
+  optionValues: string[]
+  currentValue: string
+  onChange: (value: string) => void
+}) {
+  const [customMode, setCustomMode] = useState(false)
+  const [customInput, setCustomInput] = useState(currentValue)
+
+  useEffect(() => {
+    if (!customMode) {
+      setCustomInput(currentValue)
+    }
+  }, [currentValue, customMode])
+
+  if (optionValues.length > 0 && !customMode) {
+    return (
+      <select
+        aria-label={`${skuCode} ${optionTitle}`}
+        value={currentValue}
+        onChange={(e) => {
+          const val = e.target.value
+          if (val === CUSTOM_OPTION_SENTINEL) {
+            setCustomInput("")
+            setCustomMode(true)
+          } else {
+            onChange(val)
+          }
+        }}
+        className="bg-background h-7 w-full rounded-md border px-1.5 text-xs"
+      >
+        <option value="">请选择</option>
+        {optionValues.map((val) => (
+          <option key={val} value={val}>
+            {val}
+          </option>
+        ))}
+        <option value={CUSTOM_OPTION_SENTINEL}>+ 自定义值…</option>
+      </select>
+    )
+  }
+
+  return (
+    <Input
+      aria-label={`${skuCode} ${optionTitle}`}
+      value={customInput}
+      autoFocus={customMode}
+      placeholder="输入属性值"
+      onChange={(e) => setCustomInput(e.target.value)}
+      onBlur={() => {
+        onChange(customInput.trim())
+        if (optionValues.length > 0) setCustomMode(false)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault()
+          onChange(customInput.trim())
+          if (optionValues.length > 0) setCustomMode(false)
+        } else if (e.key === "Escape" && optionValues.length > 0) {
+          setCustomInput(currentValue)
+          setCustomMode(false)
+        }
+      }}
+      className="h-7 text-xs"
+    />
   )
 }

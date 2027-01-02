@@ -35,6 +35,16 @@ export function SpuPublishPreview({
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({})
 
   const selectedVariants = useMemo(() => variants.filter((v) => v.selected), [variants])
+  const validOptions = useMemo(
+    () =>
+      options
+        .map((o) => ({
+          title: o.title.trim(),
+          values: o.values.map((v) => v.trim()).filter((v) => v.length > 0),
+        }))
+        .filter((o) => o.title.length > 0 && o.values.length > 0),
+    [options],
+  )
 
   useEffect(() => {
     if (!currencies.includes(currency) && currencies.length > 0) {
@@ -51,35 +61,47 @@ export function SpuPublishPreview({
 
   useEffect(() => {
     const firstVariant = selectedVariants[0]
-    if (!firstVariant) return
     setSelectedOptions((prev) => {
-      const next = { ...prev }
-      let changed = false
-      for (const opt of options) {
-        if (!next[opt.title] || !opt.values.includes(next[opt.title])) {
-          const val = firstVariant.options[opt.title] ?? opt.values[0]
+      const next: Record<string, string> = {}
+      let changed = Object.keys(prev).length !== validOptions.length
+      for (const opt of validOptions) {
+        const current = prev[opt.title]
+        if (current && opt.values.includes(current)) {
+          next[opt.title] = current
+        } else {
+          const val = firstVariant?.options[opt.title] ?? opt.values[0]
           if (val) {
             next[opt.title] = val
+          }
+          if (next[opt.title] !== current) {
             changed = true
+          }
+        }
+      }
+      if (!changed) {
+        for (const k of Object.keys(next)) {
+          if (next[k] !== prev[k]) {
+            changed = true
+            break
           }
         }
       }
       return changed ? next : prev
     })
-  }, [options, selectedVariants])
+  }, [validOptions, selectedVariants])
 
   const activeVariant = useMemo(() => {
     if (selectedVariants.length === 0) return null
-    if (options.length === 0) return selectedVariants[0]
+    if (validOptions.length === 0) return selectedVariants[0]
     return (
       selectedVariants.find((v) =>
-        options.every(
+        validOptions.every(
           (opt) =>
             !selectedOptions[opt.title] || v.options[opt.title] === selectedOptions[opt.title],
         ),
       ) ?? selectedVariants[0]
     )
-  }, [options, selectedOptions, selectedVariants])
+  }, [validOptions, selectedOptions, selectedVariants])
 
   const displayPrice = activeVariant ? getVariantPrice(activeVariant, currency) : ""
   const stockQty = activeVariant ? sellableStockBySku[activeVariant.skuCode] : undefined
@@ -204,7 +226,7 @@ export function SpuPublishPreview({
               {displayPrice ? `${currency} ${displayPrice}` : `${currency} —`}
             </div>
 
-            {options.map((opt) => (
+            {validOptions.map((opt) => (
               <div key={opt.title} className="space-y-1">
                 <div className="text-muted-foreground text-xs">{opt.title}</div>
                 <div className="flex flex-wrap gap-1.5">

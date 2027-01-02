@@ -140,18 +140,55 @@ class SpuPublishService(
             )
         }
         val existingVariantsBySku = readVariants(listing.variantsJson).associateBy { it.skuCode }
+        val normalizedOptions = LinkedHashMap<String, Pair<String, LinkedHashSet<String>>>()
+        for (opt in request.options) {
+            val title = opt.title.trim()
+            if (title.isEmpty()) continue
+            val lower = title.lowercase()
+            if (lower in normalizedOptions) continue
+            val values = LinkedHashSet<String>()
+            for (v in opt.values) {
+                val trimmedVal = v.trim()
+                if (trimmedVal.isNotEmpty()) values.add(trimmedVal)
+            }
+            normalizedOptions[lower] = title to values
+        }
+        val canonicalOptions = normalizedOptions.values.toList()
+
         val mergedVariants = request.variants.map { incoming ->
+            val normSkuCode = incoming.skuCode.trim()
             val keptVariantId = incoming.externalVariantId?.trim()?.takeIf { it.isNotEmpty() }
-                ?: existingVariantsBySku[incoming.skuCode]?.externalVariantId
+                ?: existingVariantsBySku[normSkuCode]?.externalVariantId
+            val alignedOptions = LinkedHashMap<String, String>()
+            for ((canonicalTitle, optValues) in canonicalOptions) {
+                val rawValue = incoming.options[canonicalTitle]
+                    ?: incoming.options.entries
+                        .firstOrNull { it.key.trim().equals(canonicalTitle, ignoreCase = true) }
+                        ?.value
+                val trimmedValue = rawValue?.trim().orEmpty()
+                if (trimmedValue.isNotEmpty()) {
+                    alignedOptions[canonicalTitle] = trimmedValue
+                    optValues.add(trimmedValue)
+                }
+            }
+            val derivedTitle = if (alignedOptions.isNotEmpty() && alignedOptions != mapOf("Default" to "Default")) {
+                alignedOptions.values.joinToString(" / ")
+            } else {
+                normSkuCode
+            }
             incoming.copy(
-                skuCode = incoming.skuCode.trim(),
+                skuCode = normSkuCode,
                 platformSku = incoming.platformSku.trim(),
-                variantTitle = incoming.variantTitle.trim(),
+                variantTitle = incoming.variantTitle.trim().ifEmpty { derivedTitle },
+                options = alignedOptions,
                 externalVariantId = keptVariantId,
                 prices = incoming.prices.map { p ->
                     p.copy(currencyCode = p.currencyCode.trim().lowercase())
                 },
             )
+        }
+        val finalOptions = canonicalOptions.map { (title, values) ->
+            PublishOptionDto(title = title, values = values.toList())
         }
         val cleanedImages = request.imageUrls.map { it.trim() }.filter { it.isNotEmpty() }
         val resolvedThumb = request.thumbnailUrl?.trim()?.takeIf { it.isNotEmpty() } ?: cleanedImages.firstOrNull()
@@ -163,7 +200,7 @@ class SpuPublishService(
         listing.targetStatus = request.targetStatus.trim().lowercase().ifBlank { "published" }
         listing.thumbnailUrl = resolvedThumb
         listing.imagesJson = objectMapper.writeValueAsString(cleanedImages)
-        listing.optionsJson = objectMapper.writeValueAsString(request.options)
+        listing.optionsJson = objectMapper.writeValueAsString(finalOptions)
         listing.channelConfigJson = objectMapper.writeValueAsString(request.channelConfig)
         listing.variantsJson = objectMapper.writeValueAsString(mergedVariants)
         return toResponse(listingRepository.save(listing))
@@ -339,7 +376,35 @@ class SpuPublishService(
         val skusByCode = skuRepository.findBySkuCodeIn(selectedVariants.map { it.skuCode }).associateBy { it.skuCode }
         val ownPlatformSkus = mutableSetOf<String>()
         val optionCombos = mutableMapOf<String, String>()
-        val requiredOptTitles = options.map { it.title.trim() }.filter { it.isNotEmpty() }
+        val rawOptTitles = options.map { it.title.trim() }.filter { it.isNotEmpty() }
+        val seenOptTitles = mutableSetOf<String>()
+        for (title in rawOptTitles) {
+            if (!seenOptTitles.add(title.lowercase())) {
+                issues.add(
+                    PublishValidationIssue(
+                        code = "OPTION_TITLE_DUPLICATE",
+                        severity = PublishIssueSeverity.ERROR,
+                        scope = PublishIssueScope.VARIANT,
+                        fieldPath = "options",
+                        title = "属性名重复: $title",
+                        message = "同一商品内属性名不可重复",
+                    ),
+                )
+            }
+        }
+        val requiredOptTitles = rawOptTitles.distinctBy { it.lowercase() }
+        if (selectedVariants.size > 1 && requiredOptTitles.isEmpty()) {
+            issues.add(
+                PublishValidationIssue(
+                    code = "OPTIONS_REQUIRED_FOR_MULTI_VARIANT",
+                    severity = PublishIssueSeverity.ERROR,
+                    scope = PublishIssueScope.VARIANT,
+                    fieldPath = "options",
+                    title = "多变体商品需配置属性维度",
+                    message = "勾选多个 SKU 时请至少添加一个属性名以区分规格",
+                ),
+            )
+        }
 
         selectedVariants.forEachIndexed { idx, variant ->
             val pSku = variant.platformSku.trim()
@@ -399,7 +464,13 @@ class SpuPublishService(
             }
 
             if (requiredOptTitles.isNotEmpty()) {
-                val missingOpt = requiredOptTitles.firstOrNull { variant.options[it].isNullOrBlank() }
+                val resolvedOptValues = requiredOptTitles.associateWith { title ->
+                    (variant.options[title]
+                        ?: variant.options.entries.firstOrNull { it.key.trim().equals(title, ignoreCase = true) }?.value)
+                        ?.trim()
+                        .orEmpty()
+                }
+                val missingOpt = requiredOptTitles.firstOrNull { resolvedOptValues[it].isNullOrBlank() }
                 if (missingOpt != null) {
                     issues.add(
                         PublishValidationIssue(
@@ -413,7 +484,7 @@ class SpuPublishService(
                         ),
                     )
                 } else {
-                    val comboKey = requiredOptTitles.joinToString("|") { "${it.lowercase()}=${variant.options[it]!!.trim().lowercase()}" }
+                    val comboKey = requiredOptTitles.joinToString("|") { "${it.lowercase()}=${resolvedOptValues[it]!!.lowercase()}" }
                     val prevSku = optionCombos.putIfAbsent(comboKey, variant.skuCode)
                     if (prevSku != null) {
                         issues.add(

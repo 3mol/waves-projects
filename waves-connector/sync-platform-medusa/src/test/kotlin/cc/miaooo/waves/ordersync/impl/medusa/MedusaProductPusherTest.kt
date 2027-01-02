@@ -417,6 +417,79 @@ class MedusaProductPusherTest {
     }
 
     @Test
+    fun `pushProduct prunes obsolete options after updating variants and tolerates 400 on delete`() {
+        val client = Mockito.mock(MedusaAdminClient::class.java)
+        val remoteJson = """
+            {
+              "id": "prod_opts",
+              "handle": "waves-medusa-spu-tee-1",
+              "status": "published",
+              "options": [
+                {"id": "opt_cn_color", "title": "颜色", "values": [{"value": "黑"}]},
+                {"id": "opt_cn_material", "title": "材质", "values": [{"value": "棉"}]}
+              ],
+              "variants": [
+                {"id": "var_1", "sku": "TEE-BLK-M", "title": "黑 / 棉"}
+              ]
+            }
+        """.trimIndent()
+        Mockito.`when`(client.findProductsByHandleRaw("waves-medusa-spu-tee-1")).thenReturn(listOf(remoteJson))
+        Mockito.`when`(client.updateProduct(eqStr("prod_opts"), anyMapArg())).thenReturn("""{"product":{"id":"prod_opts"}}""")
+        Mockito.`when`(client.createProductOption(eqStr("prod_opts"), anyMapArg())).thenReturn("{}")
+        Mockito.`when`(client.batchProductVariants(eqStr("prod_opts"), anyMapArg())).thenReturn("{}")
+        Mockito.`when`(client.deleteProductOption(eqStr("prod_opts"), eqStr("opt_cn_color"))).thenReturn("{}")
+        Mockito.`when`(client.deleteProductOption(eqStr("prod_opts"), eqStr("opt_cn_material"))).thenReturn("{}")
+        Mockito.`when`(client.getProductRaw(eqStr("prod_opts"), eqStr(RestClientMedusaAdminClient.PUBLISH_PRODUCT_FIELDS)))
+            .thenReturn("""{"id":"prod_opts","status":"published","variants":[{"id":"var_1","sku":"TEE-BLK-M"}]}""")
+
+        val cmd = sampleCommand(
+            existingExternalProductId = null,
+            options = listOf(PublishOptionPayload("Color", listOf("Black"))),
+            variants = listOf(
+                PublishVariantPayload(
+                    skuCode = "TEE-BLK-M",
+                    platformSku = "TEE-BLK-M",
+                    variantTitle = "Obsidian",
+                    options = mapOf("Color" to "Obsidian"),
+                    prices = listOf(PublishPricePayload("usd", BigDecimal("29.50"))),
+                    existingExternalVariantId = "var_1",
+                ),
+            ),
+        )
+
+        val receipt = MedusaProductPusher(props(), client).pushProduct(cmd)
+        val inOrder = Mockito.inOrder(client)
+        @Suppress("UNCHECKED_CAST")
+        val optCaptor = ArgumentCaptor.forClass(Map::class.java) as ArgumentCaptor<Map<String, Any?>>
+        inOrder.verify(client).createProductOption(eqStr("prod_opts"), captureMap(optCaptor))
+        assertThat(optCaptor.value["title"]).isEqualTo("Color")
+        @Suppress("UNCHECKED_CAST")
+        assertThat(optCaptor.value["values"] as List<String>).containsExactly("Black", "Obsidian")
+        inOrder.verify(client).batchProductVariants(eqStr("prod_opts"), anyMapArg())
+        inOrder.verify(client).deleteProductOption("prod_opts", "opt_cn_color")
+        inOrder.verify(client).deleteProductOption("prod_opts", "opt_cn_material")
+        assertThat(receipt.stepLogs.first { it.step == "prune_options" }.status).isEqualTo("SUCCESS")
+
+        // When deleting an obsolete option returns 400 (still referenced), publish still succeeds
+        Mockito.reset(client)
+        Mockito.`when`(client.findProductsByHandleRaw("waves-medusa-spu-tee-1")).thenReturn(listOf(remoteJson))
+        Mockito.`when`(client.updateProduct(eqStr("prod_opts"), anyMapArg())).thenReturn("""{"product":{"id":"prod_opts"}}""")
+        Mockito.`when`(client.createProductOption(eqStr("prod_opts"), anyMapArg())).thenReturn("{}")
+        Mockito.`when`(client.batchProductVariants(eqStr("prod_opts"), anyMapArg())).thenReturn("{}")
+        Mockito.`when`(client.deleteProductOption(eqStr("prod_opts"), eqStr("opt_cn_color")))
+            .thenThrow(HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "Bad Request", org.springframework.http.HttpHeaders(), """{"message":"Option still in use"}""".toByteArray(StandardCharsets.UTF_8), StandardCharsets.UTF_8))
+        Mockito.`when`(client.deleteProductOption(eqStr("prod_opts"), eqStr("opt_cn_material"))).thenReturn("{}")
+        Mockito.`when`(client.getProductRaw(eqStr("prod_opts"), eqStr(RestClientMedusaAdminClient.PUBLISH_PRODUCT_FIELDS)))
+            .thenReturn("""{"id":"prod_opts","status":"published","variants":[{"id":"var_1","sku":"TEE-BLK-M"}]}""")
+
+        val tolerantReceipt = MedusaProductPusher(props(), client).pushProduct(cmd)
+        assertThat(tolerantReceipt.externalProductId).isEqualTo("prod_opts")
+        val pruneLog = tolerantReceipt.stepLogs.first { it.step == "prune_options" }
+        assertThat(pruneLog.status).isEqualTo("SKIPPED")
+        assertThat(pruneLog.detail).contains("颜色")
+    }
+
+    @Test
     fun `fetchPublishMetadata invalidates cache when dynamic credentials change`() {
         val client = Mockito.mock(MedusaAdminClient::class.java)
         var currentKey = "sk_first_key"

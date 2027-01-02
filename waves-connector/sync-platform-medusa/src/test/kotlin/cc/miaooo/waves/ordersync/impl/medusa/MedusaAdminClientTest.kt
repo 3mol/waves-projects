@@ -278,6 +278,11 @@ class MedusaAdminClientTest {
             .andExpect(method(HttpMethod.POST))
             .andRespond(withSuccess("""{"product":{"id":"prod_1"}}""", MediaType.APPLICATION_JSON))
 
+        server.expect(requestTo("http://localhost:9000/admin/products/prod_1/options/opt_old"))
+            .andExpect(method(HttpMethod.DELETE))
+            .andExpect(header(HttpHeaders.AUTHORIZATION, expectedBasicHeader("sk_pub")))
+            .andRespond(withSuccess("""{"id":"opt_old","deleted":true}""", MediaType.APPLICATION_JSON))
+
         server.expect(requestTo("http://localhost:9000/admin/products/prod_1/variants/batch"))
             .andExpect(method(HttpMethod.POST))
             .andRespond(withSuccess("""{"created":[],"updated":[]}""", MediaType.APPLICATION_JSON))
@@ -292,6 +297,7 @@ class MedusaAdminClientTest {
         assertThat(client.updateProduct("prod_1", mapOf("status" to "draft"))).contains("draft")
         assertThat(client.createProductOption("prod_1", mapOf("title" to "Color"))).contains("prod_1")
         assertThat(client.updateProductOption("prod_1", "opt_1", mapOf("values" to listOf("Black")))).contains("prod_1")
+        assertThat(client.deleteProductOption("prod_1", "opt_old")).contains("opt_old")
         assertThat(client.batchProductVariants("prod_1", mapOf("create" to emptyList<Any>()))).contains("created")
         server.verify()
     }

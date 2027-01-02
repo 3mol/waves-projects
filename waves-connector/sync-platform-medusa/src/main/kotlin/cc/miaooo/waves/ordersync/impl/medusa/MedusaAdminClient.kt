@@ -37,6 +37,7 @@ interface MedusaAdminClient {
     fun updateProduct(productId: String, body: Map<String, Any?>): String
     fun createProductOption(productId: String, body: Map<String, Any?>): String
     fun updateProductOption(productId: String, optionId: String, body: Map<String, Any?>): String
+    fun deleteProductOption(productId: String, optionId: String): String
     fun batchProductVariants(productId: String, body: Map<String, Any?>): String
 }
 
@@ -387,6 +388,13 @@ class RestClientMedusaAdminClient(
         .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .contentType(MediaType.APPLICATION_JSON)
         .body(body)
+        .retrieve()
+        .body(String::class.java)
+        .orEmpty()
+
+    override fun deleteProductOption(productId: String, optionId: String): String = activeRestClient().delete()
+        .uri("/admin/products/{productId}/options/{optionId}", productId, optionId)
+        .header(HttpHeaders.AUTHORIZATION, basicAuthHeader())
         .retrieve()
         .body(String::class.java)
         .orEmpty()

@@ -555,4 +555,157 @@ class SpuPublishServiceTest {
             .isInstanceOf(BusinessException::class.java)
             .matches { (it as BusinessException).code == BusinessException.SPU_LISTING_STATUS_INVALID }
     }
+
+    @Test
+    fun `saveDraft normalizes custom options and removes stale keys while deriving variantTitle`() {
+        seedSpuWithTwoSkus("SPU-CUSTOM")
+        val draft = service.prepare("SPU-CUSTOM", "MEDUSA")
+
+        val saved = service.saveDraft(
+            draft.id!!,
+            SaveSpuListingRequest(
+                title = "Custom Options Tee",
+                handle = "custom-options-tee",
+                options = listOf(
+                    PublishOptionDto("  Style ", listOf("Classic", " ", "Classic")),
+                    PublishOptionDto("style", listOf("DuplicateIgnored")),
+                    PublishOptionDto("   ", listOf("EmptyTitleIgnored")),
+                ),
+                channelConfig = PublishChannelConfigDto(
+                    salesChannelIds = listOf("sc_default"),
+                    shippingProfileId = "sp_default",
+                ),
+                variants = listOf(
+                    PublishVariantDto(
+                        skuCode = "TEE-BLK-S",
+                        platformSku = "TEE-BLK-S",
+                        variantTitle = "  ",
+                        selected = true,
+                        options = mapOf("Color" to "Black", "style" to "Slim"),
+                        prices = listOf(PublishPriceDto("USD", BigDecimal("29.50"))),
+                    ),
+                    PublishVariantDto(
+                        skuCode = "TEE-BLK-M",
+                        platformSku = "TEE-BLK-M",
+                        variantTitle = "",
+                        selected = true,
+                        options = mapOf("Style" to "Relaxed", "Size" to "M"),
+                        prices = listOf(PublishPriceDto("USD", BigDecimal("31.00"))),
+                    ),
+                ),
+            ),
+        )
+
+        assertThat(saved.options).containsExactly(
+            PublishOptionDto("Style", listOf("Classic", "Slim", "Relaxed")),
+        )
+        val v1 = saved.variants.first { it.skuCode == "TEE-BLK-S" }
+        assertThat(v1.options).containsExactlyEntriesOf(mapOf("Style" to "Slim"))
+        assertThat(v1.variantTitle).isEqualTo("Slim")
+        val v2 = saved.variants.first { it.skuCode == "TEE-BLK-M" }
+        assertThat(v2.options).containsExactlyEntriesOf(mapOf("Style" to "Relaxed"))
+        assertThat(v2.variantTitle).isEqualTo("Relaxed")
+    }
+
+    @Test
+    fun `precheck blocks duplicate option titles and multi-variant without options but allows single variant`() {
+        seedSpuWithTwoSkus("SPU-OPT-CHECK")
+        val draft = service.prepare("SPU-OPT-CHECK", "MEDUSA")
+
+        // Direct entity write to simulate duplicate option titles bypassing saveDraft normalization
+        val entity = listingRepo.findById(draft.id!!)!!
+        entity.optionsJson = """[{"title":"Color","values":["Black"]},{"title":"color","values":["White"]}]"""
+        entity.channelConfigJson = """{"salesChannelIds":["sc_default"],"shippingProfileId":"sp_default"}"""
+        listingRepo.save(entity)
+
+        val dupCheck = service.precheck(draft.id!!, readySnapshot())
+        assertThat(dupCheck.publishable).isFalse()
+        assertThat(dupCheck.issues.map { it.code }).contains("OPTION_TITLE_DUPLICATE")
+
+        // Multi-variant with empty options -> blocked
+        service.saveDraft(
+            draft.id!!,
+            SaveSpuListingRequest(
+                title = "No Opt Tee",
+                handle = "no-opt-tee",
+                options = emptyList(),
+                channelConfig = PublishChannelConfigDto(
+                    salesChannelIds = listOf("sc_default"),
+                    shippingProfileId = "sp_default",
+                ),
+                variants = draft.variants.map {
+                    it.copy(
+                        selected = true,
+                        options = emptyMap(),
+                        prices = listOf(PublishPriceDto("usd", BigDecimal("29.50"))),
+                    )
+                },
+            ),
+        )
+        val multiCheck = service.precheck(draft.id!!, readySnapshot())
+        assertThat(multiCheck.publishable).isFalse()
+        assertThat(multiCheck.issues.map { it.code }).contains("OPTIONS_REQUIRED_FOR_MULTI_VARIANT")
+
+        // Single variant with empty options -> allowed
+        service.saveDraft(
+            draft.id!!,
+            SaveSpuListingRequest(
+                title = "Single Opt Tee",
+                handle = "single-opt-tee",
+                options = emptyList(),
+                channelConfig = PublishChannelConfigDto(
+                    salesChannelIds = listOf("sc_default"),
+                    shippingProfileId = "sp_default",
+                ),
+                variants = listOf(
+                    draft.variants.first().copy(
+                        selected = true,
+                        options = emptyMap(),
+                        prices = listOf(PublishPriceDto("usd", BigDecimal("29.50"))),
+                    ),
+                ),
+            ),
+        )
+        val singleCheck = service.precheck(draft.id!!, readySnapshot())
+        assertThat(singleCheck.publishable).isTrue()
+        assertThat(singleCheck.issues.map { it.code }).doesNotContain("OPTIONS_REQUIRED_FOR_MULTI_VARIANT")
+    }
+
+    @Test
+    fun `removed variant can be re-added to draft and pass precheck`() {
+        seedSpuWithTwoSkus("SPU-READD")
+        val draft = service.prepare("SPU-READD", "MEDUSA")
+        val firstOnly = listOf(
+            draft.variants[0].copy(prices = listOf(PublishPriceDto("usd", BigDecimal("29.50")))),
+        )
+        val afterRemove = service.saveDraft(
+            draft.id!!,
+            SaveSpuListingRequest(
+                title = "Readd Tee",
+                handle = "readd-tee",
+                options = draft.options,
+                channelConfig = PublishChannelConfigDto(
+                    salesChannelIds = listOf("sc_default"),
+                    shippingProfileId = "sp_default",
+                ),
+                variants = firstOnly,
+            ),
+        )
+        assertThat(afterRemove.variants.map { it.skuCode }).containsExactly("TEE-BLK-S")
+
+        val reAdded = service.saveDraft(
+            draft.id!!,
+            SaveSpuListingRequest(
+                title = "Readd Tee",
+                handle = "readd-tee",
+                options = draft.options,
+                channelConfig = afterRemove.channelConfig,
+                variants = firstOnly + draft.variants[1].copy(
+                    prices = listOf(PublishPriceDto("usd", BigDecimal("31.00"))),
+                ),
+            ),
+        )
+        assertThat(reAdded.variants.map { it.skuCode }).containsExactly("TEE-BLK-S", "TEE-BLK-M")
+        assertThat(service.precheck(draft.id!!, readySnapshot()).publishable).isTrue()
+    }
 }
