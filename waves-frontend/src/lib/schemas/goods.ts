@@ -97,6 +97,7 @@ export const SkuSummaryResponseSchema = z
     type: z.string(),
     price: BigDecimal,
     status: z.number(),
+    images: z.string(),
   })
   .strict()
 export type SkuSummaryResponse = z.infer<typeof SkuSummaryResponseSchema>
@@ -159,6 +160,7 @@ export const SkuResponseSchema = z
     status: z.number(),
     attributes: z.array(AttributeTripleSchema),
     components: z.array(BundleComponentResponseSchema).nullable(),
+    images: z.string(),
   })
   .strict()
 export type SkuResponse = z.infer<typeof SkuResponseSchema>
@@ -182,12 +184,14 @@ export type CreateBundleSkuRequest = {
   name: string
   price: number
   components: BundleComponentRequest[]
+  images?: string
 }
 
 export type UpdateSkuRequest = {
   name: string
   price: number
   attributes: AttributeRequest[]
+  images?: string
 }
 
 // AttributeDef

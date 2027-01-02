@@ -11,6 +11,8 @@ import cc.miaooo.waves.goods.publish.dto.SpuChannelListingResponse
 import cc.miaooo.waves.goods.publish.dto.SpuPublishLogResponse
 import cc.miaooo.waves.goods.security.GoodsPermission
 import cc.miaooo.waves.goods.security.RequirePermission
+import cc.miaooo.waves.goods.util.AssetUrlResolver
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.data.domain.PageRequest
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -46,21 +48,28 @@ class SpuPublishController(
         @RequestParam spuCode: String,
         @RequestParam shopCode: String,
         @RequestParam(required = false) salesPlatform: SalesPlatform? = null,
+        httpRequest: HttpServletRequest? = null,
     ): ResponseDto<SpuChannelListingResponse> =
-        ResponseDto.success(spuPublishService.prepare(spuCode, shopCode, salesPlatform))
+        ResponseDto.success(
+            spuPublishService.prepare(spuCode, shopCode, salesPlatform, AssetUrlResolver.extractRequestOrigin(httpRequest)),
+        )
 
     @RequirePermission(GoodsPermission.ITEM_READ)
     @GetMapping("/{id}")
-    fun getById(@PathVariable id: Long): ResponseDto<SpuChannelListingResponse> =
-        ResponseDto.success(spuPublishService.getById(id))
+    fun getById(
+        @PathVariable id: Long,
+        httpRequest: HttpServletRequest? = null,
+    ): ResponseDto<SpuChannelListingResponse> =
+        ResponseDto.success(spuPublishService.getById(id, AssetUrlResolver.extractRequestOrigin(httpRequest)))
 
     @RequirePermission(GoodsPermission.ITEM_WRITE)
     @PutMapping("/{id}")
     fun saveDraft(
         @PathVariable id: Long,
         @RequestBody request: SaveSpuListingRequest,
+        httpRequest: HttpServletRequest? = null,
     ): ResponseDto<SpuChannelListingResponse> =
-        ResponseDto.success(spuPublishService.saveDraft(id, request))
+        ResponseDto.success(spuPublishService.saveDraft(id, request, AssetUrlResolver.extractRequestOrigin(httpRequest)))
 
     @RequirePermission(GoodsPermission.ITEM_WRITE)
     @PostMapping("/{id}/sync-skus")
@@ -72,16 +81,26 @@ class SpuPublishController(
     fun precheck(
         @PathVariable id: Long,
         @RequestBody(required = false) request: PrecheckSpuListingRequest? = null,
+        httpRequest: HttpServletRequest? = null,
     ): ResponseDto<PublishPrecheckResponse> =
-        ResponseDto.success(spuPublishService.precheck(id, request?.channelSnapshot))
+        ResponseDto.success(
+            spuPublishService.precheck(id, request?.channelSnapshot, AssetUrlResolver.extractRequestOrigin(httpRequest)),
+        )
 
     @RequirePermission(GoodsPermission.ITEM_WRITE)
     @PostMapping("/{id}/publish")
     fun publish(
         @PathVariable id: Long,
         @RequestBody(required = false) request: PrecheckSpuListingRequest? = null,
+        httpRequest: HttpServletRequest? = null,
     ): ResponseDto<SpuChannelListingResponse> =
-        ResponseDto.success(spuPublishService.publish(id, request?.channelSnapshot))
+        ResponseDto.success(
+            spuPublishService.publish(
+                id = id,
+                snapshot = request?.channelSnapshot,
+                requestOrigin = AssetUrlResolver.extractRequestOrigin(httpRequest),
+            ),
+        )
 
     @RequirePermission(GoodsPermission.ITEM_WRITE)
     @PostMapping("/{id}/unpublish")

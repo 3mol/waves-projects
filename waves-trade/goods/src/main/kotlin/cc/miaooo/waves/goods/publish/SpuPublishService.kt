@@ -37,6 +37,7 @@ import cc.miaooo.waves.goods.repository.SkuRepository
 import cc.miaooo.waves.goods.repository.SpuRepository
 import cc.miaooo.waves.goods.service.GoodsService
 import cc.miaooo.waves.goods.service.NoOpGoodsEventPublisher
+import cc.miaooo.waves.goods.util.AssetUrlResolver
 import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
@@ -97,18 +98,20 @@ class SpuPublishService(
         spuCode: String,
         shopCode: String,
         salesPlatform: SalesPlatform? = null,
+        requestOrigin: String? = null,
     ): SpuChannelListingResponse {
         val normSpu = spuCode.trim()
         val normShop = shopCode.trim().uppercase()
         val existing = listingRepository.findBySpuCodeAndShopCode(normSpu, normShop)
         if (existing != null) {
-            return toResponse(existing)
+            return toResponse(existing, requestOrigin)
         }
 
         val spu = spuRepository.findBySpuCode(normSpu)
             ?: throw BusinessException(BusinessException.SPU_NOT_FOUND, "SPU 不存在: $normSpu")
         val skus = skuRepository.listBySpuCode(normSpu)
         val imageUrls = parseImagesString(spu.images)
+            .map { AssetUrlResolver.resolveToAbsoluteUrl(it, requestOrigin) }
         val (options, variants) = deriveOptionsAndVariants(skus)
         val handle = buildDefaultHandle(normShop, normSpu)
 
@@ -128,10 +131,14 @@ class SpuPublishService(
             this.channelConfigJson = objectMapper.writeValueAsString(PublishChannelConfigDto())
             this.variantsJson = objectMapper.writeValueAsString(variants)
         }
-        return toResponse(listingRepository.save(listing))
+        return toResponse(listingRepository.save(listing), requestOrigin)
     }
 
-    fun saveDraft(id: Long, request: SaveSpuListingRequest): SpuChannelListingResponse {
+    fun saveDraft(
+        id: Long,
+        request: SaveSpuListingRequest,
+        requestOrigin: String? = null,
+    ): SpuChannelListingResponse {
         val listing = requireListing(id)
         if (listing.publishStatus == SpuPublishStatus.PUBLISHING) {
             throw BusinessException(
@@ -190,8 +197,14 @@ class SpuPublishService(
         val finalOptions = canonicalOptions.map { (title, values) ->
             PublishOptionDto(title = title, values = values.toList())
         }
-        val cleanedImages = request.imageUrls.map { it.trim() }.filter { it.isNotEmpty() }
-        val resolvedThumb = request.thumbnailUrl?.trim()?.takeIf { it.isNotEmpty() } ?: cleanedImages.firstOrNull()
+        val cleanedImages = request.imageUrls
+            .map { AssetUrlResolver.resolveToAbsoluteUrl(it, requestOrigin) }
+            .filter { it.isNotEmpty() }
+        val resolvedThumb = request.thumbnailUrl
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { AssetUrlResolver.resolveToAbsoluteUrl(it, requestOrigin) }
+            ?: cleanedImages.firstOrNull()
 
         listing.title = request.title.trim()
         listing.subtitle = request.subtitle?.trim()?.takeIf { it.isNotEmpty() }
@@ -203,7 +216,7 @@ class SpuPublishService(
         listing.optionsJson = objectMapper.writeValueAsString(finalOptions)
         listing.channelConfigJson = objectMapper.writeValueAsString(request.channelConfig)
         listing.variantsJson = objectMapper.writeValueAsString(mergedVariants)
-        return toResponse(listingRepository.save(listing))
+        return toResponse(listingRepository.save(listing), requestOrigin)
     }
 
     fun syncSkus(id: Long): SpuChannelListingResponse {
@@ -244,13 +257,18 @@ class SpuPublishService(
     }
 
     @Transactional(readOnly = true)
-    fun precheck(id: Long, snapshot: PrecheckChannelSnapshot? = null): PublishPrecheckResponse {
+    fun precheck(
+        id: Long,
+        snapshot: PrecheckChannelSnapshot? = null,
+        requestOrigin: String? = null,
+    ): PublishPrecheckResponse {
         val listing = requireListing(id)
         val snap = snapshot ?: PrecheckChannelSnapshot()
         val issues = mutableListOf<PublishValidationIssue>()
 
         val spu = spuRepository.findBySpuCode(listing.spuCode)
         val imageUrls = readImages(listing.imagesJson)
+            .map { AssetUrlResolver.resolveToAbsoluteUrl(it, requestOrigin) }
         val options = readOptions(listing.optionsJson)
         val channelConfig = readChannelConfig(listing.channelConfigJson)
         val allVariants = readVariants(listing.variantsJson)
@@ -552,6 +570,7 @@ class SpuPublishService(
         id: Long,
         snapshot: PrecheckChannelSnapshot? = null,
         operatorName: String? = null,
+        requestOrigin: String? = null,
     ): SpuChannelListingResponse {
         val listing = requireListing(id)
         if (listing.publishStatus == SpuPublishStatus.PUBLISHING) {
@@ -560,7 +579,7 @@ class SpuPublishService(
                 "刊登单正在发布中，请勿重复提交: $id",
             )
         }
-        val check = precheck(id, snapshot)
+        val check = precheck(id, snapshot, requestOrigin)
         if (!check.publishable) {
             val summary = check.issues.filter { it.severity == PublishIssueSeverity.ERROR }
                 .joinToString("；") { it.title }
@@ -575,6 +594,15 @@ class SpuPublishService(
         val channelConfig = readChannelConfig(listing.channelConfigJson)
         val selectedVariants = readVariants(listing.variantsJson).filter { it.selected }
         val imageUrls = readImages(listing.imagesJson)
+            .map { AssetUrlResolver.resolveToAbsoluteUrl(it, requestOrigin) }
+        val resolvedThumb = listing.thumbnailUrl
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { AssetUrlResolver.resolveToAbsoluteUrl(it, requestOrigin) }
+            ?: imageUrls.firstOrNull()
+
+        listing.imagesJson = objectMapper.writeValueAsString(imageUrls)
+        listing.thumbnailUrl = resolvedThumb
 
         val payload = GoodsPublishRequestedPayload(
             publishRequestId = requestId,
@@ -589,7 +617,7 @@ class SpuPublishService(
             subtitle = listing.subtitle,
             handle = listing.handle,
             description = listing.description,
-            thumbnailUrl = listing.thumbnailUrl,
+            thumbnailUrl = resolvedThumb,
             imageUrls = imageUrls,
             options = options.map { PublishOptionPayload(it.title, it.values) },
             channelConfig = PublishChannelConfigPayload(
@@ -638,7 +666,7 @@ class SpuPublishService(
             },
         )
         publishEvent(GoodsPublishRequested(aggregateId = "${listing.shopCode}:${listing.spuCode}", payload = payload))
-        return toResponse(listing)
+        return toResponse(listing, requestOrigin)
     }
 
     fun unpublish(id: Long, operatorName: String? = null): SpuChannelListingResponse {
@@ -768,7 +796,8 @@ class SpuPublishService(
     }
 
     @Transactional(readOnly = true)
-    fun getById(id: Long): SpuChannelListingResponse = toResponse(requireListing(id))
+    fun getById(id: Long, requestOrigin: String? = null): SpuChannelListingResponse =
+        toResponse(requireListing(id), requestOrigin)
 
     @Transactional(readOnly = true)
     fun listListings(
@@ -885,30 +914,39 @@ class SpuPublishService(
     private fun readStepLogs(json: String): List<PublishStepLog> =
         runCatching { objectMapper.readValue(json, object : TypeReference<List<PublishStepLog>>() {}) }.getOrDefault(emptyList())
 
-    private fun toResponse(entity: SpuChannelListing) = SpuChannelListingResponse(
-        id = entity.id,
-        spuCode = entity.spuCode,
-        shopCode = entity.shopCode,
-        salesPlatform = entity.salesPlatform,
-        publishStatus = entity.publishStatus,
-        targetStatus = entity.targetStatus,
-        title = entity.title,
-        subtitle = entity.subtitle,
-        handle = entity.handle,
-        description = entity.description,
-        thumbnailUrl = entity.thumbnailUrl,
-        imageUrls = readImages(entity.imagesJson),
-        options = readOptions(entity.optionsJson),
-        channelConfig = readChannelConfig(entity.channelConfigJson),
-        variants = readVariants(entity.variantsJson),
-        externalProductId = entity.externalProductId,
-        lastPublishRequestId = entity.lastPublishRequestId,
-        lastErrorCode = entity.lastErrorCode,
-        lastErrorMessage = entity.lastErrorMessage,
-        lastPublishedAt = entity.lastPublishedAt,
-        createdAt = entity.createdAt,
-        updatedAt = entity.updatedAt,
-    )
+    private fun toResponse(entity: SpuChannelListing, requestOrigin: String? = null): SpuChannelListingResponse {
+        val resolvedImages = readImages(entity.imagesJson)
+            .map { AssetUrlResolver.resolveToAbsoluteUrl(it, requestOrigin) }
+        val resolvedThumb = entity.thumbnailUrl
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { AssetUrlResolver.resolveToAbsoluteUrl(it, requestOrigin) }
+            ?: resolvedImages.firstOrNull()
+        return SpuChannelListingResponse(
+            id = entity.id,
+            spuCode = entity.spuCode,
+            shopCode = entity.shopCode,
+            salesPlatform = entity.salesPlatform,
+            publishStatus = entity.publishStatus,
+            targetStatus = entity.targetStatus,
+            title = entity.title,
+            subtitle = entity.subtitle,
+            handle = entity.handle,
+            description = entity.description,
+            thumbnailUrl = resolvedThumb,
+            imageUrls = resolvedImages,
+            options = readOptions(entity.optionsJson),
+            channelConfig = readChannelConfig(entity.channelConfigJson),
+            variants = readVariants(entity.variantsJson),
+            externalProductId = entity.externalProductId,
+            lastPublishRequestId = entity.lastPublishRequestId,
+            lastErrorCode = entity.lastErrorCode,
+            lastErrorMessage = entity.lastErrorMessage,
+            lastPublishedAt = entity.lastPublishedAt,
+            createdAt = entity.createdAt,
+            updatedAt = entity.updatedAt,
+        )
+    }
 
     companion object {
         private val HANDLE_REGEX = Regex("^[a-z0-9]+(?:-[a-z0-9]+)*$")

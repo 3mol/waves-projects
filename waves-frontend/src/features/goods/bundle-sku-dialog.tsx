@@ -25,6 +25,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { PlusIcon, Trash2Icon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
+import { GoodsImageField } from "./goods-image-field"
 
 type ComponentRow = {
   key: number
@@ -52,6 +53,7 @@ export function BundleSkuDialog({
   const [skuCode, setSkuCode] = useState("")
   const [name, setName] = useState("")
   const [price, setPrice] = useState("")
+  const [images, setImages] = useState("")
   const [rows, setRows] = useState<ComponentRow[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -62,6 +64,7 @@ export function BundleSkuDialog({
     setSkuCode("")
     setName("")
     setPrice("")
+    setImages("")
     setRows([{ key: Date.now(), componentSkuId: "", quantity: 1 }])
     setError(null)
   }, [open, defaultSpuCode])
@@ -111,6 +114,7 @@ export function BundleSkuDialog({
         skuCode: skuCode.trim(),
         name: name.trim(),
         price: parsedPrice,
+        images: images.trim(),
         components: rows.map((r) => ({
           componentSkuId: Number(r.componentSkuId),
           quantity: r.quantity,
@@ -178,6 +182,13 @@ export function BundleSkuDialog({
               onChange={setPrice}
             />
           </div>
+
+          <GoodsImageField
+            id="bundle-sku-images"
+            label="SKU 图片（可填多个，逗号分隔 URL）"
+            value={images}
+            onChange={setImages}
+          />
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">

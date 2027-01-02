@@ -43,6 +43,9 @@ class Sku : BaseEntity() {
     @Column(nullable = false)
     var status: Int = 1
 
+    @Column(name = "images", nullable = false, columnDefinition = "text")
+    var images: String = ""
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
         name = "sku_attribute",

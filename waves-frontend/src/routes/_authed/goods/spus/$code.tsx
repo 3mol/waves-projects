@@ -13,6 +13,7 @@ import {
 } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { BundleSkuDialog } from "@/features/goods/bundle-sku-dialog"
+import { GoodsImageGallery, GoodsThumbnail } from "@/features/goods/goods-image-gallery"
 import { SkuDialog } from "@/features/goods/sku-dialog"
 import { SpuDialog } from "@/features/goods/spu-dialog"
 import { ApiError } from "@/lib/api/client"
@@ -26,6 +27,7 @@ import {
   useSpuOptions,
 } from "@/lib/queries/use-goods"
 import { useSpuListingsBySpu } from "@/lib/queries/use-spu-publish"
+import { splitImageUrlList } from "@/lib/schemas/asset"
 import { AttributeValueTypeLabels, SkuTypeLabels } from "@/lib/schemas/common"
 import type { ResolvedAttributeResponse, SkuSummaryResponse } from "@/lib/schemas/goods"
 import { type SpuChannelListingResponse, SpuPublishStatusLabels } from "@/lib/schemas/spu-publish"
@@ -143,6 +145,7 @@ function SpuDetailPage() {
     name: string
     price: number
     attributes: { code: string; value: string }[]
+    images: string
   }) {
     await createSingleSku(v)
     toast.success("单品 SKU 已创建")
@@ -233,8 +236,10 @@ function SpuDetailPage() {
         <InfoCard label="创建时间">{formatDateTime(spu.createdAt)}</InfoCard>
         <InfoCard label="更新时间">{formatDateTime(spu.updatedAt)}</InfoCard>
         {spu.description && <InfoCard label="描述">{spu.description}</InfoCard>}
-        {spu.images && <InfoCard label="图片">{spu.images}</InfoCard>}
       </div>
+
+      <SectionTitle note={`${splitImageUrlList(spu.images).length} 张`}>商品图片</SectionTitle>
+      <GoodsImageGallery images={spu.images} />
 
       <SectionTitle
         note={`属性组 ${spu.attributeGroupCodes.length} · 额外属性 ${spu.extraAttributeCodes.length}`}
@@ -340,7 +345,12 @@ function SpuDetailPage() {
           {
             key: "name",
             header: "名称",
-            cell: (s) => <span className="font-medium">{s.name}</span>,
+            cell: (s) => (
+              <div className="flex items-center gap-2.5">
+                <GoodsThumbnail images={s.images} alt={s.name} />
+                <span className="font-medium">{s.name}</span>
+              </div>
+            ),
           },
           {
             key: "type",

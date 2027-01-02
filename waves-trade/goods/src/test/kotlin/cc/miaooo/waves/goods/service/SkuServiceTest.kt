@@ -405,4 +405,50 @@ class SkuServiceTest {
         }
         assertEquals(BusinessException.ATTR_REQUIRED_MISSING, e.code)
     }
+
+    @Test
+    @DisplayName("SKU 支持多图：单品创建/更新、组合创建与 listSkusBySpuCode 均返回 images")
+    fun shouldPersistAndReturnImagesForSingleAndBundleSkus() {
+        val single = skuService.createSingleSku(
+            CreateSingleSkuRequest(
+                spuCode = "SPU-1",
+                skuCode = "SKU-IMG-1",
+                name = "多图单品",
+                price = BigDecimal("19.90"),
+                attributes = listOf(AttributeRequest("COLOR", "RED"), AttributeRequest("SIZE", "M")),
+                images = " https://cdn.example/1.png,https://cdn.example/2.png ",
+            ),
+            spuService,
+        )
+        assertThat(single.images).isEqualTo("https://cdn.example/1.png,https://cdn.example/2.png")
+
+        val updated = skuService.updateSkuByCode(
+            "SKU-IMG-1",
+            UpdateSkuRequest(
+                name = "多图单品-更新",
+                price = BigDecimal("21.00"),
+                attributes = listOf(AttributeRequest("COLOR", "BLUE"), AttributeRequest("SIZE", "L")),
+                images = "https://cdn.example/3.png,https://cdn.example/4.png",
+            ),
+            spuService,
+        )
+        assertThat(updated.images).isEqualTo("https://cdn.example/3.png,https://cdn.example/4.png")
+
+        val bundle = skuService.createBundleSku(
+            cc.miaooo.waves.goods.dto.CreateBundleSkuRequest(
+                spuCode = "SPU-1",
+                skuCode = "SKU-BDL-IMG",
+                name = "多图组合",
+                price = BigDecimal("39.00"),
+                components = listOf(BundleComponentRequest(single.id!!, 2)),
+                images = " https://cdn.example/b1.png,https://cdn.example/b2.png ",
+            ),
+            spuService,
+        )
+        assertThat(bundle.images).isEqualTo("https://cdn.example/b1.png,https://cdn.example/b2.png")
+
+        val summaries = skuService.listSkusBySpuCode("SPU-1").associateBy { it.skuCode }
+        assertThat(summaries["SKU-IMG-1"]?.images).isEqualTo("https://cdn.example/3.png,https://cdn.example/4.png")
+        assertThat(summaries["SKU-BDL-IMG"]?.images).isEqualTo("https://cdn.example/b1.png,https://cdn.example/b2.png")
+    }
 }

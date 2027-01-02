@@ -58,7 +58,8 @@ data class SkuSummaryResponse(
     val name: String = "",
     val type: String = "",
     val price: java.math.BigDecimal = java.math.BigDecimal.ZERO,
-    val status: Int = 0
+    val status: Int = 0,
+    val images: String = ""
 )
 
 data class SpuResponse(
@@ -97,7 +98,8 @@ data class SkuResponse(
     val price: java.math.BigDecimal = java.math.BigDecimal.ZERO,
     val status: Int = 0,
     val attributes: List<AttributeTripleResponse> = emptyList(),
-    val components: List<BundleComponentResponse>? = null
+    val components: List<BundleComponentResponse>? = null,
+    val images: String = ""
 )
 
 data class GoodsResponse(

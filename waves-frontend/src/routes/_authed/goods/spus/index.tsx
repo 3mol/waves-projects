@@ -1,6 +1,7 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import { GoodsThumbnail } from "@/features/goods/goods-image-gallery"
 import { SpuDialog } from "@/features/goods/spu-dialog"
 import { ApiError } from "@/lib/api/client"
 import { createSpu, updateSpuByCode, updateSpuStatus } from "@/lib/api/goods"
@@ -149,7 +150,12 @@ function SpuListPage() {
           {
             key: "name",
             header: "产品名称",
-            cell: (s) => <span className="font-medium">{s.name}</span>,
+            cell: (s) => (
+              <div className="flex items-center gap-2.5">
+                <GoodsThumbnail images={s.images} alt={s.name} />
+                <span className="font-medium">{s.name}</span>
+              </div>
+            ),
           },
           {
             key: "categoryName",

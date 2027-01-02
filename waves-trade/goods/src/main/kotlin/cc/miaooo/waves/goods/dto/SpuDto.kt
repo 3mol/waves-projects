@@ -86,7 +86,8 @@ data class SkuSummaryResponse(
     val name: String,
     val type: String,
     val price: BigDecimal,
-    val status: Int
+    val status: Int,
+    val images: String = ""
 )
 
 /** SPU 下拉/检索选项（导入数据源等场景）：code + 名称轻量响应。 */

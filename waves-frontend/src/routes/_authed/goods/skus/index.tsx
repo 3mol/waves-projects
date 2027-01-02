@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button"
 import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { BundleSkuDialog } from "@/features/goods/bundle-sku-dialog"
+import { GoodsThumbnail } from "@/features/goods/goods-image-gallery"
 import { SkuDialog } from "@/features/goods/sku-dialog"
 import { SkuPriceDialog } from "@/features/goods/sku-price-dialog"
 import { ExportDialog } from "@/features/tasks/export-dialog"
@@ -53,6 +54,7 @@ function SkuListPage() {
             name: editTarget.name,
             price: String(editTarget.price),
             attributes: editTarget.attributes.map((a) => ({ code: a.code, value: a.value })),
+            images: editTarget.images,
           }
         : undefined,
     [editTarget],
@@ -64,6 +66,7 @@ function SkuListPage() {
     name: string
     price: number
     attributes: { code: string; value: string }[]
+    images: string
   }) {
     await createSingleSku(v)
     toast.success("SKU 已创建")
@@ -76,12 +79,14 @@ function SkuListPage() {
     name: string
     price: number
     attributes: { code: string; value: string }[]
+    images: string
   }) {
     if (!editTarget) return
     await updateSkuByCode(editTarget.skuCode, {
       name: v.name,
       price: v.price,
       attributes: v.attributes,
+      images: v.images,
     })
     toast.success(`SKU ${editTarget.skuCode} 已更新`)
     setEditTarget(null)
@@ -146,7 +151,12 @@ function SkuListPage() {
           {
             key: "name",
             header: "名称",
-            cell: (s) => <span className="font-medium">{s.name}</span>,
+            cell: (s) => (
+              <div className="flex items-center gap-2.5">
+                <GoodsThumbnail images={s.images} alt={s.name} />
+                <span className="font-medium">{s.name}</span>
+              </div>
+            ),
           },
           {
             key: "type",

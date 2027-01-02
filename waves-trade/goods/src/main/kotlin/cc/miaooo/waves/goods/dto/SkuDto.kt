@@ -22,7 +22,9 @@ data class CreateSingleSkuRequest(
     @field:Min(value = 0, message = "价格不能为负数")
     val price: BigDecimal,
 
-    val attributes: List<AttributeRequest> = emptyList()
+    val attributes: List<AttributeRequest> = emptyList(),
+
+    val images: String = ""
 )
 
 /** SKU 批量校验请求（导入预检查）：items 与 [CreateSingleSkuRequest] 同构。 */
@@ -52,7 +54,9 @@ data class CreateBundleSkuRequest(
     val price: BigDecimal,
 
     @field:NotEmpty(message = "组合品组件不能为空")
-    val components: List<BundleComponentRequest>
+    val components: List<BundleComponentRequest>,
+
+    val images: String = ""
 )
 
 data class UpdateSkuRequest(
@@ -63,7 +67,9 @@ data class UpdateSkuRequest(
     @field:Min(value = 0, message = "价格不能为负数")
     val price: BigDecimal,
 
-    val attributes: List<AttributeRequest> = emptyList()
+    val attributes: List<AttributeRequest> = emptyList(),
+
+    val images: String = ""
 )
 
 data class AttributeRequest(
@@ -91,7 +97,8 @@ data class SkuResponse(
     val price: BigDecimal,
     val status: Int,
     val attributes: List<AttributeTripleResponse>,
-    val components: List<BundleComponentResponse>?
+    val components: List<BundleComponentResponse>?,
+    val images: String = ""
 )
 
 data class AttributeTripleResponse(

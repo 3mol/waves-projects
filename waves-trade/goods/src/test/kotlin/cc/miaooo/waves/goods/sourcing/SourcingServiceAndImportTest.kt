@@ -157,21 +157,27 @@ class SourcingServiceAndImportTest {
         assertThat(updated.targetCategoryCode).isEqualTo("CAT-CASE")
         assertThat(updated.skuDrafts[0].salePrice).isEqualByComparingTo(BigDecimal("18.00"))
 
-        // Explicit import creates AttributeDefs + SPU + selected SKU
-        val imported = h.importService.importDraft(draftCode)
+        // Explicit import creates AttributeDefs + SPU + selected SKU (resolving relative asset paths against requestOrigin)
+        val origin = "http://dev.waves.local:30081"
+        val imported = h.importService.importDraft(draftCode, origin)
         assertThat(imported.spuCode).isEqualTo("SPU-CLEAN-001")
         assertThat(imported.skuCodes).hasSize(1)
         assertThat(imported.createdAttributeCodes).hasSize(2)
 
         val spu = h.spuService.getSpuByCode("SPU-CLEAN-001")
         assertThat(spu.name).isEqualTo("人工清洗后的磁吸手机壳")
-        assertThat(spu.images).contains("/mock-assets/")
+        assertThat(spu.images).contains("$origin/mock-assets/")
+
+        val createdSku = h.skuService.getSkuByCode(imported.skuCodes.first())
+        if (detail.skuDrafts[0].imageUrl?.isNotBlank() == true) {
+            assertThat(createdSku.images).startsWith("$origin/mock-assets/")
+        }
 
         // Seamless integration with existing SpuPublishService.prepare
         val listing = h.publishService.prepare("SPU-CLEAN-001", "MEDUSA", SalesPlatform.INDEPENDENT)
         assertThat(listing.options.map { it.title }).containsExactly("颜色", "尺码")
         assertThat(listing.variants).hasSize(1)
-        assertThat(listing.imageUrls).allMatch { it.startsWith("/mock-assets/") }
+        assertThat(listing.imageUrls).allMatch { it.startsWith("$origin/mock-assets/") }
 
         // Re-sourcing an IMPORTED draft refreshes raw payload & market price but does NOT overwrite imported title/SPU
         h.jobService.submitOfferUrlsJob(
