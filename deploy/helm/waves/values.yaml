@@ -179,8 +179,9 @@ external:
     bootstrapServers: ""
 
 # 8 个常驻后端部署单元（5 Native + 3 JVM）
-# 注意：waves-task（本地文件）、waves-connector（定时拉单）、waves-supply-chain（渠道库存对账定时任务）
-# 在未引入对象存储与分布式锁前请保持 replicas: 1。
+# 注意：waves-connector（定时拉单）与 waves-supply-chain（渠道库存定时对账）已接入 Redis 分布式锁，
+# 支持按需调高 replicas 进行多副本高可用部署（默认保持 1 以适配单机 k3s 资源预算）；
+# waves-task 在使用本地 PVC 存储（storage.provider=local）前请保持 replicas: 1。
 services:
   waves-auth:
     enabled: true
@@ -285,11 +286,12 @@ services:
     nativeOpts: "-Xmx128m"
     dbName: "waves_supply_chain"
     dbUser: "waves_supply_chain_app"
-    usesRedis: false
+    usesRedis: true
     usesKafka: true
     authEnforce: true
     waitFor:
       - postgresql
+      - redis
       - kafka
       - waves-base
       - waves-trade
@@ -318,11 +320,12 @@ services:
     javaOpts: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -Duser.timezone=Asia/Shanghai"
     dbName: "waves_connector"
     dbUser: "waves_connector_app"
-    usesRedis: false
+    usesRedis: true
     usesKafka: true
     authEnforce: true
     waitFor:
       - postgresql
+      - redis
       - kafka
       - waves-trade
     resources:

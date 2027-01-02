@@ -10,6 +10,9 @@ import cc.miaooo.waves.common.event.EventPublisher
 import cc.miaooo.waves.common.event.SellableInventoryReportRequested
 import cc.miaooo.waves.common.event.SellableInventoryReportRequestedPayload
 import cc.miaooo.waves.common.exception.BusinessException
+import cc.miaooo.waves.common.lock.DistributedLock
+import cc.miaooo.waves.common.lock.LocalDistributedLock
+import cc.miaooo.waves.common.lock.LockExecutionResult
 import cc.miaooo.waves.goods.client.GoodsFeignClient
 import cc.miaooo.waves.goods.client.dto.GoodsClientResponse
 import cc.miaooo.waves.inventory.config.ChannelInventoryProperties
@@ -41,7 +44,6 @@ import java.time.Clock
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
 
 @Service
 class ChannelInventoryRecalcWorker(
@@ -72,6 +74,7 @@ class ChannelInventoryRecalcWorker(
     private val transactionTemplate: TransactionTemplate? = null,
     private val meterRegistry: MeterRegistry? = null,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val distributedLock: DistributedLock = LocalDistributedLock(),
 ) {
 
     @Autowired
@@ -95,6 +98,7 @@ class ChannelInventoryRecalcWorker(
         eventPublisher: EventPublisher?,
         transactionTemplate: TransactionTemplate?,
         meterRegistry: MeterRegistry?,
+        distributedLock: DistributedLock,
     ) : this(
         properties = properties,
         queueRepository = queueRepository,
@@ -116,10 +120,10 @@ class ChannelInventoryRecalcWorker(
         transactionTemplate = transactionTemplate,
         meterRegistry = meterRegistry,
         clock = Clock.systemDefaultZone(),
+        distributedLock = distributedLock,
     )
 
     private val log = LoggerFactory.getLogger(javaClass)
-    private val fullReconcileRunning = AtomicBoolean(false)
 
     init {
         if (meterRegistry != null) {
@@ -171,19 +175,29 @@ class ChannelInventoryRecalcWorker(
     @Scheduled(fixedDelayString = "\${waves.inventory.channel.reconcile.interval-ms:1800000}")
     fun scheduledReconcile(): ChannelReconcileResponse? {
         if (!properties.reconcile.enabled) return null
-        if (!fullReconcileRunning.compareAndSet(false, true)) {
-            log.debug("跳过本轮定时渠道库存对账：上一轮全量对账尚在进行中")
-            return null
-        }
-        return try {
-            reconcileSkus(
-                skuCodes = collectAllKnownSkus(),
-                reason = ChannelRecalcTriggerReason.SCHEDULED_RECONCILE,
-                referenceCode = "SCHEDULED_RECONCILE",
-                forceReport = false,
-            )
-        } finally {
-            fullReconcileRunning.set(false)
+        val ttl = Duration.ofMillis(properties.reconcile.lockTtlMs.coerceAtLeast(1000L))
+        val maxHold = Duration.ofMillis(properties.reconcile.lockMaxHoldMs.coerceAtLeast(ttl.toMillis()))
+        val cooldown = computeReconcileCooldown(properties.reconcile.intervalMs, properties.reconcile.cadenceRatio)
+        return when (
+            val result = distributedLock.withScheduledLock(
+                key = FULL_RECONCILE_LOCK_KEY,
+                ttl = ttl,
+                cadenceCooldown = cooldown,
+                maxHold = maxHold,
+            ) {
+                reconcileSkus(
+                    skuCodes = collectAllKnownSkus(),
+                    reason = ChannelRecalcTriggerReason.SCHEDULED_RECONCILE,
+                    referenceCode = "SCHEDULED_RECONCILE",
+                    forceReport = false,
+                )
+            }
+        ) {
+            is LockExecutionResult.Executed -> result.value
+            is LockExecutionResult.Skipped -> {
+                log.debug("跳过本轮定时渠道库存对账 reason={}", result.reason)
+                null
+            }
         }
     }
 
@@ -210,21 +224,30 @@ class ChannelInventoryRecalcWorker(
             )
         }
 
-        if (!fullReconcileRunning.compareAndSet(false, true)) {
-            throw BusinessException(
-                BusinessException.CHANNEL_RECONCILE_IN_PROGRESS,
-                "全量渠道库存对账正在进行中，请稍后再试",
-            )
-        }
-        return try {
-            reconcileSkus(
-                skuCodes = collectAllKnownSkus(),
-                reason = ChannelRecalcTriggerReason.MANUAL_RECONCILE,
-                referenceCode = "MANUAL:ALL",
-                forceReport = request.forceReport,
-            )
-        } finally {
-            fullReconcileRunning.set(false)
+        val ttl = Duration.ofMillis(properties.reconcile.lockTtlMs.coerceAtLeast(1000L))
+        val maxHold = Duration.ofMillis(properties.reconcile.lockMaxHoldMs.coerceAtLeast(ttl.toMillis()))
+        return when (
+            val result = distributedLock.withLock(
+                key = FULL_RECONCILE_LOCK_KEY,
+                ttl = ttl,
+                maxHold = maxHold,
+            ) {
+                reconcileSkus(
+                    skuCodes = collectAllKnownSkus(),
+                    reason = ChannelRecalcTriggerReason.MANUAL_RECONCILE,
+                    referenceCode = "MANUAL:ALL",
+                    forceReport = request.forceReport,
+                )
+            }
+        ) {
+            is LockExecutionResult.Executed -> result.value
+            is LockExecutionResult.Skipped -> {
+                log.warn("手动全量渠道库存对账被跳过 reason={}, detail={}", result.reason, result.message)
+                throw BusinessException(
+                    BusinessException.CHANNEL_RECONCILE_IN_PROGRESS,
+                    "全量渠道库存对账正在进行中，请稍后再试",
+                )
+            }
         }
     }
 
@@ -644,5 +667,16 @@ class ChannelInventoryRecalcWorker(
         val tags = Tags.of("reason", reason.name, "outcome", outcome)
         registry.counter("waves_channel_recalc_total", tags).increment()
         registry.timer("waves_channel_recalc_duration").record(Duration.ofNanos(System.nanoTime() - startNanos))
+    }
+
+    private fun computeReconcileCooldown(intervalMs: Long, cadenceRatio: Double): Duration {
+        if (cadenceRatio <= 0.0 || intervalMs < 1000L) return Duration.ZERO
+        val rawMs = (intervalMs * cadenceRatio).toLong()
+        val cappedMs = rawMs.coerceAtMost(intervalMs - 500L).coerceAtLeast(0L)
+        return Duration.ofMillis(cappedMs)
+    }
+
+    companion object {
+        const val FULL_RECONCILE_LOCK_KEY = "supply-chain:channel-inventory:reconcile:full"
     }
 }

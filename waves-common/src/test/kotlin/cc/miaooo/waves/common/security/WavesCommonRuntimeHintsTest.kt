@@ -28,6 +28,8 @@ import cc.miaooo.waves.common.event.PurchaseCostAdjusted
 import cc.miaooo.waves.common.event.ShopSecretConfigChanged
 import cc.miaooo.waves.common.event.ShopSecretConfigChangedPayload
 import cc.miaooo.waves.common.event.TransferOrderConfirmed
+import cc.miaooo.waves.common.lock.LockFailPolicy
+import cc.miaooo.waves.common.lock.WavesDistributedLockProperties
 import cc.miaooo.waves.common.secret.AmazonPlatformSecret
 import cc.miaooo.waves.common.secret.EbayPlatformSecret
 import cc.miaooo.waves.common.secret.MedusaPlatformSecret
@@ -100,6 +102,8 @@ class WavesCommonRuntimeHintsTest {
         listOf(
             WavesAuthProperties::class.java,
             PermissionReportProperties::class.java,
+            WavesDistributedLockProperties::class.java,
+            LockFailPolicy::class.java,
             ShopSecretConfig::class.java,
             PlatformSecret::class.java,
             MedusaPlatformSecret::class.java,

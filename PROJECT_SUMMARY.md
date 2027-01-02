@@ -50,7 +50,7 @@ Waves 是一个基于 **Spring Boot + Kotlin + Gradle 9.6.1** 的模块化电商
 | Gradle | 9.6.1（`./gradlew`） | 单根多模块构建、增量编译与测试 |
 | GraalVM CE Native | 25（`-Os` 双轨） | 5 个常驻核心单元镜像与亚秒级启动 |
 | PostgreSQL / Flyway | 16 / 多流迁移 | `db` profile 持久化（7 个独立库，`ddl-auto=validate`） |
-| Redis | 7 | 会话存储、防爆破锁定与统计读缓存 |
+| Redis | 7 | 会话存储、防爆破锁定、统计读缓存与定时任务分布式锁 |
 | Kafka | KRaft 单节点 | 领域事件总线（Outbox + 重试 + DLT 归档） |
 | 对象存储 | 本地 / S3（RustFS） | 素材中心与异步任务导出文件 |
 | React / TypeScript / Vite | 19 / 5.7 / 6（pnpm 11，Node 22） | 前端框架与构建 |
@@ -147,7 +147,7 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.native.yml 
 
 ### 当前限制
 1. **默认不持久化**：本地默认 `in-memory`，持久化需切换 `db` profile 并准备 PostgreSQL/Redis。
-2. **部分定时任务单副本约束**：`waves-connector` 定时拉单与 `waves-supply-chain` 渠道库存定时对账在接入分布式锁前需保持 `replicas: 1`。
+2. **部分服务单副本约束**：`waves-connector`（定时拉单）与 `waves-supply-chain`（渠道库存定时对账）已接入 Redis 分布式锁支持多副本扩缩容（Helm 默认保持 `replicas: 1`）；`waves-task` 在使用本地 PVC 存储时仍需保持 `replicas: 1`。
 3. **最终一致性**：跨服务联动依赖 Kafka 异步事件，无分布式强事务。
 4. **无服务发现/配置中心**：服务地址通过配置文件与环境变量注入。
 

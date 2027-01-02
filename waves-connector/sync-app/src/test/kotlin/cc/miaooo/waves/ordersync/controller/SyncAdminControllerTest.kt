@@ -257,4 +257,47 @@ class SyncAdminControllerTest {
         assertThat(controller.trigger(SalesPlatform.INDEPENDENT).data).isEqualTo(6)
         assertThat(controller.triggerProducts().data).isEqualTo(5)
     }
+
+    @Test
+    @DisplayName("trigger：与定时任务共用互斥锁但忽略定时冷却窗口")
+    fun shouldShareMutexWithSchedulerAndIgnoreCadenceCooldown() {
+        val lock = cc.miaooo.waves.common.lock.LocalDistributedLock()
+        val orders = listOf(order("SO-1"))
+        val amazon = StubSynchronizer(SalesPlatform.AMAZON, orders)
+        Mockito.`when`(publisher.publishAll(orders)).thenReturn(1)
+
+        val controller = SyncAdminController(
+            synchronizers = listOf(amazon),
+            publisher = publisher,
+            stats = stats,
+            orderPullers = emptyList(),
+            productPullers = emptyList(),
+            inventoryPushers = emptyList(),
+            trackingPushers = emptyList(),
+            orderCancelPushers = emptyList(),
+            orderDocumentSyncService = null,
+            productSyncService = null,
+            distributedLock = lock,
+        )
+
+        val key = cc.miaooo.waves.ordersync.scheduler.SyncLockKeys.legacyOrderSync(SalesPlatform.AMAZON)
+        // 模拟定时任务刚跑完并写入 60s 冷却
+        lock.withScheduledLock(
+            key = key,
+            ttl = java.time.Duration.ofSeconds(30),
+            cadenceCooldown = java.time.Duration.ofSeconds(60),
+        ) { "sched-done" }
+
+        // 手动触发应忽略冷却立即执行
+        assertThat(controller.trigger(SalesPlatform.AMAZON).data).isEqualTo(1)
+
+        // 若锁正在被持有，则跳过不重复拉取
+        val handle = lock.tryLock(key, java.time.Duration.ofSeconds(30))
+        assertThat(handle).isNotNull()
+        assertThat(controller.trigger(SalesPlatform.AMAZON).data).isEqualTo(0)
+        handle!!.unlock()
+
+        // 释放后再次可执行
+        assertThat(controller.trigger(SalesPlatform.AMAZON).data).isEqualTo(1)
+    }
 }
