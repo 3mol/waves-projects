@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# 严禁将 secret-templates/ 加入 resources，密钥请按 README 手动或通过 External Secrets 创建
+resources:
+  - namespace.yaml
+  - ocirepository.yaml
+  - helmrelease.yaml
+  - notification-provider.yaml
+  - notification-alert.yaml

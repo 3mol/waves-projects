@@ -1,0 +1,19 @@
+# 适配集群 Flux v2.3.0（K8s v1.28.2），使用 source.toolkit.fluxcd.io/v1beta2
+apiVersion: source.toolkit.fluxcd.io/v1beta2
+kind: OCIRepository
+metadata:
+  name: waves-dev-chart
+  namespace: waves-dev
+spec:
+  interval: 1m
+  url: oci://ghcr.io/3mol/charts/waves-dev
+  ref:
+    # 自动追踪开发环境 0.1.x Chart（与正式版 >=1.0.0 <2.0.0 彻底隔离）
+    semver: ">=0.1.0 <1.0.0"
+  # 消费 OCI 格式 Helm Chart 必须指定 layerSelector，确保解压保留 .tgz Chart 内容
+  layerSelector:
+    mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+    operation: copy
+  # 若 GHCR Chart 包为 Private，取消下方注释并提前创建 ghcr-auth Secret
+  # secretRef:
+  #   name: ghcr-auth

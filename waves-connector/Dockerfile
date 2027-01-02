@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # waves-connector JVM JAR 镜像（原 waves-order-sync，Gradle 9.6.1）。
 # 构建上下文必须是 repo 根：
 #   docker build -t waves-connector -f waves-connector/Dockerfile .
@@ -19,7 +20,7 @@ COPY waves-connector/sync-platform-medusa/build.gradle.kts waves-connector/sync-
 COPY waves-connector/sync-platform-mock/build.gradle.kts waves-connector/sync-platform-mock/build.gradle.kts
 COPY waves-connector/sync-platform-amazon/build.gradle.kts waves-connector/sync-platform-amazon/build.gradle.kts
 COPY waves-connector/sync-app/build.gradle.kts waves-connector/sync-app/build.gradle.kts
-RUN chmod +x gradlew && \
+RUN --mount=type=cache,target=/root/.gradle chmod +x gradlew && \
     sed -n '/include(/,/)/p' settings.gradle.kts | grep -oE '":[^"]+"' | tr -d '"' | sed 's/^://' | tr ':' '/' | xargs mkdir -p && \
     ./gradlew --no-daemon :waves-connector:sync-app:dependencies --configuration compileClasspath >/dev/null && \
     ./gradlew --no-daemon :waves-connector:sync-app:dependencies --configuration runtimeClasspath >/dev/null
@@ -29,7 +30,7 @@ COPY waves-logging-starter waves-logging-starter
 COPY waves-eventing waves-eventing
 COPY waves-connector waves-connector
 
-RUN ./gradlew --no-daemon :waves-connector:sync-app:bootJar
+RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon :waves-connector:sync-app:bootJar
 
 # ---------- Runtime stage ----------
 FROM eclipse-temurin:25-jre

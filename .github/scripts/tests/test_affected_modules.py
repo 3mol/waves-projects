@@ -93,6 +93,7 @@ def run_scenarios() -> None:
         "deploy/observability/prometheus/prometheus.yml",
         "deploy/helm/waves/values.yaml",
         "deploy/flux/helmrelease.yaml",
+        "deploy/flux-dev/helmrelease.yaml",
         "deploy/docker-compose.yml",
     )
     check("ignored-paths-skip-all", not full and not frontend and affected == set())

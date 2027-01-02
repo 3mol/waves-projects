@@ -1,6 +1,6 @@
 name: CI
 
-# Gitflow CI：合入 develop / release / hotfix / main 前自动构建并跑单元测试，
+# Gitflow CI：合入 dev / develop / release / hotfix / main 前自动构建并跑单元测试，
 # 合并后再对目标分支验证一次。
 # Gradle 9.6.1 差异测试：detect 计算受影响模块（含 project(':...') 传递依赖闭包），
 # backend / frontend 仅构建和测试受影响部分。
@@ -8,12 +8,14 @@ on:
   pull_request:
     branches:
       - main
+      - dev
       - develop
       - "release/**"
       - "hotfix/**"
   push:
     branches:
       - main
+      - dev
       - develop
       - "release/**"
       - "hotfix/**"

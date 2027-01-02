@@ -1,0 +1,60 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: waves-dev
+  namespace: waves-dev
+spec:
+  interval: 5m
+  releaseName: waves-dev
+  targetNamespace: waves-dev
+  chartRef:
+    kind: OCIRepository
+    name: waves-dev-chart
+  driftDetection:
+    mode: enabled
+  install:
+    timeout: 10m
+    remediation:
+      retries: 2
+  upgrade:
+    timeout: 6m
+    cleanupOnFail: true
+    remediation:
+      retries: 2
+      strategy: rollback
+      remediateLastFailure: true
+  rollback:
+    timeout: 3m
+    cleanupOnFail: true
+  # 预留可选 ConfigMap，方便运维在不改 Git 清单的情况下覆写 Chart values
+  # （例如 ACR 镜像源、RustFS 凭据引用、外部数据库地址、Mock/Medusa 同步开关等）
+  valuesFrom:
+    - kind: ConfigMap
+      name: waves-dev-values-override
+      valuesKey: values.yaml
+      optional: true
+  values:
+    frontend:
+      service:
+        nodePort: 30081
+    storage:
+      s3:
+        publicBucket: "waves-dev-public"
+        privateBucket: "waves-dev-private"
+    # 示例：在 waves-dev-values-override ConfigMap 中覆写镜像源（走阿里云 ACR）与对象存储
+    # global:
+    #   image:
+    #     registry: "registry.cn-hangzhou.aliyuncs.com"
+    #     owner: "waves"
+    # storage:
+    #   provider: "s3"
+    #   s3:
+    #     endpoint: "http://rustfs-svc.rustfs.svc.cluster.local:9000"
+    #     publicBaseUrl: "/storage/waves-dev-public"
+    #     autoCreateBuckets: true
+    #     nginxProxy:
+    #       enabled: true
+    #       pathPrefix: "/storage"
+    #       upstreamUrl: "http://rustfs-svc.rustfs.svc.cluster.local:9000"
+    # secrets:
+    #   existingSecret: "waves-dev-secrets"

@@ -87,7 +87,7 @@ MODULE_TO_RELEASE_SERVICE = {
 
 # Paths that never affect backend/frontend builds or release images.
 IGNORE_RE = re.compile(
-    r"^(docs/|deploy/observability/|deploy/helm/|deploy/flux/|deploy/medusa/|deploy/docker-compose[^/]*\.ya?ml$)"
+    r"^(docs/|deploy/observability/|deploy/helm/|deploy/flux(-dev)?/|deploy/medusa/|deploy/docker-compose[^/]*\.ya?ml$)"
     r"|\.md$|^\.(git|docker)ignore$|CLAUDE\.md$|AGENTS\.md$|LICENSE"
 )
 

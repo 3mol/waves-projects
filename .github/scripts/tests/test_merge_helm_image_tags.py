@@ -143,6 +143,64 @@ def run_scenarios() -> None:
         ])
         check("valid-check-only-passes", rc_ok == 0)
 
+        # 6. --jvm-all against real deploy/helm/waves/values.yaml copy
+        repo_root = os.path.abspath(os.path.join(TESTS_DIR, "..", "..", ".."))
+        real_values = os.path.join(repo_root, "deploy", "helm", "waves", "values.yaml")
+        with open(real_values, encoding="utf-8") as f:
+            real_text = f.read()
+        target_jvm = os.path.join(tmp, "values-real-jvm.yaml")
+        summary_jvm = os.path.join(tmp, "summary-jvm.md")
+        with open(target_jvm, "w", encoding="utf-8") as f:
+            f.write(real_text)
+        rc_jvm = mh.main([
+            "--values", target_jvm,
+            "--all-rebuilt",
+            "--jvm-all",
+            "--new-tag", "dev-abc1234",
+            "--summary-md", summary_jvm,
+        ])
+        with open(target_jvm, encoding="utf-8") as f:
+            jvm_text = f.read()
+        check("jvm-all-rc0", rc_jvm == 0)
+        check("jvm-all-no-native-runtime", "runtime: native" not in jvm_text)
+        check("jvm-all-no-native-opts", "nativeOpts:" not in jvm_text)
+        check("jvm-all-java-opts-count", jvm_text.count(f'javaOpts: "{mh.JVM_JAVA_OPTS}"') == 8)
+        check(
+            "jvm-all-resources-auth",
+            '  waves-auth:\n' in jvm_text
+            and '      requests:\n        cpu: "100m"\n        memory: "192Mi"\n' in jvm_text
+            and '      limits:\n        cpu: "500m"\n        memory: "512Mi"\n' in jvm_text,
+        )
+        check(
+            "jvm-all-resources-trade-sc",
+            jvm_text.count('        memory: "256Mi"\n      limits:\n        cpu: "1000m"\n        memory: "640Mi"') == 2,
+        )
+        check("jvm-all-preserves-comments", "# 8 个常驻后端部署单元" in jvm_text)
+        with open(summary_jvm, encoding="utf-8") as f:
+            check("jvm-all-summary-note", "--jvm-all" in f.read())
+
+        # 7. Helm-only incremental merge (--rebuilt "" --jvm-all) retains all baseline tags
+        base_dev = os.path.join(tmp, "base-dev.yaml")
+        target_helm_only = os.path.join(tmp, "values-helm-only.yaml")
+        dev_tags = {s: f"dev-111111{idx}" for idx, s in enumerate(mh.ALL_SERVICES)}
+        with open(base_dev, "w", encoding="utf-8") as f:
+            f.write(make_values(tags=dev_tags))
+        with open(target_helm_only, "w", encoding="utf-8") as f:
+            f.write(real_text)
+        rc_ho = mh.main([
+            "--values", target_helm_only,
+            "--baseline-values", base_dev,
+            "--rebuilt", "",
+            "--jvm-all",
+            "--new-tag", "dev-2222222",
+        ])
+        with open(target_helm_only, encoding="utf-8") as f:
+            ho_text = f.read()
+        _, ho_parsed = mh._parse_tags(ho_text)
+        check("helm-only-jvm-all-rc0", rc_ho == 0)
+        check("helm-only-retains-all-tags", ho_parsed == dev_tags, f"ho_parsed={ho_parsed}")
+        check("helm-only-applies-jvm-all", "runtime: native" not in ho_text and "nativeOpts:" not in ho_text)
+
 
 def main() -> int:
     print(f"script: {SCRIPT}\n")

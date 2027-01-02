@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # waves-trade 二合一模块化单体 JVM JAR 镜像（Gradle 9.6.1 双轨）。
 # 构建上下文必须是 repo 根：
 #   docker build -t waves-trade:jvm -f waves-trade/Dockerfile .
@@ -22,7 +23,7 @@ COPY clients/settlement-client/build.gradle.kts clients/settlement-client/build.
 COPY waves-trade/goods/build.gradle.kts waves-trade/goods/build.gradle.kts
 COPY waves-trade/order/build.gradle.kts waves-trade/order/build.gradle.kts
 COPY waves-trade/build.gradle.kts waves-trade/build.gradle.kts
-RUN chmod +x gradlew && \
+RUN --mount=type=cache,target=/root/.gradle chmod +x gradlew && \
     sed -n '/include(/,/)/p' settings.gradle.kts | grep -oE '":[^"]+"' | tr -d '"' | sed 's/^://' | tr ':' '/' | xargs mkdir -p && \
     ./gradlew --no-daemon :waves-trade:dependencies --configuration compileClasspath >/dev/null && \
     ./gradlew --no-daemon :waves-trade:dependencies --configuration runtimeClasspath >/dev/null
@@ -33,7 +34,7 @@ COPY waves-eventing waves-eventing
 COPY clients clients
 COPY waves-trade waves-trade
 
-RUN ./gradlew --no-daemon :waves-trade:bootJar
+RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon :waves-trade:bootJar
 
 # ---------- Runtime stage ----------
 FROM eclipse-temurin:25-jre
