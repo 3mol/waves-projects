@@ -16,5 +16,8 @@ data class ChannelInventoryProperties(
     data class ReconcileProperties(
         var enabled: Boolean = true,
         var intervalMs: Long = 1800000L,
+        var lockTtlMs: Long = 60_000L,
+        var lockMaxHoldMs: Long = 1_800_000L,
+        var cadenceRatio: Double = 0.8,
     )
 }

@@ -11,4 +11,7 @@ class OutboxProperties {
     var sendTimeoutMs: Long = 10_000L
     var retentionDays: Long = 7L
     var cleanupIntervalMs: Long = 3_600_000L
+
+    /** 预声明该服务通过 Outbox 发布的 Topic 列表（用于运维清单动态发现与前端筛选提示）。 */
+    var topics: List<String> = emptyList()
 }

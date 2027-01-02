@@ -26,18 +26,16 @@ import { hasRole, initAuth } from "@/lib/auth/auth-store"
 import {
   useDltList,
   useDltOpenCounts,
+  useOpsEventsCatalog,
   useOutboxDeadCounts,
   useOutboxList,
 } from "@/lib/queries/use-ops"
 import {
-  DLT_OPS_SERVICES,
   type DeadLetterRecord,
-  type DltServiceCode,
   type DltStatus,
   DltStatusLabels,
-  OUTBOX_OPS_SERVICES,
+  type OpsServiceEntry,
   type OutboxRecord,
-  type OutboxServiceCode,
   type OutboxStatus,
   OutboxStatusLabels,
   shortExceptionClass,
@@ -85,14 +83,12 @@ const OUTBOX_STATUS_FILTERS: { label: string; value?: OutboxStatus }[] = [
   { label: "已死信", value: "DEAD" },
 ]
 
-function resolveDltService(raw: string | undefined): DltServiceCode {
-  const matched = DLT_OPS_SERVICES.find((s) => s.code === raw)
-  return matched ? matched.code : DLT_OPS_SERVICES[0].code
-}
-
-function resolveOutboxService(raw: string | undefined): OutboxServiceCode {
-  const matched = OUTBOX_OPS_SERVICES.find((s) => s.code === raw)
-  return matched ? matched.code : OUTBOX_OPS_SERVICES[0].code
+function resolveService(
+  services: readonly OpsServiceEntry[],
+  raw: string | undefined,
+): string | undefined {
+  const matched = services.find((s) => s.code === raw)
+  return matched ? matched.code : services[0]?.code
 }
 
 function formatOpsError(error: Error | null): Error | null {
@@ -109,8 +105,12 @@ function OpsEventsPage() {
   const queryClient = useQueryClient()
 
   const activeTab = search.tab ?? "dlt"
-  const activeDltService = resolveDltService(search.service)
-  const activeOutboxService = resolveOutboxService(search.service)
+  const catalogQuery = useOpsEventsCatalog(true)
+  const dltServices = catalogQuery.data?.dltServices ?? []
+  const outboxServices = catalogQuery.data?.outboxServices ?? []
+
+  const activeDltService = resolveService(dltServices, search.service)
+  const activeOutboxService = resolveService(outboxServices, search.service)
 
   const dltStatusIdx = Math.max(
     0,
@@ -131,15 +131,20 @@ function OpsEventsPage() {
     setTopicInput(appliedTopic)
   }, [appliedTopic])
 
-  const dltCounts = useDltOpenCounts(true)
-  const outboxCounts = useOutboxDeadCounts(true)
+  const dltCounts = useDltOpenCounts(dltServices, catalogQuery.isSuccess)
+  const outboxCounts = useOutboxDeadCounts(outboxServices, catalogQuery.isSuccess)
 
-  const dltQuery = useDltList(activeDltService, activeDltStatus, appliedTopic, activeTab === "dlt")
+  const dltQuery = useDltList(
+    activeDltService,
+    activeDltStatus,
+    appliedTopic,
+    activeTab === "dlt" && Boolean(activeDltService),
+  )
   const outboxQuery = useOutboxList(
     activeOutboxService,
     activeOutboxStatus,
     appliedTopic,
-    activeTab === "outbox",
+    activeTab === "outbox" && Boolean(activeOutboxService),
   )
 
   const [selectedIds, setSelectedIds] = useState<number[]>([])
@@ -149,11 +154,10 @@ function OpsEventsPage() {
   const [detailOutbox, setDetailOutbox] = useState<OutboxRecord | null>(null)
   const [pendingAction, setPendingAction] = useState<string | null>(null)
 
-  const currentDltMeta =
-    DLT_OPS_SERVICES.find((s) => s.code === activeDltService) ?? DLT_OPS_SERVICES[0]
-  const currentOutboxMeta =
-    OUTBOX_OPS_SERVICES.find((s) => s.code === activeOutboxService) ?? OUTBOX_OPS_SERVICES[0]
-  const knownTopics = activeTab === "dlt" ? currentDltMeta.topics : currentOutboxMeta.topics
+  const currentDltMeta = dltServices.find((s) => s.code === activeDltService)
+  const currentOutboxMeta = outboxServices.find((s) => s.code === activeOutboxService)
+  const knownTopics =
+    activeTab === "dlt" ? (currentDltMeta?.topics ?? []) : (currentOutboxMeta?.topics ?? [])
 
   const totalOpenDlt = Object.values(dltCounts.counts).reduce<number>(
     (acc, val) => acc + (val ?? 0),
@@ -214,6 +218,7 @@ function OpsEventsPage() {
   }
 
   async function handleReplaySingle(record: DeadLetterRecord) {
+    if (!activeDltService) return
     setPendingAction(`replay:${record.id}`)
     try {
       const updated = await replayDltEvent(activeDltService, record.id)
@@ -231,7 +236,7 @@ function OpsEventsPage() {
   }
 
   async function handleReplayBatch() {
-    if (selectedIds.length === 0) return
+    if (!activeDltService || selectedIds.length === 0) return
     setPendingAction("replay-batch")
     try {
       const result = await replayDltBatch(activeDltService, selectedIds)
@@ -253,7 +258,7 @@ function OpsEventsPage() {
   }
 
   async function handleIgnoreConfirm(note: string) {
-    if (!ignoreTarget) return
+    if (!activeDltService || !ignoreTarget) return
     const target = ignoreTarget
     setPendingAction(`ignore:${target.id}`)
     try {
@@ -272,6 +277,7 @@ function OpsEventsPage() {
   }
 
   async function handleRetryOutbox(record: OutboxRecord) {
+    if (!activeOutboxService) return
     setPendingAction(`retry:${record.id}`)
     try {
       const updated = await retryOutboxEvent(activeOutboxService, record.id)
@@ -311,7 +317,7 @@ function OpsEventsPage() {
           onClick={() =>
             updateSearch({
               tab: "dlt",
-              service: DLT_OPS_SERVICES[0].code,
+              service: dltServices[0]?.code,
               status: undefined,
               topic: undefined,
             })
@@ -333,7 +339,7 @@ function OpsEventsPage() {
           onClick={() =>
             updateSearch({
               tab: "outbox",
-              service: OUTBOX_OPS_SERVICES[0].code,
+              service: outboxServices[0]?.code,
               status: undefined,
               topic: undefined,
             })
@@ -355,10 +361,33 @@ function OpsEventsPage() {
       {/* 按微服务选择 */}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-muted-foreground text-xs font-medium">目标服务：</span>
-        {activeTab === "dlt"
-          ? DLT_OPS_SERVICES.map((svc) => {
+        {catalogQuery.isLoading ? (
+          <span className="text-muted-foreground text-xs">正在加载运维服务清单…</span>
+        ) : catalogQuery.isError ? (
+          <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50/70 px-3 py-1.5 text-xs text-red-700">
+            <span>
+              加载运维服务清单失败：
+              {catalogQuery.error instanceof Error ? catalogQuery.error.message : "未知错误"}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-6 bg-white px-2 text-xs"
+              onClick={() => catalogQuery.refetch()}
+            >
+              重试
+            </Button>
+          </div>
+        ) : activeTab === "dlt" ? (
+          dltServices.length === 0 ? (
+            <span className="text-muted-foreground text-xs">
+              当前暂无已启用该能力的服务（需以 db profile 启动）
+            </span>
+          ) : (
+            dltServices.map((svc) => {
               const selected = svc.code === activeDltService
-              const count = dltCounts.counts[svc.code]
+              const count = dltCounts.counts[svc.code] ?? null
               return (
                 <button
                   key={svc.code}
@@ -381,31 +410,38 @@ function OpsEventsPage() {
                 </button>
               )
             })
-          : OUTBOX_OPS_SERVICES.map((svc) => {
-              const selected = svc.code === activeOutboxService
-              const count = outboxCounts.counts[svc.code]
-              return (
-                <button
-                  key={svc.code}
-                  type="button"
-                  onClick={() => updateSearch({ service: svc.code, topic: undefined })}
-                  className={cn(
-                    "inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors",
-                    selected
-                      ? "border-primary bg-primary/10 text-primary font-semibold"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  <span>{svc.label}</span>
-                  <span className="font-mono text-[11px] opacity-80">({svc.code})</span>
-                  {count !== null && count > 0 ? (
-                    <Badge className="bg-red-50 px-1.5 py-0 text-[11px] text-red-700 hover:bg-red-50">
-                      {count} DEAD
-                    </Badge>
-                  ) : null}
-                </button>
-              )
-            })}
+          )
+        ) : outboxServices.length === 0 ? (
+          <span className="text-muted-foreground text-xs">
+            当前暂无已启用该能力的服务（需以 db profile 启动）
+          </span>
+        ) : (
+          outboxServices.map((svc) => {
+            const selected = svc.code === activeOutboxService
+            const count = outboxCounts.counts[svc.code] ?? null
+            return (
+              <button
+                key={svc.code}
+                type="button"
+                onClick={() => updateSearch({ service: svc.code, topic: undefined })}
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors",
+                  selected
+                    ? "border-primary bg-primary/10 text-primary font-semibold"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <span>{svc.label}</span>
+                <span className="font-mono text-[11px] opacity-80">({svc.code})</span>
+                {count !== null && count > 0 ? (
+                  <Badge className="bg-red-50 px-1.5 py-0 text-[11px] text-red-700 hover:bg-red-50">
+                    {count} DEAD
+                  </Badge>
+                ) : null}
+              </button>
+            )
+          })
+        )}
       </div>
 
       {/* 状态筛选 + Topic 搜索 */}
@@ -629,11 +665,15 @@ function OpsEventsPage() {
               },
             ]}
             data={currentDltRows}
-            loading={dltQuery.isLoading}
+            loading={catalogQuery.isLoading || dltQuery.isLoading}
             error={formatOpsError(dltQuery.error as Error | null)}
             pagination={dltQuery.pagination}
             rowKey={(r) => String(r.id)}
-            emptyText="暂无符合条件的死信记录"
+            emptyText={
+              catalogQuery.isSuccess && dltServices.length === 0
+                ? "当前暂无已启用 DLT 死信归档的服务"
+                : "暂无符合条件的死信记录"
+            }
           />
         </>
       ) : (
@@ -737,11 +777,15 @@ function OpsEventsPage() {
             },
           ]}
           data={outboxQuery.content ?? []}
-          loading={outboxQuery.isLoading}
+          loading={catalogQuery.isLoading || outboxQuery.isLoading}
           error={formatOpsError(outboxQuery.error as Error | null)}
           pagination={outboxQuery.pagination}
           rowKey={(r) => String(r.id)}
-          emptyText="暂无符合条件的 Outbox 记录"
+          emptyText={
+            catalogQuery.isSuccess && outboxServices.length === 0
+              ? "当前暂无已启用 Outbox 发件箱的服务"
+              : "暂无符合条件的 Outbox 记录"
+          }
         />
       )}
 

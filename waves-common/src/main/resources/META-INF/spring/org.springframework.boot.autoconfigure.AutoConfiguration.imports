@@ -1,5 +1,6 @@
 cc.miaooo.waves.common.exception.CommonExceptionHandlingAutoConfiguration
 cc.miaooo.waves.common.feign.DynamicFeignUrlAutoConfiguration
+cc.miaooo.waves.common.lock.WavesDistributedLockAutoConfiguration
 cc.miaooo.waves.common.observability.TraceResponseHeaderAutoConfiguration
 cc.miaooo.waves.common.observability.WavesActuatorTracingExclusionAutoConfiguration
 cc.miaooo.waves.common.security.WavesServletSecurityAutoConfiguration

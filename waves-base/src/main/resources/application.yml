@@ -19,6 +19,9 @@ spring:
       max-request-size: 260MB
 
 waves:
+  eventing:
+    ops:
+      service-label: 基础数据服务
   storage:
     provider: local
     local:

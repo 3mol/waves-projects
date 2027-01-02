@@ -64,7 +64,7 @@
 
 本地宿主机按顺序启动时推荐遵循以下拓扑（`deploy/docker-compose.yml` 已配置 `depends_on` + `condition: service_healthy`）：
 
-1. **基础设施**：`kafka`（9092/29092）、`waves-postgres`（5432，启用 `db` 时）、`waves-redis`（6379，会话与统计缓存）
+1. **基础设施**：`kafka`（9092/29092）、`waves-postgres`（5432，启用 `db` 时）、`waves-redis`（6379，会话、统计缓存与定时任务分布式锁）
 2. **认证与基础数据**：`waves-auth`（8092/8080）、`waves-base`（8084/8080）
 3. **交易与供应链模块化单体**：
    - `waves-trade`（8094/8080，薄壳聚合 `waves-trade/{goods,order}`）
@@ -102,7 +102,7 @@
 | `waves-supply-chain` | `waves-supply-chain` | `8095` / `8080` | Native + JVM | `in-memory` | `db` | `waves_supply_chain` | `GET http://localhost:8095/actuator/health` |
 | `waves-frontend` | `waves-frontend` | `80`（开发 `5173`） | Nginx SPA | — | `/api/` 反代 | 无 | `curl -fsS -I http://127.0.0.1:80/` |
 | `waves-postgres` | `waves-postgres` | `5432` | PostgreSQL 16 | — | 7 个独立数据库 | — | `docker exec waves-postgres pg_isready -U waves` |
-| `waves-redis` | `waves-redis` | `6379` | Redis 7 AOF | — | 会话与统计缓存 | — | `docker exec waves-redis redis-cli ping` |
+| `waves-redis` | `waves-redis` | `6379` | Redis 7 AOF | — | 会话、统计缓存与定时任务分布式锁 | — | `docker exec waves-redis redis-cli ping` |
 | `kafka` | `waves-kafka` | `9092` / `29092` | KRaft 单节点 | — | 事件总线 | — | `docker exec waves-kafka kafka-broker-api-versions --bootstrap-server kafka:29092 >/dev/null` |
 | `prometheus` | `waves-prometheus` | `9090` | Prometheus | — | 抓取 8 后端 + `kafka-exporter` | — | `http://localhost:9090/targets` |
 | `kafka-exporter` | `waves-kafka-exporter` | `9308` | Exporter | — | Kafka Consumer Lag | — | `http://localhost:9308/metrics` |
@@ -253,6 +253,10 @@ docker exec waves-postgres psql -U waves -d waves_trade \
 TOKEN=$(curl -fsS -X POST http://localhost:8080/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"Admin@123456"}' | jq -r '.data.token')
+
+# 1.1 动态发现已启用 Outbox/DLT 的服务与 Topic 清单（网关聚合各下游 /api/ops/<service>/metadata）
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/ops/events/catalog"
 
 # 2. 查看并重试 DEAD 状态 Outbox 事件（可选：waves-base / waves-trade / waves-supply-chain / waves-connector）
 curl -fsS -H "Authorization: Bearer $TOKEN" \

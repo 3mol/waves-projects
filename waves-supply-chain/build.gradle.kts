@@ -17,6 +17,7 @@ dependencies {
     implementation(project(":waves-supply-chain:logistics"))
     implementation(project(":waves-supply-chain:settlement"))
     implementation(libs.spring.cloud.starter.openfeign)
+    implementation(libs.spring.boot.starter.data.redis)
 
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.h2)

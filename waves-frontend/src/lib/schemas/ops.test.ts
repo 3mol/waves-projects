@@ -1,8 +1,8 @@
 import {
-  DLT_OPS_SERVICES,
   DeadLetterRecordSchema,
   DltReplayBatchResultSchema,
-  OUTBOX_OPS_SERVICES,
+  OpsEventsCatalogSchema,
+  OpsServiceEntrySchema,
   OutboxRecordSchema,
   extractTraceIdFromTraceparent,
   formatPayloadJson,
@@ -88,48 +88,31 @@ describe("ops schemas and helpers", () => {
     expect(shortExceptionClass(null)).toBe("—")
   })
 
-  it("includes waves-base (Outbox only), waves-trade, waves-supply-chain and waves-connector in ops service registries", () => {
-    const outboxMap = Object.fromEntries(OUTBOX_OPS_SERVICES.map((s) => [s.code, s.topics]))
-    expect(outboxMap["waves-base"]).toEqual(["ShopSecretConfigChanged"])
-    expect(outboxMap["waves-trade"]).toEqual([
-      "GoodsListingChanged",
-      "GoodsPublishRequested",
-      "SalesOrderReceivableRequested",
-      "SalesOrderSkuMissing",
-      "SalesPackageHandedOver",
-      "SalesOrderCancelled",
-    ])
-    expect(outboxMap["waves-supply-chain"]).toHaveLength(20)
-    expect(outboxMap["waves-supply-chain"]).toContain("InventoryAvailableChanged")
-    expect(outboxMap["waves-supply-chain"]).toContain("SellableInventoryReportRequested")
-    expect(outboxMap["waves-supply-chain"]).toContain("TransferPlanCancelled")
-    expect(outboxMap["waves-connector"]).toEqual([
-      "PlatformOrderReceived",
-      "PlatformProductSynced",
-      "GoodsPublishCompleted",
-    ])
+  it("parses OpsServiceEntry and OpsEventsCatalog strictly", () => {
+    const validEntry = {
+      code: "waves-trade",
+      label: "交易服务",
+      topics: ["PlatformOrderReceived", "GoodsListingChanged"],
+    }
+    expect(OpsServiceEntrySchema.safeParse(validEntry).success).toBe(true)
+    expect(OpsServiceEntrySchema.safeParse({ ...validEntry, extra: 1 }).success).toBe(false)
 
-    const dltMap = Object.fromEntries(DLT_OPS_SERVICES.map((s) => [s.code, s.topics]))
-    expect(dltMap["waves-base"]).toBeUndefined()
-    expect(dltMap["waves-trade"]).toEqual([
-      "PlatformProductSynced",
-      "GoodsPublishCompleted",
-      "PlatformOrderReceived",
-      "GoodsListingChanged",
-    ])
-    expect(dltMap["waves-supply-chain"]).toHaveLength(19)
-    expect(dltMap["waves-supply-chain"]).toContain("ShipmentCompleted")
-    expect(dltMap["waves-supply-chain"]).toContain("SettlementAdjustmentRequested")
-    expect(dltMap["waves-connector"]).toEqual([
-      "SellableInventoryReportRequested",
-      "SalesPackageHandedOver",
-      "SalesOrderCancelled",
-      "GoodsListingChanged",
-      "SalesOrderSkuMissing",
-      "GoodsPublishRequested",
-      "ShopSecretConfigChanged",
-    ])
-    expect(dltMap["waves-stats"]).toHaveLength(9)
-    expect(dltMap["waves-stats"]).not.toContain("PurchaseCostAdjusted")
+    const validCatalog = {
+      dltServices: [validEntry],
+      outboxServices: [
+        {
+          code: "waves-base",
+          label: "基础数据服务",
+          topics: ["ShopSecretConfigChanged"],
+        },
+      ],
+    }
+    expect(OpsEventsCatalogSchema.safeParse(validCatalog).success).toBe(true)
+    expect(OpsEventsCatalogSchema.safeParse({ dltServices: [], outboxServices: [] }).success).toBe(
+      true,
+    )
+    expect(OpsEventsCatalogSchema.safeParse({ ...validCatalog, unexpected: true }).success).toBe(
+      false,
+    )
   })
 })

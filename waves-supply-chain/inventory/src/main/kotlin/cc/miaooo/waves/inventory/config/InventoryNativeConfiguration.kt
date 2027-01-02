@@ -2,6 +2,7 @@ package cc.miaooo.waves.inventory.config
 
 import cc.miaooo.waves.common.security.BasePermissionProvider
 import cc.miaooo.waves.inventory.security.InventoryPermission
+import cc.miaooo.waves.inventory.service.ChannelInventoryRecalcWorker
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar
 import org.springframework.aot.hint.MemberCategory
 import org.springframework.aot.hint.RuntimeHints
@@ -44,5 +45,11 @@ class InventoryRuntimeHints : RuntimeHintsRegistrar {
                 MemberCategory.DECLARED_FIELDS,
             )
         }
+        // ChannelInventoryRecalcWorker 含多构造函数，显式注册避免 Native Image 下 KotlinReflectionInternalError
+        hints.reflection().registerType(
+            ChannelInventoryRecalcWorker::class.java,
+            MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+            MemberCategory.INTROSPECT_DECLARED_CONSTRUCTORS,
+        )
     }
 }

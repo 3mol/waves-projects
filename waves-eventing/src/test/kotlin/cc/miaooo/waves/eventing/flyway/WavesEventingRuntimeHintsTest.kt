@@ -1,6 +1,8 @@
 package cc.miaooo.waves.eventing.flyway
 
 import cc.miaooo.waves.eventing.dlt.DltArchiveProperties
+import cc.miaooo.waves.eventing.ops.EventOpsProperties
+import cc.miaooo.waves.eventing.ops.EventOpsServiceMetadata
 import cc.miaooo.waves.eventing.outbox.OutboxProperties
 import org.apache.kafka.common.serialization.ByteArrayDeserializer
 import org.apache.kafka.common.serialization.ByteArraySerializer
@@ -24,7 +26,12 @@ class WavesEventingRuntimeHintsTest {
                 .forResource("db/migration/waves-eventing/outbox/V1__create_outbox_event.sql"),
         ).accepts(hints)
 
-        listOf(OutboxProperties::class.java, DltArchiveProperties::class.java).forEach { cls ->
+        listOf(
+            OutboxProperties::class.java,
+            DltArchiveProperties::class.java,
+            EventOpsProperties::class.java,
+            EventOpsServiceMetadata::class.java,
+        ).forEach { cls ->
             assertThat(
                 RuntimeHintsPredicates.reflection().onType(cls)
                     .withMemberCategories(

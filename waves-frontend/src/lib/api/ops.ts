@@ -5,11 +5,11 @@ import {
   DeadLetterRecordSchema,
   type DltReplayBatchResult,
   DltReplayBatchResultSchema,
-  type DltServiceCode,
   type DltStatus,
+  type OpsEventsCatalog,
+  OpsEventsCatalogSchema,
   type OutboxRecord,
   OutboxRecordSchema,
-  type OutboxServiceCode,
   type OutboxStatus,
 } from "@/lib/schemas/ops"
 
@@ -20,8 +20,12 @@ export interface ListOpsParams<TStatus extends string> {
   size: number
 }
 
+export function getOpsEventsCatalog(): Promise<OpsEventsCatalog> {
+  return apiGet("/ops/events/catalog", OpsEventsCatalogSchema)
+}
+
 export function listDltEvents(
-  service: DltServiceCode,
+  service: string,
   params: ListOpsParams<DltStatus>,
 ): Promise<Page<DeadLetterRecord>> {
   const qs = new URLSearchParams({
@@ -35,39 +39,43 @@ export function listDltEvents(
   if (trimmedTopic) {
     qs.set("topic", trimmedTopic)
   }
-  return apiGet(`/ops/${service}/dlt?${qs.toString()}`, pageSchema(DeadLetterRecordSchema))
+  return apiGet(
+    `/ops/${encodeURIComponent(service)}/dlt?${qs.toString()}`,
+    pageSchema(DeadLetterRecordSchema),
+  )
 }
 
-export function getDltEvent(service: DltServiceCode, id: number): Promise<DeadLetterRecord> {
-  return apiGet(`/ops/${service}/dlt/${id}`, DeadLetterRecordSchema)
+export function getDltEvent(service: string, id: number): Promise<DeadLetterRecord> {
+  return apiGet(`/ops/${encodeURIComponent(service)}/dlt/${id}`, DeadLetterRecordSchema)
 }
 
-export function replayDltEvent(service: DltServiceCode, id: number): Promise<DeadLetterRecord> {
-  return apiPost(`/ops/${service}/dlt/${id}/replay`, DeadLetterRecordSchema)
+export function replayDltEvent(service: string, id: number): Promise<DeadLetterRecord> {
+  return apiPost(`/ops/${encodeURIComponent(service)}/dlt/${id}/replay`, DeadLetterRecordSchema)
 }
 
-export function replayDltBatch(
-  service: DltServiceCode,
-  ids: number[],
-): Promise<DltReplayBatchResult> {
-  return apiPost(`/ops/${service}/dlt/replay-batch`, DltReplayBatchResultSchema, { ids })
+export function replayDltBatch(service: string, ids: number[]): Promise<DltReplayBatchResult> {
+  return apiPost(
+    `/ops/${encodeURIComponent(service)}/dlt/replay-batch`,
+    DltReplayBatchResultSchema,
+    { ids },
+  )
 }
 
 export function ignoreDltEvent(
-  service: DltServiceCode,
+  service: string,
   id: number,
   note?: string,
 ): Promise<DeadLetterRecord> {
   const trimmed = note?.trim()
   return apiPost(
-    `/ops/${service}/dlt/${id}/ignore`,
+    `/ops/${encodeURIComponent(service)}/dlt/${id}/ignore`,
     DeadLetterRecordSchema,
     trimmed ? { note: trimmed } : {},
   )
 }
 
 export function listOutboxEvents(
-  service: OutboxServiceCode,
+  service: string,
   params: ListOpsParams<OutboxStatus>,
 ): Promise<Page<OutboxRecord>> {
   const qs = new URLSearchParams({
@@ -81,9 +89,12 @@ export function listOutboxEvents(
   if (trimmedTopic) {
     qs.set("topic", trimmedTopic)
   }
-  return apiGet(`/ops/${service}/outbox?${qs.toString()}`, pageSchema(OutboxRecordSchema))
+  return apiGet(
+    `/ops/${encodeURIComponent(service)}/outbox?${qs.toString()}`,
+    pageSchema(OutboxRecordSchema),
+  )
 }
 
-export function retryOutboxEvent(service: OutboxServiceCode, id: number): Promise<OutboxRecord> {
-  return apiPost(`/ops/${service}/outbox/${id}/retry`, OutboxRecordSchema)
+export function retryOutboxEvent(service: string, id: number): Promise<OutboxRecord> {
+  return apiPost(`/ops/${encodeURIComponent(service)}/outbox/${id}/retry`, OutboxRecordSchema)
 }

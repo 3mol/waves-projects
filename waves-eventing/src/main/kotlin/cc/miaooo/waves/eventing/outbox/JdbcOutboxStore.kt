@@ -199,6 +199,12 @@ class JdbcOutboxStore(
             Timestamp.from(cutoff),
         )
 
+    override fun findDistinctTopics(): List<String> =
+        jdbcTemplate.queryForList(
+            "SELECT DISTINCT topic FROM outbox_event ORDER BY topic ASC",
+            String::class.java,
+        ).filterNotNull()
+
     companion object {
         private const val MAX_ERROR_LENGTH = 4000
     }

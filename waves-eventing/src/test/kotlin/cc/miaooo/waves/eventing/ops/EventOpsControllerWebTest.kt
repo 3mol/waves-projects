@@ -9,10 +9,12 @@ import cc.miaooo.waves.common.security.WavesAuthProperties
 import cc.miaooo.waves.common.security.WavesAuthTokenCodec
 import cc.miaooo.waves.common.security.WavesServletSecurityAutoConfiguration
 import cc.miaooo.waves.eventing.dlt.DeadLetterRecord
+import cc.miaooo.waves.eventing.dlt.DltArchiveProperties
 import cc.miaooo.waves.eventing.dlt.DltArchiveStore
 import cc.miaooo.waves.eventing.dlt.DltReplayBatchResult
 import cc.miaooo.waves.eventing.dlt.DltReplayService
 import cc.miaooo.waves.eventing.dlt.DltStatus
+import cc.miaooo.waves.eventing.outbox.OutboxProperties
 import cc.miaooo.waves.eventing.outbox.OutboxRecord
 import cc.miaooo.waves.eventing.outbox.OutboxRelay
 import cc.miaooo.waves.eventing.outbox.OutboxStatus
@@ -255,6 +257,173 @@ class EventOpsControllerWebTest {
                     .andExpect(jsonPath("$.data.status").value("IGNORED"))
                     .andReturn().response.contentAsString
                 assertThat(dltIgnoreBody).doesNotContain("sk_live_secret_value_9999").contains("sk_l****9999")
+            }
+    }
+
+    @Test
+    fun `metadata endpoint enforces ADMIN or INTERNAL_SERVICE and merges configured with observed topics`() {
+        val outboxStore = mock(OutboxStore::class.java)
+        val dltStore = mock(DltArchiveStore::class.java)
+        `when`(outboxStore.findDistinctTopics()).thenReturn(listOf("SalesOrderCancelled", "ObservedOutboxTopic"))
+        `when`(dltStore.findDistinctTopics()).thenReturn(listOf("PlatformOrderReceived", "ObservedDltTopic"))
+
+        val outboxProps = OutboxProperties().apply {
+            enabled = true
+            topics = listOf("GoodsListingChanged", "SalesOrderCancelled", " ")
+        }
+        val dltProps = DltArchiveProperties().apply {
+            enabled = true
+            topics = listOf("PlatformOrderReceived-dlt", "CustomEvent.DLT", "")
+        }
+
+        runner
+            .withPropertyValues("waves.eventing.ops.service-label=交易服务")
+            .withBean(OutboxStore::class.java, Supplier { outboxStore })
+            .withBean(DltArchiveStore::class.java, Supplier { dltStore })
+            .withBean(OutboxProperties::class.java, Supplier { outboxProps })
+            .withBean(DltArchiveProperties::class.java, Supplier { dltProps })
+            .run { ctx ->
+                val props = ctx.getBean(WavesAuthProperties::class.java)
+                val authFilter = ctx.getBean("wavesAuthContextFilterRegistration", FilterRegistrationBean::class.java).filter!!
+                val mockMvc: MockMvc = MockMvcBuilders.webAppContextSetup(ctx)
+                    .addFilters<DefaultMockMvcBuilder>(authFilter)
+                    .build()
+
+                val operatorCtx = WavesAuthTokenCodec.sign(
+                    AuthPrincipal(
+                        type = PrincipalType.USER,
+                        userCode = "U-OP",
+                        username = "operator",
+                        roles = setOf("OPERATOR"),
+                        permissions = setOf("order:sales:read"),
+                    ),
+                    props.internalSecret,
+                )
+                val adminCtx = WavesAuthTokenCodec.sign(
+                    AuthPrincipal(
+                        type = PrincipalType.USER,
+                        userCode = "U-ADMIN",
+                        username = "admin",
+                        roles = setOf(AuthHeaders.ROLE_ADMIN),
+                        permissions = setOf(AuthHeaders.WILDCARD_PERMISSION),
+                    ),
+                    props.internalSecret,
+                )
+                val internalToken = WavesAuthTokenCodec.sign(
+                    AuthPrincipal(
+                        type = PrincipalType.INTERNAL_SERVICE,
+                        serviceName = "waves-gateway",
+                    ),
+                    props.internalSecret,
+                )
+
+                mockMvc.perform(get("/api/ops/waves-order/metadata"))
+                    .andExpect(status().isUnauthorized())
+
+                mockMvc.perform(
+                    get("/api/ops/waves-order/metadata")
+                        .header(AuthHeaders.HEADER_AUTH_CONTEXT, operatorCtx),
+                ).andExpect(status().isForbidden())
+
+                mockMvc.perform(
+                    get("/api/ops/waves-order/metadata")
+                        .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx),
+                )
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(200))
+                    .andExpect(jsonPath("$.data.code").value("waves-order"))
+                    .andExpect(jsonPath("$.data.label").value("交易服务"))
+                    .andExpect(jsonPath("$.data.outboxEnabled").value(true))
+                    .andExpect(jsonPath("$.data.outboxTopics[0]").value("GoodsListingChanged"))
+                    .andExpect(jsonPath("$.data.outboxTopics[1]").value("SalesOrderCancelled"))
+                    .andExpect(jsonPath("$.data.outboxTopics[2]").value("ObservedOutboxTopic"))
+                    .andExpect(jsonPath("$.data.outboxTopics.length()").value(3))
+                    .andExpect(jsonPath("$.data.dltEnabled").value(true))
+                    .andExpect(jsonPath("$.data.dltTopics[0]").value("PlatformOrderReceived"))
+                    .andExpect(jsonPath("$.data.dltTopics[1]").value("CustomEvent"))
+                    .andExpect(jsonPath("$.data.dltTopics[2]").value("ObservedDltTopic"))
+                    .andExpect(jsonPath("$.data.dltTopics.length()").value(3))
+
+                mockMvc.perform(
+                    get("/api/ops/waves-order/metadata")
+                        .header(AuthHeaders.HEADER_INTERNAL_TOKEN, internalToken),
+                )
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.code").value("waves-order"))
+                    .andExpect(jsonPath("$.data.label").value("交易服务"))
+            }
+    }
+
+    @Test
+    fun `metadata endpoint handles outbox-only, dlt-only, and blank serviceLabel fallback`() {
+        val outboxStore = mock(OutboxStore::class.java)
+        `when`(outboxStore.findDistinctTopics()).thenReturn(listOf("OnlyOutboxTopic"))
+
+        runner
+            .withBean(OutboxStore::class.java, Supplier { outboxStore })
+            .run { ctx ->
+                val props = ctx.getBean(WavesAuthProperties::class.java)
+                val authFilter = ctx.getBean("wavesAuthContextFilterRegistration", FilterRegistrationBean::class.java).filter!!
+                val mockMvc: MockMvc = MockMvcBuilders.webAppContextSetup(ctx)
+                    .addFilters<DefaultMockMvcBuilder>(authFilter)
+                    .build()
+                val adminCtx = WavesAuthTokenCodec.sign(
+                    AuthPrincipal(
+                        type = PrincipalType.USER,
+                        userCode = "U-ADMIN",
+                        username = "admin",
+                        roles = setOf(AuthHeaders.ROLE_ADMIN),
+                        permissions = setOf(AuthHeaders.WILDCARD_PERMISSION),
+                    ),
+                    props.internalSecret,
+                )
+
+                mockMvc.perform(
+                    get("/api/ops/waves-order/metadata")
+                        .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx),
+                )
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.code").value("waves-order"))
+                    .andExpect(jsonPath("$.data.label").value("waves-order"))
+                    .andExpect(jsonPath("$.data.outboxEnabled").value(true))
+                    .andExpect(jsonPath("$.data.outboxTopics[0]").value("OnlyOutboxTopic"))
+                    .andExpect(jsonPath("$.data.dltEnabled").value(false))
+                    .andExpect(jsonPath("$.data.dltTopics.length()").value(0))
+            }
+
+        val dltStore = mock(DltArchiveStore::class.java)
+        `when`(dltStore.findDistinctTopics()).thenReturn(listOf("OnlyDltTopic"))
+
+        runner
+            .withPropertyValues("waves.eventing.ops.service-label=统计服务")
+            .withBean(DltArchiveStore::class.java, Supplier { dltStore })
+            .run { ctx ->
+                val props = ctx.getBean(WavesAuthProperties::class.java)
+                val authFilter = ctx.getBean("wavesAuthContextFilterRegistration", FilterRegistrationBean::class.java).filter!!
+                val mockMvc: MockMvc = MockMvcBuilders.webAppContextSetup(ctx)
+                    .addFilters<DefaultMockMvcBuilder>(authFilter)
+                    .build()
+                val adminCtx = WavesAuthTokenCodec.sign(
+                    AuthPrincipal(
+                        type = PrincipalType.USER,
+                        userCode = "U-ADMIN",
+                        username = "admin",
+                        roles = setOf(AuthHeaders.ROLE_ADMIN),
+                        permissions = setOf(AuthHeaders.WILDCARD_PERMISSION),
+                    ),
+                    props.internalSecret,
+                )
+
+                mockMvc.perform(
+                    get("/api/ops/waves-order/metadata")
+                        .header(AuthHeaders.HEADER_AUTH_CONTEXT, adminCtx),
+                )
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.label").value("统计服务"))
+                    .andExpect(jsonPath("$.data.outboxEnabled").value(false))
+                    .andExpect(jsonPath("$.data.outboxTopics.length()").value(0))
+                    .andExpect(jsonPath("$.data.dltEnabled").value(true))
+                    .andExpect(jsonPath("$.data.dltTopics[0]").value("OnlyDltTopic"))
             }
     }
 }
