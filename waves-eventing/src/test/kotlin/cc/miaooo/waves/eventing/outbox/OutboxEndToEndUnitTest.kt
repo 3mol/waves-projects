@@ -286,4 +286,42 @@ class OutboxEndToEndUnitTest {
         assertThat(relay.cleanupSent()).isEqualTo(1)
         assertThat(outboxStore.findById(1L)).isNull()
     }
+
+    @Test
+    fun `findDistinctTopics returns empty list when empty and sorted deduplicated topics`() {
+        assertThat(outboxStore.findDistinctTopics()).isEmpty()
+
+        outboxStore.insert(
+            NewOutboxEvent(
+                eventId = "evt-t1",
+                topic = "TopicB",
+                eventKey = "K-1",
+                eventType = "typeB",
+                payloadJson = "{}",
+                traceparent = null,
+            ),
+        )
+        outboxStore.insert(
+            NewOutboxEvent(
+                eventId = "evt-t2",
+                topic = "TopicA",
+                eventKey = "K-2",
+                eventType = "typeA",
+                payloadJson = "{}",
+                traceparent = null,
+            ),
+        )
+        outboxStore.insert(
+            NewOutboxEvent(
+                eventId = "evt-t3",
+                topic = "TopicB",
+                eventKey = "K-3",
+                eventType = "typeB",
+                payloadJson = "{}",
+                traceparent = null,
+            ),
+        )
+
+        assertThat(outboxStore.findDistinctTopics()).containsExactly("TopicA", "TopicB")
+    }
 }

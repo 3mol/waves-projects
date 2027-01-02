@@ -76,4 +76,5 @@ interface DltArchiveStore {
     fun markReplayed(id: Long, replayedAt: Instant = Instant.now()): DeadLetterRecord?
     fun markIgnored(id: Long, note: String?, updatedAt: Instant = Instant.now()): DeadLetterRecord?
     fun countOpenByOriginalTopic(originalTopic: String): Long
+    fun findDistinctTopics(): List<String> = emptyList()
 }

@@ -160,6 +160,12 @@ class JdbcDltArchiveStore(
             originalTopic,
         ) ?: 0L
 
+    override fun findDistinctTopics(): List<String> =
+        jdbcTemplate.queryForList(
+            "SELECT DISTINCT original_topic FROM dead_letter_event ORDER BY original_topic ASC",
+            String::class.java,
+        ).filterNotNull()
+
     companion object {
         private const val MAX_MESSAGE_LENGTH = 4000
         private const val MAX_STACKTRACE_LENGTH = 16_000
