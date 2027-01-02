@@ -1,6 +1,12 @@
 package cc.miaooo.waves.goods.sourcing.service
 
 import cc.miaooo.waves.common.enum.AttributeValueType
+import cc.miaooo.waves.common.event.EventPublisher
+import cc.miaooo.waves.common.event.SourcingDraftImported
+import cc.miaooo.waves.common.event.SourcingDraftImportedPayload
+import cc.miaooo.waves.common.event.SourcingImportedSkuPayload
+import cc.miaooo.waves.common.event.SourcingPriceTierPayload
+import cc.miaooo.waves.common.event.SourcingSupplierPayload
 import cc.miaooo.waves.common.exception.BusinessException
 import cc.miaooo.waves.goods.dto.AttributeRequest
 import cc.miaooo.waves.goods.dto.CreateAttributeDefRequest
@@ -10,6 +16,8 @@ import cc.miaooo.waves.goods.repository.SkuRepository
 import cc.miaooo.waves.goods.repository.SpuRepository
 import cc.miaooo.waves.goods.service.AttributeDefService
 import cc.miaooo.waves.goods.service.CategoryService
+import cc.miaooo.waves.goods.service.GoodsService
+import cc.miaooo.waves.goods.service.NoOpGoodsEventPublisher
 import cc.miaooo.waves.goods.service.SkuService
 import cc.miaooo.waves.goods.service.SpuService
 import cc.miaooo.waves.goods.sourcing.dto.SourcingImportResponse
@@ -22,8 +30,12 @@ import cc.miaooo.waves.goods.sourcing.repository.SourcingDraftRepository
 import cc.miaooo.waves.goods.util.AssetUrlResolver
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.math.BigDecimal
 import java.nio.charset.StandardCharsets
 import java.time.LocalDateTime
@@ -36,7 +48,7 @@ import java.time.LocalDateTime
  */
 @Service
 @Transactional
-class SourcingImportService(
+class SourcingImportService @Autowired constructor(
     private val draftRepository: SourcingDraftRepository,
     private val draftService: SourcingDraftService,
     private val categoryService: CategoryService,
@@ -45,8 +57,10 @@ class SourcingImportService(
     private val skuRepository: SkuRepository,
     private val spuService: SpuService,
     private val skuService: SkuService,
+    private val eventPublisher: EventPublisher = NoOpGoodsEventPublisher,
 ) {
 
+    private val log = LoggerFactory.getLogger(javaClass)
     private val objectMapper: ObjectMapper = jacksonObjectMapper()
 
     fun importDraft(draftCode: String, requestOrigin: String? = null): SourcingImportResponse {
@@ -214,6 +228,50 @@ class SourcingImportService(
         draft.importedAt = now
         draftRepository.save(draft)
 
+        // 发布跨域事件给 waves-purchase 幂等创建/复用供应商与 SkuSupplier 货源绑定
+        val supplierSummary = draftService.readSupplier(draft.supplierJson)
+        val priceTiers = draftService.readPriceTiers(draft.priceTiersJson)
+        val importedEvent = SourcingDraftImported(
+            aggregateId = draft.draftCode,
+            payload = SourcingDraftImportedPayload(
+                draftCode = draft.draftCode,
+                sourcePlatform = draft.sourcePlatform,
+                sourceOfferId = draft.sourceOfferId,
+                sourceUrl = draft.sourceUrl,
+                spuCode = spuCode,
+                title = title,
+                currency = draft.currency,
+                minOrderQuantity = draft.minOrderQuantity,
+                shippingFeeCny = draft.shippingFeeCny,
+                dropshippingSupported = draft.dropshippingSupported,
+                supplier = SourcingSupplierPayload(
+                    companyName = supplierSummary.companyName?.trim().orEmpty(),
+                    memberId = supplierSummary.memberId?.trim()?.takeIf { it.isNotEmpty() },
+                    shopUrl = supplierSummary.shopUrl?.trim()?.takeIf { it.isNotEmpty() },
+                    shipsFrom = supplierSummary.shipsFrom?.trim()?.takeIf { it.isNotEmpty() },
+                    isFactory = supplierSummary.isFactory,
+                    isTrustPassMember = supplierSummary.isTrustPassMember,
+                ),
+                priceTiers = priceTiers.map {
+                    SourcingPriceTierPayload(
+                        minQuantity = it.minQuantity,
+                        maxQuantity = it.maxQuantity,
+                        price = it.price,
+                    )
+                },
+                skus = selectedSkus.map {
+                    SourcingImportedSkuPayload(
+                        skuCode = it.skuCode.trim(),
+                        skuName = it.name.trim(),
+                        sourceSkuId = it.sourceSkuId?.trim()?.takeIf { s -> s.isNotEmpty() },
+                        costPriceCny = it.costPriceCny,
+                        sourceStock = it.sourceStock,
+                    )
+                },
+            ),
+        )
+        publishEvent(importedEvent)
+
         return SourcingImportResponse(
             draftCode = draft.draftCode,
             spuCode = spuCode,
@@ -222,6 +280,22 @@ class SourcingImportService(
             imageCount = imageUrls.size,
             importedAt = now,
         )
+    }
+
+    private fun publishEvent(event: SourcingDraftImported) {
+        if (eventPublisher.isTransactional || !TransactionSynchronizationManager.isSynchronizationActive()) {
+            runCatching { eventPublisher.publish(event) }
+                .onFailure { log.warn("发布 SourcingDraftImported 失败: key={}, {}", event.aggregateId, it.message) }
+        } else {
+            TransactionSynchronizationManager.registerSynchronization(
+                object : TransactionSynchronization {
+                    override fun afterCommit() {
+                        runCatching { eventPublisher.publish(event) }
+                            .onFailure { log.warn("提交后发布 SourcingDraftImported 失败: key={}, {}", event.aggregateId, it.message) }
+                    }
+                },
+            )
+        }
     }
 
     private fun ensureDefaultMappings(

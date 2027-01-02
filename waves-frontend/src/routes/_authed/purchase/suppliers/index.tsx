@@ -5,6 +5,7 @@ import { SupplierDialog } from "@/features/purchase/supplier-dialog"
 import { useSupplierList } from "@/lib/queries/use-purchase"
 import type { SupplierResponse } from "@/lib/schemas/purchase"
 import { createFileRoute } from "@tanstack/react-router"
+import { ExternalLinkIcon } from "lucide-react"
 import { useState } from "react"
 
 export const Route = createFileRoute("/_authed/purchase/suppliers/")({
@@ -54,7 +55,28 @@ function SupplierListPage() {
           {
             key: "name",
             header: "名称",
-            cell: (s) => <span className="font-medium">{s.name}</span>,
+            cell: (s) => (
+              <div className="flex items-center gap-2">
+                <span className="font-medium">{s.name}</span>
+                {s.sourcePlatform && (
+                  <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px] font-medium uppercase">
+                    {s.sourcePlatform}
+                  </span>
+                )}
+                {s.shopUrl && (
+                  <a
+                    href={s.shopUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-primary hover:opacity-80"
+                    title="打开供应商店铺"
+                  >
+                    <ExternalLinkIcon className="size-3.5" />
+                  </a>
+                )}
+              </div>
+            ),
           },
           {
             key: "contactName",

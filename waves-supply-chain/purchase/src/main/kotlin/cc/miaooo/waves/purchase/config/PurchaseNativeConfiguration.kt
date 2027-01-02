@@ -1,6 +1,20 @@
 package cc.miaooo.waves.purchase.config
 
+import cc.miaooo.waves.common.event.SourcingDraftImported
+import cc.miaooo.waves.common.event.SourcingDraftImportedPayload
+import cc.miaooo.waves.common.event.SourcingImportedSkuPayload
+import cc.miaooo.waves.common.event.SourcingPriceTierPayload
+import cc.miaooo.waves.common.event.SourcingSupplierPayload
 import cc.miaooo.waves.common.security.BasePermissionProvider
+import cc.miaooo.waves.purchase.dto.CreatePurchaseOrdersFromSkusRequest
+import cc.miaooo.waves.purchase.dto.CreatePurchaseOrdersFromSkusResponse
+import cc.miaooo.waves.purchase.dto.SkuQuoteBatchRequest
+import cc.miaooo.waves.purchase.dto.SkuQuoteBatchResponse
+import cc.miaooo.waves.purchase.dto.SkuQuoteItemRequest
+import cc.miaooo.waves.purchase.dto.SkuQuoteItemResponse
+import cc.miaooo.waves.purchase.dto.SkuSupplierResponse
+import cc.miaooo.waves.purchase.dto.SupplierPriceTierDto
+import cc.miaooo.waves.purchase.dto.UpsertSkuSupplierRequest
 import cc.miaooo.waves.purchase.security.PurchasePermission
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar
 import org.springframework.aot.hint.RuntimeHints
@@ -29,6 +43,20 @@ class PurchaseRuntimeHints : RuntimeHintsRegistrar {
         BindingReflectionHintsRegistrar().registerReflectionHints(
             hints.reflection(),
             PurchasePermission::class.java,
+            SourcingDraftImported::class.java,
+            SourcingDraftImportedPayload::class.java,
+            SourcingSupplierPayload::class.java,
+            SourcingPriceTierPayload::class.java,
+            SourcingImportedSkuPayload::class.java,
+            SupplierPriceTierDto::class.java,
+            UpsertSkuSupplierRequest::class.java,
+            SkuSupplierResponse::class.java,
+            SkuQuoteItemRequest::class.java,
+            SkuQuoteBatchRequest::class.java,
+            SkuQuoteItemResponse::class.java,
+            SkuQuoteBatchResponse::class.java,
+            CreatePurchaseOrdersFromSkusRequest::class.java,
+            CreatePurchaseOrdersFromSkusResponse::class.java,
         )
     }
 }

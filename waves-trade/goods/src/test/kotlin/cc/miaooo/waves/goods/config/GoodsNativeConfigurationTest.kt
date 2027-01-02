@@ -26,5 +26,7 @@ class GoodsNativeConfigurationTest {
         assertThat(RuntimeHintsPredicates.reflection().onType(SourcingDraftDetailResponse::class.java)).accepts(hints)
         assertThat(RuntimeHintsPredicates.reflection().onType(SourcingImportResponse::class.java)).accepts(hints)
         assertThat(RuntimeHintsPredicates.reflection().onType(SourcingMediaAssetDto::class.java)).accepts(hints)
+        assertThat(RuntimeHintsPredicates.reflection().onType(cc.miaooo.waves.common.event.SourcingDraftImported::class.java)).accepts(hints)
+        assertThat(RuntimeHintsPredicates.reflection().onType(cc.miaooo.waves.common.event.SourcingDraftImportedPayload::class.java)).accepts(hints)
     }
 }

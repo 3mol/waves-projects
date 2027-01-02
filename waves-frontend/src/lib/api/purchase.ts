@@ -2,6 +2,9 @@ import { type Page, type StatusStats, StatusStatsSchema } from "@/lib/schemas/co
 import {
   type CreatePurchaseCostChargeRequest,
   type CreatePurchaseOrderRequest,
+  type CreatePurchaseOrdersFromSkusRequest,
+  type CreatePurchaseOrdersFromSkusResponse,
+  CreatePurchaseOrdersFromSkusResponseSchema,
   type CreatePurchasePriceAdjustmentRequest,
   type CreatePurchaseReturnRequest,
   type CreateReceiveOrderRequest,
@@ -29,6 +32,12 @@ import {
   type ReversePurchaseCostChargeRequest,
   type SkuPurchaseAnalysis,
   SkuPurchaseAnalysisListSchema,
+  type SkuQuoteBatchResponse,
+  SkuQuoteBatchResponseSchema,
+  type SkuQuoteItemRequest,
+  SkuSupplierListSchema,
+  type SkuSupplierResponse,
+  SkuSupplierResponseSchema,
   SupplierPageSchema,
   type SupplierPurchaseAnalysis,
   SupplierPurchaseAnalysisListSchema,
@@ -36,8 +45,12 @@ import {
   SupplierResponseSchema,
   type UpdatePurchaseOrderRequest,
   type UpdateSupplierRequest,
+  type UpsertSkuSupplierRequest,
 } from "@/lib/schemas/purchase"
-import { apiGet, apiPost, apiPut } from "./client"
+import { z } from "zod"
+import { apiDelete, apiGet, apiPost, apiPut } from "./client"
+
+const DeletedResponseSchema = z.object({ deleted: z.boolean() }).strict()
 
 function buildPagedStatusPath(base: string, page: number, size: number, statuses?: string[]) {
   const params = new URLSearchParams({ page: String(page), size: String(size) })
@@ -201,6 +214,44 @@ export function updateSupplierByCode(
   body: UpdateSupplierRequest,
 ): Promise<SupplierResponse> {
   return apiPut(`/supplier/code/${encodeURIComponent(code)}`, SupplierResponseSchema, body)
+}
+
+// ---- SKU 货源绑定与自动采购 ----
+
+export function listSkuSuppliersBySku(skuCode: string): Promise<SkuSupplierResponse[]> {
+  return apiGet(
+    `/supplier/sku-bindings/by-sku/${encodeURIComponent(skuCode)}`,
+    SkuSupplierListSchema,
+  )
+}
+
+export function listSkuSuppliersBySupplier(supplierCode: string): Promise<SkuSupplierResponse[]> {
+  return apiGet(
+    `/supplier/sku-bindings/by-supplier/${encodeURIComponent(supplierCode)}`,
+    SkuSupplierListSchema,
+  )
+}
+
+export function upsertSkuSupplier(body: UpsertSkuSupplierRequest): Promise<SkuSupplierResponse> {
+  return apiPost("/supplier/sku-bindings", SkuSupplierResponseSchema, body)
+}
+
+export function setDefaultSkuSupplier(id: number): Promise<SkuSupplierResponse> {
+  return apiPut(`/supplier/sku-bindings/${id}/default`, SkuSupplierResponseSchema)
+}
+
+export function deleteSkuSupplier(id: number): Promise<{ deleted: boolean }> {
+  return apiDelete(`/supplier/sku-bindings/${id}`, DeletedResponseSchema)
+}
+
+export function quoteSkuSuppliers(items: SkuQuoteItemRequest[]): Promise<SkuQuoteBatchResponse> {
+  return apiPost("/supplier/sku-bindings/quote", SkuQuoteBatchResponseSchema, { items })
+}
+
+export function createPurchaseOrdersFromSkus(
+  body: CreatePurchaseOrdersFromSkusRequest,
+): Promise<CreatePurchaseOrdersFromSkusResponse> {
+  return apiPost("/purchase-order/from-skus", CreatePurchaseOrdersFromSkusResponseSchema, body)
 }
 
 // ---- 采购成本分析 ----

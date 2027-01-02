@@ -13,6 +13,8 @@ import {
   listPurchasePriceAdjustments,
   listPurchaseReturns,
   listReceiveOrders,
+  listSkuSuppliersBySku,
+  listSkuSuppliersBySupplier,
   listSuppliers,
 } from "@/lib/api/purchase"
 import { usePagedQuery } from "@/lib/hooks/use-paged-query"
@@ -148,5 +150,21 @@ export function usePurchasePriceAdjustments(purchaseOrderCode: string | undefine
     queryFn: () => listPurchasePriceAdjustments(0, 100, { purchaseOrderCode }),
     select: (p) => p.content,
     enabled: Boolean(purchaseOrderCode),
+  })
+}
+
+export function useSkuSuppliersBySku(skuCode: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["sku-supplier", "by-sku", skuCode],
+    queryFn: () => listSkuSuppliersBySku(skuCode as string),
+    enabled: enabled && Boolean(skuCode?.trim()),
+  })
+}
+
+export function useSkuSuppliersBySupplier(supplierCode: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["sku-supplier", "by-supplier", supplierCode],
+    queryFn: () => listSkuSuppliersBySupplier(supplierCode as string),
+    enabled: enabled && Boolean(supplierCode?.trim()),
   })
 }

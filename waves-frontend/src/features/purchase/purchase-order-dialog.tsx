@@ -19,13 +19,17 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ApiError } from "@/lib/api/client"
-import { createPurchaseOrder, updatePurchaseOrderByCode } from "@/lib/api/purchase"
+import {
+  createPurchaseOrder,
+  listSkuSuppliersBySku,
+  updatePurchaseOrderByCode,
+} from "@/lib/api/purchase"
 import { useAllSkus } from "@/lib/queries/use-goods"
 import { useSupplierOptions } from "@/lib/queries/use-purchase"
-import type { PurchaseOrderResponse } from "@/lib/schemas/purchase"
+import type { PurchaseOrderResponse, SkuSupplierResponse } from "@/lib/schemas/purchase"
 import { formatMoney } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
-import { PlusIcon, Trash2Icon } from "lucide-react"
+import { ExternalLinkIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 
@@ -34,6 +38,13 @@ type PoItemRow = {
   skuCode: string
   quantity: number
   unitPrice: string
+}
+
+function resolveTierPrice(binding: SkuSupplierResponse, qty: number): string {
+  const matched = binding.priceTiers
+    .filter((t) => qty >= t.minQuantity && (t.maxQuantity == null || qty <= t.maxQuantity))
+    .sort((a, b) => b.minQuantity - a.minQuantity)[0]
+  return String(matched ? matched.price : binding.unitPrice)
 }
 
 function defaultPoCode(): string {
@@ -46,10 +57,15 @@ export function PurchaseOrderDialog({
   open,
   onOpenChange,
   initial,
+  prefill,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   initial?: PurchaseOrderResponse | null
+  prefill?: {
+    supplierCode?: string
+    items?: { skuCode: string; quantity: number; unitPrice: string }[]
+  } | null
 }) {
   const isEdit = Boolean(initial)
   const queryClient = useQueryClient()
@@ -59,6 +75,7 @@ export function PurchaseOrderDialog({
   const [code, setCode] = useState("")
   const [supplierCode, setSupplierCode] = useState("")
   const [rows, setRows] = useState<PoItemRow[]>([])
+  const [bindingsBySku, setBindingsBySku] = useState<Record<string, SkuSupplierResponse[]>>({})
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -76,12 +93,49 @@ export function PurchaseOrderDialog({
           unitPrice: String(it.unitPrice),
         })),
       )
+    } else if (prefill?.items && prefill.items.length > 0) {
+      setCode(defaultPoCode())
+      setSupplierCode(prefill.supplierCode ?? "")
+      setRows(
+        prefill.items.map((it, idx) => ({
+          key: Date.now() + idx,
+          skuCode: it.skuCode,
+          quantity: Math.max(1, it.quantity),
+          unitPrice: it.unitPrice,
+        })),
+      )
+      for (const it of prefill.items) {
+        if (it.skuCode.trim()) {
+          void fetchBindings(it.skuCode)
+        }
+      }
     } else {
       setCode(defaultPoCode())
       setSupplierCode("")
       setRows([{ key: Date.now(), skuCode: "", quantity: 1, unitPrice: "0" }])
     }
-  }, [open, initial])
+  }, [open, initial, prefill])
+
+  async function fetchBindings(skuCode: string): Promise<SkuSupplierResponse[]> {
+    const key = skuCode.trim()
+    if (!key) return []
+    if (bindingsBySku[key]) return bindingsBySku[key]
+    try {
+      const list = await listSkuSuppliersBySku(key)
+      setBindingsBySku((prev) => ({ ...prev, [key]: list }))
+      return list
+    } catch {
+      return []
+    }
+  }
+
+  function pickBinding(list: SkuSupplierResponse[], targetSupplier: string) {
+    const enabled = list.filter((b) => b.status === 1)
+    if (targetSupplier.trim()) {
+      return enabled.find((b) => b.supplierCode === targetSupplier) ?? null
+    }
+    return enabled.find((b) => b.isDefault) ?? enabled[0] ?? null
+  }
 
   const supplierOptions: ComboboxOption[] = useMemo(() => {
     const list = (suppliers ?? [])
@@ -236,35 +290,90 @@ export function PurchaseOrderDialog({
                       (opt) => opt.value === r.skuCode || !usedByOther.has(opt.value),
                     )
                     const subtotal = (Number(r.unitPrice) || 0) * r.quantity
+                    const matchedBinding = r.skuCode
+                      ? pickBinding(bindingsBySku[r.skuCode] ?? [], supplierCode)
+                      : null
+                    const belowMoq =
+                      matchedBinding != null && r.quantity < matchedBinding.minOrderQuantity
                     return (
                       <TableRow key={r.key}>
                         <TableCell>
-                          <Combobox
-                            options={rowSkuOptions}
-                            value={r.skuCode}
-                            onChange={(v) =>
-                              updateRow(r.key, {
-                                skuCode: v,
-                                unitPrice:
-                                  r.unitPrice === "0" || r.unitPrice === ""
-                                    ? (skuPriceMap.get(v) ?? "0")
-                                    : r.unitPrice,
-                              })
-                            }
-                            placeholder="选择 SKU"
-                            emptyText="暂无可选 SKU"
-                          />
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1.5">
+                              <div className="min-w-0 flex-1">
+                                <Combobox
+                                  options={rowSkuOptions}
+                                  value={r.skuCode}
+                                  onChange={async (v) => {
+                                    updateRow(r.key, {
+                                      skuCode: v,
+                                      unitPrice:
+                                        r.unitPrice === "0" || r.unitPrice === ""
+                                          ? (skuPriceMap.get(v) ?? "0")
+                                          : r.unitPrice,
+                                    })
+                                    const list = await fetchBindings(v)
+                                    const binding = pickBinding(list, supplierCode)
+                                    if (binding) {
+                                      if (!supplierCode) {
+                                        setSupplierCode(binding.supplierCode)
+                                      }
+                                      updateRow(r.key, {
+                                        unitPrice: resolveTierPrice(binding, r.quantity),
+                                      })
+                                    }
+                                  }}
+                                  placeholder="选择 SKU"
+                                  emptyText="暂无可选 SKU"
+                                />
+                              </div>
+                              {matchedBinding?.sourceUrl && (
+                                <a
+                                  href={matchedBinding.sourceUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title="打开 1688 货源链接"
+                                  className="text-primary shrink-0 hover:opacity-80"
+                                >
+                                  <ExternalLinkIcon className="size-3.5" />
+                                </a>
+                              )}
+                            </div>
+                            {belowMoq && matchedBinding && (
+                              <div className="flex items-center gap-1.5 text-[11px] text-amber-700">
+                                <span>低于 MOQ ({matchedBinding.minOrderQuantity})</span>
+                                <button
+                                  type="button"
+                                  className="underline hover:opacity-80"
+                                  onClick={() =>
+                                    updateRow(r.key, {
+                                      quantity: matchedBinding.minOrderQuantity,
+                                      unitPrice: resolveTierPrice(
+                                        matchedBinding,
+                                        matchedBinding.minOrderQuantity,
+                                      ),
+                                    })
+                                  }
+                                >
+                                  补足
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell className="text-right">
                           <Input
                             type="number"
                             min={1}
                             value={r.quantity}
-                            onChange={(e) =>
-                              updateRow(r.key, {
-                                quantity: Math.max(1, Number(e.target.value) || 1),
-                              })
-                            }
+                            onChange={(e) => {
+                              const nextQty = Math.max(1, Number(e.target.value) || 1)
+                              const patch: Partial<PoItemRow> = { quantity: nextQty }
+                              if (matchedBinding) {
+                                patch.unitPrice = resolveTierPrice(matchedBinding, nextQty)
+                              }
+                              updateRow(r.key, patch)
+                            }}
                             className="h-9 text-right font-mono"
                           />
                         </TableCell>
