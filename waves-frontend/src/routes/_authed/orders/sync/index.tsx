@@ -1,7 +1,14 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { B2Badge, B2ErrorCard, B2PageHeader, B2Table, SectionTitle } from "@/features/common/b2"
+import {
+  B2Badge,
+  B2ErrorCard,
+  B2PageHeader,
+  B2Table,
+  SectionTitle,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { type RawPayloadDocumentView, RawPayloadSheet } from "@/features/sync/raw-payload-sheet"
 import {
@@ -590,6 +597,7 @@ function OrderSyncPage() {
                     </span>
                   ),
                 },
+                auditTimeColumn<ExternalOrderDocumentResponse>(),
                 {
                   key: "actions",
                   header: "操作",
@@ -794,6 +802,7 @@ function OrderSyncPage() {
                   </span>
                 ),
               },
+              auditTimeColumn<ExternalProductDocumentResponse>(),
               {
                 key: "actions",
                 header: "操作",
@@ -952,6 +961,7 @@ function OrderSyncPage() {
                     </span>
                   ),
                 },
+                auditTimeColumn<InventoryReportStateResponse>(),
               ]}
               data={reportStatesQuery.data?.content ?? []}
               loading={reportStatesQuery.isLoading}
@@ -1213,6 +1223,7 @@ function OrderSyncPage() {
                   </div>
                 ),
               },
+              auditTimeColumn<FulfillmentWritebackResponse>(),
               {
                 key: "actions",
                 header: "操作",
@@ -1342,6 +1353,7 @@ function OrderSyncPage() {
                   </div>
                 ),
               },
+              auditTimeColumn<OrderCancelWritebackResponse>(),
               {
                 key: "actions",
                 header: "操作",

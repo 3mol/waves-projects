@@ -246,6 +246,7 @@ export const SourcingDraftSummaryResponseSchema = z
     supplierCompanyName: z.string().nullable(),
     importedSpuCode: z.string().nullable(),
     updatedAt: z.string(),
+    createdAt: z.string(),
   })
   .strict()
 export type SourcingDraftSummaryResponse = z.infer<typeof SourcingDraftSummaryResponseSchema>

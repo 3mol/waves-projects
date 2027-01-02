@@ -170,6 +170,8 @@ function SettlementOrderDetailPage() {
         <InfoCard label="对账 / 关闭时间">
           {formatDateTime(data.closedAt) || formatDateTime(data.reconciledAt) || "—"}
         </InfoCard>
+        <InfoCard label="创建时间">{formatDateTime(data.createdAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(data.updatedAt)}</InfoCard>
       </div>
 
       {data.remark && (

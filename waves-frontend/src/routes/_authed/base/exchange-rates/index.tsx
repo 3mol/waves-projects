@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import { B2Badge, B2PageHeader, B2Table, auditTimeColumn } from "@/features/common/b2"
 import { createExchangeRate, resolveExchangeRate, updateExchangeRate } from "@/lib/api/base"
 import { ApiError } from "@/lib/api/client"
 import { useExchangeRateList } from "@/lib/queries/use-base"
@@ -239,6 +239,7 @@ function ExchangeRatesPage() {
               <B2Badge status={r.status === 1 ? "ENABLED" : "DISABLED"} labels={STATUS_LABELS} />
             ),
           },
+          auditTimeColumn(),
           {
             key: "actions",
             header: "操作",

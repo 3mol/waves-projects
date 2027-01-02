@@ -23,6 +23,8 @@ data class ExternalOrderDocumentResponse(
     val lastError: String?,
     val firstFetchedAt: LocalDateTime,
     val lastFetchedAt: LocalDateTime,
+    val createdAt: LocalDateTime = firstFetchedAt,
+    val updatedAt: LocalDateTime = lastFetchedAt,
 )
 
 data class ExternalProductDocumentResponse(
@@ -42,6 +44,8 @@ data class ExternalProductDocumentResponse(
     val lastError: String?,
     val firstFetchedAt: LocalDateTime,
     val lastFetchedAt: LocalDateTime,
+    val createdAt: LocalDateTime = firstFetchedAt,
+    val updatedAt: LocalDateTime = lastFetchedAt,
 )
 
 data class ReplayRequest(

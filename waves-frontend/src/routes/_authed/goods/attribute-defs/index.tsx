@@ -1,11 +1,10 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import { B2Badge, B2PageHeader, B2Table, auditTimeColumn } from "@/features/common/b2"
 import { AttributeDefDialog } from "@/features/goods/attribute-def-dialog"
 import { useAttributeDefList } from "@/lib/queries/use-goods"
 import { AttributeValueTypeLabels } from "@/lib/schemas/common"
 import type { AttributeDefResponse } from "@/lib/schemas/goods"
-import { formatDateTime } from "@/lib/utils"
 import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
 
@@ -79,13 +78,7 @@ function AttributeDefListPage() {
                 </div>
               ),
           },
-          {
-            key: "updatedAt",
-            header: "更新时间",
-            cell: (d) => (
-              <span className="text-muted-foreground text-xs">{formatDateTime(d.updatedAt)}</span>
-            ),
-          },
+          auditTimeColumn<AttributeDefResponse>(),
           {
             key: "actions",
             header: "",

@@ -43,6 +43,8 @@ describe("IAM schemas", () => {
       builtIn: true,
       status: "ACTIVE",
       permissionCodes: ["*"],
+      createdAt: "2026-11-27T18:00:00",
+      updatedAt: "2026-11-27T20:00:00",
     }
     expect(RoleSchema.safeParse(validRole).success).toBe(true)
     expect(RoleSchema.safeParse({ ...validRole, unknownField: true }).success).toBe(false)

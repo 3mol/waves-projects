@@ -1,6 +1,6 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import { B2Badge, B2PageHeader, B2Table, auditTimeColumn } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { GoodsCreateDialog } from "@/features/goods/goods-dialog"
 import { useActiveShops } from "@/lib/queries/use-base"
@@ -13,7 +13,6 @@ import {
   SalesStatusSchema,
 } from "@/lib/schemas/common"
 import type { GoodsResponse } from "@/lib/schemas/goods"
-import { formatDateTime } from "@/lib/utils"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 
@@ -144,13 +143,7 @@ function GoodsListPage() {
                 <span className="text-muted-foreground">—</span>
               ),
           },
-          {
-            key: "createdAt",
-            header: "创建时间",
-            cell: (g) => (
-              <span className="text-muted-foreground text-xs">{formatDateTime(g.createdAt)}</span>
-            ),
-          },
+          auditTimeColumn<GoodsResponse>(),
         ]}
         data={content ?? []}
         loading={isLoading}

@@ -3,6 +3,7 @@ package cc.miaooo.waves.inventory.dto
 import cc.miaooo.waves.common.enum.WarehouseType
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
+import java.time.LocalDateTime
 
 data class CreateWarehouseRequest(
     @field:NotBlank(message = "仓库编码不能为空")
@@ -45,4 +46,6 @@ data class WarehouseResponse(
     val status: Int,
     val countryCode: String? = null,
     val regionCode: String? = null,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )

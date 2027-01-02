@@ -33,6 +33,8 @@ const warehousePayload = {
   address: "上海市",
   type: "SELF_OWNED",
   status: 1,
+  createdAt: "2027-01-01T10:00:00",
+  updatedAt: "2027-01-01T10:00:00",
 }
 
 const inventoryPayload = {
@@ -44,6 +46,8 @@ const inventoryPayload = {
   inTransitQty: 5,
   unavailableQty: 0,
   totalQty: 115,
+  createdAt: "2027-01-01T10:00:00",
+  updatedAt: "2027-01-01T10:00:00",
 }
 
 const transactionPayload = {
@@ -71,6 +75,8 @@ const inboundPayload = {
     { skuCode: "SKU-001", quantity: 20 },
     { skuCode: "SKU-002", quantity: 5 },
   ],
+  createdAt: "2027-01-01T10:00:00",
+  updatedAt: "2027-01-01T10:00:00",
 }
 
 const outboundPayload = {
@@ -81,6 +87,8 @@ const outboundPayload = {
   sourceCode: "SO-001",
   status: "CONFIRMED",
   items: [{ skuCode: "SKU-001", quantity: 5, confirmedQuantity: 4 }],
+  createdAt: "2027-01-01T10:00:00",
+  updatedAt: "2027-01-01T10:00:00",
 }
 
 describe("inventory 域响应契约", () => {
@@ -221,6 +229,8 @@ describe("inventory 店铺库存上报规则与仓库国家/区域 Schema", () =
       safetyStock: 5,
       reportEnabled: true,
       configured: true,
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(ShopInventoryRuleResponseSchema.parse(rule)).toEqual(rule)
   })
@@ -278,6 +288,7 @@ describe("inventory 店铺库存上报规则与仓库国家/区域 Schema", () =
       ratioNormalized: true,
       calcVersion: 2,
       updatedAt: "2026-12-08T10:00:00",
+      createdAt: "2026-12-08T10:00:00",
     }
     expect(LogicalInventoryResponseSchema.parse(logical)).toEqual(logical)
 
@@ -325,6 +336,7 @@ describe("inventory 店铺库存上报规则与仓库国家/区域 Schema", () =
             lastCalculatedAt: "2026-12-08T10:00:00",
             lastDispatchedAt: "2026-12-08T10:00:01",
             updatedAt: "2026-12-08T10:00:01",
+            createdAt: "2026-12-08T10:00:00",
           },
         ],
         total: 1,
@@ -356,6 +368,8 @@ describe("inventory 店铺库存上报规则与仓库国家/区域 Schema", () =
         safetyStock: 0,
         reportEnabled: true,
         configured: true,
+        createdAt: "2027-01-01T10:00:00",
+        updatedAt: "2027-01-01T10:00:00",
       },
       {
         id: 2,
@@ -368,6 +382,8 @@ describe("inventory 店铺库存上报规则与仓库国家/区域 Schema", () =
         safetyStock: 0,
         reportEnabled: true,
         configured: true,
+        createdAt: "2027-01-01T10:00:00",
+        updatedAt: "2027-01-01T10:00:00",
       },
       {
         id: 3,
@@ -380,6 +396,8 @@ describe("inventory 店铺库存上报规则与仓库国家/区域 Schema", () =
         safetyStock: 0,
         reportEnabled: true,
         configured: true,
+        createdAt: "2027-01-01T10:00:00",
+        updatedAt: "2027-01-01T10:00:00",
       },
     ])
     expect(warnings).toEqual([

@@ -28,6 +28,7 @@ import { useLogisticsChannelOptions } from "@/lib/queries/use-logistics"
 import { usePackage } from "@/lib/queries/use-order"
 import { PackageStatusLabels } from "@/lib/schemas/common"
 import type { PackageResponse } from "@/lib/schemas/order"
+import { formatDateTime } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
@@ -173,6 +174,8 @@ function PackageDetailPage() {
         <InfoCard label="重量">
           {data.weight != null ? `${Number(data.weight).toFixed(2)} kg` : "—"}
         </InfoCard>
+        <InfoCard label="创建时间">{formatDateTime(data.createdAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(data.updatedAt)}</InfoCard>
         <InfoCard label="明细数">{data.items.length} 项</InfoCard>
       </div>
 

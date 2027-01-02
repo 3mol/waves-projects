@@ -96,6 +96,8 @@ function MultiPackageShipmentDetailPage() {
         </InfoCard>
         <InfoCard label="发运时间">{formatDateTime(data.dispatchedAt) || "—"}</InfoCard>
         <InfoCard label="完成时间">{formatDateTime(data.completedAt) || "—"}</InfoCard>
+        <InfoCard label="创建时间">{formatDateTime(data.createdAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(data.updatedAt)}</InfoCard>
       </div>
 
       <SectionTitle note={`${data.boxes.length} 箱 · 全部签收后自动推进调拨入库`}>

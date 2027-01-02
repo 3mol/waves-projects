@@ -87,6 +87,7 @@ describe("order-sync 契约校验", () => {
       lastError: null,
       lastReportedAt: "2026-12-08T10:00:00",
       updatedAt: "2026-12-08T10:00:00",
+      createdAt: "2026-12-08T10:00:00",
     }
     expect(InventoryReportStateResponseSchema.parse(state)).toEqual(state)
     expect(InventoryReportStateResponseSchema.safeParse({ ...state, extra: 1 }).success).toBe(false)
@@ -179,6 +180,8 @@ describe("order-sync 契约校验", () => {
       lastError: null,
       firstFetchedAt: "2026-12-26T10:00:00",
       lastFetchedAt: "2026-12-26T10:00:00",
+      createdAt: "2026-12-26T10:00:00",
+      updatedAt: "2026-12-26T10:00:00",
     }
     expect(ExternalOrderDocumentResponseSchema.parse(orderDoc)).toEqual(orderDoc)
     expect(ExternalOrderDocumentResponseSchema.safeParse({ ...orderDoc, extra: 1 }).success).toBe(
@@ -202,6 +205,8 @@ describe("order-sync 契约校验", () => {
       lastError: null,
       firstFetchedAt: "2026-12-26T10:00:00",
       lastFetchedAt: "2026-12-26T10:30:00",
+      createdAt: "2026-12-26T10:00:00",
+      updatedAt: "2026-12-26T10:30:00",
     }
     expect(ExternalProductDocumentResponseSchema.parse(productDoc)).toEqual(productDoc)
     expect(

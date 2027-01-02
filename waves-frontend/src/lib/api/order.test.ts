@@ -10,6 +10,8 @@ const orderPayload = {
   status: "PENDING" as const,
   totalAmount: "100.00",
   items: [{ platformSku: "PSKU-1", productSku: "SKU-1", quantity: 1, unitPrice: "100.00" }],
+  createdAt: "2027-01-01T10:00:00",
+  updatedAt: "2027-01-01T10:00:00",
 }
 
 function stubFetchOk(data: unknown) {

@@ -10,7 +10,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { B2Badge } from "@/features/common/b2"
+import { AuditTimeCell, B2Badge } from "@/features/common/b2"
 import { ApiError } from "@/lib/api/client"
 import { deleteShopSkuInventoryRule, upsertShopSkuInventoryRule } from "@/lib/api/inventory"
 import { useShopSkuInventoryRuleList, useSkuOptions } from "@/lib/queries/use-inventory"
@@ -165,6 +165,7 @@ export function ShopSkuRulesSheet({
                       <th className="px-2.5 py-2">比例</th>
                       <th className="px-2.5 py-2">安全库存</th>
                       <th className="px-2.5 py-2">自动上报</th>
+                      <th className="px-2.5 py-2">时间</th>
                       <th className="px-2.5 py-2 text-right">操作</th>
                     </tr>
                   </thead>
@@ -194,6 +195,9 @@ export function ShopSkuRulesSheet({
                             : item.reportEnabledOverride
                               ? "开启"
                               : "关闭"}
+                        </td>
+                        <td className="px-2.5 py-2">
+                          <AuditTimeCell createdAt={item.createdAt} updatedAt={item.updatedAt} />
                         </td>
                         <td className="px-2.5 py-2 text-right whitespace-nowrap">
                           <PermissionGate permission="inventory:shop_rule:write">

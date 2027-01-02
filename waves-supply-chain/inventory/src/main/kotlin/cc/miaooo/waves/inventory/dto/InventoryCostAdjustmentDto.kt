@@ -149,6 +149,7 @@ data class InventoryCostAdjustmentResponse(
     val operatorId: String,
     val auditCode: String,
     val createdAt: LocalDateTime,
+    val updatedAt: LocalDateTime = createdAt,
 )
 
 data class ProjectionRebuildResponse(
@@ -176,6 +177,8 @@ data class CostAccountingPeriodResponse(
     val closedAt: LocalDateTime?,
     val snapshotCount: Int,
     val totalInventoryValueBase: BigDecimal,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class InventoryCostAuditLogResponse(

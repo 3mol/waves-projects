@@ -17,7 +17,7 @@ import {
   createEmptySecretEditorState,
   resetStateForPlatform,
 } from "@/features/base/shop-secret-config-editor"
-import { B2Badge, B2PageHeader } from "@/features/common/b2"
+import { AuditTimeCell, B2Badge, B2PageHeader } from "@/features/common/b2"
 import { createShop, updateShop, updateShopSecretConfig } from "@/lib/api/base"
 import { ApiError } from "@/lib/api/client"
 import { useDictOptions, useShopList } from "@/lib/queries/use-base"
@@ -143,6 +143,7 @@ function ShopManagementPage() {
                   <th className="px-3 py-2">站点国家</th>
                   <th className="px-3 py-2">授权状态</th>
                   <th className="px-3 py-2">状态</th>
+                  <th className="px-3 py-2">时间</th>
                   <th className="px-3 py-2 text-right">操作</th>
                 </tr>
               </thead>
@@ -161,6 +162,9 @@ function ShopManagementPage() {
                         status={shop.status === 1 ? "ENABLED" : "DISABLED"}
                         labels={STATUS_LABELS}
                       />
+                    </td>
+                    <td className="px-3 py-2">
+                      <AuditTimeCell createdAt={shop.createdAt} updatedAt={shop.updatedAt} />
                     </td>
                     <td className="px-3 py-2 text-right">
                       <PermissionGate permission="base:shop:write">

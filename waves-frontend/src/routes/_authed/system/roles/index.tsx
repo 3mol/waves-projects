@@ -8,6 +8,7 @@ import {
   B2Table,
   ConfirmActionButton,
   FilterChips,
+  auditTimeColumn,
 } from "@/features/common/b2"
 import { CreateRoleDialog, EditRoleDialog } from "@/features/iam/role-dialogs"
 import { RolePermissionsSheet } from "@/features/iam/role-permissions-sheet"
@@ -164,6 +165,7 @@ function RolesPage() {
                 <span className="font-mono text-xs">{r.permissionCodes.length} 项</span>
               ),
           },
+          auditTimeColumn<RoleDto>(),
           {
             key: "actions",
             header: "操作",

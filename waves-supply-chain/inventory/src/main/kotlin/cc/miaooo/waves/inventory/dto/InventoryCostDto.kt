@@ -17,6 +17,8 @@ data class InventoryCostSnapshotResponse(
     val snapshotVersion: Long,
     val projectionEpoch: Long,
     val lastCostChangeAt: LocalDateTime?,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class InventoryCostLedgerResponse(
@@ -73,6 +75,8 @@ data class TransferInTransitCostResponse(
     val outboundOrderCode: String?,
     val inboundOrderCode: String?,
     val capitalizedAt: LocalDateTime?,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class InventoryCostPriceSnapshotResponse(

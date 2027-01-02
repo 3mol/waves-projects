@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.NotNull
 import java.math.BigDecimal
+import java.time.LocalDateTime
 
 data class CreateSalesOrderRequest(
     @field:NotBlank(message = "销售订单编码不能为空")
@@ -48,7 +49,9 @@ data class SalesOrderResponse(
     val abnormalReason: SalesOrderAbnormalReason? = null,
     val abnormalDetail: String? = null,
     val totalAmount: BigDecimal,
-    val items: List<SalesOrderItemResponse>
+    val items: List<SalesOrderItemResponse>,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class SalesOrderItemResponse(

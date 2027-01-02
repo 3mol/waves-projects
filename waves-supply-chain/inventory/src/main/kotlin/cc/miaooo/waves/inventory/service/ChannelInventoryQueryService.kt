@@ -45,6 +45,7 @@ class ChannelInventoryQueryService(
                 ratioNormalized = entity.ratioNormalized,
                 calcVersion = entity.calcVersion,
                 updatedAt = entity.updatedAt,
+                createdAt = entity.createdAt,
             )
         }
 
@@ -95,6 +96,7 @@ class ChannelInventoryQueryService(
                     lastCalculatedAt = snap.lastCalculatedAt,
                     lastDispatchedAt = snap.lastDispatchedAt,
                     updatedAt = snap.updatedAt,
+                    createdAt = snap.createdAt,
                 )
             }
         return SellableInventoryQueryResponse(

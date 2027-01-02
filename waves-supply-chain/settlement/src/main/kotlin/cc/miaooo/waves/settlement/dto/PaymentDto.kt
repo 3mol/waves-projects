@@ -35,4 +35,5 @@ data class PaymentResponse(
     val exchangeRate: BigDecimal = BigDecimal.ONE,
     val amountBase: BigDecimal = BigDecimal.ZERO,
     val fxGainLossBase: BigDecimal = BigDecimal.ZERO,
+    val updatedAt: LocalDateTime = createdAt,
 )

@@ -225,6 +225,8 @@ function FulfillmentDetailPage() {
         <InfoCard label="目的仓">{data.toWarehouseCode}</InfoCard>
         <InfoCard label="物流渠道">{data.channelCode || "—"}</InfoCard>
         <InfoCard label="箱数">{data.boxes.length} 箱</InfoCard>
+        <InfoCard label="创建时间">{formatDateTime(data.createdAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(data.updatedAt)}</InfoCard>
       </div>
 
       {/* 成员对账 */}

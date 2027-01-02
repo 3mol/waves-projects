@@ -337,7 +337,9 @@ class ReceiveOrderService(
                     skuCode = it.skuCode,
                     quantity = it.quantity
                 )
-            }
+            },
+            createdAt = ro.createdAt,
+            updatedAt = ro.updatedAt,
         )
     }
 }

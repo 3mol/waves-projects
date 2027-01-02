@@ -126,6 +126,8 @@ describe("sync 可售上报 API 客户端", () => {
       lastError: null,
       firstFetchedAt: "2026-12-26T10:00:00",
       lastFetchedAt: "2026-12-26T10:00:00",
+      createdAt: "2026-12-26T10:00:00",
+      updatedAt: "2026-12-26T10:00:00",
     }
     const replayOrdMock = stubFetchOk(orderDoc)
     await replayExternalOrder(1, true)
@@ -148,6 +150,8 @@ describe("sync 可售上报 API 客户端", () => {
       lastError: null,
       firstFetchedAt: "2026-12-26T10:00:00",
       lastFetchedAt: "2026-12-26T10:00:00",
+      createdAt: "2026-12-26T10:00:00",
+      updatedAt: "2026-12-26T10:00:00",
     }
     const replayProdMock = stubFetchOk(prodDoc)
     await replayExternalProduct(2, false)

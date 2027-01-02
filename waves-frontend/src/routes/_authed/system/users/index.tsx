@@ -8,6 +8,7 @@ import {
   B2Table,
   ConfirmActionButton,
   FilterChips,
+  auditTimeColumn,
 } from "@/features/common/b2"
 import {
   AssignRolesDialog,
@@ -230,6 +231,7 @@ function UsersPage() {
               </span>
             ),
           },
+          auditTimeColumn<UserSummary>(),
           {
             key: "actions",
             header: "操作",

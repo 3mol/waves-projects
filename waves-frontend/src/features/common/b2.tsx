@@ -15,7 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { cn } from "@/lib/utils"
+import { cn, formatDateTime } from "@/lib/utils"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { useState } from "react"
@@ -362,6 +362,49 @@ export function InfoCard({ label, children }: { label: string; children: React.R
       </div>
     </div>
   )
+}
+
+/** 列表统一双时间单元格：单列纵向展示创建时间（创）与修改时间（改）。 */
+export function AuditTimeCell({
+  createdAt,
+  updatedAt,
+}: {
+  createdAt?: string | null
+  updatedAt?: string | null
+}) {
+  const createdText = formatDateTime(createdAt)
+  const updatedText = formatDateTime(updatedAt)
+  return (
+    <div
+      className="flex flex-col gap-0.5 font-mono text-[11.5px] leading-tight whitespace-nowrap tabular-nums"
+      title={`创建时间：${createdText}\n修改时间：${updatedText}`}
+    >
+      <div className="text-muted-foreground flex items-center gap-1.5">
+        <span className="bg-muted text-muted-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded font-sans text-[10px] font-medium">
+          创
+        </span>
+        <span>{createdText}</span>
+      </div>
+      <div className="text-muted-foreground/80 flex items-center gap-1.5">
+        <span className="bg-muted text-muted-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded font-sans text-[10px] font-medium">
+          改
+        </span>
+        <span>{updatedText}</span>
+      </div>
+    </div>
+  )
+}
+
+/** B2Table 通用时间列定义：表头统一为“时间”，单列展示创建/修改双时间。 */
+export function auditTimeColumn<T extends { createdAt?: string | null; updatedAt?: string | null }>(
+  header = "时间",
+) {
+  return {
+    key: "auditTime",
+    header,
+    className: "w-[168px]",
+    cell: (row: T) => <AuditTimeCell createdAt={row.createdAt} updatedAt={row.updatedAt} />,
+  }
 }
 
 export function SectionTitle({ children, note }: { children: React.ReactNode; note?: string }) {

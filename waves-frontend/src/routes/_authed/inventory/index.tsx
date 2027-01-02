@@ -1,6 +1,6 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2PageHeader, type B2Pagination, B2Table } from "@/features/common/b2"
+import { B2PageHeader, type B2Pagination, B2Table, auditTimeColumn } from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { InventoryOpDialog, type InventoryOpMode } from "@/features/inventory/inventory-op-dialog"
 import { useInventoryList } from "@/lib/queries/use-inventory"
@@ -109,6 +109,7 @@ function InventoryListPage() {
             className: "text-right",
             cell: (r) => <span className="font-mono font-medium">{r.totalQty}</span>,
           },
+          auditTimeColumn(),
           {
             key: "actions",
             header: "",

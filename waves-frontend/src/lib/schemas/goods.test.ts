@@ -37,6 +37,8 @@ const skuPayload = {
   attributes: [],
   components: null,
   images: "https://cdn.example/sku-1.png,https://cdn.example/sku-2.png",
+  createdAt: "2026-01-01T00:00:00",
+  updatedAt: "2026-01-01T00:00:00",
 }
 
 describe("goods 域响应契约", () => {

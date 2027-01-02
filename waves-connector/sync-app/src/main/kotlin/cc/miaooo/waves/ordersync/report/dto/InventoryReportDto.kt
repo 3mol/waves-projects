@@ -17,6 +17,7 @@ data class InventoryReportStateResponse(
     val lastError: String?,
     val lastReportedAt: LocalDateTime?,
     val updatedAt: LocalDateTime?,
+    val createdAt: LocalDateTime? = null,
 )
 
 data class InventoryReportRecordResponse(

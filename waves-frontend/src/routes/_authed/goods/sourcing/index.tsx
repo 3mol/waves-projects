@@ -3,7 +3,13 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import {
+  AuditTimeCell,
+  B2Badge,
+  B2PageHeader,
+  B2Table,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { CreateSourcingJobDialog } from "@/features/goods/sourcing/create-sourcing-job-dialog"
 import { formatSupplierBadge } from "@/features/goods/sourcing/sourcing-utils"
 import {
@@ -21,7 +27,6 @@ import {
   SourcingJobStatusLabels,
 } from "@/lib/schemas/sourcing"
 import { paginationSearchSchema } from "@/lib/search"
-import { formatDateTime } from "@/lib/utils"
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
 import { Images, Plus, RefreshCw } from "lucide-react"
 import { useState } from "react"
@@ -130,9 +135,9 @@ function SourcingInboxPage() {
                   <span>
                     请求 {job.totalRequested} / 成功 {job.succeededCount} / 失败 {job.failedCount}
                   </span>
-                  <span className="text-muted-foreground ml-auto font-mono">
-                    {formatDateTime(job.updatedAt)}
-                  </span>
+                  <div className="ml-auto">
+                    <AuditTimeCell createdAt={job.createdAt} updatedAt={job.updatedAt} />
+                  </div>
                   {(job.status === "RUNNING" || job.status === "PENDING") && (
                     <PermissionGate permission="goods:sourcing:write">
                       <Button
@@ -287,15 +292,7 @@ function SourcingInboxPage() {
               </div>
             ),
           },
-          {
-            key: "updatedAt",
-            header: "更新时间",
-            cell: (row) => (
-              <span className="text-muted-foreground font-mono text-xs">
-                {formatDateTime(row.updatedAt)}
-              </span>
-            ),
-          },
+          auditTimeColumn(),
           {
             key: "actions",
             header: "操作",

@@ -326,6 +326,8 @@ class TransferFulfillmentService(
         allocations = f.allocations.map {
             cc.miaooo.waves.transfer.dto.AllocationResponse(it.shipmentCode, it.transferOrderCode, it.skuCode, it.quantity)
         },
+        createdAt = f.createdAt,
+        updatedAt = f.updatedAt,
     )
 
     private fun toBoxResponse(b: cc.miaooo.waves.transfer.entity.Box): cc.miaooo.waves.transfer.dto.BoxResponse =

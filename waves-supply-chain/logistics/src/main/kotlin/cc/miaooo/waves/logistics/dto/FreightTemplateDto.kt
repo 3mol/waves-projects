@@ -3,6 +3,7 @@ package cc.miaooo.waves.logistics.dto
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import java.math.BigDecimal
+import java.time.LocalDateTime
 
 data class CreateFreightTemplateRequest(
     @field:NotBlank(message = "模板编码不能为空")
@@ -42,5 +43,7 @@ data class FreightTemplateResponse(
     val firstWeight: BigDecimal,
     val firstWeightPrice: BigDecimal,
     val additionalWeight: BigDecimal,
-    val additionalWeightPrice: BigDecimal
+    val additionalWeightPrice: BigDecimal,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )

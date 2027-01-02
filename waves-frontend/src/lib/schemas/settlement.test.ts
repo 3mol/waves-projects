@@ -21,6 +21,8 @@ describe("settlement 域响应契约", () => {
       remark: null,
       settlementOrderCode: "SET-001",
       billedAt: "2026-11-22T10:00:00",
+      createdAt: "2026-11-22T10:00:00",
+      updatedAt: "2026-11-22T10:00:00",
     }
     expect(SettlementItemResponseSchema.parse(item)).toEqual(item)
     expect(SettlementItemResponseSchema.safeParse({ ...item, extra: 1 }).success).toBe(false)
@@ -36,6 +38,7 @@ describe("settlement 域响应契约", () => {
       voucherNo: "VCH-001",
       remark: "首付款",
       createdAt: "2026-11-22T11:30:05",
+      updatedAt: "2026-11-22T11:30:05",
     }
     expect(PaymentResponseSchema.parse(payment)).toEqual(payment)
     expect(PaymentResponseSchema.safeParse({ ...payment, unknown: true }).success).toBe(false)
@@ -61,6 +64,7 @@ describe("settlement 域响应契约", () => {
       confirmedAt: "2026-11-22T09:30:00",
       reconciledAt: "2026-11-22T10:00:00",
       closedAt: null,
+      updatedAt: "2026-11-22T10:00:00",
     }
     expect(SettlementOrderResponseSchema.parse(order)).toEqual(order)
     expect(SettlementOrderResponseSchema.safeParse({ ...order, extraField: "x" }).success).toBe(

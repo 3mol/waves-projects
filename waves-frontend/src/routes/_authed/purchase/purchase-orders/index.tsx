@@ -1,6 +1,13 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
+import {
+  B2Badge,
+  B2PageHeader,
+  B2Table,
+  FilterChips,
+  KpiCard,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { PurchaseAnalysisPanel } from "@/features/purchase/purchase-analysis-panel"
 import { PurchaseOrderDialog } from "@/features/purchase/purchase-order-dialog"
 import { usePurchaseOrderList, usePurchaseOrderStats } from "@/lib/queries/use-purchase"
@@ -154,6 +161,7 @@ function PurchaseOrderListPage() {
                 header: "状态",
                 cell: (po) => <B2Badge status={po.status} labels={PurchaseOrderStatusLabels} />,
               },
+              auditTimeColumn(),
               {
                 key: "actions",
                 header: "",

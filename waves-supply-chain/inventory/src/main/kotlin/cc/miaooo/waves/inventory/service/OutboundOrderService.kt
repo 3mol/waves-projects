@@ -505,7 +505,9 @@ class OutboundOrderService @Autowired constructor(
                     currencyCode = it.currencyCode,
                     exchangeRate = it.exchangeRate,
                 )
-            }
+            },
+            createdAt = order.createdAt,
+            updatedAt = order.updatedAt,
         )
     }
 }

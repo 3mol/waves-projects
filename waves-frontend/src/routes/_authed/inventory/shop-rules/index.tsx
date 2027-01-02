@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { B2Badge, B2PageHeader } from "@/features/common/b2"
+import { AuditTimeCell, B2Badge, B2PageHeader } from "@/features/common/b2"
 import { ShopSkuRulesSheet } from "@/features/inventory/shop-sku-rules-sheet"
 import { ApiError } from "@/lib/api/client"
 import { upsertShopInventoryRule } from "@/lib/api/inventory"
@@ -158,6 +158,7 @@ function ShopInventoryRulesPage() {
                   <th className="px-3 py-2">仓库区域</th>
                   <th className="px-3 py-2">安全库存</th>
                   <th className="px-3 py-2">自动上报</th>
+                  <th className="px-3 py-2">时间</th>
                   <th className="px-3 py-2 text-right">操作</th>
                 </tr>
               </thead>
@@ -187,6 +188,13 @@ function ShopInventoryRulesPage() {
                           status={rule?.reportEnabled ? "ON" : "OFF"}
                           labels={REPORT_LABELS}
                         />
+                      </td>
+                      <td className="px-3 py-2">
+                        {rule?.configured ? (
+                          <AuditTimeCell createdAt={rule.createdAt} updatedAt={rule.updatedAt} />
+                        ) : (
+                          <span className="text-muted-foreground text-xs">—</span>
+                        )}
                       </td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">
                         <PermissionGate permission="inventory:shop_rule:read">

@@ -258,6 +258,7 @@ class MediaAssetService(
             createdAt = asset.createdAt,
             accessPath = accessPath,
             accessUrl = accessUrl,
+            updatedAt = asset.updatedAt,
         )
     }
 

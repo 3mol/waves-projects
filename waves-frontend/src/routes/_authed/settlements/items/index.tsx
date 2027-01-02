@@ -1,6 +1,6 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2Badge, B2PageHeader, B2Table, FilterChips } from "@/features/common/b2"
+import { B2Badge, B2PageHeader, B2Table, FilterChips, auditTimeColumn } from "@/features/common/b2"
 import { DocRef, resolveSourceDocType } from "@/features/common/doc-ref"
 import { SettlementItemDialog } from "@/features/settlements/settlement-item-dialog"
 import { useSettlementItemList } from "@/lib/queries/use-settlement"
@@ -135,6 +135,7 @@ function SettlementItemListPage() {
               </span>
             ),
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

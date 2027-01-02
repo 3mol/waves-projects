@@ -1,6 +1,6 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2PageHeader, B2Table } from "@/features/common/b2"
+import { B2PageHeader, B2Table, auditTimeColumn } from "@/features/common/b2"
 import {
   AttributeGroupDialog,
   type AttributeGroupItemValue,
@@ -8,7 +8,6 @@ import {
 import { createAttributeGroup, updateAttributeGroupByCode } from "@/lib/api/goods"
 import { useAttributeDefOptions, useAttributeGroupList } from "@/lib/queries/use-goods"
 import type { AttributeGroupResponse } from "@/lib/schemas/goods"
-import { formatDateTime } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
@@ -103,13 +102,7 @@ function AttributeGroupListPage() {
                 </div>
               ),
           },
-          {
-            key: "updatedAt",
-            header: "更新时间",
-            cell: (g) => (
-              <span className="text-muted-foreground text-xs">{formatDateTime(g.updatedAt)}</span>
-            ),
-          },
+          auditTimeColumn<AttributeGroupResponse>(),
           {
             key: "actions",
             header: "",

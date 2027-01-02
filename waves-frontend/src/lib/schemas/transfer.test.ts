@@ -50,6 +50,8 @@ const transferOrderPayload = {
   confirmedAt: "2026-01-01T00:00:00",
   completedAt: null,
   cancelledAt: null,
+  createdAt: "2026-01-01T00:00:00",
+  updatedAt: "2026-01-02T00:00:00",
 }
 
 const transferPlanPayload = {
@@ -63,6 +65,8 @@ const transferPlanPayload = {
       lines: [{ toWarehouseCode: "WH-002", skuCode: "SKU-001", quantity: 100 }],
     },
   ],
+  createdAt: "2026-01-01T00:00:00",
+  updatedAt: "2026-01-02T00:00:00",
 }
 
 const fulfillmentPayload = {
@@ -77,6 +81,8 @@ const fulfillmentPayload = {
   allocations: [
     { shipmentCode: "SH-001", transferOrderCode: "TO-001", skuCode: "SKU-001", quantity: 80 },
   ],
+  createdAt: "2026-01-01T00:00:00",
+  updatedAt: "2026-01-02T00:00:00",
 }
 
 describe("transfer 域响应契约（调拨单）", () => {

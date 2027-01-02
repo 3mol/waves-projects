@@ -2,6 +2,7 @@ package cc.miaooo.waves.logistics.dto
 
 import cc.miaooo.waves.common.enum.ChannelType
 import jakarta.validation.constraints.NotBlank
+import java.time.LocalDateTime
 
 data class CreateLogisticsChannelRequest(
     @field:NotBlank(message = "渠道编码不能为空")
@@ -35,5 +36,7 @@ data class LogisticsChannelResponse(
     val carrier: String,
     val type: ChannelType,
     val supportedLogisticsAttributes: List<String>,
-    val enabled: Boolean
+    val enabled: Boolean,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )

@@ -120,6 +120,8 @@ function TransferOrderDetailPage() {
             : "—"}
         </InfoCard>
         <InfoCard label="备注">{data.remark || "—"}</InfoCard>
+        <InfoCard label="创建时间">{formatDateTime(data.createdAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(data.updatedAt)}</InfoCard>
       </div>
 
       {/* 调拨明细（B2：进度条列） */}

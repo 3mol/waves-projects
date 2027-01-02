@@ -49,6 +49,8 @@ const taskPayload = {
   finishedAt: null,
   errorMessage: null,
   cancelledBy: null,
+  createdAt: "2026-01-01T00:00:00",
+  updatedAt: "2026-01-01T00:00:00",
 }
 
 const rowPayload = {
@@ -122,6 +124,8 @@ describe("task 域响应契约", () => {
         totalRows: 0,
         processedRows: 0,
         failedRows: 0,
+        createdAt: "2026-01-01T00:00:00",
+        updatedAt: "2026-01-01T00:00:00",
       }).success,
     ).toBe(true)
   })

@@ -52,7 +52,9 @@ data class ShipmentResponse(
     val destinationZone: String,
     val weight: BigDecimal?,
     val logisticsAttributes: List<String>,
-    val events: List<ShipmentEventResponse>
+    val events: List<ShipmentEventResponse>,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class ShipmentEventResponse(

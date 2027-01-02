@@ -6,6 +6,7 @@ import {
   type B2Pagination,
   B2Table,
   FilterChips,
+  auditTimeColumn,
 } from "@/features/common/b2"
 import { WarehouseDialog } from "@/features/inventory/warehouse-dialog"
 import { useWarehouseList } from "@/lib/queries/use-inventory"
@@ -112,6 +113,7 @@ function WarehouseListPage() {
               <B2Badge status={w.status === 1 ? "ENABLED" : "DISABLED"} labels={STATUS_LABELS} />
             ),
           },
+          auditTimeColumn(),
           {
             key: "actions",
             header: "",

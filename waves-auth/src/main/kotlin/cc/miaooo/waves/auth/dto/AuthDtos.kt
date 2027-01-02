@@ -121,6 +121,8 @@ data class RoleDto(
     val builtIn: Boolean,
     val status: RoleStatus,
     val permissionCodes: List<String>,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class CreateRoleRequest(

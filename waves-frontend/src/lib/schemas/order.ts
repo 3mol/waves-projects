@@ -31,6 +31,8 @@ export const SalesOrderResponseSchema = z
     abnormalDetail: z.string().nullable().optional(),
     totalAmount: BigDecimal,
     items: z.array(SalesOrderItemResponseSchema),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type SalesOrderResponse = z.infer<typeof SalesOrderResponseSchema>
@@ -74,6 +76,8 @@ export const PackageResponseInlineSchema = z
         })
         .strict(),
     ),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export const FulfillmentOrderResponseSchema = z
@@ -86,6 +90,8 @@ export const FulfillmentOrderResponseSchema = z
     status: FulfillmentStatusSchema,
     items: z.array(FulfillmentItemSchema),
     packages: z.array(PackageResponseInlineSchema),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type FulfillmentOrderResponse = z.infer<typeof FulfillmentOrderResponseSchema>
@@ -109,6 +115,8 @@ export const PackageResponseSchema = z
         })
         .strict(),
     ),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type PackageResponse = z.infer<typeof PackageResponseSchema>

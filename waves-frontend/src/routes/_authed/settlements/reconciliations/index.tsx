@@ -18,6 +18,7 @@ import {
   ConfirmActionButton,
   FilterChips,
   SectionTitle,
+  auditTimeColumn,
 } from "@/features/common/b2"
 import { ApiError } from "@/lib/api/client"
 import {
@@ -169,6 +170,7 @@ function ReconciliationsPage() {
             header: "状态",
             cell: (r) => <B2Badge status={r.status} labels={ReconciliationStatusLabels} />,
           },
+          auditTimeColumn(),
         ]}
         data={rows}
         loading={isLoading}
@@ -188,8 +190,9 @@ function ReconciliationsPage() {
                 <B2Badge status={selected.status} labels={ReconciliationStatusLabels} />
               </div>
               <div className="text-muted-foreground mt-0.5 text-xs">
-                关联结算单 {selected.settlementOrderCode} · 发出时间{" "}
-                {formatDateTime(selected.sentAt) || "—"} · 确认时间{" "}
+                关联结算单 {selected.settlementOrderCode} · 创建时间{" "}
+                {formatDateTime(selected.createdAt)} · 修改时间 {formatDateTime(selected.updatedAt)}{" "}
+                · 发出时间 {formatDateTime(selected.sentAt) || "—"} · 确认时间{" "}
                 {formatDateTime(selected.confirmedAt) || "—"}
               </div>
             </div>

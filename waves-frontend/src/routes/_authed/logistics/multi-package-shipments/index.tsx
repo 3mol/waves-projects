@@ -1,4 +1,11 @@
-import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
+import {
+  B2Badge,
+  B2PageHeader,
+  B2Table,
+  FilterChips,
+  KpiCard,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import {
   useMultiPackageShipmentList,
   useMultiPackageShipmentStats,
@@ -136,6 +143,7 @@ function MultiPackageShipmentListPage() {
             header: "状态",
             cell: (m) => <B2Badge status={m.status} labels={ShipmentStatusLabels} />,
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

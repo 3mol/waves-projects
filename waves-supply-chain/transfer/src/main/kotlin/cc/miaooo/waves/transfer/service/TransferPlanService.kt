@@ -156,5 +156,7 @@ class TransferPlanService(
                 lines = batch.lines.map { QuotaLineResponse(it.toWarehouseCode, it.skuCode, it.quantity) },
             )
         },
+        createdAt = plan.createdAt,
+        updatedAt = plan.updatedAt,
     )
 }

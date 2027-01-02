@@ -243,5 +243,7 @@ class TransferOrderService(
         confirmedAt = order.confirmedAt,
         completedAt = order.completedAt,
         cancelledAt = order.cancelledAt,
+        createdAt = order.createdAt,
+        updatedAt = order.updatedAt,
     )
 }

@@ -10,7 +10,14 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { B2Badge, B2PageHeader, B2Table, FilterChips, SectionTitle } from "@/features/common/b2"
+import {
+  B2Badge,
+  B2PageHeader,
+  B2Table,
+  FilterChips,
+  SectionTitle,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { ApiError } from "@/lib/api/client"
 import { createCreditTerm, updateCreditTerm } from "@/lib/api/settlement"
 import { createExportTask } from "@/lib/api/task"
@@ -264,6 +271,7 @@ function CreditTermsAndAgingPage() {
               </span>
             ),
           },
+          auditTimeColumn(),
           {
             key: "actions",
             header: "操作",

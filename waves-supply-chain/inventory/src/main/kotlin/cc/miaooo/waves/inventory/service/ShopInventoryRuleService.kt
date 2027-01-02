@@ -49,6 +49,8 @@ class ShopInventoryRuleService @Autowired constructor(
                 safetyStock = 0,
                 reportEnabled = false,
                 configured = false,
+                createdAt = java.time.LocalDateTime.now(),
+                updatedAt = java.time.LocalDateTime.now(),
             )
         }
     }
@@ -145,6 +147,8 @@ class ShopInventoryRuleService @Autowired constructor(
             safetyStock = entity.safetyStock,
             reportEnabled = entity.reportEnabled,
             configured = true,
+            createdAt = entity.createdAt,
+            updatedAt = entity.updatedAt,
         )
 
     companion object {

@@ -1,4 +1,11 @@
-import { B2Badge, B2PageHeader, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
+import {
+  B2Badge,
+  B2PageHeader,
+  B2Table,
+  FilterChips,
+  KpiCard,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { useFulfillmentOrderList, useFulfillmentOrderStats } from "@/lib/queries/use-order"
 import { FulfillmentStatusLabels } from "@/lib/schemas/common"
@@ -118,6 +125,7 @@ function FulfillmentOrderListPage() {
             header: "状态",
             cell: (f) => <B2Badge status={f.status} labels={FulfillmentStatusLabels} />,
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

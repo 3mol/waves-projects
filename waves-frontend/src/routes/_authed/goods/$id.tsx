@@ -163,7 +163,7 @@ function GoodsDetailPage() {
           )}
         </InfoCard>
         <InfoCard label="创建时间">{formatDateTime(data.createdAt)}</InfoCard>
-        <InfoCard label="更新时间">{formatDateTime(data.updatedAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(data.updatedAt)}</InfoCard>
       </div>
 
       <SectionTitle note={`${data.productAttributes.length} 项`}>商品属性</SectionTitle>

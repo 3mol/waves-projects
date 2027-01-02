@@ -174,6 +174,8 @@ class DictService(
         description = entity.description,
         builtIn = entity.builtIn,
         status = entity.status,
+        createdAt = entity.createdAt,
+        updatedAt = entity.updatedAt,
     )
 
     private fun toItemResponse(entity: DictItem): DictItemResponse = DictItemResponse(
@@ -184,5 +186,7 @@ class DictService(
         sortOrder = entity.sortOrder,
         extraJson = entity.extraJson,
         status = entity.status,
+        createdAt = entity.createdAt,
+        updatedAt = entity.updatedAt,
     )
 }

@@ -1,4 +1,11 @@
-import { B2Badge, type B2Pagination, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
+import {
+  B2Badge,
+  type B2Pagination,
+  B2Table,
+  FilterChips,
+  KpiCard,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { FulfillmentCreateDialog } from "@/features/transfers/fulfillment-create-dialog"
 import { useTransferFulfillmentList, useTransferFulfillmentStats } from "@/lib/queries/use-transfer"
@@ -119,6 +126,7 @@ function FulfillmentListPage() {
             header: "状态",
             cell: (f) => <B2Badge status={f.status} labels={TransferFulfillmentStatusLabels} />,
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

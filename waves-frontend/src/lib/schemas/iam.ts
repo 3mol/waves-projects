@@ -57,6 +57,8 @@ export const RoleSchema = z
     builtIn: z.boolean(),
     status: RoleStatusSchema,
     permissionCodes: z.array(z.string()),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type RoleDto = z.infer<typeof RoleSchema>

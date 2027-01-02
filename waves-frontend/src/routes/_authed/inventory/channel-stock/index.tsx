@@ -1,7 +1,14 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { B2Badge, B2ErrorCard, B2PageHeader, B2Table, SectionTitle } from "@/features/common/b2"
+import {
+  B2Badge,
+  B2ErrorCard,
+  B2PageHeader,
+  B2Table,
+  SectionTitle,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { DocRef } from "@/features/common/doc-ref"
 import { ApiError } from "@/lib/api/client"
 import {
@@ -508,15 +515,7 @@ function ChannelStockPage() {
                   className: "text-right",
                   cell: (r) => <span className="font-mono text-xs">v{r.calcVersion}</span>,
                 },
-                {
-                  key: "updatedAt",
-                  header: "更新时间",
-                  cell: (r) => (
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {r.updatedAt ? formatDateTime(r.updatedAt) : "—"}
-                    </span>
-                  ),
-                },
+                auditTimeColumn<LogicalInventoryResponse>(),
               ]}
               data={logicalQuery.content ?? []}
               loading={logicalQuery.isLoading}
@@ -739,6 +738,7 @@ function ChannelStockPage() {
                   </span>
                 ),
               },
+              auditTimeColumn<SellableInventorySnapshotResponse>(),
               {
                 key: "actions",
                 header: "操作",

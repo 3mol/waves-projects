@@ -209,6 +209,8 @@ class IamService(
                 builtIn = role.builtIn,
                 status = role.status,
                 permissionCodes = codes,
+                createdAt = role.createdAt,
+                updatedAt = role.updatedAt,
             )
         }
     }
@@ -239,6 +241,8 @@ class IamService(
             builtIn = saved.builtIn,
             status = saved.status,
             permissionCodes = perms.map { it.permCode }.sorted(),
+            createdAt = saved.createdAt,
+            updatedAt = saved.updatedAt,
         )
     }
 
@@ -260,6 +264,8 @@ class IamService(
             builtIn = saved.builtIn,
             status = saved.status,
             permissionCodes = loadRolePermCodes(saved),
+            createdAt = saved.createdAt,
+            updatedAt = saved.updatedAt,
         )
     }
 
@@ -292,6 +298,8 @@ class IamService(
             builtIn = role.builtIn,
             status = role.status,
             permissionCodes = perms.map { it.permCode }.sorted(),
+            createdAt = role.createdAt,
+            updatedAt = role.updatedAt,
         )
     }
 

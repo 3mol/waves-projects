@@ -46,4 +46,6 @@ data class SettlementItemResponse(
     val amountBase: BigDecimal = BigDecimal.ZERO,
     val taxAmount: BigDecimal = BigDecimal.ZERO,
     val skuCode: String? = null,
+    val createdAt: LocalDateTime = billedAt,
+    val updatedAt: LocalDateTime = billedAt,
 )

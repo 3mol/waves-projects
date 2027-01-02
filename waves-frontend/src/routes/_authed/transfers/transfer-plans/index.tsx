@@ -1,6 +1,13 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Button } from "@/components/ui/button"
-import { B2Badge, type B2Pagination, B2Table, FilterChips, KpiCard } from "@/features/common/b2"
+import {
+  B2Badge,
+  type B2Pagination,
+  B2Table,
+  FilterChips,
+  KpiCard,
+  auditTimeColumn,
+} from "@/features/common/b2"
 import { QuotaImportDialog } from "@/features/transfers/quota-import-dialog"
 import { useTransferPlanList, useTransferPlanStats } from "@/lib/queries/use-transfer"
 import { TransferPlanStatusLabels } from "@/lib/schemas/common"
@@ -108,6 +115,7 @@ function TransferPlanListPage() {
             header: "备注",
             cell: (p) => <span className="text-muted-foreground text-xs">{p.remark || "—"}</span>,
           },
+          auditTimeColumn(),
         ]}
         data={content ?? []}
         loading={isLoading}

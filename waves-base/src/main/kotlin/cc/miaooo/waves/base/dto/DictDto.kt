@@ -3,6 +3,7 @@ package cc.miaooo.waves.base.dto
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
+import java.time.LocalDateTime
 
 data class CreateDictTypeRequest(
     @field:NotBlank(message = "字典类型编码不能为空")
@@ -28,6 +29,8 @@ data class DictTypeResponse(
     val description: String,
     val builtIn: Boolean,
     val status: Int,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class CreateDictItemRequest(
@@ -57,6 +60,8 @@ data class DictItemResponse(
     val sortOrder: Int,
     val extraJson: String?,
     val status: Int,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )
 
 data class DictOptionResponse(

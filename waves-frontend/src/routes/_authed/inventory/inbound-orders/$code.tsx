@@ -14,6 +14,7 @@ import { ApiError } from "@/lib/api/client"
 import { confirmInboundOrder } from "@/lib/api/inventory"
 import { useInboundOrder } from "@/lib/queries/use-inventory"
 import { InboundOrderStatusLabels, InboundSourceTypeLabels } from "@/lib/schemas/common"
+import { formatDateTime } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
@@ -78,6 +79,8 @@ function InboundOrderDetailPage() {
         <InfoCard label="状态">
           <B2Badge status={data.status} labels={InboundOrderStatusLabels} />
         </InfoCard>
+        <InfoCard label="创建时间">{formatDateTime(data.createdAt)}</InfoCard>
+        <InfoCard label="修改时间">{formatDateTime(data.updatedAt)}</InfoCard>
       </div>
 
       <SectionTitle note={`${data.items.length} 项`}>入库明细</SectionTitle>

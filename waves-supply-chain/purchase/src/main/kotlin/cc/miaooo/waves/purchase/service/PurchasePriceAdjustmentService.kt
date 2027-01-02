@@ -415,6 +415,8 @@ class PurchasePriceAdjustmentService(
                 deltaCostBase = it.deltaCostBase,
             )
         },
+        createdAt = adjustment.createdAt,
+        updatedAt = adjustment.updatedAt,
     )
 
     companion object {

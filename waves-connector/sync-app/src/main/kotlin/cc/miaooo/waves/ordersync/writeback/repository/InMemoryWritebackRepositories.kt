@@ -19,9 +19,13 @@ class InMemoryFulfillmentWritebackRecordRepository : FulfillmentWritebackRecordR
     private val seq = AtomicLong(1L)
 
     override fun save(entity: FulfillmentWritebackRecord): FulfillmentWritebackRecord {
-        val id = entity.id ?: seq.getAndIncrement()
-        entity.id = id
-        store[id] = entity
+        if (entity.id == null) {
+            entity.id = seq.getAndIncrement()
+            entity.prePersist()
+        } else {
+            entity.preUpdate()
+        }
+        store[entity.id!!] = entity
         return entity
     }
 
@@ -71,9 +75,13 @@ class InMemoryOrderCancelWritebackRecordRepository : OrderCancelWritebackRecordR
     private val seq = AtomicLong(1L)
 
     override fun save(entity: OrderCancelWritebackRecord): OrderCancelWritebackRecord {
-        val id = entity.id ?: seq.getAndIncrement()
-        entity.id = id
-        store[id] = entity
+        if (entity.id == null) {
+            entity.id = seq.getAndIncrement()
+            entity.prePersist()
+        } else {
+            entity.preUpdate()
+        }
+        store[entity.id!!] = entity
         return entity
     }
 

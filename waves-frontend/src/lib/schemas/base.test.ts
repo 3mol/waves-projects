@@ -20,6 +20,8 @@ describe("base 数据字典 Zod Schema", () => {
       description: "ISO 3166-1 alpha-2",
       builtIn: true,
       status: 1,
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(DictTypeResponseSchema.parse(valid)).toEqual(valid)
     expect(() => DictTypeResponseSchema.parse({ ...valid, unexpected: true })).toThrow()
@@ -35,6 +37,8 @@ describe("base 数据字典 Zod Schema", () => {
           description: "",
           builtIn: true,
           status: 1,
+          createdAt: "2027-01-01T10:00:00",
+          updatedAt: "2027-01-01T10:00:00",
         },
       ],
       total: 1,
@@ -53,6 +57,8 @@ describe("base 数据字典 Zod Schema", () => {
       sortOrder: 20,
       extraJson: null,
       status: 1,
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(DictItemResponseSchema.parse(item)).toEqual(item)
     expect(DictOptionResponseSchema.parse({ code: "US", label: "美国" })).toEqual({
@@ -87,6 +93,8 @@ describe("base 店铺主数据 Zod Schema", () => {
         authorized: false,
         secret: null,
       },
+      createdAt: "2027-01-01T10:00:00",
+      updatedAt: "2027-01-01T10:00:00",
     }
     expect(ShopResponseSchema.parse(shop)).toEqual(shop)
     expect(() => ShopResponseSchema.parse({ ...shop, extra: 1 })).toThrow()

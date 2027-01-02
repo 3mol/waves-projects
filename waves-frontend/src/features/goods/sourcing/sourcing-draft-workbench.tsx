@@ -258,7 +258,7 @@ export function SourcingDraftWorkbench({ draftCode }: { draftCode: string }) {
       <B2DetailHeader
         code={draft.draftCode}
         badge={<B2Badge status={draft.draftStatus} labels={SourcingDraftStatusLabels} />}
-        subtitle={`1688 #${draft.sourceOfferId}`}
+        subtitle={`1688 #${draft.sourceOfferId} · 创建时间 ${formatDateTime(draft.createdAt)} · 修改时间 ${formatDateTime(draft.updatedAt)}`}
         actions={
           <>
             {draft.mediaCollectionName ? (

@@ -4,6 +4,7 @@ import cc.miaooo.waves.common.enum.LogicalStockMode
 import cc.miaooo.waves.common.enum.SellableStockSource
 import jakarta.validation.constraints.Min
 import java.math.BigDecimal
+import java.time.LocalDateTime
 
 data class UpsertShopInventoryRuleRequest(
     val logicalStockMode: LogicalStockMode = LogicalStockMode.DISABLED,
@@ -27,4 +28,6 @@ data class ShopInventoryRuleResponse(
     val safetyStock: Int,
     val reportEnabled: Boolean,
     val configured: Boolean,
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
 )

@@ -10,11 +10,12 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { B2Badge, B2PageHeader } from "@/features/common/b2"
+import { AuditTimeCell, B2Badge, B2PageHeader } from "@/features/common/b2"
 import { createDictItem, createDictType, updateDictItem, updateDictType } from "@/lib/api/base"
 import { ApiError } from "@/lib/api/client"
 import { useDictItems, useDictTypeList } from "@/lib/queries/use-base"
 import type { DictItemResponse, DictTypeResponse } from "@/lib/schemas/base"
+import { formatDateTime } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
@@ -151,9 +152,17 @@ function DictManagementPage() {
 
         <div className="space-y-3 rounded-lg border bg-card p-4 lg:col-span-7">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">
-              字典项{selectedType ? ` · ${selectedType.name} (${selectedType.code})` : ""}
-            </h2>
+            <div>
+              <h2 className="text-sm font-semibold">
+                字典项{selectedType ? ` · ${selectedType.name} (${selectedType.code})` : ""}
+              </h2>
+              {selectedType && (
+                <div className="text-muted-foreground mt-0.5 font-mono text-[11px]">
+                  创建时间：{formatDateTime(selectedType.createdAt)} · 修改时间：
+                  {formatDateTime(selectedType.updatedAt)}
+                </div>
+              )}
+            </div>
             {activeTypeCode && (
               <PermissionGate permission="base:dict:write">
                 <Button size="sm" onClick={openCreateItem}>
@@ -180,6 +189,7 @@ function DictManagementPage() {
                     <th className="px-3 py-2">展示名称</th>
                     <th className="px-3 py-2">排序</th>
                     <th className="px-3 py-2">状态</th>
+                    <th className="px-3 py-2">时间</th>
                     <th className="px-3 py-2 text-right">操作</th>
                   </tr>
                 </thead>
@@ -194,6 +204,9 @@ function DictManagementPage() {
                           status={item.status === 1 ? "ENABLED" : "DISABLED"}
                           labels={STATUS_LABELS}
                         />
+                      </td>
+                      <td className="px-3 py-2">
+                        <AuditTimeCell createdAt={item.createdAt} updatedAt={item.updatedAt} />
                       </td>
                       <td className="px-3 py-2 text-right">
                         <PermissionGate permission="base:dict:write">

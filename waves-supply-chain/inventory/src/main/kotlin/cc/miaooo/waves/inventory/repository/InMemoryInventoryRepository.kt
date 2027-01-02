@@ -19,6 +19,11 @@ class InMemoryInventoryRepository : InventoryRepository {
 
     override fun save(inventory: Inventory): Inventory {
         val k = key(inventory.warehouseCode, inventory.skuCode)
+        if (!store.containsKey(k)) {
+            inventory.prePersist()
+        } else {
+            inventory.preUpdate()
+        }
         store[k] = inventory
         return inventory
     }

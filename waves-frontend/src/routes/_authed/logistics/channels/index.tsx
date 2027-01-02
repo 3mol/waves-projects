@@ -1,7 +1,7 @@
 import { PermissionGate } from "@/components/auth/permission-gate"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { B2Badge, B2PageHeader, B2Table } from "@/features/common/b2"
+import { B2Badge, B2PageHeader, B2Table, auditTimeColumn } from "@/features/common/b2"
 import { LogisticsChannelDialog } from "@/features/logistics/logistics-channel-dialog"
 import { useLogisticsChannelList } from "@/lib/queries/use-logistics"
 import { ChannelTypeLabels } from "@/lib/schemas/common"
@@ -79,6 +79,7 @@ function LogisticsChannelListPage() {
               />
             ),
           },
+          auditTimeColumn(),
           {
             key: "actions",
             header: "",

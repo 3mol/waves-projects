@@ -37,6 +37,8 @@ export const SettlementItemResponseSchema = z
     amountBase: BigDecimal.optional(),
     taxAmount: BigDecimal.optional(),
     skuCode: z.string().nullable().optional(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
   })
   .strict()
 export type SettlementItem = z.infer<typeof SettlementItemResponseSchema>
@@ -57,6 +59,7 @@ export const PaymentResponseSchema = z
     exchangeRate: BigDecimal.optional(),
     amountBase: BigDecimal.optional(),
     fxGainLossBase: BigDecimal.optional(),
+    updatedAt: z.string(),
   })
   .strict()
 export type Payment = z.infer<typeof PaymentResponseSchema>
@@ -88,6 +91,7 @@ export const SettlementOrderResponseSchema = z
     fxGainLossBase: BigDecimal.optional(),
     dueDate: z.string().nullable().optional(),
     creditTermCode: z.string().nullable().optional(),
+    updatedAt: z.string(),
   })
   .strict()
 export type SettlementOrderResponse = z.infer<typeof SettlementOrderResponseSchema>

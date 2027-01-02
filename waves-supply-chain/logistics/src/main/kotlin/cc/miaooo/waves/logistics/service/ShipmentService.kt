@@ -273,7 +273,9 @@ class ShipmentService(
         destinationZone = s.destinationZone,
         weight = s.weight?.setScale(2, RoundingMode.HALF_UP),
         logisticsAttributes = s.logisticsAttributes.toList(),
-        events = s.events.map { toEventResponse(it) }
+        events = s.events.map { toEventResponse(it) },
+        createdAt = s.createdAt,
+        updatedAt = s.updatedAt,
     )
 
     private fun toEventResponse(e: ShipmentEvent): ShipmentEventResponse = ShipmentEventResponse(
